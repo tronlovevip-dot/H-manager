@@ -74,8 +74,8 @@ jobs:
           NATIVE_CHANGED="false"
           if [ "${FORCE_BUILD_APK}" = "true" ]; then
             NATIVE_CHANGED="true"
-          elif [ -d "android" ] && git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-            if git diff --name-only HEAD~1 HEAD | grep -Eq '^(android/|capacitor\.config\.|android-bridge/)'; then
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            if git diff --name-only HEAD~1 HEAD | grep -Eq '^(app/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|android/|capacitor\.config\.|android-bridge/)'; then
               NATIVE_CHANGED="true"
             fi
           fi
@@ -103,6 +103,11 @@ jobs:
           MIN_NATIVE="1"
           if [ -n "${INPUT_MIN_NATIVE}" ]; then
             MIN_NATIVE="${INPUT_MIN_NATIVE}"
+          elif [ -f "app/build.gradle.kts" ]; then
+            EXTRACTED="$(grep -Eo 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' app/build.gradle.kts | head -n 1 | grep -Eo '[0-9]+' || true)"
+            if [ -n "${EXTRACTED}" ]; then
+              MIN_NATIVE="${EXTRACTED}"
+            fi
           elif [ -f "android/app/build.gradle" ]; then
             EXTRACTED="$(grep -Eo 'versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n 1 | awk '{print $2}' || true)"
             if [ -n "${EXTRACTED}" ]; then
@@ -188,7 +193,7 @@ jobs:
           echo "[OTA] Uploaded update.zip to GitHub Release: ${ZIP_URL}"
 
   build-android-apk:
-    name: 2. Optional Capacitor Android APK Build
+    name: 2. Optional Android APK Build
     needs: build-and-package-ota
     if: needs.build-and-package-ota.outputs.native_changed == 'true'
     runs-on: ubuntu-latest
@@ -199,44 +204,53 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify Capacitor Android project exists
+      - name: Detect Android project layout
         id: check_android
         run: |
           set -euo pipefail
           if [ -d "android" ] && [ -f "android/gradlew" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "mode=capacitor" >> "$GITHUB_OUTPUT"
+          elif [ -f "app/build.gradle.kts" ] && [ -f "settings.gradle.kts" ]; then
+            echo "mode=native_root" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "[OTA-APK] No android/ directory found in repository yet; skipping APK artifact."
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "[OTA-APK] No Android Gradle project found; skipping APK artifact."
           fi
 
-      - name: Setup Node.js 22
-        if: steps.check_android.outputs.exists == 'true'
+      - name: Setup Node.js 22 (Capacitor mode)
+        if: steps.check_android.outputs.mode == 'capacitor'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
 
-      - name: Setup Java 21 for Android Gradle
-        if: steps.check_android.outputs.exists == 'true'
+      - name: Setup Java 21 (Capacitor mode)
+        if: steps.check_android.outputs.mode == 'capacitor'
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies, build web assets & Capacitor sync
-        if: steps.check_android.outputs.exists == 'true'
+      - name: Setup Java 17 (Native Android mode)
+        if: steps.check_android.outputs.mode == 'native_root'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.9 (Native Android mode)
+        if: steps.check_android.outputs.mode == 'native_root'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Capacitor Android APK
+        if: steps.check_android.outputs.mode == 'capacitor'
         run: |
           set -euo pipefail
           npm ci
           npm run build
           npx cap sync android
-
-      - name: Build Android APK via Gradle
-        if: steps.check_android.outputs.exists == 'true'
-        id: gradle_apk
-        run: |
-          set -euo pipefail
           chmod +x android/gradlew
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
             (cd android && ./gradlew assembleRelease)
@@ -245,17 +259,26 @@ jobs:
             (cd android && ./gradlew assembleDebug)
             APK_PATH="$(find android/app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
           fi
-
           if [ -z "${APK_PATH}" ] || [ ! -f "${APK_PATH}" ]; then
             echo "::error::Gradle finished but no APK artifact was found."
             exit 1
           fi
-
           cp "${APK_PATH}" ./app-update.apk
-          echo "[OTA-APK] Built APK successfully: ${APK_PATH}"
+
+      - name: Build Native Android APK via Gradle
+        if: steps.check_android.outputs.mode == 'native_root'
+        run: |
+          set -euo pipefail
+          gradle assembleDebug --no-daemon --stacktrace
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "${APK_PATH}" ]; then
+            echo "::error::Gradle finished but no APK artifact was found at ${APK_PATH}."
+            exit 1
+          fi
+          cp "${APK_PATH}" ./app-update.apk
 
       - name: Attach APK to GitHub Release
-        if: steps.check_android.outputs.exists == 'true'
+        if: steps.check_android.outputs.mode != 'none'
         id: upload_apk
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -266,6 +289,11 @@ jobs:
           APK_URL="$(gh release view "${RELEASE_TAG}" --json assets --jq '.assets[] | select(.name == "app-update.apk") | .url')"
           echo "apk_url=${APK_URL}" >> "$GITHUB_OUTPUT"
           echo "[OTA-APK] Attached app-update.apk to Release: ${APK_URL}"
+          {
+            echo "### 📱 رابط تحميل ملف APK المرفق بهذا الإصدار"
+            echo ""
+            echo "⬇️ [اضغط هنا لتحميل app-update.apk](${APK_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   register-pending-ota:
     name: 3. Register Pending Update in Firestore

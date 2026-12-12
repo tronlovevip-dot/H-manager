@@ -7,11 +7,19 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   build:
+    name: Build & Publish Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -35,9 +43,73 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Prepare APK & Compute SHA-256
+        id: apk_meta
+        run: |
+          set -euo pipefail
+          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "${APK_SRC}" ]; then
+            echo "::error::Expected APK not found at ${APK_SRC}"
+            exit 1
+          fi
+          cp "${APK_SRC}" ./NITRO-net.apk
+          APK_SHA256="$(sha256sum NITRO-net.apk | awk '{print tolower($1)}')"
+          APK_SIZE_MB="$(awk -v b="$(wc -c < NITRO-net.apk)" 'BEGIN { printf "%.2f MB", b / 1048576 }')"
+          echo "sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "size_mb=${APK_SIZE_MB}" >> "$GITHUB_OUTPUT"
+          echo "[APK] Ready: NITRO-net.apk (${APK_SIZE_MB}) | SHA-256: ${APK_SHA256}"
+
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nitro-5g-net-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
+          name: NITRO-net-apk
+          path: NITRO-net.apk
+          retention-days: 30
+
+      - name: Publish Direct APK Download to GitHub Releases
+        if: github.event_name != 'pull_request'
+        id: publish_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_SHA256: ${{ steps.apk_meta.outputs.sha256 }}
+          APK_SIZE_MB: ${{ steps.apk_meta.outputs.size_mb }}
+          RUN_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="android-apk-latest"
+          SHORT_SHA="$(printf '%s' "${COMMIT_SHA}" | cut -c1-7)"
+          NOTES="### تطبيق 𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ لأندرويد (تحديث تلقائي)
+
+          - **الملف المباشر:** \`NITRO-net.apk\`
+          - **رقم البناء:** \`#${RUN_NUMBER}\` (\`${SHORT_SHA}\`)
+          - **الحجم:** \`${APK_SIZE_MB}\`
+          - **SHA-256:** \`${APK_SHA256}\`
+
+          اضغط على **NITRO-net.apk** أسفل **Assets** لتنزيل التطبيق وتثبيته مباشرة على الهاتف."
+
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" NITRO-net.apk --clobber
+            gh release edit "${RELEASE_TAG}" \
+              --title "𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ — Android APK (#${RUN_NUMBER})" \
+              --notes "${NOTES}"
+          else
+            gh release create "${RELEASE_TAG}" NITRO-net.apk \
+              --title "𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ — Android APK (#${RUN_NUMBER})" \
+              --notes "${NOTES}" \
+              --latest=false
+          fi
+
+          APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/NITRO-net.apk"
+          echo "apk_url=${APK_URL}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## 📱 رابط تحميل تطبيق 𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ المباشر"
+            echo ""
+            echo "### ⬇️ [اضغط هنا لتحميل التطبيق الآن (NITRO-net.apk)](${APK_URL})"
+            echo ""
+            echo "- **الحجم:** \`${APK_SIZE_MB}\`"
+            echo "- **رقم البناء:** \`#${RUN_NUMBER}\` (\`${SHORT_SHA}\`)"
+            echo "- **SHA-256:** \`${APK_SHA256}\`"
+            echo "- كما يتوفر الملف أيضاً في صفحة **Releases** وفي قسم **Artifacts** أسفل هذه الصفحة."
+          } >> "$GITHUB_STEP_SUMMARY"
