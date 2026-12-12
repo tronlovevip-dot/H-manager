@@ -8,6 +8,7 @@ import {
   GitBranch,
   History,
   Loader2,
+  RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -33,6 +34,12 @@ import {
   canRollbackToOtaUpdate,
   computeNextDeploymentVersion,
 } from '../utils/otaLogic';
+import {
+  fetchLatestGithubOtaRelease,
+  getSavedGithubOtaRepo,
+  saveGithubOtaRepo,
+} from '../services/githubOtaSync';
+import { findMatchingExistingOtaUpdate } from '../utils/githubOtaParser';
 import { AndroidBridge } from '../utils/androidBridge';
 
 function isProductionBuild(): boolean {
@@ -114,6 +121,11 @@ export function AdminUpdatesPanel() {
   const [confirmRollbackId, setConfirmRollbackId] = useState<string | null>(null);
   const [rollbackCommentDraft, setRollbackCommentDraft] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Free Starter-Tier GitHub Releases sync input
+  const [githubRepoInput, setGithubRepoInput] = useState<string>(() =>
+    getSavedGithubOtaRepo()
+  );
 
   useEffect(() => {
     setIsLoading(true);
@@ -227,6 +239,46 @@ export function AdminUpdatesPanel() {
       );
     } catch (err) {
       notifyError(err, 'تعذر محاكاة وصول تحديث جديد.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleFetchGithubRelease() {
+    setBusyId('fetch-github');
+    try {
+      const fetched = await fetchLatestGithubOtaRelease(githubRepoInput);
+      const savedSlug = saveGithubOtaRepo(fetched.repoSlug);
+      setGithubRepoInput(savedSlug);
+
+      const existing = findMatchingExistingOtaUpdate(updates, fetched.input);
+      if (existing) {
+        if (existing.status === 'pending') {
+          notifySuccess(
+            `التحديث v${existing.versionName} (النشر #${existing.deploymentVersion}) موجود بالفعل بانتظار موافقتك أدناه.`
+          );
+          return;
+        }
+        if (existing.status === 'published') {
+          notifySuccess(
+            `آخر إصدار على GitHub (v${fetched.input.versionName}) مسجّل ومنشور مسبقاً برقم نشر #${existing.deploymentVersion}.`
+          );
+          return;
+        }
+        throw new Error(
+          `آخر إصدار على GitHub (v${fetched.input.versionName}) تم رفضه مسبقاً (النشر #${existing.deploymentVersion}). ادفع تحديثاً جديداً على GitHub لإصدار حزمة جديدة.`
+        );
+      }
+
+      const created = await createPendingUpdate(fetched.input);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('nitro-ota-demo-changed'));
+      }
+      notifySuccess(
+        `تم جلب التحديث v${created.versionName} (النشر #${created.deploymentVersion}) من GitHub وإضافته لقائمة الانتظار.`
+      );
+    } catch (err) {
+      notifyError(err, 'تعذر جلب التحديث الأخير من GitHub Releases.');
     } finally {
       setBusyId(null);
     }
@@ -418,6 +470,51 @@ export function AdminUpdatesPanel() {
               {updates.length}
             </strong>
           </span>
+        </div>
+
+        {/* Free Starter-Tier GitHub Releases Client Sync */}
+        <div
+          data-testid="ota-github-sync-section"
+          className="pt-3 border-t border-slate-200/70 dark:border-white/[0.07] space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="ota-github-repo-input"
+              className="text-xs font-extrabold text-slate-800 dark:text-slate-200"
+            >
+              جلب التحديثات مباشرة من GitHub Releases (الخطة المجانية)
+            </label>
+            <span className="text-[11px] text-slate-500 dark:text-[#9CA8C7]">
+              يسجّل الإصدار بحساب المدير دون الحاجة لترقية Firebase
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input
+              id="ota-github-repo-input"
+              data-testid="ota-github-repo-input"
+              type="text"
+              dir="ltr"
+              value={githubRepoInput}
+              onChange={(e) => setGithubRepoInput(e.target.value)}
+              placeholder="owner/repo (مثال: tronlo/nitro-hotspot)"
+              className="flex-1 min-h-[44px] rounded-xl border border-slate-300/80 dark:border-white/[0.12] bg-white/95 dark:bg-[#0B1222]/90 px-3 py-2 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            />
+            <button
+              type="button"
+              data-testid="ota-fetch-github-btn"
+              disabled={busyId === 'fetch-github'}
+              onClick={() => void handleFetchGithubRelease()}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              {busyId === 'fetch-github' ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <RefreshCw className="w-4 h-4 shrink-0" />
+              )}
+              <span>فحص وجلب آخر تحديث</span>
+            </button>
+          </div>
         </div>
       </div>
 

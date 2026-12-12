@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  assertMatchingFirebaseProject,
   computeNextMonotonicDeploymentVersion,
   parseServiceAccountInput,
   validateRegistrationEnv,
@@ -114,3 +115,17 @@ test('parseSetAdminArgs and buildUpdatedAdminClaims validate CLI flags and prese
   const revoked = buildUpdatedAdminClaims(granted, true);
   assert.deepEqual(revoked, { tier: 'founder' });
 });
+
+test('assertMatchingFirebaseProject catches mismatched Service Account project_id early', () => {
+  const sa = parseServiceAccountInput(VALID_SA);
+  assert.equal(assertMatchingFirebaseProject(sa, 'demo-project'), 'demo-project');
+  assert.throws(
+    () => assertMatchingFirebaseProject(sa, 'speedy-surf-98spf'),
+    /belongs to project "demo-project".*Firebase project "speedy-surf-98spf"/
+  );
+  assert.equal(
+    assertMatchingFirebaseProject(sa, 'speedy-surf-98spf', { ALLOW_CROSS_PROJECT_SA: 'true' }),
+    'speedy-surf-98spf'
+  );
+});
+

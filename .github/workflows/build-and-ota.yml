@@ -292,7 +292,7 @@ jobs:
       - name: Install dependencies (npm ci)
         run: npm ci
 
-      - name: Register pending OTA update document via Firebase Admin SDK
+      - name: Register pending OTA update document via Firebase Admin SDK (optional on Starter Tier)
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_DATABASE_ID: ${{ secrets.FIREBASE_DATABASE_ID }}
@@ -303,21 +303,26 @@ jobs:
           OTA_APK_URL: ${{ needs.build-android-apk.outputs.apk_url }}
           OTA_COMMENT: ${{ needs.build-and-package-ota.outputs.release_comment }}
           OTA_MANDATORY: 'true'
+          REPO_SLUG: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build-and-package-ota.outputs.release_tag }}
         run: |
           set -euo pipefail
           if [ -z "${FIREBASE_SERVICE_ACCOUNT}" ]; then
             {
-              echo "### ❌ Missing GitHub Secret: \`FIREBASE_SERVICE_ACCOUNT\`"
+              echo "### ✅ Free Starter Tier Mode: GitHub Release Ready"
               echo ""
-              echo "Web bundle build (\`update.zip\`) and GitHub Release succeeded, but registering the pending OTA document in Firestore requires a Firebase Service Account JSON key."
+              echo "Web bundle (\`update.zip\`) built, hashed (\`${OTA_SHA256}\`), and uploaded to GitHub Releases successfully."
               echo ""
-              echo "**How to fix (one-time setup):**"
-              echo "1. Open **Firebase Console -> Project Settings -> Service accounts -> Generate new private key** (JSON)."
-              echo "2. Open your GitHub repository **Settings -> Secrets and variables -> Actions -> New repository secret**."
-              echo "3. Name it \`FIREBASE_SERVICE_ACCOUNT\` and paste the entire JSON content."
-              echo "4. Click **Re-run failed jobs**."
+              echo "**Next step (Free Client SDK flow — no Firebase billing required):**"
+              echo "1. Open your app's **Admin Updates Panel** while signed in as Admin."
+              echo "2. Enter repository \`${REPO_SLUG}\` and click **جلب آخر تحديث من GitHub**."
+              echo "3. Review the release notes and click **موافقة ونشر إجباري**."
+              echo ""
+              echo "- Release Tag: \`${RELEASE_TAG}\`"
+              echo "- Version: \`${OTA_VERSION_NAME}\`"
+              echo "- minNativeVersionCode: \`${OTA_MIN_NATIVE_VERSION_CODE}\`"
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is not configured in GitHub repository secrets (Settings -> Secrets and variables -> Actions -> New repository secret)."
-            exit 1
+            echo "::notice::Starter Tier mode active (no FIREBASE_SERVICE_ACCOUNT secret). Release ${RELEASE_TAG} is ready on GitHub Releases for 1-click import inside AdminUpdatesPanel."
+            exit 0
           fi
           node scripts/register-ota-update.mjs

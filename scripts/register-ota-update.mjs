@@ -158,6 +158,57 @@ export function computeNextMonotonicDeploymentVersion(
 }
 
 /**
+ * Reads optional Firebase project configuration from `firebase-applet-config.json`.
+ */
+export function readAppletFirebaseConfig(projectRoot) {
+  const configPath = path.join(projectRoot, 'firebase-applet-config.json');
+  if (!fs.existsSync(configPath)) return null;
+  try {
+    const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    return cfg && typeof cfg === 'object' ? cfg : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the expected Firebase projectId from env or `firebase-applet-config.json`.
+ */
+export function resolveExpectedFirebaseProjectId(env, projectRoot) {
+  const envProjectId = String(env.FIREBASE_PROJECT_ID ?? '').trim();
+  if (envProjectId.length > 0) {
+    return envProjectId;
+  }
+  const cfg = readAppletFirebaseConfig(projectRoot);
+  if (cfg && typeof cfg.projectId === 'string' && cfg.projectId.trim().length > 0) {
+    return cfg.projectId.trim();
+  }
+  return null;
+}
+
+/**
+ * Verifies that the Service Account JSON belongs to the app's Firebase project
+ * (unless ALLOW_CROSS_PROJECT_SA=true is explicitly set).
+ */
+export function assertMatchingFirebaseProject(serviceAccount, expectedProjectId, env = {}) {
+  const allowCrossProject =
+    String(env.ALLOW_CROSS_PROJECT_SA ?? '').trim().toLowerCase() === 'true';
+  if (!expectedProjectId || allowCrossProject) {
+    return expectedProjectId || serviceAccount.project_id;
+  }
+  if (serviceAccount.project_id !== expectedProjectId) {
+    throw new Error(
+      `FIREBASE_SERVICE_ACCOUNT belongs to project "${serviceAccount.project_id}", ` +
+        `but this app's Firestore database is in Firebase project "${expectedProjectId}" (see firebase-applet-config.json). ` +
+        `Please generate the Service Account private key from project "${expectedProjectId}" ` +
+        `(https://console.firebase.google.com/project/${expectedProjectId}/settings/serviceaccounts/adminsdk) ` +
+        `and update the FIREBASE_SERVICE_ACCOUNT GitHub Secret.`
+    );
+  }
+  return expectedProjectId;
+}
+
+/**
  * Resolves the target Firestore databaseId from env or `firebase-applet-config.json`.
  */
 export function resolveFirestoreDatabaseId(env, projectRoot) {
@@ -166,20 +217,13 @@ export function resolveFirestoreDatabaseId(env, projectRoot) {
     return envDbId;
   }
 
-  const configPath = path.join(projectRoot, 'firebase-applet-config.json');
-  if (fs.existsSync(configPath)) {
-    try {
-      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (
-        cfg &&
-        typeof cfg.firestoreDatabaseId === 'string' &&
-        cfg.firestoreDatabaseId.trim().length > 0
-      ) {
-        return cfg.firestoreDatabaseId.trim();
-      }
-    } catch {
-      // Ignore malformed optional config file
-    }
+  const cfg = readAppletFirebaseConfig(projectRoot);
+  if (
+    cfg &&
+    typeof cfg.firestoreDatabaseId === 'string' &&
+    cfg.firestoreDatabaseId.trim().length > 0
+  ) {
+    return cfg.firestoreDatabaseId.trim();
   }
 
   return '(default)';
@@ -197,16 +241,22 @@ export async function runRegisterOtaUpdate() {
 
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
   const projectRoot = path.resolve(currentDir, '..');
+  const expectedProjectId = resolveExpectedFirebaseProjectId(process.env, projectRoot);
+  const targetProjectId = assertMatchingFirebaseProject(
+    serviceAccount,
+    expectedProjectId,
+    process.env
+  );
   const databaseId = resolveFirestoreDatabaseId(process.env, projectRoot);
 
   console.log(
-    `[OTA-CI] Step 2/4: Initializing Firebase Admin SDK (project: ${serviceAccount.project_id}, database: ${databaseId})...`
+    `[OTA-CI] Step 2/4: Initializing Firebase Admin SDK (project: ${targetProjectId}, database: ${databaseId})...`
   );
   const app = getApps().length
     ? getApp()
     : initializeApp({
         credential: cert(serviceAccount),
-        projectId: serviceAccount.project_id,
+        projectId: targetProjectId,
       });
 
   const db =
@@ -221,7 +271,9 @@ export async function runRegisterOtaUpdate() {
   const activeRef = db.collection('config').doc('active_update');
   const updatesCol = db.collection('app_updates');
 
-  const registered = await db.runTransaction(async (tx) => {
+  let registered;
+  try {
+    registered = await db.runTransaction(async (tx) => {
     const [activeSnap, latestQuerySnap] = await Promise.all([
       tx.get(activeRef),
       tx.get(updatesCol.orderBy('deploymentVersion', 'desc').limit(1)),
@@ -265,6 +317,18 @@ export async function runRegisterOtaUpdate() {
       hasApkUrl: Boolean(payload.apkUrl),
     };
   });
+  } catch (err) {
+    const code = err && typeof err === 'object' ? err.code : undefined;
+    const msg = err instanceof Error ? err.message : String(err);
+    if (code === 5 || msg.includes('NOT_FOUND')) {
+      throw new Error(
+        `Firestore NOT_FOUND (code 5) for project "${targetProjectId}", database "${databaseId}". ` +
+          `Verify that the database "${databaseId}" exists inside project "${targetProjectId}" ` +
+          `and that the Service Account has Firestore access (${msg}).`
+      );
+    }
+    throw err;
+  }
 
   console.log('[OTA-CI] Step 4/4: Pending OTA release registered successfully!');
   console.log(
