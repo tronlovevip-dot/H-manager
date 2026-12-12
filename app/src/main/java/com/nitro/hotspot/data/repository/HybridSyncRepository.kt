@@ -239,7 +239,7 @@ class HybridSyncRepository(
                     Log.w(TAG, "Relay listener error: ${err.message}")
                     return@addSnapshotListener
                 }
-                if (snap == null || snap.metadata.fromCache) return@addSnapshotListener
+                if (snap == null || snap.metadata.isFromCache) return@addSnapshotListener
                 if (!snap.isEmpty) {
                     scope.launch { pullAndAckIncomingRelayEvents() }
                 }
@@ -249,7 +249,7 @@ class HybridSyncRepository(
             .whereEqualTo("senderUid", user.uid)
             .whereEqualTo("deliveryStatus", "ACK_SAVED")
             .addSnapshotListener { snap, _ ->
-                if (snap == null || snap.metadata.fromCache) return@addSnapshotListener
+                if (snap == null || snap.metadata.isFromCache) return@addSnapshotListener
                 for (doc in snap.documents) {
                     scope.launch {
                         runCatching {
@@ -460,7 +460,7 @@ class HybridSyncRepository(
             return@withLock (0 to 1)
         }
 
-        if (snap.metadata.fromCache && snap.isEmpty) return@withLock (0 to 0)
+        if (snap.metadata.isFromCache && snap.isEmpty) return@withLock (0 to 0)
 
         var received = 0
         var failed = 0
@@ -1122,7 +1122,7 @@ class HybridSyncRepository(
             val snap = firestore.collection(WINNER_TOMBSTONES_COLLECTION)
                 .get(Source.SERVER)
                 .await()
-            if (snap.metadata.fromCache && snap.isEmpty) return@withContext 0
+            if (snap.metadata.isFromCache && snap.isEmpty) return@withContext 0
             val incoming = snap.documents.mapNotNull { doc ->
                 val winId = (doc.getString("win_id") ?: doc.id).trim()
                 if (winId.isEmpty()) return@mapNotNull null
@@ -1551,5 +1551,6 @@ class HybridSyncRepository(
         private const val KEY_RELAY_TTL_HOURS = "relay_ttl_hours"
         private const val KEY_SYNC_SEQ = "sync_sequence"
         private const val KEY_LAST_SYNCED_AT = "last_synced_at"
+        private const val KEY_LAST_RELAY_CLEANUP_AT = "last_relay_cleanup_at"
     }
 }

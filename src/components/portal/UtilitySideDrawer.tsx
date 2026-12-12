@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BadgeDollarSign,
   BarChart3,
+  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -289,6 +290,7 @@ interface UtilitySideDrawerProps {
   onOpenSheet: (sheet: BottomSheetKind) => void;
   onOpenUsageRoute?: () => void;
   onOpenProfile?: () => void;
+  onOpenOnboardingGuide?: () => void;
   onLogout?: () => void | Promise<void>;
   adminEmail?: string;
   isAdmin?: boolean;
@@ -312,6 +314,7 @@ export function UtilitySideDrawer({
   onOpenSheet,
   onOpenUsageRoute,
   onOpenProfile,
+  onOpenOnboardingGuide,
   onLogout,
   adminEmail = '',
   isAdmin = false,
@@ -507,6 +510,30 @@ export function UtilitySideDrawer({
                   </button>
                 )}
 
+                {onOpenOnboardingGuide && (
+                  <button
+                    type="button"
+                    data-testid="admin-dropdown-guide-btn"
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      onClose();
+                      onOpenOnboardingGuide();
+                    }}
+                    className="w-full p-2.5 rounded-2xl bg-violet-500/10 hover:bg-violet-500/18 dark:bg-[#8B5CF6]/14 dark:hover:bg-[#8B5CF6]/24 border border-violet-400/40 dark:border-[#C084FC]/40 flex items-center justify-between gap-2 text-right cursor-pointer transition-all"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-violet-500/15 dark:bg-[#8B5CF6]/25 border border-violet-400/45 dark:border-[#C084FC]/50 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF] shrink-0">
+                        <BookOpen className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 dark:text-white">تعليمات</div>
+                        <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">مشاهدة الدليل التفاعلي وشرح الميزات</div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-violet-700 dark:text-[#E9D5FF] shrink-0" />
+                  </button>
+                )}
+
                 {onLogout && (
                   <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.08]">
                     <button
@@ -581,9 +608,25 @@ export function UtilitySideDrawer({
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                {onOpenOnboardingGuide && (
+                  <button
+                    type="button"
+                    data-testid="drawer-open-guide-btn"
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      onClose();
+                      onOpenOnboardingGuide();
+                    }}
+                    className="h-8 px-2.5 rounded-xl text-[10.5px] font-extrabold border flex items-center gap-1.5 bg-sky-500/12 hover:bg-sky-500/22 dark:bg-[#00E5FF]/15 dark:hover:bg-[#00E5FF]/26 border-sky-500/45 dark:border-[#00E5FF]/55 text-sky-800 dark:text-[#E0F2FE] cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-sky-700 dark:text-[#00E5FF]" />
+                    <span>تعليمات</span>
+                  </button>
+                )}
+
                 <span
                   data-testid="drawer-tab-services"
-                  className="h-8 px-2.5 rounded-xl text-[10.5px] font-extrabold border flex items-center gap-1 bg-violet-500/12 dark:bg-[#8B5CF6]/25 border-violet-400/50 dark:border-[#C084FC]/65 text-violet-800 dark:text-white shadow-[0_0_10px_-4px_rgba(124,58,237,0.25)] dark:shadow-[0_0_14px_-4px_rgba(168,85,247,0.65)]"
+                  className="hidden min-[380px]:flex h-8 px-2.5 rounded-xl text-[10.5px] font-extrabold border items-center gap-1 bg-violet-500/12 dark:bg-[#8B5CF6]/25 border-violet-400/50 dark:border-[#C084FC]/65 text-violet-800 dark:text-white shadow-[0_0_10px_-4px_rgba(124,58,237,0.25)] dark:shadow-[0_0_14px_-4px_rgba(168,85,247,0.65)]"
                 >
                   <Sparkles className="w-3 h-3 text-violet-600 dark:text-[#C084FC]" />
                   <span>الخدمات</span>
@@ -1051,6 +1094,25 @@ export function UtilitySideDrawer({
                             <span>تحليلات الاستهلاك وكروتي المستخدمة</span>
                           </span>
                           <ChevronLeft className="w-4 h-4 text-sky-700 dark:text-[#00E5FF]" />
+                        </button>
+                      )}
+
+                      {onOpenOnboardingGuide && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            AndroidBridge.haptic('light');
+                            onClose();
+                            onOpenOnboardingGuide();
+                          }}
+                          data-testid="drawer-network-guide-btn"
+                          className="w-full p-2.5 rounded-xl bg-violet-500/10 hover:bg-violet-500/18 dark:bg-[#8B5CF6]/14 dark:hover:bg-[#8B5CF6]/24 border border-violet-400/35 dark:border-[#C084FC]/35 flex items-center justify-between gap-2 text-right cursor-pointer transition-all"
+                        >
+                          <span className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white">
+                            <BookOpen className="w-4 h-4 text-violet-700 dark:text-[#C4B5FD]" />
+                            <span>تعليمات وشرح ميزات التطبيق بالصور</span>
+                          </span>
+                          <ChevronLeft className="w-4 h-4 text-violet-700 dark:text-[#C4B5FD]" />
                         </button>
                       )}
 

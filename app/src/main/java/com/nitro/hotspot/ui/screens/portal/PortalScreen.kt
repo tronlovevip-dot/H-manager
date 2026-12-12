@@ -97,6 +97,8 @@ fun PortalScreen(
     isVerifiedAdmin: Boolean = false,
     onOpenAdminMenu: (() -> Unit)? = null,
     adminMenuContent: (@Composable () -> Unit)? = null,
+    onOpenSubscriberMenu: (() -> Unit)? = null,
+    subscriberMenuContent: (@Composable () -> Unit)? = null,
     onAccountSignOut: (() -> Unit)? = null,
     onOpenApps: () -> Unit,
     onOpenUsageAnalytics: () -> Unit = {},
@@ -126,6 +128,8 @@ fun PortalScreen(
                 onOpenApps = if (isAuthenticated && !isVerifiedAdmin) onOpenApps else null,
                 onOpenAdminMenu = if (isVerifiedAdmin) onOpenAdminMenu else null,
                 adminMenuContent = if (isVerifiedAdmin) adminMenuContent else null,
+                onOpenSubscriberMenu = if (isAuthenticated && !isVerifiedAdmin) onOpenSubscriberMenu else null,
+                subscriberMenuContent = if (isAuthenticated && !isVerifiedAdmin) subscriberMenuContent else null,
                 customerGreetingName = if (!isVerifiedAdmin) {
                     verifiedUser?.fullName?.takeIf { it.isNotBlank() }
                 } else {

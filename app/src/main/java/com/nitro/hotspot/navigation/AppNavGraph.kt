@@ -36,11 +36,13 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -84,6 +86,7 @@ import com.nitro.hotspot.di.AppContainer
 import com.nitro.hotspot.ui.components.DynamicAdPlayer
 import com.nitro.hotspot.ui.components.NitroAmbientBackground
 import com.nitro.hotspot.ui.components.NitroCyberEmblem
+import com.nitro.hotspot.ui.components.NitroOnboardingGuideDialog
 import com.nitro.hotspot.ui.screens.admin.AdminDashboardScreen
 import com.nitro.hotspot.ui.screens.admin.adminControlSectionIcon
 import com.nitro.hotspot.ui.screens.analytics.UsageAnalyticsScreen
@@ -158,12 +161,15 @@ fun AppNavGraph(
     val context = LocalContext.current
     val colors = LocalNitroColors.current
     var showAdminMenu by remember { mutableStateOf(false) }
+    var showSubscriberMenu by remember { mutableStateOf(false) }
+    var showManualOnboardingGuide by remember { mutableStateOf(false) }
 
     LaunchedEffect(authState.sessionState, authState.isVerifiedAdmin, currentRoute, deepLinkRoute) {
         when (authState.sessionState) {
             AuthSessionState.LOADING -> Unit
             AuthSessionState.UNAUTHENTICATED -> {
                 showAdminMenu = false
+                showSubscriberMenu = false
                 val allowedRoutes = setOf(
                     NitroRoutes.PORTAL,
                     NitroRoutes.AUTH_LOGIN,
@@ -179,6 +185,7 @@ fun AppNavGraph(
             }
             AuthSessionState.UNVERIFIED -> {
                 showAdminMenu = false
+                showSubscriberMenu = false
                 val allowedRoutes = setOf(
                     NitroRoutes.PORTAL,
                     NitroRoutes.AUTH_VERIFY_EMAIL
@@ -279,9 +286,32 @@ fun AppNavGraph(
                     }
                 }
             },
+            onOpenGuide = {
+                showAdminMenu = false
+                showManualOnboardingGuide = true
+            },
             onSignOut = {
                 showAdminMenu = false
                 authViewModel.signOut()
+            }
+        )
+    }
+
+    val subscriberMenuComposable: @Composable () -> Unit = {
+        NitroSubscriberDropdownMenu(
+            expanded = showSubscriberMenu,
+            onDismiss = { showSubscriberMenu = false },
+            onOpenGuide = {
+                showSubscriberMenu = false
+                showManualOnboardingGuide = true
+            },
+            onOpenApps = {
+                showSubscriberMenu = false
+                navController.navigate(NitroRoutes.APPS)
+            },
+            onOpenUsageAnalytics = {
+                showSubscriberMenu = false
+                navController.navigate(NitroRoutes.USAGE_ANALYTICS)
             }
         )
     }
@@ -566,6 +596,12 @@ fun AppNavGraph(
                         null
                     },
                     adminMenuContent = if (authState.isVerifiedAdmin) adminMenuComposable else null,
+                    onOpenSubscriberMenu = if (isVerified && !authState.isVerifiedAdmin) {
+                        { showSubscriberMenu = true }
+                    } else {
+                        null
+                    },
+                    subscriberMenuContent = if (isVerified && !authState.isVerifiedAdmin) subscriberMenuComposable else null,
                     onOpenApps = { navController.navigate(NitroRoutes.APPS) },
                     onOpenUsageAnalytics = { navController.navigate(NitroRoutes.USAGE_ANALYTICS) },
                     onOpenVoucherVault = { navController.navigate(NitroRoutes.VOUCHER_VAULT) },
@@ -758,6 +794,22 @@ fun AppNavGraph(
                 )
             }
         }
+
+        if (showManualOnboardingGuide || authState.shouldShowFirstTimeOnboarding) {
+            val isFirstWelcome = authState.shouldShowFirstTimeOnboarding && !showManualOnboardingGuide
+            NitroOnboardingGuideDialog(
+                isFirstTimeWelcome = isFirstWelcome,
+                userName = authState.firstTimeWelcomeName.ifBlank {
+                    authState.currentUserProfile?.fullName.orEmpty()
+                },
+                onDismiss = {
+                    showManualOnboardingGuide = false
+                    if (authState.shouldShowFirstTimeOnboarding) {
+                        authViewModel.dismissFirstTimeOnboarding()
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -910,12 +962,88 @@ private fun NitroGuestLoginBottomBar(
 
 
 @Composable
+private fun NitroSubscriberDropdownMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenApps: () -> Unit,
+    onOpenUsageAnalytics: () -> Unit
+) {
+    val colors = LocalNitroColors.current
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = if (colors.isDark) Color(0xFF0A101E) else Color.White
+    ) {
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "تعليمات",
+                    color = colors.cyan,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Black
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = colors.cyan,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            onClick = onOpenGuide
+        )
+        HorizontalDivider(color = colors.divider)
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "تطبيقات الشبكة",
+                    color = colors.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Smartphone,
+                    contentDescription = null,
+                    tint = colors.gold,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            onClick = onOpenApps
+        )
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "تحليلات الاستهلاك",
+                    color = colors.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.DataUsage,
+                    contentDescription = null,
+                    tint = colors.cyan,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            onClick = onOpenUsageAnalytics
+        )
+    }
+}
+
+@Composable
 private fun NitroAdminDropdownMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     adminEmail: String,
     currentRoute: String?,
     onOpenProfile: () -> Unit,
+    onOpenGuide: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val colors = LocalNitroColors.current
@@ -971,6 +1099,26 @@ private fun NitroAdminDropdownMenu(
                 )
             },
             onClick = onOpenProfile
+        )
+
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "تعليمات",
+                    color = colors.cyan,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = colors.cyan,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            onClick = onOpenGuide
         )
 
         HorizontalDivider(color = colors.divider)

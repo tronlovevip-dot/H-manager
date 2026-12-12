@@ -50,5 +50,9 @@ data class AuthUiState(
 
     // Customer Gift Box («صندوق الهدايا»)
     val customerGifts: List<UserMyPrizeRecord> = emptyList(),
-    val visibleGiftsCount: Int = 0
+    val visibleGiftsCount: Int = 0,
+
+    // First-Time Welcome Onboarding Guide
+    val shouldShowFirstTimeOnboarding: Boolean = false,
+    val firstTimeWelcomeName: String = ""
 )

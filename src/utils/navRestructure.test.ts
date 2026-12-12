@@ -185,7 +185,9 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(utilityFooter.includes('<CyberEngineerSignature'));
   assert.ok(!utilityFooter.includes('mt-signature-emblem'));
   assert.ok(!utilityFooter.includes('mtSigMGrad'));
-  assert.ok(cyberSignature.includes('Developed by'));
+  assert.ok(!cyberSignature.includes('Developed by'));
+  assert.ok(cyberSignature.includes('Eng.MT / م. محمد طه'));
+  assert.ok(cyberSignature.includes('مصمم التطبيق / مبرمج الشبكات'));
   assert.ok(cyberSignature.includes('cyber-sig-laser'));
   assert.ok(hudThemeCss.includes('--mt-sig-name-grad'));
   assert.ok(hudThemeCss.includes('.dark {'));

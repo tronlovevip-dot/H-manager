@@ -130,8 +130,8 @@ object DefaultHotspotConfig {
         tryCount = 10,
         blockTimeMinutes = 2,
         showPasswordField = false,
-        developerName = "MOHAMMED TAHA",
-        developerArabicName = "محمد طه",
+        developerName = "Eng.MT / م. محمد طه",
+        developerArabicName = "م. محمد طه",
         apps = listOf(
             NitroAppItem(
                 id = "5g-nitro",

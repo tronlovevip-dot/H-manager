@@ -10,11 +10,26 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CellTower
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,6 +71,22 @@ import kotlin.math.sin
  * quantum cipher decode sweep, 4-corner reticle, chromatic RGB micro-glitch echoes,
  * radial plasma wavefront bloom, ionized sparks, laser scan beam, and inward-pulsing wings.
  */
+private const val DEFAULT_SIGNATURE_NAME = "Eng.MT / م. محمد طه"
+private const val DEFAULT_SIGNATURE_ROLE = "مصمم التطبيق / مبرمج الشبكات"
+
+private fun normalizeSignatureName(raw: String): String {
+    val trimmed = raw.trim()
+    return if (trimmed.isEmpty() || trimmed.equals("MOHAMMED TAHA", ignoreCase = true)) {
+        DEFAULT_SIGNATURE_NAME
+    } else {
+        trimmed
+    }
+}
+
+private fun containsArabic(text: String): Boolean =
+    text.any { it in '\u0600'..'\u06FF' }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CyberEngineerSignature(
     developerName: String,
@@ -63,7 +94,23 @@ fun CyberEngineerSignature(
 ) {
     val colors = LocalNitroColors.current
     val cleanName = remember(developerName) {
-        developerName.trim().ifEmpty { "MOHAMMED TAHA" }
+        normalizeSignatureName(developerName)
+    }
+    val (latinPart, arabicPart) = remember(cleanName) {
+        val slashIdx = cleanName.indexOf('/')
+        if (slashIdx > 0 && containsArabic(cleanName.substring(slashIdx + 1))) {
+            val left = cleanName.substring(0, slashIdx).trim()
+            val right = cleanName.substring(slashIdx + 1).trim()
+            if (left.isNotEmpty() && !containsArabic(left) && right.isNotEmpty()) {
+                left to right
+            } else {
+                "" to cleanName
+            }
+        } else if (containsArabic(cleanName)) {
+            "" to cleanName
+        } else {
+            cleanName to ""
+        }
     }
 
     var sweepProgress by remember { mutableFloatStateOf(-1f) }
@@ -129,8 +176,9 @@ fun CyberEngineerSignature(
         label = "glitchPhase"
     )
 
-    val frame = remember(cleanName, sweepProgress, stepTick) {
-        CyberSignatureMath.computeCyberDecodeFrame(cleanName, sweepProgress, stepTick)
+    val decodeTarget = latinPart.ifEmpty { cleanName }
+    val frame = remember(decodeTarget, sweepProgress, stepTick) {
+        CyberSignatureMath.computeCyberDecodeFrame(decodeTarget, sweepProgress, stepTick)
     }
 
     val isGlitchBurst = glitchPhase in 0.82f..0.89f || glitchPhase in 0.93f..0.965f
@@ -144,225 +192,313 @@ fun CyberEngineerSignature(
         start = Offset(x = -260f + plasmaShift * 520f, y = 0f),
         end = Offset(x = 120f + plasmaShift * 520f, y = 42f)
     )
+    val isArabicEnergized = frame.isSweeping && frame.beamProgress in 0.42f..0.96f
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp)
-                .semantics { contentDescription = "Developed by $cleanName" }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { manualTrigger += 1 }
-                ),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Left animated signal conduit wing
-            Box(
-                modifier = Modifier
-                    .width(26.dp)
-                    .padding(end = 6.dp)
-                    .drawBehind {
-                        drawLine(
-                            brush = Brush.horizontalGradient(listOf(Color.Transparent, cyanColor.copy(alpha = 0.45f))),
-                            start = Offset(0f, size.height / 2f),
-                            end = Offset(size.width, size.height / 2f),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-            )
-
-            Text(
-                text = "Developed by",
-                color = colors.textMuted,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.8.sp,
-                modifier = Modifier.padding(end = 7.dp)
-            )
-
-            Box(
-                modifier = Modifier
-                    .drawWithContent {
-                        // Ambient radial hologram aura
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    cyanColor.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
-                                    violetColor.copy(alpha = if (colors.isDark) 0.08f else 0.05f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width / 2f, size.height / 2f),
-                                radius = size.width * 0.65f
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .semantics { contentDescription = "$cleanName — $DEFAULT_SIGNATURE_ROLE" }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { manualTrigger += 1 }
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Left animated signal conduit wing
+                Box(
+                    modifier = Modifier
+                        .width(26.dp)
+                        .padding(end = 6.dp)
+                        .drawBehind {
+                            drawLine(
+                                brush = Brush.horizontalGradient(listOf(Color.Transparent, cyanColor.copy(alpha = 0.45f))),
+                                start = Offset(0f, size.height / 2f),
+                                end = Offset(size.width, size.height / 2f),
+                                strokeWidth = 1.dp.toPx()
                             )
-                        )
+                        }
+                )
 
-                        // Moving plasma bloom tracking the laser head
-                        if (frame.isSweeping) {
-                            val beamX = (size.width * frame.beamProgress).coerceIn(0f, size.width)
-                            drawCircle(
+                Box(
+                    modifier = Modifier
+                        .drawWithContent {
+                            // Ambient radial hologram aura
+                            drawRect(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        cyanColor.copy(alpha = if (colors.isDark) 0.48f else 0.28f),
-                                        violetColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                        cyanColor.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                                        violetColor.copy(alpha = if (colors.isDark) 0.08f else 0.05f),
                                         Color.Transparent
                                     ),
-                                    center = Offset(beamX, size.height / 2f),
-                                    radius = 28.dp.toPx()
-                                ),
-                                radius = 28.dp.toPx(),
-                                center = Offset(beamX, size.height / 2f)
+                                    center = Offset(size.width / 2f, size.height / 2f),
+                                    radius = size.width * 0.65f
+                                )
                             )
-                        }
 
-                        drawContent()
+                            // Moving plasma bloom tracking the laser head
+                            if (frame.isSweeping) {
+                                val beamX = (size.width * frame.beamProgress).coerceIn(0f, size.width)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            cyanColor.copy(alpha = if (colors.isDark) 0.48f else 0.28f),
+                                            violetColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(beamX, size.height / 2f),
+                                        radius = 28.dp.toPx()
+                                    ),
+                                    radius = 28.dp.toPx(),
+                                    center = Offset(beamX, size.height / 2f)
+                                )
+                            }
 
-                        // 4-Corner Tactical Reticle Lock (Cyan TL/BR + Violet TR/BL)
-                        val bracketLen = 6.5.dp.toPx()
-                        val stroke = 1.4.dp.toPx()
-                        val cyanBracket = cyanColor.copy(alpha = 0.68f)
-                        val violetBracket = violetColor.copy(alpha = 0.62f)
-                        drawLine(cyanBracket, Offset(0f, 0f), Offset(bracketLen, 0f), stroke)
-                        drawLine(cyanBracket, Offset(0f, 0f), Offset(0f, bracketLen), stroke)
-                        drawLine(violetBracket, Offset(size.width - bracketLen, 0f), Offset(size.width, 0f), stroke)
-                        drawLine(violetBracket, Offset(size.width, 0f), Offset(size.width, bracketLen), stroke)
-                        drawLine(violetBracket, Offset(0f, size.height - 2.dp.toPx()), Offset(bracketLen, size.height - 2.dp.toPx()), stroke)
-                        drawLine(violetBracket, Offset(0f, size.height - 2.dp.toPx() - bracketLen), Offset(0f, size.height - 2.dp.toPx()), stroke)
-                        drawLine(cyanBracket, Offset(size.width - bracketLen, size.height - 2.dp.toPx()), Offset(size.width, size.height - 2.dp.toPx()), stroke)
-                        drawLine(cyanBracket, Offset(size.width, size.height - 2.dp.toPx() - bracketLen), Offset(size.width, size.height - 2.dp.toPx()), stroke)
+                            drawContent()
 
-                        // Bottom neural signal trace + traveling energy packet
-                        val traceY = size.height
-                        drawLine(
-                            color = cyanColor.copy(alpha = 0.20f),
-                            start = Offset(4.dp.toPx(), traceY),
-                            end = Offset(size.width - 4.dp.toPx(), traceY),
-                            strokeWidth = 1.4.dp.toPx()
-                        )
-                        val packetCenter = size.width * tracePacket
-                        val packetHalf = size.width * 0.24f
-                        drawLine(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Transparent, cyanColor, violetColor, Color.Transparent),
-                                startX = packetCenter - packetHalf,
-                                endX = packetCenter + packetHalf
-                            ),
-                            start = Offset((packetCenter - packetHalf).coerceAtLeast(0f), traceY),
-                            end = Offset((packetCenter + packetHalf).coerceAtMost(size.width), traceY),
-                            strokeWidth = 1.6.dp.toPx()
-                        )
+                            // 4-Corner Tactical Reticle Lock (Cyan TL/BR + Violet TR/BL)
+                            val bracketLen = 6.5.dp.toPx()
+                            val stroke = 1.4.dp.toPx()
+                            val cyanBracket = cyanColor.copy(alpha = 0.68f)
+                            val violetBracket = violetColor.copy(alpha = 0.62f)
+                            drawLine(cyanBracket, Offset(0f, 0f), Offset(bracketLen, 0f), stroke)
+                            drawLine(cyanBracket, Offset(0f, 0f), Offset(0f, bracketLen), stroke)
+                            drawLine(violetBracket, Offset(size.width - bracketLen, 0f), Offset(size.width, 0f), stroke)
+                            drawLine(violetBracket, Offset(size.width, 0f), Offset(size.width, bracketLen), stroke)
+                            drawLine(violetBracket, Offset(0f, size.height - 2.dp.toPx()), Offset(bracketLen, size.height - 2.dp.toPx()), stroke)
+                            drawLine(violetBracket, Offset(0f, size.height - 2.dp.toPx() - bracketLen), Offset(0f, size.height - 2.dp.toPx()), stroke)
+                            drawLine(cyanBracket, Offset(size.width - bracketLen, size.height - 2.dp.toPx()), Offset(size.width, size.height - 2.dp.toPx()), stroke)
+                            drawLine(cyanBracket, Offset(size.width, size.height - 2.dp.toPx() - bracketLen), Offset(size.width, size.height - 2.dp.toPx()), stroke)
 
-                        // Ionized cyber sparks trailing the laser wavefront
-                        frame.sparks.forEach { spark ->
-                            val sx = size.width * (spark.leftPct / 100f)
-                            val sy = (size.height / 2f) + spark.offsetY.dp.toPx()
-                            val sz = spark.sizeDp.dp.toPx()
-                            drawRect(
-                                color = cyanColor.copy(alpha = spark.opacity),
-                                topLeft = Offset(sx - sz / 2f, sy - sz / 2f),
-                                size = Size(sz, sz)
-                            )
-                        }
-
-                        // Vertical plasma laser beam locked to the cipher decode wavefront
-                        if (frame.isSweeping) {
-                            val beamX = (size.width * frame.beamProgress).coerceIn(0f, size.width)
+                            // Bottom neural signal trace + traveling energy packet
+                            val traceY = size.height
                             drawLine(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, cyanColor, hotColor, violetColor, Color.Transparent)
+                                color = cyanColor.copy(alpha = 0.20f),
+                                start = Offset(4.dp.toPx(), traceY),
+                                end = Offset(size.width - 4.dp.toPx(), traceY),
+                                strokeWidth = 1.4.dp.toPx()
+                            )
+                            val packetCenter = size.width * tracePacket
+                            val packetHalf = size.width * 0.24f
+                            drawLine(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, cyanColor, violetColor, Color.Transparent),
+                                    startX = packetCenter - packetHalf,
+                                    endX = packetCenter + packetHalf
                                 ),
-                                start = Offset(beamX, 0f),
-                                end = Offset(beamX, size.height - 1.dp.toPx()),
-                                strokeWidth = 2.dp.toPx()
+                                start = Offset((packetCenter - packetHalf).coerceAtLeast(0f), traceY),
+                                end = Offset((packetCenter + packetHalf).coerceAtMost(size.width), traceY),
+                                strokeWidth = 1.6.dp.toPx()
+                            )
+
+                            // Ionized cyber sparks trailing the laser wavefront
+                            frame.sparks.forEach { spark ->
+                                val sx = size.width * (spark.leftPct / 100f)
+                                val sy = (size.height / 2f) + spark.offsetY.dp.toPx()
+                                val sz = spark.sizeDp.dp.toPx()
+                                drawRect(
+                                    color = cyanColor.copy(alpha = spark.opacity),
+                                    topLeft = Offset(sx - sz / 2f, sy - sz / 2f),
+                                    size = Size(sz, sz)
+                                )
+                            }
+
+                            // Vertical plasma laser beam locked to the cipher decode wavefront
+                            if (frame.isSweeping) {
+                                val beamX = (size.width * frame.beamProgress).coerceIn(0f, size.width)
+                                drawLine(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, cyanColor, hotColor, violetColor, Color.Transparent)
+                                    ),
+                                    start = Offset(beamX, 0f),
+                                    end = Offset(beamX, size.height - 1.dp.toPx()),
+                                    strokeWidth = 2.dp.toPx()
+                                )
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (latinPart.isNotEmpty()) {
+                            frame.cells.forEachIndexed { idx, cell ->
+                                if (cell.isSpace) {
+                                    Text(
+                                        text = " ",
+                                        style = TextStyle(fontSize = 12.5.sp, fontFamily = FontFamily.Monospace)
+                                    )
+                                } else {
+                                    val floatPx = (sin(kineticPhase - idx * 0.45f) * 2.4f).roundToInt()
+                                    Box(
+                                        modifier = Modifier.offset { IntOffset(0, floatPx) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isGlitchBurst) {
+                                            Text(
+                                                text = cell.displayChar.toString(),
+                                                style = TextStyle(
+                                                    color = cyanColor.copy(alpha = 0.65f),
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFamily = FontFamily.Monospace
+                                                ),
+                                                modifier = Modifier.offset(x = (-1.6).dp)
+                                            )
+                                            Text(
+                                                text = cell.displayChar.toString(),
+                                                style = TextStyle(
+                                                    color = violetColor.copy(alpha = 0.60f),
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFamily = FontFamily.Monospace
+                                                ),
+                                                modifier = Modifier.offset(x = 1.6.dp)
+                                            )
+                                        }
+
+                                        val glyphStyle = when (cell.phase) {
+                                            CyberCellPhase.DECODING -> TextStyle(
+                                                color = cyanColor,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                            CyberCellPhase.ENERGIZED -> TextStyle(
+                                                color = hotColor,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                            CyberCellPhase.SETTLED -> TextStyle(
+                                                brush = plasmaBrush,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        }
+
+                                        Text(
+                                            text = cell.displayChar.toString(),
+                                            style = glyphStyle,
+                                            modifier = Modifier.padding(horizontal = 0.6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (latinPart.isNotEmpty() && arabicPart.isNotEmpty()) {
+                            Text(
+                                text = " / ",
+                                style = TextStyle(
+                                    color = cyanColor.copy(alpha = 0.72f),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             )
                         }
-                    }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    frame.cells.forEachIndexed { idx, cell ->
-                        if (cell.isSpace) {
-                            Text(
-                                text = " ",
-                                style = TextStyle(fontSize = 12.5.sp, fontFamily = FontFamily.Monospace)
-                            )
-                        } else {
-                            val floatPx = (sin(kineticPhase - idx * 0.45f) * 2.4f).roundToInt()
-                            Box(
-                                modifier = Modifier.offset { IntOffset(0, floatPx) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isGlitchBurst) {
-                                    Text(
-                                        text = cell.displayChar.toString(),
-                                        style = TextStyle(
-                                            color = cyanColor.copy(alpha = 0.65f),
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontFamily = FontFamily.Monospace
-                                        ),
-                                        modifier = Modifier.offset(x = (-1.6).dp)
-                                    )
-                                    Text(
-                                        text = cell.displayChar.toString(),
-                                        style = TextStyle(
-                                            color = violetColor.copy(alpha = 0.60f),
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontFamily = FontFamily.Monospace
-                                        ),
-                                        modifier = Modifier.offset(x = 1.6.dp)
-                                    )
-                                }
 
-                                val glyphStyle = when (cell.phase) {
-                                    CyberCellPhase.DECODING -> TextStyle(
-                                        color = cyanColor,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                    CyberCellPhase.ENERGIZED -> TextStyle(
-                                        color = hotColor,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Black,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                    CyberCellPhase.SETTLED -> TextStyle(
-                                        brush = plasmaBrush,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                }
-
+                        if (arabicPart.isNotEmpty()) {
+                            val arabicFloatPx = (sin(kineticPhase) * 1.6f).roundToInt()
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
-                                    text = cell.displayChar.toString(),
-                                    style = glyphStyle,
-                                    modifier = Modifier.padding(horizontal = 0.8.dp)
+                                    text = arabicPart,
+                                    style = if (isArabicEnergized) {
+                                        TextStyle(
+                                            color = hotColor,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    } else {
+                                        TextStyle(
+                                            brush = plasmaBrush,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    },
+                                    modifier = Modifier.offset { IntOffset(0, arabicFloatPx) }
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            // Right animated signal conduit wing
-            Box(
+                // Right animated signal conduit wing
+                Box(
+                    modifier = Modifier
+                        .width(26.dp)
+                        .padding(start = 6.dp)
+                        .drawBehind {
+                            drawLine(
+                                brush = Brush.horizontalGradient(listOf(cyanColor.copy(alpha = 0.45f), Color.Transparent)),
+                                start = Offset(0f, size.height / 2f),
+                                end = Offset(size.width, size.height / 2f),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                        }
+                )
+            }
+        }
+
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Text(
+                text = DEFAULT_SIGNATURE_ROLE,
+                color = colors.textMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        val techItems = remember(colors.isDark) {
+            listOf(
+                Triple("HTML", Icons.Rounded.Code, if (colors.isDark) Color(0xFFFB923C) else Color(0xFFEA580C)),
+                Triple("Kotlin", Icons.Rounded.Bolt, if (colors.isDark) Color(0xFFC084FC) else Color(0xFF7C3AED)),
+                Triple("Network", Icons.Rounded.CellTower, if (colors.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)),
+                Triple("Android", Icons.Rounded.Android, if (colors.isDark) Color(0xFF4ADE80) else Color(0xFF16A34A)),
+                Triple("Python", Icons.Rounded.Terminal, if (colors.isDark) Color(0xFFFACC15) else Color(0xFFCA8A04)),
+                Triple("MikroTik", Icons.Rounded.Router, if (colors.isDark) Color(0xFF22D3EE) else Color(0xFF0891B2)),
+                Triple("Graphics", Icons.Rounded.AutoAwesome, if (colors.isDark) Color(0xFFF472B6) else Color(0xFFDB2777)),
+                Triple("3D CGI", Icons.Rounded.Layers, if (colors.isDark) Color(0xFF818CF8) else Color(0xFF4F46E5)),
+                Triple("Montage", Icons.Rounded.Movie, if (colors.isDark) Color(0xFFFB7185) else Color(0xFFE11D48))
+            )
+        }
+
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            FlowRow(
                 modifier = Modifier
-                    .width(26.dp)
-                    .padding(start = 6.dp)
-                    .drawBehind {
-                        drawLine(
-                            brush = Brush.horizontalGradient(listOf(cyanColor.copy(alpha = 0.45f), Color.Transparent)),
-                            start = Offset(0f, size.height / 2f),
-                            end = Offset(size.width, size.height / 2f),
-                            strokeWidth = 1.dp.toPx()
+                    .fillMaxWidth()
+                    .padding(top = 1.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                techItems.forEach { (label, icon, tint) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = tint.copy(alpha = 0.90f),
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = label,
+                            color = colors.textMuted.copy(alpha = 0.88f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
                         )
                     }
-            )
+                }
+            }
         }
     }
 }

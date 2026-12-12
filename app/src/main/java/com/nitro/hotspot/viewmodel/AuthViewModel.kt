@@ -54,6 +54,9 @@ class AuthViewModel(
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private var cooldownJob: Job? = null
+    private val onboardingPrefs by lazy {
+        appContext.getSharedPreferences("nitro_onboarding_prefs", Context.MODE_PRIVATE)
+    }
 
     init {
         viewModelScope.launch {
@@ -298,17 +301,42 @@ class AuthViewModel(
             when (result) {
                 is AuthActionResult.Success -> {
                     startResendCooldown(60)
+                    val welcomeName = snapshot.registerFullName.trim()
+                    val accountKey = snapshot.registerEmail.trim().lowercase()
+                    val alreadySeen = onboardingPrefs.getBoolean("seen_$accountKey", false)
+                    if (!alreadySeen) {
+                        onboardingPrefs.edit().putBoolean("pending_$accountKey", true).apply()
+                    }
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
                             registerPassword = "",
-                            infoMessage = result.message
+                            infoMessage = result.message,
+                            shouldShowFirstTimeOnboarding = !alreadySeen,
+                            firstTimeWelcomeName = welcomeName
                         )
                     }
                 }
                 is AuthActionResult.Failure -> applyFailure(result)
             }
         }
+    }
+
+    fun dismissFirstTimeOnboarding() {
+        val snapshot = _uiState.value
+        val accountKey = snapshot.currentUserProfile?.email
+            ?.trim()
+            ?.lowercase()
+            ?.takeIf { it.isNotEmpty() }
+            ?: snapshot.verifiedAccountEmail.trim().lowercase().takeIf { it.isNotEmpty() }
+            ?: snapshot.registerEmail.trim().lowercase()
+        if (accountKey.isNotEmpty()) {
+            onboardingPrefs.edit()
+                .putBoolean("seen_$accountKey", true)
+                .remove("pending_$accountKey")
+                .apply()
+        }
+        _uiState.update { it.copy(shouldShowFirstTimeOnboarding = false) }
     }
 
     fun checkEmailVerification() {

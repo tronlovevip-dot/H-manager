@@ -1461,9 +1461,10 @@
 .cyber-sig-stage {
   position: relative;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.24rem;
   min-height: 40px;
   padding: 0.22rem 0.36rem;
   background: transparent;
@@ -1474,7 +1475,7 @@
 
 .cyber-sig-compact {
   min-height: 28px;
-  gap: 0.35rem;
+  gap: 0.14rem;
   padding: 0.1rem 0.2rem;
 }
 
@@ -1482,19 +1483,71 @@
   transform: scale(0.985);
 }
 
-.cyber-sig-lead {
+.cyber-sig-role {
   color: var(--mt-sig-lead);
   font-family: var(--font-body);
   font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.35;
+  white-space: nowrap;
+  opacity: 0.92;
+}
+
+.cyber-sig-tech-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22rem 0.34rem;
+  margin-top: 0.05rem;
+  max-width: 100%;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  color: var(--mt-sig-lead);
+  opacity: 0.84;
+}
+
+.cyber-sig-tech-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
   white-space: nowrap;
 }
 
-.cyber-sig-compact .cyber-sig-lead {
-  font-size: 9px;
+.cyber-sig-tech-icon {
+  width: 10.5px;
+  height: 10.5px;
+  flex-shrink: 0;
 }
+
+.cyber-sig-tech-dot {
+  opacity: 0.42;
+  font-weight: 700;
+}
+
+.cyber-sig-tech-html .cyber-sig-tech-icon { color: #ea580c; }
+.cyber-sig-tech-kotlin .cyber-sig-tech-icon { color: #7c3aed; }
+.cyber-sig-tech-network .cyber-sig-tech-icon { color: #0284c7; }
+.cyber-sig-tech-android .cyber-sig-tech-icon { color: #16a34a; }
+.cyber-sig-tech-python .cyber-sig-tech-icon { color: #ca8a04; }
+.cyber-sig-tech-mikrotik .cyber-sig-tech-icon { color: #0891b2; }
+.cyber-sig-tech-graphics .cyber-sig-tech-icon { color: #db2777; }
+.cyber-sig-tech-cgi3d .cyber-sig-tech-icon { color: #4f46e5; }
+.cyber-sig-tech-montage .cyber-sig-tech-icon { color: #e11d48; }
+
+.dark .cyber-sig-tech-html .cyber-sig-tech-icon { color: #fb923c; }
+.dark .cyber-sig-tech-kotlin .cyber-sig-tech-icon { color: #c084fc; }
+.dark .cyber-sig-tech-network .cyber-sig-tech-icon { color: #38bdf8; }
+.dark .cyber-sig-tech-android .cyber-sig-tech-icon { color: #4ade80; }
+.dark .cyber-sig-tech-python .cyber-sig-tech-icon { color: #facc15; }
+.dark .cyber-sig-tech-mikrotik .cyber-sig-tech-icon { color: #22d3ee; }
+.dark .cyber-sig-tech-graphics .cyber-sig-tech-icon { color: #f472b6; }
+.dark .cyber-sig-tech-cgi3d .cyber-sig-tech-icon { color: #818cf8; }
+.dark .cyber-sig-tech-montage .cyber-sig-tech-icon { color: #fb7185; }
 
 .cyber-sig-holo-wrap {
   position: relative;
@@ -1617,6 +1670,36 @@
 .cyber-sig-space {
   display: inline-block;
   width: 0.48em;
+}
+
+.cyber-sig-divider {
+  display: inline-block;
+  margin: 0 0.38em;
+  color: var(--cyber-sig-cyan);
+  opacity: 0.72;
+  font-weight: 700;
+}
+
+.cyber-sig-arabic-run {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-body);
+  font-weight: 800;
+  letter-spacing: 0;
+  background-image: var(--mt-sig-name-grad);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    cyberPlasmaFlow 4.2s linear infinite,
+    cyberKineticFloat 2.8s ease-in-out infinite;
+  transition: filter 120ms ease, transform 120ms ease;
+}
+
+.cyber-sig-arabic-energized {
+  filter: drop-shadow(0 0 8px var(--cyber-sig-energized-glow));
+  transform: translate3d(0, -0.5px, 0) scale(1.03);
 }
 
 .cyber-sig-glyph {

@@ -172,6 +172,12 @@ import {
   UtilitySideDrawer,
   UtilitySideDrawerTrigger,
 } from './portal/UtilitySideDrawer';
+import {
+  hasSeenAccountOnboarding,
+  isAccountOnboardingPending,
+  markAccountOnboardingPending,
+  markAccountOnboardingSeen,
+} from '../utils/onboardingLogic';
 import { LiveSessionTelemetry } from './portal/LiveSessionTelemetry';
 import type { BottomSheetKind } from './portal/InfoBottomSheets';
 import { BottomNavBar } from './portal/BottomNavBar';
@@ -238,6 +244,11 @@ const AdDisplayOverlay = lazy(() =>
     default: m.AdDisplayOverlay,
   }))
 );
+const OnboardingGuideModal = lazy(() =>
+  import('./portal/OnboardingGuideModal').then((m) => ({
+    default: m.OnboardingGuideModal,
+  }))
+);
 
 function SectionLoadingFallback({ label = 'جاري التحميل...' }: { label?: string }) {
   return (
@@ -301,6 +312,10 @@ export function PortalPreview({
   const [activeSheet, setActiveSheet] = useState<BottomSheetKind>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [sideDrawerOpen, setSideDrawerOpen] = useState(false);
+  const [onboardingGuideOpen, setOnboardingGuideOpen] = useState(false);
+  const [onboardingIsFirstTime, setOnboardingIsFirstTime] = useState(false);
+  const [onboardingTargetUid, setOnboardingTargetUid] = useState('');
+  const [onboardingTargetName, setOnboardingTargetName] = useState('');
   const [sliderHidden, setSliderHidden] = useState(false);
   const [usagePeriod, setUsagePeriod] = useState<UsagePeriodFilter>('daily');
   const [appUsagePeriod, setAppUsagePeriod] = useState<AppUsagePeriod>('today');
@@ -358,6 +373,52 @@ export function PortalPreview({
     needsGoogleProfileCompletion,
     localActorUid,
   } = useAuthDomain({ onBriefNotice: showBriefNotice });
+
+  const openOnboardingGuide = useCallback(
+    (opts?: { firstTime?: boolean; uid?: string; userName?: string }) => {
+      setOnboardingIsFirstTime(Boolean(opts?.firstTime));
+      setOnboardingTargetUid(opts?.uid ?? firebaseUser?.uid ?? '');
+      setOnboardingTargetName(
+        opts?.userName ?? userProfile?.fullName ?? ''
+      );
+      setOnboardingGuideOpen(true);
+    },
+    [firebaseUser?.uid, userProfile?.fullName]
+  );
+
+  const closeOnboardingGuide = useCallback(() => {
+    const uidToMark = onboardingTargetUid || firebaseUser?.uid || '';
+    if (uidToMark) {
+      markAccountOnboardingSeen(uidToMark);
+    }
+    setOnboardingGuideOpen(false);
+    setOnboardingIsFirstTime(false);
+  }, [onboardingTargetUid, firebaseUser?.uid]);
+
+  useEffect(() => {
+    if (
+      !isVerifiedSession ||
+      isCloudAdmin ||
+      !firebaseUser?.uid ||
+      onboardingGuideOpen
+    ) {
+      return;
+    }
+    if (isAccountOnboardingPending(firebaseUser.uid)) {
+      openOnboardingGuide({
+        firstTime: true,
+        uid: firebaseUser.uid,
+        userName: userProfile?.fullName ?? '',
+      });
+    }
+  }, [
+    isVerifiedSession,
+    isCloudAdmin,
+    firebaseUser?.uid,
+    userProfile?.fullName,
+    onboardingGuideOpen,
+    openOnboardingGuide,
+  ]);
 
   const [sessionVoucherSnapshot, setSessionVoucherSnapshot] = useState('');
 
@@ -1693,13 +1754,32 @@ export function PortalPreview({
                 isVoucherLoggedIn={session.loggedIn}
                 onVoucherLogout={handleVoucherLogout}
                 onLogin={loginUserAccount}
-                onRegister={registerUserAccount}
+                onRegister={async (params) => {
+                  const res = await registerUserAccount(params);
+                  if (res.ok) {
+                    markAccountOnboardingPending(res.uid);
+                    openOnboardingGuide({
+                      firstTime: true,
+                      uid: res.uid,
+                      userName: params.fullName.trim(),
+                    });
+                  }
+                  return res;
+                }}
                 onGoogleLogin={loginWithGooglePopup}
                 needsProfileCompletion={needsGoogleProfileCompletion}
                 onCompleteGoogleProfile={async (params) => {
                   const res = await completeGoogleUserProfile(params);
                   if (!res.ok) return { ok: false as const, error: res.error };
                   setUserProfile(res.profile);
+                  if (!hasSeenAccountOnboarding(res.profile.uid)) {
+                    markAccountOnboardingPending(res.profile.uid);
+                    openOnboardingGuide({
+                      firstTime: true,
+                      uid: res.profile.uid,
+                      userName: res.profile.fullName,
+                    });
+                  }
                   return { ok: true as const };
                 }}
                 onSendPasswordReset={sendPasswordReset}
@@ -2154,6 +2234,9 @@ export function PortalPreview({
             setActiveRoute('profile');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          onOpenOnboardingGuide={() => {
+            openOnboardingGuide({ firstTime: false });
+          }}
           onLogout={async () => {
             await logoutAccount();
             setActiveRoute('home');
@@ -2161,6 +2244,17 @@ export function PortalPreview({
           adminEmail={firebaseUser?.email ?? userProfile?.email ?? ''}
           isAdmin={isCloudAdmin}
         />
+      )}
+
+      {onboardingGuideOpen && (
+        <Suspense fallback={null}>
+          <OnboardingGuideModal
+            open={onboardingGuideOpen}
+            onClose={closeOnboardingGuide}
+            isFirstTimeWelcome={onboardingIsFirstTime}
+            userName={onboardingTargetName || userProfile?.fullName || ''}
+          />
+        </Suspense>
       )}
 
       {activeSheet && (

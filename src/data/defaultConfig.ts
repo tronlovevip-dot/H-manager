@@ -123,8 +123,8 @@ export const DEFAULT_HOTSPOT_CONFIG: HotspotConfig = {
   tryCount: 10,
   blockTimeMinutes: 2,
   showPasswordField: false,
-  developerName: 'MOHAMMED TAHA',
-  developerArabicName: 'محمد طه',
+  developerName: 'Eng.MT / م. محمد طه',
+  developerArabicName: 'م. محمد طه',
   logoDataUrl: null,
   apps: [
     {

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Smartphone
@@ -60,6 +61,8 @@ fun HeaderStatusBar(
     onOpenApps: (() -> Unit)? = null,
     onOpenAdminMenu: (() -> Unit)? = null,
     adminMenuContent: (@Composable () -> Unit)? = null,
+    onOpenSubscriberMenu: (() -> Unit)? = null,
+    subscriberMenuContent: (@Composable () -> Unit)? = null,
     customerGreetingName: String? = null,
     isVoucherLoggedIn: Boolean = false,
     onVoucherLogout: (() -> Unit)? = null,
@@ -218,6 +221,60 @@ fun HeaderStatusBar(
                         }
                     }
                     adminMenuContent?.invoke()
+                }
+            } else if (onOpenSubscriberMenu != null) {
+                if (isVoucherLoggedIn && onVoucherLogout != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0x24EF4444),
+                        border = BorderStroke(1.dp, Color(0x70EF4444)),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                            .clickable {
+                                AndroidSystemBridge.triggerHaptic(context, HapticStyle.MEDIUM)
+                                onVoucherLogout()
+                            }
+                            .semantics { contentDescription = "خروج من الكرت" }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Logout,
+                                contentDescription = "خروج من الكرت",
+                                tint = Color(0xFFFCA5A5),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0x14FFFFFF),
+                        border = BorderStroke(1.dp, Color(0x3800F0FF)),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                            .clickable {
+                                AndroidSystemBridge.triggerHaptic(context, HapticStyle.LIGHT)
+                                onOpenSubscriberMenu()
+                            }
+                            .semantics { contentDescription = "القائمة المنسدلة" }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Layers,
+                                contentDescription = null,
+                                tint = NitroPalette.NeonCyan,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    subscriberMenuContent?.invoke()
                 }
             } else if (isVoucherLoggedIn && onVoucherLogout != null) {
                 Surface(

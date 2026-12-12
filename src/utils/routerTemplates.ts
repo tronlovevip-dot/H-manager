@@ -121,7 +121,7 @@ export function generateIndexHtml(config: HotspotConfig): string {
 
   html = html.replace(
     'data-value="MOHAMMED TAHA">MOHAMMED TAHA',
-    `data-value="${config.developerName || 'MOHAMMED TAHA'}">${config.developerName || 'MOHAMMED TAHA'}`
+    `data-value="${config.developerName || 'Eng.MT / م. محمد طه'}">${config.developerName || 'Eng.MT / م. محمد طه'}`
   );
 
   return html;

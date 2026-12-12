@@ -41,7 +41,7 @@ test('exported files contain zero comments, preserve developer credit, embed cyb
   }
 
   const indexFile = files.find((f) => f.path === 'index.html')!;
-  assert.ok(indexFile.content.includes('MOHAMMED TAHA'));
+  assert.ok(indexFile.content.includes('Eng.MT / م. محمد طه'));
   assert.ok(indexFile.content.includes('nitro-top-header'));
   assert.ok(indexFile.content.includes('id="nitroConnBadge"'));
   assert.ok(indexFile.content.includes('انقطع الاتصال'));
