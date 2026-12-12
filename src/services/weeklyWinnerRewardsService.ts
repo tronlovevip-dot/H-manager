@@ -1,0 +1,641 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
+import { saveLocalSupportMessage } from './localNitroDb';
+import type {
+  AdminCustomerRecord,
+  ChatMessage,
+  PublicWeeklyWinnerItem,
+  WeeklyPrizeCodeRecord,
+  WeeklyTopConsumerArchiveRecord,
+  WeeklyWinnerDeliveryRecord,
+  WeeklyWinnerRewardConfig,
+  WeeklyWinnerShowcaseConfig,
+} from '../types/nitroFeatures';
+import {
+  buildPublicWeeklyWinnerShowcase,
+  DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
+  DEFAULT_WEEKLY_GIFT_LABEL,
+  DEFAULT_WEEKLY_WINNER_REWARD_CONFIG,
+  DEFAULT_WEEKLY_WINNER_SHOWCASE,
+  maskWeeklyPrizeCode,
+  parseBulkWeeklyPrizeCodes,
+  planWeeklyWinnerPrizeAllocations,
+} from '../utils/weeklyWinnerRewardsLogic';
+
+const APP_SETTINGS_COLLECTION = 'app_settings';
+const SHOWCASE_DOC_ID = 'weekly_winner_showcase';
+const REWARD_CONFIG_DOC_ID = 'weekly_winner_reward_config';
+const PRIZE_CODES_COLLECTION = 'weekly_prize_codes';
+const DELIVERIES_COLLECTION = 'weekly_winner_deliveries';
+
+const LS_SHOWCASE_KEY = 'nitro_weekly_winner_showcase_v1';
+const LS_REWARD_CONFIG_KEY = 'nitro_weekly_winner_reward_config_v1';
+
+async function sha256Hex(input: string): Promise<string> {
+  const encoded = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function loadLocalWeeklyWinnerShowcase(): WeeklyWinnerShowcaseConfig {
+  try {
+    const raw = window.localStorage.getItem(LS_SHOWCASE_KEY);
+    if (!raw) return DEFAULT_WEEKLY_WINNER_SHOWCASE;
+    const parsed = JSON.parse(raw) as Partial<WeeklyWinnerShowcaseConfig>;
+    return {
+      isVisible: parsed.isVisible !== false,
+      weekId: typeof parsed.weekId === 'string' ? parsed.weekId : '',
+      startYmd: typeof parsed.startYmd === 'string' ? parsed.startYmd : '',
+      endYmd: typeof parsed.endYmd === 'string' ? parsed.endYmd : '',
+      isJointTie: Boolean(parsed.isJointTie),
+      winners: Array.isArray(parsed.winners)
+        ? parsed.winners
+            .filter((w) => w && typeof w.customerName === 'string')
+            .map((w) => ({
+              customerName: String(w.customerName).slice(0, 80),
+              totalBytes: Math.max(0, Number(w.totalBytes) || 0),
+            }))
+        : [],
+      updatedAtMillis: Number(parsed.updatedAtMillis) || 0,
+      updatedByUid:
+        typeof parsed.updatedByUid === 'string' ? parsed.updatedByUid : undefined,
+    };
+  } catch {
+    return DEFAULT_WEEKLY_WINNER_SHOWCASE;
+  }
+}
+
+function persistLocalWeeklyWinnerShowcase(cfg: WeeklyWinnerShowcaseConfig): void {
+  try {
+    window.localStorage.setItem(LS_SHOWCASE_KEY, JSON.stringify(cfg));
+  } catch {
+    // ignore storage quota failures
+  }
+}
+
+export function loadLocalWeeklyWinnerRewardConfig(): WeeklyWinnerRewardConfig {
+  try {
+    const raw = window.localStorage.getItem(LS_REWARD_CONFIG_KEY);
+    if (!raw) return DEFAULT_WEEKLY_WINNER_REWARD_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<WeeklyWinnerRewardConfig>;
+    return {
+      autoSendEnabled: Boolean(parsed.autoSendEnabled),
+      giftLabel:
+        typeof parsed.giftLabel === 'string' && parsed.giftLabel.trim()
+          ? parsed.giftLabel.trim()
+          : DEFAULT_WEEKLY_GIFT_LABEL,
+      messageTemplate:
+        typeof parsed.messageTemplate === 'string' && parsed.messageTemplate.trim()
+          ? parsed.messageTemplate.trim()
+          : DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
+      updatedAtMillis: Number(parsed.updatedAtMillis) || 0,
+      updatedByUid:
+        typeof parsed.updatedByUid === 'string' ? parsed.updatedByUid : undefined,
+    };
+  } catch {
+    return DEFAULT_WEEKLY_WINNER_REWARD_CONFIG;
+  }
+}
+
+function persistLocalWeeklyWinnerRewardConfig(cfg: WeeklyWinnerRewardConfig): void {
+  try {
+    window.localStorage.setItem(LS_REWARD_CONFIG_KEY, JSON.stringify(cfg));
+  } catch {
+    // ignore
+  }
+}
+
+function parseShowcaseDoc(
+  data: Record<string, unknown> | undefined
+): WeeklyWinnerShowcaseConfig {
+  if (!data) return DEFAULT_WEEKLY_WINNER_SHOWCASE;
+  let winners: PublicWeeklyWinnerItem[] = [];
+  if (typeof data.winners_json === 'string') {
+    try {
+      const arr = JSON.parse(data.winners_json) as unknown;
+      if (Array.isArray(arr)) {
+        winners = arr
+          .filter(
+            (x): x is { customerName: string; totalBytes?: number } =>
+              Boolean(x) && typeof (x as { customerName?: unknown }).customerName === 'string'
+          )
+          .map((w) => ({
+            customerName: String(w.customerName).slice(0, 80),
+            totalBytes: Math.max(0, Math.round(Number(w.totalBytes) || 0)),
+          }));
+      }
+    } catch {
+      winners = [];
+    }
+  }
+  const updatedAtObj = data.updated_at as { toMillis?: () => number } | undefined;
+  return {
+    isVisible: data.is_visible !== false,
+    weekId: typeof data.week_id === 'string' ? data.week_id : '',
+    startYmd: typeof data.start_ymd === 'string' ? data.start_ymd : '',
+    endYmd: typeof data.end_ymd === 'string' ? data.end_ymd : '',
+    isJointTie: Boolean(data.is_joint_tie),
+    winners,
+    updatedAtMillis:
+      typeof updatedAtObj?.toMillis === 'function' ? updatedAtObj.toMillis() : Date.now(),
+    updatedByUid:
+      typeof data.updated_by_uid === 'string' ? data.updated_by_uid : undefined,
+  };
+}
+
+/**
+ * Public real-time subscription to the Home screen Weekly Winner showcase doc.
+ * Safe for guests and logged-in subscribers (contains zero PII or voucher codes).
+ */
+export function subscribeWeeklyWinnerShowcase(
+  onUpdate: (showcase: WeeklyWinnerShowcaseConfig) => void
+): Unsubscribe {
+  onUpdate(loadLocalWeeklyWinnerShowcase());
+  const ref = doc(db, APP_SETTINGS_COLLECTION, SHOWCASE_DOC_ID);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(DEFAULT_WEEKLY_WINNER_SHOWCASE);
+        return;
+      }
+      const parsed = parseShowcaseDoc(snap.data() as Record<string, unknown>);
+      persistLocalWeeklyWinnerShowcase(parsed);
+      onUpdate(parsed);
+    },
+    () => {
+      // Non-fatal on offline/guest preview; keeps cached value cleanly
+    }
+  );
+}
+
+export async function saveWeeklyWinnerShowcase(params: {
+  latestFinalizedArchive: WeeklyTopConsumerArchiveRecord | null;
+  isVisible: boolean;
+  adminUid: string;
+}): Promise<WeeklyWinnerShowcaseConfig> {
+  const actorUid = params.adminUid || auth.currentUser?.uid || 'mt-admin';
+  const next = buildPublicWeeklyWinnerShowcase({
+    latestFinalizedArchive: params.latestFinalizedArchive,
+    isVisible: params.isVisible,
+    actorUid,
+    nowMillis: Date.now(),
+  });
+  persistLocalWeeklyWinnerShowcase(next);
+
+  const path = `${APP_SETTINGS_COLLECTION}/${SHOWCASE_DOC_ID}`;
+  try {
+    await setDoc(doc(db, APP_SETTINGS_COLLECTION, SHOWCASE_DOC_ID), {
+      setting_id: SHOWCASE_DOC_ID,
+      is_visible: next.isVisible,
+      week_id: next.weekId,
+      start_ymd: next.startYmd,
+      end_ymd: next.endYmd,
+      is_joint_tie: next.isJointTie,
+      winners_json: JSON.stringify(next.winners),
+      updated_by_uid: actorUid,
+      updated_at: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+  return next;
+}
+
+export function subscribeWeeklyWinnerRewardConfig(
+  isAdmin: boolean,
+  onUpdate: (cfg: WeeklyWinnerRewardConfig) => void
+): Unsubscribe {
+  if (!isAdmin || !auth.currentUser?.uid) {
+    return () => {};
+  }
+  onUpdate(loadLocalWeeklyWinnerRewardConfig());
+  const ref = doc(db, APP_SETTINGS_COLLECTION, REWARD_CONFIG_DOC_ID);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(loadLocalWeeklyWinnerRewardConfig());
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const updatedAtObj = data.updated_at as { toMillis?: () => number } | undefined;
+      const cfg: WeeklyWinnerRewardConfig = {
+        autoSendEnabled: Boolean(data.auto_send_enabled),
+        giftLabel:
+          typeof data.gift_label === 'string' && data.gift_label.trim()
+            ? data.gift_label.trim()
+            : DEFAULT_WEEKLY_GIFT_LABEL,
+        messageTemplate:
+          typeof data.message_template === 'string' && data.message_template.trim()
+            ? data.message_template.trim()
+            : DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
+        updatedAtMillis:
+          typeof updatedAtObj?.toMillis === 'function' ? updatedAtObj.toMillis() : Date.now(),
+        updatedByUid:
+          typeof data.updated_by_uid === 'string' ? data.updated_by_uid : undefined,
+      };
+      persistLocalWeeklyWinnerRewardConfig(cfg);
+      onUpdate(cfg);
+    },
+    (error) => {
+      handleFirestoreError(
+        error,
+        OperationType.GET,
+        `${APP_SETTINGS_COLLECTION}/${REWARD_CONFIG_DOC_ID}`
+      );
+    }
+  );
+}
+
+export async function saveWeeklyWinnerRewardConfig(params: {
+  autoSendEnabled: boolean;
+  giftLabel: string;
+  messageTemplate: string;
+  adminUid: string;
+}): Promise<WeeklyWinnerRewardConfig> {
+  const actorUid = params.adminUid || auth.currentUser?.uid || 'mt-admin';
+  const cfg: WeeklyWinnerRewardConfig = {
+    autoSendEnabled: Boolean(params.autoSendEnabled),
+    giftLabel: (params.giftLabel || DEFAULT_WEEKLY_GIFT_LABEL).trim().slice(0, 120),
+    messageTemplate: (params.messageTemplate || DEFAULT_WEEKLY_CONGRATS_TEMPLATE)
+      .trim()
+      .slice(0, 500),
+    updatedAtMillis: Date.now(),
+    updatedByUid: actorUid,
+  };
+  persistLocalWeeklyWinnerRewardConfig(cfg);
+
+  const path = `${APP_SETTINGS_COLLECTION}/${REWARD_CONFIG_DOC_ID}`;
+  try {
+    await setDoc(doc(db, APP_SETTINGS_COLLECTION, REWARD_CONFIG_DOC_ID), {
+      setting_id: REWARD_CONFIG_DOC_ID,
+      auto_send_enabled: cfg.autoSendEnabled,
+      gift_label: cfg.giftLabel,
+      message_template: cfg.messageTemplate,
+      updated_by_uid: actorUid,
+      updated_at: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+  return cfg;
+}
+
+function parsePrizeCodeDoc(data: Record<string, unknown>): WeeklyPrizeCodeRecord | null {
+  if (typeof data.id !== 'string' || typeof data.code !== 'string') return null;
+  const statusRaw = String(data.status || 'AVAILABLE');
+  const status =
+    statusRaw === 'SENT' || statusRaw === 'DISABLED' ? statusRaw : 'AVAILABLE';
+  return {
+    id: data.id,
+    code: data.code,
+    codeHash: typeof data.code_hash === 'string' ? data.code_hash : '',
+    maskedCode:
+      typeof data.masked_code === 'string' && data.masked_code
+        ? data.masked_code
+        : maskWeeklyPrizeCode(data.code),
+    label: typeof data.label === 'string' ? data.label : '',
+    status,
+    assignedWeekId:
+      typeof data.assigned_week_id === 'string' && data.assigned_week_id
+        ? data.assigned_week_id
+        : null,
+    assignedWinnerUid:
+      typeof data.assigned_winner_uid === 'string' && data.assigned_winner_uid
+        ? data.assigned_winner_uid
+        : null,
+    assignedWinnerName:
+      typeof data.assigned_winner_name === 'string' && data.assigned_winner_name
+        ? data.assigned_winner_name
+        : null,
+    sentAtMillis: Number(data.sent_at_millis) > 0 ? Number(data.sent_at_millis) : null,
+    createdAtMillis: Number(data.created_at_millis) || Date.now(),
+    createdByUid:
+      typeof data.created_by_uid === 'string' ? data.created_by_uid : undefined,
+  };
+}
+
+export function subscribeWeeklyPrizeCodes(
+  isAdmin: boolean,
+  onUpdate: (codes: WeeklyPrizeCodeRecord[]) => void
+): Unsubscribe {
+  if (!isAdmin || !auth.currentUser?.uid) {
+    return () => {};
+  }
+  const q = query(
+    collection(db, PRIZE_CODES_COLLECTION),
+    orderBy('created_at_millis', 'desc'),
+    limit(300)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: WeeklyPrizeCodeRecord[] = [];
+      snap.forEach((d) => {
+        const parsed = parsePrizeCodeDoc(d.data() as Record<string, unknown>);
+        if (parsed) rows.push(parsed);
+      });
+      onUpdate(rows);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, PRIZE_CODES_COLLECTION);
+    }
+  );
+}
+
+export async function addBulkWeeklyPrizeCodes(params: {
+  rawText: string;
+  label: string;
+  existingCodes: ReadonlyArray<WeeklyPrizeCodeRecord>;
+  adminUid: string;
+}): Promise<{
+  addedCount: number;
+  duplicateCount: number;
+  invalidLines: string[];
+}> {
+  const actorUid = params.adminUid || auth.currentUser?.uid || 'mt-admin';
+  const existingSet = new Set(params.existingCodes.map((c) => c.code));
+  const parsed = parseBulkWeeklyPrizeCodes(params.rawText, existingSet);
+  const cleanLabel = (params.label || DEFAULT_WEEKLY_GIFT_LABEL).trim().slice(0, 120);
+
+  let addedCount = 0;
+  let duplicateCount = parsed.duplicateCount;
+  const baseNow = Date.now();
+
+  for (let i = 0; i < parsed.validCodes.length; i += 1) {
+    const code = parsed.validCodes[i];
+    const codeHash = await sha256Hex(code);
+    const id = `wpc_${codeHash.slice(0, 24)}`;
+    const ref = doc(db, PRIZE_CODES_COLLECTION, id);
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      duplicateCount += 1;
+      continue;
+    }
+    try {
+      await setDoc(ref, {
+        id,
+        code,
+        code_hash: codeHash,
+        masked_code: maskWeeklyPrizeCode(code),
+        label: cleanLabel,
+        status: 'AVAILABLE',
+        assigned_week_id: '',
+        assigned_winner_uid: '',
+        assigned_winner_name: '',
+        sent_at_millis: 0,
+        created_at_millis: baseNow + i,
+        created_by_uid: actorUid,
+        updated_at: serverTimestamp(),
+      });
+      addedCount += 1;
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        OperationType.CREATE,
+        `${PRIZE_CODES_COLLECTION}/${id}`
+      );
+    }
+  }
+
+  return {
+    addedCount,
+    duplicateCount,
+    invalidLines: parsed.invalidLines,
+  };
+}
+
+export async function deleteWeeklyPrizeCode(codeId: string): Promise<void> {
+  const path = `${PRIZE_CODES_COLLECTION}/${codeId}`;
+  try {
+    await deleteDoc(doc(db, PRIZE_CODES_COLLECTION, codeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+function parseDeliveryDoc(
+  data: Record<string, unknown>
+): WeeklyWinnerDeliveryRecord | null {
+  if (typeof data.delivery_id !== 'string' || typeof data.prize_code !== 'string') {
+    return null;
+  }
+  return {
+    deliveryId: data.delivery_id,
+    weekId: typeof data.week_id === 'string' ? data.week_id : '',
+    startYmd: typeof data.start_ymd === 'string' ? data.start_ymd : '',
+    endYmd: typeof data.end_ymd === 'string' ? data.end_ymd : '',
+    winnerUid: typeof data.winner_uid === 'string' ? data.winner_uid : '',
+    winnerName: typeof data.winner_name === 'string' ? data.winner_name : '',
+    prizeCode: data.prize_code,
+    maskedCode:
+      typeof data.masked_code === 'string'
+        ? data.masked_code
+        : maskWeeklyPrizeCode(data.prize_code),
+    giftLabel:
+      typeof data.gift_label === 'string' && data.gift_label
+        ? data.gift_label
+        : DEFAULT_WEEKLY_GIFT_LABEL,
+    sentAtMillis: Number(data.sent_at_millis) || 0,
+    sentByUid: typeof data.sent_by_uid === 'string' ? data.sent_by_uid : '',
+    acknowledgedAtMillis:
+      Number(data.acknowledged_at_millis) > 0
+        ? Number(data.acknowledged_at_millis)
+        : null,
+  };
+}
+
+export function subscribeAdminWeeklyWinnerDeliveries(
+  isAdmin: boolean,
+  onUpdate: (deliveries: WeeklyWinnerDeliveryRecord[]) => void
+): Unsubscribe {
+  if (!isAdmin || !auth.currentUser?.uid) {
+    return () => {};
+  }
+  const q = query(
+    collection(db, DELIVERIES_COLLECTION),
+    orderBy('sent_at_millis', 'desc'),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: WeeklyWinnerDeliveryRecord[] = [];
+      snap.forEach((d) => {
+        const parsed = parseDeliveryDoc(d.data() as Record<string, unknown>);
+        if (parsed) rows.push(parsed);
+      });
+      onUpdate(rows);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, DELIVERIES_COLLECTION);
+    }
+  );
+}
+
+export function subscribeUserWeeklyWinnerDeliveries(
+  uid: string | null | undefined,
+  onUpdate: (deliveries: WeeklyWinnerDeliveryRecord[]) => void
+): Unsubscribe {
+  if (!uid) {
+    onUpdate([]);
+    return () => {};
+  }
+  const q = query(
+    collection(db, DELIVERIES_COLLECTION),
+    where('winner_uid', '==', uid),
+    limit(20)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: WeeklyWinnerDeliveryRecord[] = [];
+      snap.forEach((d) => {
+        const parsed = parseDeliveryDoc(d.data() as Record<string, unknown>);
+        if (parsed) rows.push(parsed);
+      });
+      rows.sort((a, b) => b.sentAtMillis - a.sentAtMillis);
+      onUpdate(rows);
+    },
+    () => {
+      // Non-fatal if offline or unverified
+    }
+  );
+}
+
+export async function acknowledgeWeeklyWinnerDelivery(
+  deliveryId: string
+): Promise<void> {
+  const path = `${DELIVERIES_COLLECTION}/${deliveryId}`;
+  try {
+    await updateDoc(doc(db, DELIVERIES_COLLECTION, deliveryId), {
+      acknowledged_at_millis: Date.now(),
+      updated_at: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Executes deterministic FIFO prize code allocation for a finalized week:
+ * 1. Verifies delivery doc does not already exist in Firestore (zero duplicate sends).
+ * 2. Marks prize code as SENT in `/weekly_prize_codes/{codeId}`.
+ * 3. Creates private `/weekly_winner_deliveries/{weekId}__{winnerUid}` receipt.
+ * 4. Sends congratulatory message with the prize code into the winner's Support Chat thread.
+ */
+export async function executeWeeklyWinnerPrizeDeliveries(params: {
+  archive: WeeklyTopConsumerArchiveRecord;
+  existingDeliveries: ReadonlyArray<WeeklyWinnerDeliveryRecord>;
+  prizeCodes: ReadonlyArray<WeeklyPrizeCodeRecord>;
+  rewardConfig: WeeklyWinnerRewardConfig;
+  customers: ReadonlyArray<AdminCustomerRecord>;
+  adminUid: string;
+  ignoreAutoSendFlag?: boolean;
+}): Promise<{
+  sentCount: number;
+  outOfStockCount: number;
+  alreadyDeliveredCount: number;
+}> {
+  const actorUid = params.adminUid || auth.currentUser?.uid || 'mt-admin';
+  const plan = planWeeklyWinnerPrizeAllocations({
+    archive: params.archive,
+    existingDeliveries: params.existingDeliveries,
+    prizeCodes: params.prizeCodes,
+    rewardConfig: params.rewardConfig,
+    actorUid,
+    nowMillis: Date.now(),
+    ignoreAutoSendFlag: params.ignoreAutoSendFlag,
+  });
+
+  let sentCount = 0;
+  const customersByUid = new Map(params.customers.map((c) => [c.uid, c]));
+
+  for (const item of plan.allocations) {
+    const deliveryRef = doc(db, DELIVERIES_COLLECTION, item.deliveryRecord.deliveryId);
+    const alreadyExistsSnap = await getDoc(deliveryRef);
+    if (alreadyExistsSnap.exists()) {
+      continue;
+    }
+
+    // 1. Mark prize code as SENT
+    const codeRef = doc(db, PRIZE_CODES_COLLECTION, item.updatedPrizeCodeRecord.id);
+    await setDoc(codeRef, {
+      id: item.updatedPrizeCodeRecord.id,
+      code: item.updatedPrizeCodeRecord.code,
+      code_hash: item.updatedPrizeCodeRecord.codeHash,
+      masked_code: item.updatedPrizeCodeRecord.maskedCode,
+      label: item.updatedPrizeCodeRecord.label,
+      status: 'SENT',
+      assigned_week_id: item.updatedPrizeCodeRecord.assignedWeekId || params.archive.weekId,
+      assigned_winner_uid: item.updatedPrizeCodeRecord.assignedWinnerUid || item.winner.uid,
+      assigned_winner_name:
+        item.updatedPrizeCodeRecord.assignedWinnerName || item.winner.customerName,
+      sent_at_millis: item.updatedPrizeCodeRecord.sentAtMillis || Date.now(),
+      created_at_millis: item.updatedPrizeCodeRecord.createdAtMillis,
+      created_by_uid: item.updatedPrizeCodeRecord.createdByUid || actorUid,
+      updated_at: serverTimestamp(),
+    });
+
+    // 2. Create private idempotent winner delivery receipt
+    await setDoc(deliveryRef, {
+      delivery_id: item.deliveryRecord.deliveryId,
+      week_id: item.deliveryRecord.weekId,
+      start_ymd: item.deliveryRecord.startYmd,
+      end_ymd: item.deliveryRecord.endYmd,
+      winner_uid: item.deliveryRecord.winnerUid,
+      winner_name: item.deliveryRecord.winnerName,
+      prize_code: item.deliveryRecord.prizeCode,
+      masked_code: item.deliveryRecord.maskedCode,
+      gift_label: item.deliveryRecord.giftLabel,
+      sent_at_millis: item.deliveryRecord.sentAtMillis,
+      sent_by_uid: actorUid,
+      acknowledged_at_millis: 0,
+      updated_at: serverTimestamp(),
+    });
+
+    // 3. Dispatch automatic congratulatory message into winner's Support Chat thread
+    const cust = customersByUid.get(item.winner.uid);
+    const chatMsg: ChatMessage = {
+      id: `weekly-prize-${item.deliveryRecord.deliveryId}`,
+      senderId: actorUid,
+      isAdmin: true,
+      text: item.chatMessageText,
+      timestampMillis: item.deliveryRecord.sentAtMillis,
+      deliveryStatus: 'DELIVERED',
+      syncState: 'SYNCED',
+    };
+    await saveLocalSupportMessage({
+      threadUid: item.winner.uid,
+      userName: item.winner.customerName,
+      userPhone: cust?.phone || '',
+      message: chatMsg,
+      incrementUnreadForAdmin: false,
+    });
+
+    sentCount += 1;
+  }
+
+  return {
+    sentCount,
+    outOfStockCount: plan.outOfStockWinners.length,
+    alreadyDeliveredCount: plan.alreadyDeliveredUids.length,
+  };
+}

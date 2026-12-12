@@ -1,0 +1,419 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { User as FirebaseUser } from 'firebase/auth';
+import type {
+  AdminCustomerRecord,
+  AdminSupportThread,
+  AuthSessionState,
+  ClientSyncReport,
+  CustomerVoucherUsageRecord,
+  DailyUsagePoint,
+  DbOperationLogEntry,
+  DbSizeHistoryPoint,
+  GameWinnerRecord,
+  LocalDbSizeSummary,
+  PrizeVoucherRecord,
+  PublicWinnerEntry,
+  RelayMonitorSummary,
+  UsedVoucherRecord,
+  UsedVoucherSessionRecord,
+  WeeklyTopConsumerArchiveRecord,
+} from '../types/nitroFeatures';
+import {
+  backupAndMigrateLegacyStorage,
+  getActiveResetEpoch,
+  loadDbOperationLogs,
+  loadDbSizeHistory,
+  loadLocalCustomerVoucherUsages,
+  loadLocalCustomers,
+  loadLocalDailyUsage,
+  loadLocalPrizeInventory,
+  loadLocalSupportThreads,
+  loadLocalUsedVouchers,
+  loadLocalVoucherSessions,
+  loadLocalWeeklyTopConsumerArchives,
+  loadLocalWinners,
+  loadPendingSyncQueue,
+  measureLocalDbSizeSummary,
+  subscribeLocalSyncChannel,
+} from '../services/localNitroDb';
+import {
+  fetchRelayMonitorSummary,
+  runHybridManualSync,
+  subscribeHybridRelayListener,
+  syncRemoteResetEpoch,
+} from '../services/relaySyncService';
+import { subscribePublicRecentWinners } from '../services/nitroFirebaseService';
+import {
+  resolveHydrationRole,
+  shouldHydrateStoreGroup,
+} from './roleScopedHydration';
+
+export interface UseRoleScopedDataDomainParams {
+  authState: AuthSessionState;
+  firebaseUser: FirebaseUser | null;
+  isVerifiedSession: boolean;
+  isCloudAdmin: boolean;
+  adminCheckResolvedUid: string | null;
+  activeVoucherCode: string;
+  onBriefNotice: (msg: string) => void;
+}
+
+export function useRoleScopedDataDomain({
+  authState,
+  firebaseUser,
+  isVerifiedSession,
+  isCloudAdmin,
+  adminCheckResolvedUid,
+  activeVoucherCode,
+  onBriefNotice,
+}: UseRoleScopedDataDomainParams) {
+  const [dailyUsageRecords, setDailyUsageRecords] = useState<DailyUsagePoint[]>(
+    []
+  );
+  const [usedVouchers, setUsedVouchers] = useState<UsedVoucherRecord[]>([]);
+  const [customerVoucherUsages, setCustomerVoucherUsages] = useState<
+    CustomerVoucherUsageRecord[]
+  >([]);
+  const [voucherSessions, setVoucherSessions] = useState<
+    UsedVoucherSessionRecord[]
+  >([]);
+  const [gameWinners, setGameWinners] = useState<GameWinnerRecord[]>([]);
+  const [cloudPublicWinners, setCloudPublicWinners] = useState<
+    PublicWinnerEntry[]
+  >([]);
+  const [prizeInventory, setPrizeInventory] = useState<PrizeVoucherRecord[]>([]);
+  const [adminCustomers, setAdminCustomers] = useState<AdminCustomerRecord[]>(
+    []
+  );
+  const [adminThreads, setAdminThreads] = useState<AdminSupportThread[]>([]);
+  const [weeklyTopConsumerArchives, setWeeklyTopConsumerArchives] = useState<
+    WeeklyTopConsumerArchiveRecord[]
+  >([]);
+  const [topConsumersLastUpdatedAtMillis, setTopConsumersLastUpdatedAtMillis] =
+    useState<number>(Date.now());
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [localStoreHydrated, setLocalStoreHydrated] = useState(false);
+
+  const [clientSyncReport, setClientSyncReport] =
+    useState<ClientSyncReport | null>(null);
+  const [isSyncBusy, setIsSyncBusy] = useState(false);
+  const [dbSizeSummary, setDbSizeSummary] = useState<LocalDbSizeSummary | null>(
+    null
+  );
+  const [dbSizeHistory, setDbSizeHistory] = useState<DbSizeHistoryPoint[]>([]);
+  const [dbOpsLogs, setDbOpsLogs] = useState<DbOperationLogEntry[]>([]);
+  const [relaySummary, setRelaySummary] = useState<RelayMonitorSummary | null>(
+    null
+  );
+  const [activeResetEpoch, setActiveResetEpoch] = useState(0);
+  const [isDbControlBusy, setIsDbControlBusy] = useState(false);
+
+  const onBriefNoticeRef = useRef(onBriefNotice);
+  onBriefNoticeRef.current = onBriefNotice;
+
+  const hydrationRole = resolveHydrationRole({
+    isVerifiedSession,
+    isCloudAdmin,
+  });
+
+  const hydrateFromLocalStore = useCallback(async () => {
+    try {
+      await backupAndMigrateLegacyStorage();
+      if (hydrationRole === 'guest') {
+        setDailyUsageRecords([]);
+        setUsedVouchers([]);
+        setCustomerVoucherUsages([]);
+        setVoucherSessions([]);
+        setAdminCustomers([]);
+        setPrizeInventory([]);
+        setAdminThreads([]);
+        setPendingSyncCount(0);
+        setDbSizeSummary(null);
+        setDbSizeHistory([]);
+        setDbOpsLogs([]);
+        setWeeklyTopConsumerArchives([]);
+        return;
+      }
+
+      const [usage, vouchers, sessions, winners, threads, queue] =
+        await Promise.all([
+          loadLocalDailyUsage(),
+          loadLocalUsedVouchers(),
+          loadLocalVoucherSessions(),
+          loadLocalWinners(),
+          loadLocalSupportThreads(),
+          loadPendingSyncQueue(),
+        ]);
+
+      setDailyUsageRecords(usage);
+      setUsedVouchers(vouchers);
+      setVoucherSessions(sessions);
+      setGameWinners(winners);
+      setAdminThreads(threads);
+      setPendingSyncCount(queue.length);
+
+      if (shouldHydrateStoreGroup(hydrationRole, 'admin_customers')) {
+        const [
+          custVouchers,
+          customers,
+          prizes,
+          sizeSum,
+          sizeHist,
+          opsLogs,
+          epochVal,
+          weeklyArchives,
+        ] = await Promise.all([
+          loadLocalCustomerVoucherUsages(),
+          loadLocalCustomers(),
+          loadLocalPrizeInventory(),
+          measureLocalDbSizeSummary(),
+          loadDbSizeHistory(),
+          loadDbOperationLogs(),
+          getActiveResetEpoch(),
+          loadLocalWeeklyTopConsumerArchives(),
+        ]);
+        setCustomerVoucherUsages(custVouchers);
+        setAdminCustomers(customers);
+        setPrizeInventory(prizes);
+        setDbSizeSummary(sizeSum);
+        setDbSizeHistory(sizeHist);
+        setDbOpsLogs(opsLogs);
+        setActiveResetEpoch(epochVal);
+        setWeeklyTopConsumerArchives(weeklyArchives);
+        setTopConsumersLastUpdatedAtMillis(Date.now());
+      } else {
+        setCustomerVoucherUsages([]);
+        setAdminCustomers([]);
+        setPrizeInventory([]);
+        setDbSizeSummary(null);
+        setDbSizeHistory([]);
+        setDbOpsLogs([]);
+        setWeeklyTopConsumerArchives([]);
+      }
+    } catch {
+      // Non-fatal fallback if IndexedDB restricted in private browsing
+    } finally {
+      setLocalStoreHydrated(true);
+    }
+  }, [hydrationRole]);
+
+  useEffect(() => {
+    void hydrateFromLocalStore();
+    return subscribeLocalSyncChannel(() => {
+      void hydrateFromLocalStore();
+    });
+  }, [hydrateFromLocalStore]);
+
+  // Public Recent Winners (Non-PII display stream)
+  useEffect(() => {
+    const unsubPublicWinners = subscribePublicRecentWinners(
+      (entries) => {
+        setCloudPublicWinners(entries);
+      },
+      () => {
+        // Silent fallback to local winners
+      }
+    );
+    return () => unsubPublicWinners();
+  }, []);
+
+  const handleRefreshDbMetrics = useCallback(async () => {
+    if (!isCloudAdmin) return;
+    setIsDbControlBusy(true);
+    try {
+      const [sizeSum, sizeHist, opsLogs, relaySum, epoch] = await Promise.all([
+        measureLocalDbSizeSummary(),
+        loadDbSizeHistory(),
+        loadDbOperationLogs(),
+        fetchRelayMonitorSummary(),
+        syncRemoteResetEpoch(),
+      ]);
+      setDbSizeSummary(sizeSum);
+      setDbSizeHistory(sizeHist);
+      setDbOpsLogs(opsLogs);
+      setRelaySummary(relaySum);
+      setActiveResetEpoch(epoch);
+    } finally {
+      setIsDbControlBusy(false);
+    }
+  }, [isCloudAdmin]);
+
+  const triggerLiveHybridSync = useCallback(
+    async (silent = false) => {
+      if (authState !== 'verified' || !firebaseUser) {
+        if (!silent) {
+          onBriefNoticeRef.current(
+            'سجّل دخول حسابك الموثق أولاً للمزامنة عبر الإنترنت، أو استخدم الحزمة المحلية.'
+          );
+        }
+        return;
+      }
+      setIsSyncBusy(true);
+      try {
+        const report = await runHybridManualSync({
+          uid: firebaseUser.uid,
+          isAdmin: isCloudAdmin,
+          activeVoucherCode: activeVoucherCode || undefined,
+          onStatusChange: (status) => {
+            setClientSyncReport((prev) => ({
+              lastSyncedAtMillis: prev?.lastSyncedAtMillis ?? null,
+              sentCount: prev?.sentCount ?? 0,
+              receivedCount: prev?.receivedCount ?? 0,
+              failedCount: prev?.failedCount ?? 0,
+              pendingCount: prev?.pendingCount ?? 0,
+              connectionState:
+                typeof navigator !== 'undefined' && !navigator.onLine
+                  ? 'offline'
+                  : 'online',
+              latestStatus: status,
+              lastError: null,
+            }));
+          },
+          onHydrate: hydrateFromLocalStore,
+        });
+        setClientSyncReport(report);
+        await hydrateFromLocalStore();
+        if (isCloudAdmin) {
+          await handleRefreshDbMetrics();
+        }
+        if (!silent) {
+          onBriefNoticeRef.current(
+            report.failedCount > 0
+              ? `اكتملت المزامنة مع ${report.failedCount} عناصر معلقة`
+              : `تمت المزامنة: أُرسل ${report.sentCount} واستُقبل ${report.receivedCount}`
+          );
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'تعذر الاتصال بخدمة المزامنة.';
+        setClientSyncReport((prev) => ({
+          lastSyncedAtMillis: prev?.lastSyncedAtMillis ?? null,
+          sentCount: prev?.sentCount ?? 0,
+          receivedCount: prev?.receivedCount ?? 0,
+          failedCount: prev?.failedCount ?? 1,
+          pendingCount: prev?.pendingCount ?? 0,
+          connectionState:
+            typeof navigator !== 'undefined' && !navigator.onLine
+              ? 'offline'
+              : 'online',
+          latestStatus: 'FAILED',
+          lastError: msg,
+        }));
+        if (!silent) {
+          onBriefNoticeRef.current(msg);
+        }
+      } finally {
+        setIsSyncBusy(false);
+      }
+    },
+    [
+      authState,
+      firebaseUser,
+      isCloudAdmin,
+      activeVoucherCode,
+      hydrateFromLocalStore,
+      handleRefreshDbMetrics,
+    ]
+  );
+
+  // Hybrid Firestore Relay Live Listener + Auto-Sync on Verified Login, Online & Visibility Restore
+  useEffect(() => {
+    if (
+      authState !== 'verified' ||
+      !firebaseUser ||
+      adminCheckResolvedUid !== firebaseUser.uid
+    ) {
+      return;
+    }
+
+    void triggerLiveHybridSync(true);
+
+    const unsubRelay = subscribeHybridRelayListener({
+      uid: firebaseUser.uid,
+      isAdmin: isCloudAdmin,
+      activeVoucherCode: activeVoucherCode || undefined,
+      onStatusChange: (status) => {
+        setClientSyncReport((prev) =>
+          prev
+            ? { ...prev, latestStatus: status }
+            : {
+                lastSyncedAtMillis: null,
+                sentCount: 0,
+                receivedCount: 0,
+                failedCount: 0,
+                pendingCount: 0,
+                connectionState: 'online',
+                latestStatus: status,
+                lastError: null,
+              }
+        );
+      },
+      onHydrate: hydrateFromLocalStore,
+    });
+
+    const onOnline = () => {
+      void triggerLiveHybridSync(true);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void triggerLiveHybridSync(true);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      unsubRelay();
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [
+    authState,
+    firebaseUser,
+    adminCheckResolvedUid,
+    isCloudAdmin,
+    activeVoucherCode,
+    hydrateFromLocalStore,
+    triggerLiveHybridSync,
+  ]);
+
+  return {
+    hydrationRole,
+    dailyUsageRecords,
+    setDailyUsageRecords,
+    usedVouchers,
+    setUsedVouchers,
+    customerVoucherUsages,
+    setCustomerVoucherUsages,
+    voucherSessions,
+    setVoucherSessions,
+    gameWinners,
+    setGameWinners,
+    cloudPublicWinners,
+    prizeInventory,
+    setPrizeInventory,
+    adminCustomers,
+    setAdminCustomers,
+    adminThreads,
+    setAdminThreads,
+    weeklyTopConsumerArchives,
+    setWeeklyTopConsumerArchives,
+    topConsumersLastUpdatedAtMillis,
+    setTopConsumersLastUpdatedAtMillis,
+    pendingSyncCount,
+    setPendingSyncCount,
+    localStoreHydrated,
+    clientSyncReport,
+    isSyncBusy,
+    dbSizeSummary,
+    dbSizeHistory,
+    dbOpsLogs,
+    relaySummary,
+    activeResetEpoch,
+    isDbControlBusy,
+    setIsDbControlBusy,
+    hydrateFromLocalStore,
+    handleRefreshDbMetrics,
+    triggerLiveHybridSync,
+  };
+}

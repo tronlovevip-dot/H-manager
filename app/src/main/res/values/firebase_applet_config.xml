@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nitro_firebase_project_id" translatable="false">gen-lang-client-0041538166</string>
+    <string name="nitro_firestore_database_id" translatable="false">ai-studio-nitrohotspotstud-3881ef9c-901e-4d9a-b730-470772d97e70</string>
+</resources>

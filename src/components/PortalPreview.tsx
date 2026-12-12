@@ -1,0 +1,2192 @@
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { motion } from 'motion/react';
+import { Ban, BellRing, CheckCircle2, Loader2, X } from 'lucide-react';
+import type { HotspotConfig } from '../types/hotspot';
+import type { ThemeMode } from '../utils/themeMode';
+import type {
+  AdCampaignInput,
+  AdRewardClaimResult,
+  AdminCustomerRecord,
+  AppUsagePeriod,
+  ChatMessage,
+  GameWinnerRecord,
+  PortalBottomTab,
+  PortalSubRoute,
+  PrizePoolCategory,
+  PrizeVoucherStatus,
+  PublicWinnerEntry,
+  UsagePeriodFilter,
+  WheelDeliveryStatus,
+} from '../types/nitroFeatures';
+import { saveWheelGovernanceConfig } from '../services/wheelControlService';
+import { fulfillBackordersAndPublishToCloud } from '../services/nitroCardsService';
+import { clampRevealThresholdPercent } from '../utils/wheelControlLogic';
+import {
+  deleteAdCampaign,
+  fetchAdDailyStatsOnce,
+  saveAdCampaign,
+  setAdArchived,
+  toggleAdEnabled,
+} from '../services/adSystemService';
+import {
+  addBulkPrizeVouchersEncryptedDetailed,
+  applyCustomerTombstone,
+  createEncryptedMasterBackup,
+  decryptPrizeCodeLocally,
+  deleteLocalPrizesByIds,
+  deleteLocalWheelWinnersByIds,
+  ensureLocalSupportThreadForCustomer,
+  executeMasterDatabaseReset,
+  exportLocalSyncBundle,
+  importLocalSyncBundle,
+  loadLocalSupportThreads,
+  loadPendingSyncQueue,
+  markAllSyncQueueDelivered,
+  restoreEncryptedMasterBackup,
+  runLocalDbCleanup,
+  saveLocalSupportMessage,
+  setRelayTtlHours,
+  updateLocalPrizeStatus,
+  updateLocalThreadReadStatus,
+  updateLocalWinnerDeliveryStatus,
+  upsertLocalCustomer,
+} from '../services/localNitroDb';
+import {
+  cleanupAckedAndExpiredRelayDocs,
+  cleanupVerifiedLegacyFirestoreCollections,
+  deleteCloudWheelWinnersByIds,
+  inspectLegacyFirestoreCounts,
+  migrateLegacyFirestoreToLocalMaster,
+  publishResetEpochToCloud,
+  pullRemoteWinnerTombstones,
+} from '../services/relaySyncService';
+import {
+  changeUserPassword,
+  checkCurrentEmailVerification,
+  completeGoogleUserProfile,
+  loginUserAccount,
+  loginWithGooglePopup,
+  logoutAccount,
+  reauthenticateCurrentUserPassword,
+  registerUserAccount,
+  resendCurrentVerificationEmail,
+  sendPasswordReset,
+  syncAdminCustomerCloudUpdates,
+  syncUserRemainingAttemptsInFirestore,
+  updateUserProfileDetails,
+} from '../services/nitroFirebaseService';
+import {
+  deleteWelcomePrizeCodesFromCloud,
+  permanentlyDeleteCustomerAndReleaseDevice,
+  syncWelcomePrizeCodesToCloud,
+  updateWelcomePrizeStatusInCloud,
+} from '../services/welcomePrizeAndDeviceService';
+import {
+  savePortalMediaConfig,
+  subscribePortalMedia,
+  uploadPortalMediaFile,
+} from '../services/portalMediaService';
+import {
+  persistLocalHotspotConfig,
+  savePortalContentConfig,
+  subscribePortalContent,
+} from '../services/portalContentService';
+import {
+  autoFinalizeEndedWeeksIfNeeded,
+  commitAuditedWeeklyArchiveCorrection,
+  fetchWeeklyTopConsumerArchivesOnce,
+} from '../services/weeklyTopConsumersService';
+import {
+  acknowledgeWeeklyWinnerDelivery,
+  addBulkWeeklyPrizeCodes,
+  deleteWeeklyPrizeCode,
+  executeWeeklyWinnerPrizeDeliveries,
+  saveWeeklyWinnerRewardConfig,
+  saveWeeklyWinnerShowcase,
+} from '../services/weeklyWinnerRewardsService';
+import {
+  applyDropdownContentToConfig,
+  type PortalDropdownContentConfig,
+} from '../utils/dropdownContentLogic';
+import {
+  loadPreferredSpeedValue,
+  savePreferredSpeedValue,
+} from '../utils/predictiveIntelligenceLogic';
+import {
+  DEFAULT_PORTAL_MEDIA_CONFIG,
+  filterAvailableCloudApps,
+  filterAvailableSliderImages,
+  type PortalMediaConfig,
+} from '../utils/portalMediaLogic';
+import {
+  resolveAuthorizedPortalRoute,
+  SUPER_ADMIN_DISPLAY_NAME,
+} from '../utils/adminAuthLogic';
+import { AndroidBridge } from '../utils/androidBridge';
+import {
+  initializePushNotifications,
+  subscribeForegroundPushMessages,
+  subscribePushActionNavigation,
+  syncRegisteredDeviceTokenRole,
+} from '../services/pushNotifications';
+import {
+  resolvePushActionDestination,
+  type ForegroundPushMessage,
+} from '../utils/pushNotificationsLogic';
+import {
+  formatCountdown,
+  parseDurationToSeconds,
+  resolveHeaderAccountLabel,
+} from '../utils/hotspotLogic';
+import { evaluateWinnerDualDeleteResult } from '../utils/adminHubLogic';
+import {
+  countUnreadAdminSupportMessages,
+  getLatestTenWinners,
+  getTotalUnreadSupportCount,
+  validateAdminCustomerEdit,
+} from '../utils/adminManagementLogic';
+import { useAuthDomain } from '../state/useAuthDomain';
+import { useRoleScopedDataDomain } from '../state/useRoleScopedDataDomain';
+import { useAdsAndRewardsDomain } from '../state/useAdsAndRewardsDomain';
+import { useHotspotSessionDomain } from '../state/useHotspotSessionDomain';
+import { useWeeklyRewardsDomain } from '../state/useWeeklyRewardsDomain';
+import { ErrorBoundary } from './ErrorBoundary';
+import { NeonParticleField } from './portal/NeonParticleField';
+import { VoucherCommandDeck } from './portal/VoucherCommandDeck';
+import { SpeedSelectorGrid } from './portal/SpeedSelectorGrid';
+import { DataSaverModule } from './portal/DataSaverModule';
+import {
+  WeeklyWinnerHomeBanner,
+  WinnerPrizeNoticeCard,
+} from './portal/WeeklyWinnerHomeBanner';
+import { UtilityActionGrid } from './portal/UtilityActionGrid';
+import {
+  UtilitySideDrawer,
+  UtilitySideDrawerTrigger,
+} from './portal/UtilitySideDrawer';
+import { LiveSessionTelemetry } from './portal/LiveSessionTelemetry';
+import type { BottomSheetKind } from './portal/InfoBottomSheets';
+import { BottomNavBar } from './portal/BottomNavBar';
+import { FloatingSupportButton } from './portal/FloatingSupportButton';
+import { HudToastStack } from './portal/HudToastStack';
+
+// Lazy-loaded Route & On-Demand Modal Chunks (keeps initial First Paint lightweight)
+const AdminDashboardView = lazy(() =>
+  import('./portal/AdminDashboardView').then((m) => ({
+    default: m.AdminDashboardView,
+  }))
+);
+const AdminSectionNotificationBanner = lazy(() =>
+  import('./portal/admin/AdminSectionNotificationBanner').then((m) => ({
+    default: m.AdminSectionNotificationBanner,
+  }))
+);
+const AppDataUsageView = lazy(() =>
+  import('./portal/AppDataUsageView').then((m) => ({
+    default: m.AppDataUsageView,
+  }))
+);
+const UsageAnalyticsView = lazy(() =>
+  import('./portal/UsageAnalyticsView').then((m) => ({
+    default: m.UsageAnalyticsView,
+  }))
+);
+const LuckGamesView = lazy(() =>
+  import('./portal/LuckGamesView').then((m) => ({ default: m.LuckGamesView }))
+);
+const SupportChatView = lazy(() =>
+  import('./portal/SupportChatView').then((m) => ({
+    default: m.SupportChatView,
+  }))
+);
+const SubscriberMoreView = lazy(() =>
+  import('./portal/SubscriberMoreAndSettings').then((m) => ({
+    default: m.SubscriberMoreView,
+  }))
+);
+const SubscriberSettingsView = lazy(() =>
+  import('./portal/SubscriberMoreAndSettings').then((m) => ({
+    default: m.SubscriberSettingsView,
+  }))
+);
+const ProfileAuthView = lazy(() =>
+  import('./portal/ProfileAuthView').then((m) => ({
+    default: m.ProfileAuthView,
+  }))
+);
+const QRScannerModal = lazy(() =>
+  import('./portal/QRScannerModal').then((m) => ({ default: m.QRScannerModal }))
+);
+const InfoBottomSheets = lazy(() =>
+  import('./portal/InfoBottomSheets').then((m) => ({
+    default: m.InfoBottomSheets,
+  }))
+);
+const GiftBoxModal = lazy(() =>
+  import('./portal/GiftBoxModal').then((m) => ({ default: m.GiftBoxModal }))
+);
+const AdDisplayOverlay = lazy(() =>
+  import('./portal/AdDisplayOverlay').then((m) => ({
+    default: m.AdDisplayOverlay,
+  }))
+);
+
+function SectionLoadingFallback({ label = 'جاري التحميل...' }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="my-4 rounded-[24px] hud-glass-panel p-5 sm:p-6 space-y-4 overflow-hidden"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl hud-skeleton shrink-0" />
+          <div className="space-y-1.5">
+            <div className="h-3.5 w-32 rounded-md hud-skeleton" />
+            <div className="h-2.5 w-24 rounded-md hud-skeleton" />
+          </div>
+        </div>
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+          <span>{label}</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="h-20 rounded-2xl hud-skeleton" />
+        <div className="h-20 rounded-2xl hud-skeleton" />
+      </div>
+
+      <div className="space-y-2.5">
+        <div className="h-12 w-full rounded-xl hud-skeleton" />
+        <div className="h-12 w-4/5 rounded-xl hud-skeleton" />
+      </div>
+    </div>
+  );
+}
+
+interface PortalPreviewProps {
+  config: HotspotConfig;
+  onUpdateConfig?: (next: HotspotConfig) => void;
+  themeMode?: ThemeMode;
+  onToggleThemeMode?: () => void;
+}
+
+export function PortalPreview({
+  config: initialConfig,
+  onUpdateConfig,
+  themeMode = 'dark',
+  onToggleThemeMode,
+}: PortalPreviewProps) {
+  const [portalContentOverride, setPortalContentOverride] =
+    useState<PortalDropdownContentConfig | null>(null);
+  const config = useMemo(
+    () =>
+      portalContentOverride
+        ? applyDropdownContentToConfig(initialConfig, portalContentOverride)
+        : initialConfig,
+    [initialConfig, portalContentOverride]
+  );
+
+  const [activeRoute, setActiveRoute] = useState<PortalSubRoute>('home');
+  const [activeSheet, setActiveSheet] = useState<BottomSheetKind>(null);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [sideDrawerOpen, setSideDrawerOpen] = useState(false);
+  const [sliderHidden, setSliderHidden] = useState(false);
+  const [usagePeriod, setUsagePeriod] = useState<UsagePeriodFilter>('daily');
+  const [appUsagePeriod, setAppUsagePeriod] = useState<AppUsagePeriod>('today');
+  const [fallbackSessionStartMillis, setFallbackSessionStartMillis] = useState<number | null>(null);
+  const [adminChatTarget, setAdminChatTarget] = useState<{
+    uid: string;
+    userName: string;
+    userPhone: string;
+  } | null>(null);
+  const [isChatSending, setIsChatSending] = useState(false);
+  const [toastNotice, setToastNotice] = useState<string | null>(null);
+  const [portalMedia, setPortalMedia] = useState<PortalMediaConfig>(
+    DEFAULT_PORTAL_MEDIA_CONFIG
+  );
+
+  const showBriefNotice = useCallback((msg: string) => {
+    setToastNotice(msg);
+    window.setTimeout(() => {
+      setToastNotice((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  }, []);
+
+  const initialConfigRef = useRef(initialConfig);
+  initialConfigRef.current = initialConfig;
+  const onUpdateConfigRef = useRef(onUpdateConfig);
+  onUpdateConfigRef.current = onUpdateConfig;
+
+  // Cloud Portal Media & Dropdown Content Subscriptions
+  useEffect(() => {
+    return subscribePortalMedia(setPortalMedia);
+  }, []);
+
+  useEffect(() => {
+    return subscribePortalContent((remoteContent) => {
+      setPortalContentOverride(remoteContent);
+      const merged = applyDropdownContentToConfig(
+        initialConfigRef.current,
+        remoteContent
+      );
+      persistLocalHotspotConfig(merged);
+      onUpdateConfigRef.current?.(merged);
+    });
+  }, []);
+
+  // 1. Auth & Cloud Admin Domain
+  const {
+    firebaseUser,
+    authState,
+    setAuthState,
+    userProfile,
+    setUserProfile,
+    isCloudAdmin,
+    adminCheckResolvedUid,
+    isVerifiedSession,
+    needsGoogleProfileCompletion,
+    localActorUid,
+  } = useAuthDomain({ onBriefNotice: showBriefNotice });
+
+  const [sessionVoucherSnapshot, setSessionVoucherSnapshot] = useState('');
+
+  // 2. Role-Scoped IndexedDB Hydration & Live Hybrid Relay Domain
+  const {
+    dailyUsageRecords,
+    setDailyUsageRecords,
+    usedVouchers,
+    setUsedVouchers,
+    customerVoucherUsages,
+    setCustomerVoucherUsages,
+    voucherSessions,
+    setVoucherSessions,
+    gameWinners,
+    setGameWinners,
+    cloudPublicWinners,
+    prizeInventory,
+    setPrizeInventory,
+    adminCustomers,
+    setAdminCustomers,
+    adminThreads,
+    setAdminThreads,
+    weeklyTopConsumerArchives,
+    setWeeklyTopConsumerArchives,
+    topConsumersLastUpdatedAtMillis,
+    setTopConsumersLastUpdatedAtMillis,
+    pendingSyncCount,
+    setPendingSyncCount,
+    localStoreHydrated,
+    clientSyncReport,
+    isSyncBusy,
+    dbSizeSummary,
+    dbSizeHistory,
+    dbOpsLogs,
+    relaySummary,
+    activeResetEpoch,
+    isDbControlBusy,
+    setIsDbControlBusy,
+    hydrateFromLocalStore,
+    handleRefreshDbMetrics,
+    triggerLiveHybridSync,
+  } = useRoleScopedDataDomain({
+    authState,
+    firebaseUser,
+    isVerifiedSession,
+    isCloudAdmin,
+    adminCheckResolvedUid,
+    activeVoucherCode: sessionVoucherSnapshot,
+    onBriefNotice: showBriefNotice,
+  });
+
+  // 3. Ads, Nitro Cards Governance & Customer Gift Box Domain
+  const {
+    adminAds,
+    adStats,
+    setAdStats,
+    adAnalyticsPeriod,
+    setAdAnalyticsPeriod,
+    adAnalyticsSummary,
+    activeOverlayAd,
+    setActiveOverlayAd,
+    overlaySessionId,
+    activeWheelAd,
+    wheelAdSessionId,
+    wheelAdsConfigured,
+    eligibleWheelAds,
+    nextWheelAdPreview,
+    dailyWheelLimitReached,
+    setCheckedWheelVoucher,
+    setActiveCardVoucherHash,
+    remoteWheelGovernance,
+    setRemoteWheelGovernance,
+    effectiveWheelGovernance,
+    customerMyPrizes,
+    setCustomerMyPrizes,
+    giftBoxModalOpen,
+    setGiftBoxModalOpen,
+    isRefreshingGiftBox,
+    refreshCustomerGiftBox,
+    stableCloseWheelAd,
+    stableOpenGiftBox,
+    handleSoftDeleteCustomerGift,
+    handleRequestNextWheelAd,
+  } = useAdsAndRewardsDomain({
+    firebaseUser,
+    isVerifiedSession,
+    isCloudAdmin,
+    localActorUid,
+    localStoreHydrated,
+    activeRoute,
+    sessionUsername: sessionVoucherSnapshot,
+    configPackages: config.packages,
+    prizeInventory,
+    usedVouchers,
+    onBriefNotice: showBriefNotice,
+  });
+
+  // 4. Hotspot Voucher Session, Gateway Polling & Alert Engine Domain
+  const {
+    screen,
+    setScreen,
+    cardInput,
+    setCardInput,
+    setCardTouched,
+    isShaking,
+    selectedSpeedValue,
+    setSelectedSpeedValue,
+    blockGoogleUpdates,
+    setBlockGoogleUpdates,
+    savedCards,
+    session,
+    popup,
+    setPopup,
+    blockRemainingMs,
+    isConnecting,
+    alertSettings,
+    hudToasts,
+    sessionSpeedObj,
+    realDailyMbSeries,
+    cardValidation,
+    showCardError,
+    showCardSuccess,
+    handleDismissHudToast,
+    handleHudToastAction,
+    handleUpdateAlertSettings,
+    handleCardChange,
+    handleLoginSubmit,
+    handleVoucherLogout,
+    handleRemoveSavedCard,
+    handleToggleSessionDataSaver,
+    handleQrVoucherDetected,
+    handleRefreshUsageAnalytics,
+  } = useHotspotSessionDomain({
+    config,
+    firebaseUser,
+    userProfile,
+    setUserProfile,
+    isVerifiedSession,
+    isCloudAdmin,
+    localActorUid,
+    dailyUsageRecords,
+    setDailyUsageRecords,
+    usedVouchers,
+    setUsedVouchers,
+    voucherSessions,
+    setVoucherSessions,
+    setCustomerVoucherUsages,
+    adminCustomers,
+    setAdminCustomers,
+    setPendingSyncCount,
+    setActiveCardVoucherHash,
+    setActiveRoute,
+    hydrateFromLocalStore,
+    onBriefNotice: showBriefNotice,
+  });
+
+  useEffect(() => {
+    setSessionVoucherSnapshot(session.username || '');
+  }, [session.username]);
+
+  useEffect(() => {
+    if (session.loggedIn) {
+      setFallbackSessionStartMillis((prev) => prev ?? Date.now());
+    } else {
+      setFallbackSessionStartMillis(null);
+    }
+  }, [session.loggedIn]);
+
+  // Restore user's previously preferred speed tier automatically on mount
+  const speedRestoredRef = useRef(false);
+  useEffect(() => {
+    if (speedRestoredRef.current) return;
+    const savedPref = loadPreferredSpeedValue();
+    if (
+      savedPref &&
+      config.speedOptions.some((opt) => opt.value === savedPref)
+    ) {
+      setSelectedSpeedValue(savedPref);
+    }
+    speedRestoredRef.current = true;
+  }, [config.speedOptions, setSelectedSpeedValue]);
+
+  const handleSelectPreferredSpeed = useCallback(
+    (nextSpeedValue: string) => {
+      setSelectedSpeedValue(nextSpeedValue);
+      savePreferredSpeedValue(nextSpeedValue);
+    },
+    [setSelectedSpeedValue]
+  );
+
+  // 5. Weekly Rewards & Admin Hub Section Alerts Domain
+  const {
+    adminSection,
+    adminHubViewMode,
+    setAdminHubViewMode,
+    pinnedAdminSections,
+    sectionUnseenCounts,
+    notificationLog,
+    activeScreenNotification,
+    weeklyWinnerShowcase,
+    setWeeklyWinnerShowcase,
+    weeklyRewardConfig,
+    setWeeklyRewardConfig,
+    weeklyPrizeCodes,
+    adminWeeklyDeliveries,
+    userWeeklyDeliveries,
+    setUserWeeklyDeliveries,
+    dismissScreenNotification,
+    openAdminSectionAndClear,
+    handleMarkNotificationRead,
+    handleMarkAllNotificationsRead,
+    handleResetAdminNotifications,
+    handleTogglePinAdminSection,
+  } = useWeeklyRewardsDomain({
+    firebaseUser,
+    userProfile,
+    isVerifiedSession,
+    isCloudAdmin,
+    localStoreHydrated,
+    activeRoute,
+    setActiveRoute,
+    adminCustomers,
+    customerVoucherUsages,
+    gameWinners,
+    prizeInventory,
+    adminThreads,
+    setAdminThreads,
+    adminAds,
+    wheelUpdatedAtMillis: remoteWheelGovernance?.updatedAtMillis ?? 0,
+    dropdownUpdatedAtMillis: portalContentOverride?.updatedAtMillis ?? 0,
+    dbOpsLogs,
+    pendingSyncCount,
+    weeklyTopConsumerArchives,
+    setWeeklyTopConsumerArchives,
+    setTopConsumersLastUpdatedAtMillis,
+    onRefreshDbMetrics: handleRefreshDbMetrics,
+    onBriefNotice: showBriefNotice,
+  });
+
+  const cloudApps = useMemo(
+    () => filterAvailableCloudApps(portalMedia.apps),
+    [portalMedia.apps]
+  );
+  const cloudSliderImages = useMemo(
+    () => filterAvailableSliderImages(portalMedia.sliderImages),
+    [portalMedia.sliderImages]
+  );
+
+  // Strict Route Guard
+  useEffect(() => {
+    if (!isVerifiedSession) {
+      setSideDrawerOpen(false);
+    }
+    if (needsGoogleProfileCompletion && activeRoute !== 'profile') {
+      setActiveRoute('profile');
+      return;
+    }
+    if (activeRoute === 'voucher-vault') {
+      setActiveRoute(isVerifiedSession ? 'usage-analytics' : 'home');
+      return;
+    }
+    const authorized = resolveAuthorizedPortalRoute(
+      activeRoute,
+      isCloudAdmin,
+      isVerifiedSession
+    );
+    if (authorized !== activeRoute) {
+      setActiveRoute(authorized);
+    }
+  }, [activeRoute, isCloudAdmin, isVerifiedSession, needsGoogleProfileCompletion]);
+
+  // Native Android/iOS Push Notifications (FCM): permission, high_importance_channel,
+  // foreground alert banner, and background/killed tap routing (safe no-op on Web).
+  const [foregroundPushNotice, setForegroundPushNotice] =
+    useState<ForegroundPushMessage | null>(null);
+
+  useEffect(() => {
+    void initializePushNotifications({
+      isAdmin: isCloudAdmin,
+      uid: firebaseUser?.uid ?? null,
+    });
+  }, []);
+
+  useEffect(() => {
+    void syncRegisteredDeviceTokenRole({
+      isAdmin: isCloudAdmin,
+      uid: firebaseUser?.uid ?? null,
+    });
+  }, [isCloudAdmin, firebaseUser?.uid]);
+
+  useEffect(() => {
+    let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsubForeground = subscribeForegroundPushMessages((message) => {
+      setForegroundPushNotice(message);
+      AndroidBridge.haptic('medium');
+      if (dismissTimer) clearTimeout(dismissTimer);
+      dismissTimer = setTimeout(() => {
+        setForegroundPushNotice((prev) => (prev?.id === message.id ? null : prev));
+      }, 8500);
+    });
+
+    const unsubAction = subscribePushActionNavigation((destination) => {
+      if (destination.route === 'admin' && isCloudAdmin) {
+        setActiveRoute('admin');
+        if (destination.adminSection) {
+          openAdminSectionAndClear(destination.adminSection);
+        }
+        return;
+      }
+      const authorized = resolveAuthorizedPortalRoute(
+        destination.route,
+        isCloudAdmin,
+        isVerifiedSession
+      );
+      setActiveRoute(authorized);
+    });
+
+    return () => {
+      if (dismissTimer) clearTimeout(dismissTimer);
+      unsubForeground();
+      unsubAction();
+    };
+  }, [isCloudAdmin, isVerifiedSession, openAdminSectionAndClear]);
+
+  // Subscriber-scoped support chat read watermark
+  const [supportChatLastReadMillis, setSupportChatLastReadMillis] = useState<number>(() => {
+    try {
+      const raw = window.localStorage.getItem(
+        `nitro_support_last_read_${localActorUid}`
+      );
+      return raw ? Math.max(0, Number(raw) || 0) : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const subscriberChatMessages = useMemo(() => {
+    const thread = adminThreads.find((t) => t.uid === localActorUid);
+    return thread?.messages ?? [];
+  }, [adminThreads, localActorUid]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(
+        `nitro_support_last_read_${localActorUid}`
+      );
+      setSupportChatLastReadMillis(raw ? Math.max(0, Number(raw) || 0) : 0);
+    } catch {
+      setSupportChatLastReadMillis(0);
+    }
+  }, [localActorUid]);
+
+  useEffect(() => {
+    if (activeRoute !== 'chat') return;
+    const latestMsgMillis = subscriberChatMessages.reduce(
+      (max, m) => Math.max(max, m.timestampMillis || 0),
+      0
+    );
+    const nextReadMillis = Math.max(Date.now(), latestMsgMillis);
+    setSupportChatLastReadMillis((prev) => {
+      const resolved = Math.max(prev, nextReadMillis);
+      try {
+        window.localStorage.setItem(
+          `nitro_support_last_read_${localActorUid}`,
+          String(resolved)
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return resolved;
+    });
+  }, [activeRoute, subscriberChatMessages, localActorUid]);
+
+  function handleSelectBottomTab(tab: PortalBottomTab) {
+    setActiveRoute(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function handleCurrentUserAttemptsChange(nextAttempts: number) {
+    const clamped = Math.max(0, Math.min(999, Math.floor(nextAttempts)));
+    const prevAttempts =
+      userProfile?.remainingGameAttempts ??
+      adminCustomers.find((c) => c.uid === localActorUid)?.remainingAttempts ??
+      0;
+    setUserProfile((prev) => {
+      if (!prev || prev.remainingGameAttempts === clamped) return prev;
+      return { ...prev, remainingGameAttempts: clamped };
+    });
+    if (isVerifiedSession && firebaseUser && clamped < prevAttempts) {
+      void syncUserRemainingAttemptsInFirestore(firebaseUser.uid, clamped).catch(
+        () => undefined
+      );
+    }
+    const existing = adminCustomers.find((c) => c.uid === localActorUid);
+    if (
+      existing &&
+      (existing.remainingAttempts !== clamped ||
+        existing.totalAttempts < clamped)
+    ) {
+      const updated = await upsertLocalCustomer(
+        {
+          ...existing,
+          remainingAttempts: clamped,
+          totalAttempts: Math.max(existing.totalAttempts, clamped),
+          syncStatus: 'PENDING_SYNC',
+        },
+        true
+      );
+      setAdminCustomers(updated);
+    }
+  }
+
+  const handleCurrentUserAttemptsChangeRef = useRef(
+    handleCurrentUserAttemptsChange
+  );
+  handleCurrentUserAttemptsChangeRef.current = handleCurrentUserAttemptsChange;
+  const stableOnRemainingAttemptsChange = useCallback((n: number) => {
+    void handleCurrentUserAttemptsChangeRef.current(n);
+  }, []);
+
+  function handleAdRewardClaimed(result: AdRewardClaimResult) {
+    if (!result.claimed) return;
+    void handleCurrentUserAttemptsChange(result.nextRemainingAttempts);
+    showBriefNotice(result.messageAr);
+  }
+
+  // Admin & Subscriber Mutations
+  async function handleUpdateAdminCustomer(
+    uid: string,
+    updates: {
+      fullName: string;
+      email: string;
+      phone: string;
+      role: 'user' | 'admin';
+      remainingAttempts: number;
+    }
+  ) {
+    const check = validateAdminCustomerEdit(updates);
+    if (!check.valid) throw new Error(check.error ?? 'بيانات غير صالحة');
+    const existing = adminCustomers.find((c) => c.uid === uid);
+    if (!existing) return;
+    const nextList = await upsertLocalCustomer(
+      {
+        ...existing,
+        ...check.normalized,
+        totalAttempts: Math.max(
+          existing.totalAttempts,
+          check.normalized.remainingAttempts
+        ),
+        syncStatus: 'PENDING_SYNC',
+      },
+      true
+    );
+    setAdminCustomers(nextList);
+    if (isCloudAdmin) {
+      void syncAdminCustomerCloudUpdates(uid, {
+        fullName: check.normalized.fullName,
+        email: check.normalized.email,
+        phone: check.normalized.phone,
+        role: check.normalized.role,
+        remainingAttempts: check.normalized.remainingAttempts,
+      });
+    }
+    showBriefNotice(`تم تحديث بيانات حساب ${check.normalized.fullName}`);
+  }
+
+  async function handleDisableAdminCustomer(uid: string) {
+    const { customers } = await applyCustomerTombstone({
+      uid,
+      action: 'DISABLE',
+      actorUid: firebaseUser?.uid || 'mt-admin',
+    });
+    setAdminCustomers(customers);
+    if (isCloudAdmin) {
+      void syncAdminCustomerCloudUpdates(uid, { isDeleted: true });
+    }
+    showBriefNotice('تم تعطيل وأرشفة حساب العميل محلياً.');
+  }
+
+  async function handlePermanentDeleteAdminCustomer(uid: string) {
+    const existingCustomer = adminCustomers.find((c) => c.uid === uid);
+    const { customers } = await applyCustomerTombstone({
+      uid,
+      action: 'DELETE_PERMANENT',
+      actorUid: firebaseUser?.uid || 'mt-admin',
+    });
+    setAdminCustomers(customers);
+    if (isCloudAdmin) {
+      try {
+        await permanentlyDeleteCustomerAndReleaseDevice({
+          uid,
+          fullName: existingCustomer?.fullName,
+          phone: existingCustomer?.phone,
+          deviceHash: existingCustomer?.deviceHash ?? null,
+        });
+        showBriefNotice(
+          'تم حذف العميل نهائياً وتحرير معرف الجهاز للسماح بإعادة التسجيل مستقبلاً دون حظر.'
+        );
+      } catch {
+        void syncAdminCustomerCloudUpdates(uid, { isDeleted: true });
+        showBriefNotice(
+          'تم حذف العميل محلياً وسيكتمل تحرير السجل السحابي فور عودة الاتصال.'
+        );
+      }
+      return;
+    }
+    showBriefNotice('تم حذف العميل نهائياً مع تسجيل Tombstone لمنع عودته.');
+  }
+
+  async function handleMarkPendingSynced() {
+    await markAllSyncQueueDelivered();
+    await hydrateFromLocalStore();
+    showBriefNotice('تم تأكيد مزامنة السجلات والرسائل المعلقة مع مركز MT.');
+  }
+
+  async function handleDeleteWheelWinners(ids: string[]) {
+    if (!isCloudAdmin) return;
+    const cleanIds = Array.from(
+      new Set(ids.map((id) => id.trim()).filter(Boolean))
+    );
+    if (cleanIds.length === 0) return;
+
+    const actorUid = firebaseUser?.uid || 'mt-admin';
+    let localDeletedOk = false;
+    let localDeletedCount = 0;
+
+    try {
+      const localRes = await deleteLocalWheelWinnersByIds(
+        cleanIds,
+        actorUid,
+        true
+      );
+      localDeletedOk = true;
+      localDeletedCount = localRes.deletedCount;
+      setGameWinners(localRes.winners);
+    } catch {
+      localDeletedOk = false;
+    }
+
+    const cloudRes = await deleteCloudWheelWinnersByIds(cleanIds, actorUid);
+    if (isCloudAdmin && cloudRes.isOnline && cloudRes.confirmedIdsCount > 0) {
+      void pullRemoteWinnerTombstones().catch(() => undefined);
+    }
+    setPendingSyncCount((await loadPendingSyncQueue()).length);
+    await handleRefreshDbMetrics();
+
+    const dualResult = evaluateWinnerDualDeleteResult({
+      requestedCount: cleanIds.length,
+      localDeletedOk,
+      localDeletedCount,
+      isOnline: cloudRes.isOnline,
+      cloudConfirmedIdsCount: cloudRes.confirmedIdsCount,
+      cloudPendingIdsCount: cloudRes.pendingIdsCount,
+      cloudFailedIdsCount: cloudRes.failedIdsCount,
+    });
+    showBriefNotice(dualResult.messageAr);
+  }
+
+  async function handleUpdateWinnerDeliveryStatus(
+    winId: string,
+    status: WheelDeliveryStatus
+  ) {
+    const nextWinners = await updateLocalWinnerDeliveryStatus(winId, status);
+    setGameWinners(nextWinners);
+    const target = nextWinners.find((w) => w.id === winId);
+    if (
+      target?.prizeVoucherId &&
+      (status === 'DELIVERED' || status === 'REDEEMED')
+    ) {
+      setPrizeInventory(
+        await updateLocalPrizeStatus({
+          id: target.prizeVoucherId,
+          nextStatus: status,
+        })
+      );
+    }
+  }
+
+  async function handleRevealPrizeCodeForAdmin(
+    prizeVoucherId: string
+  ): Promise<string | null> {
+    if (!isCloudAdmin) return null;
+    const item = prizeInventory.find((p) => p.id === prizeVoucherId);
+    if (!item) return null;
+    return decryptPrizeCodeLocally(item.encryptedCode);
+  }
+
+  async function handleBulkAddPrizes(
+    validCodes: string[],
+    prizeProfile: string,
+    prizeCategory: PrizePoolCategory = 'GAME_PRIZE'
+  ) {
+    if (!isCloudAdmin) return;
+    const { created, inventory: nextInventory } =
+      await addBulkPrizeVouchersEncryptedDetailed({
+        validCodes,
+        prizeProfile,
+        prizeCategory,
+      });
+    setPrizeInventory(nextInventory);
+
+    if (prizeCategory === 'NEW_USER_WELCOME') {
+      try {
+        const syncedCount = await syncWelcomePrizeCodesToCloud({
+          entries: created.map((pair) => ({
+            id: pair.record.id,
+            code: pair.rawCode,
+            prizeProfile: pair.record.prizeProfile,
+            createdAtMillis: pair.record.createdAtMillis,
+          })),
+        });
+        showBriefNotice(
+          syncedCount > 0
+            ? `تمت إضافة ${validCodes.length} كود إلى مخزون جوائز المستخدمين الجدد ومزامنتها للإرسال التلقائي عبر الدعم.`
+            : `تمت إضافة ${validCodes.length} كود إلى مخزون جوائز المستخدمين الجدد.`
+        );
+      } catch {
+        showBriefNotice(
+          `تم حفظ ${validCodes.length} كود لجوائز المستخدمين الجدد محلياً — يرجى التحقق من الاتصال للمزامنة السحابية.`
+        );
+      }
+      return;
+    }
+
+    const fulfillment = await fulfillBackordersAndPublishToCloud().catch(
+      () => ({ fulfilled: [], remainingPendingCount: 0 })
+    );
+    if (fulfillment.fulfilled.length > 0) {
+      await hydrateFromLocalStore();
+      showBriefNotice(
+        `تمت إضافة ${validCodes.length} كرت لجوائز اللعبة وتسليم ${fulfillment.fulfilled.length} جائزة معلقة تلقائياً`
+      );
+      return;
+    }
+    showBriefNotice(
+      `تمت إضافة ${validCodes.length} كرت مشفّر إلى مخزون جوائز اللعبة`
+    );
+  }
+
+  async function handleUpdatePrizeStatus(
+    id: string,
+    nextStatus: PrizeVoucherStatus
+  ) {
+    if (!isCloudAdmin) return;
+    const target = prizeInventory.find((p) => p.id === id);
+    setPrizeInventory(await updateLocalPrizeStatus({ id, nextStatus }));
+    if (target?.prizeCategory === 'NEW_USER_WELCOME') {
+      void updateWelcomePrizeStatusInCloud(id, nextStatus);
+    }
+  }
+
+  async function handleDeletePrizes(ids: string[]) {
+    if (!isCloudAdmin) return;
+    const welcomeIds = prizeInventory
+      .filter((p) => ids.includes(p.id) && p.prizeCategory === 'NEW_USER_WELCOME')
+      .map((p) => p.id);
+    const res = await deleteLocalPrizesByIds(ids);
+    setPrizeInventory(res.inventory);
+    setGameWinners(res.winners);
+    if (welcomeIds.length > 0) {
+      void deleteWelcomePrizeCodesFromCloud(welcomeIds);
+    }
+    if (res.deletedCount > 0) {
+      showBriefNotice(`تم حذف ${res.deletedCount} كود جائزة من المخزون`);
+    }
+  }
+
+  async function handleOpenCustomerChat(cust: AdminCustomerRecord) {
+    const nextThreads = await ensureLocalSupportThreadForCustomer({
+      uid: cust.uid,
+      userName: cust.fullName || 'مشترك نيترو',
+      userPhone: cust.phone || '',
+    });
+    setAdminThreads(nextThreads);
+    setAdminChatTarget({
+      uid: cust.uid,
+      userName: cust.fullName || 'مشترك نيترو',
+      userPhone: cust.phone || '',
+    });
+    openAdminSectionAndClear('inbox');
+  }
+
+  function handleSelectAdminThread(uid: string) {
+    void updateLocalThreadReadStatus(uid).then(setAdminThreads);
+  }
+
+  async function handleUpdateThreadStatus(
+    uid: string,
+    status: 'OPEN' | 'RESOLVED' | 'PENDING_SYNC'
+  ) {
+    setAdminThreads(await updateLocalThreadReadStatus(uid, status));
+  }
+
+  async function handleSendAdminReply(params: {
+    customerUid: string;
+    customerName: string;
+    customerPhone: string;
+    text: string;
+  }) {
+    const replyMsg: ChatMessage = {
+      id: `admin-reply-${Date.now()}`,
+      senderId: firebaseUser?.uid || 'mt-admin',
+      isAdmin: true,
+      text: params.text,
+      timestampMillis: Date.now(),
+      deliveryStatus: 'DELIVERED',
+      syncState: 'SYNCED',
+    };
+    const nextThreads = await saveLocalSupportMessage({
+      threadUid: params.customerUid,
+      userName: params.customerName,
+      userPhone: params.customerPhone,
+      message: replyMsg,
+      incrementUnreadForAdmin: false,
+    });
+    setAdminThreads(nextThreads);
+    showBriefNotice(`تم إرسال رد MT إلى ${params.customerName}`);
+  }
+
+  async function handleSendSupportMessage(text: string) {
+    setIsChatSending(true);
+    try {
+      const msg: ChatMessage = {
+        id: `msg-${Date.now()}`,
+        senderId: localActorUid,
+        isAdmin: false,
+        text,
+        timestampMillis: Date.now(),
+        deliveryStatus: 'PENDING_SEND',
+        syncState: 'LOCAL',
+      };
+      const nextThreads = await saveLocalSupportMessage({
+        threadUid: localActorUid,
+        userName: userProfile?.fullName || 'مشترك نيترو',
+        userPhone: userProfile?.phone || '—',
+        message: msg,
+        incrementUnreadForAdmin: true,
+      });
+      setAdminThreads(nextThreads);
+      setPendingSyncCount((await loadPendingSyncQueue()).length);
+    } finally {
+      setIsChatSending(false);
+    }
+  }
+
+  async function handleUpdateAccountProfile(params: {
+    fullName: string;
+    phone: string;
+    avatarData: string;
+  }) {
+    if (!firebaseUser) {
+      return {
+        ok: false as const,
+        error: 'يجب تسجيل الدخول أولاً لتعديل الحساب.',
+      };
+    }
+    const res = await updateUserProfileDetails({
+      uid: firebaseUser.uid,
+      fullName: params.fullName,
+      phone: params.phone,
+      avatarData: params.avatarData,
+    });
+    if (res.ok) {
+      setUserProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              fullName: res.fullName,
+              phone: res.phone,
+              avatarData: res.avatarData,
+            }
+          : prev
+      );
+      const existingCust = adminCustomers.find(
+        (c) => c.uid === firebaseUser.uid
+      );
+      if (existingCust) {
+        const updatedCustList = await upsertLocalCustomer(
+          {
+            ...existingCust,
+            fullName: res.fullName,
+            phone: res.phone,
+            avatarData: res.avatarData,
+          },
+          true
+        );
+        setAdminCustomers(updatedCustList);
+      }
+    }
+    return res;
+  }
+
+  const publicWinnersList: Array<GameWinnerRecord | PublicWinnerEntry> =
+    cloudPublicWinners.length > 0
+      ? cloudPublicWinners
+      : gameWinners.filter(
+          (w) => w.gameType === 'NITRO_CARDS' || w.gameType === 'WHEEL'
+        );
+
+  useEffect(() => {
+    if (!popup.open) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setPopup((p) => ({ ...p, open: false }));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [popup.open, setPopup]);
+
+  const handleUseGiftCodeForLogin = useCallback(
+    (rawCode: string) => {
+      const cleaned = rawCode.trim();
+      if (!cleaned) return;
+      AndroidBridge.haptic('medium');
+      setGiftBoxModalOpen(false);
+      setCardInput(cleaned);
+      setCardTouched(true);
+      setActiveRoute('home');
+      setScreen('login');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showBriefNotice('تم إدخال كود الجائزة في خانة الكرت — اضغط دخول للاتصال.');
+    },
+    [setGiftBoxModalOpen, setCardInput, setCardTouched, setActiveRoute, setScreen, showBriefNotice]
+  );
+
+  return (
+    <div className="relative w-full min-h-screen flex flex-col">
+      <NeonParticleField themeMode={themeMode} />
+
+      {popup.open && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="تنبيه النظام"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-[#050712]/82 p-4 backdrop-blur-md"
+          onClick={(ev) => {
+            if (ev.target === ev.currentTarget) {
+              setPopup((p) => ({ ...p, open: false }));
+            }
+          }}
+        >
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+            className="relative w-full max-w-xs rounded-[24px] hud-glass-panel p-6 text-center shadow-2xl overflow-hidden"
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-8 top-0 h-px hud-top-hairline"
+            />
+            <button
+              type="button"
+              aria-label="إغلاق التنبيه"
+              onClick={() => setPopup((p) => ({ ...p, open: false }))}
+              className="absolute top-2.5 left-2.5 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-violet-600 dark:text-[#C4B5FD] hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <p className="text-base font-semibold text-slate-900 dark:text-slate-100 mt-4 leading-relaxed">
+              {popup.message}
+            </p>
+            {popup.isError && (
+              <a
+                href={`sms:${config.smsErrorNumber}?body=${encodeURIComponent(
+                  `${popup.message} ----- رقم الكرت ${cardInput || session.username}`
+                )}`}
+                className="mt-4 min-h-[48px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl hud-cta-primary text-sm font-bold"
+              >
+                إرسال الخطأ للدعم
+              </a>
+            )}
+          </motion.div>
+        </div>
+      )}
+
+      <HudToastStack
+        toasts={hudToasts}
+        onDismiss={handleDismissHudToast}
+        onActionClick={handleHudToastAction}
+      />
+
+      {isCloudAdmin && isVerifiedSession && activeScreenNotification && (
+        <Suspense fallback={null}>
+          <AdminSectionNotificationBanner
+            notification={activeScreenNotification}
+            onOpenSection={openAdminSectionAndClear}
+            onDismiss={dismissScreenNotification}
+          />
+        </Suspense>
+      )}
+
+      {foregroundPushNotice && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          data-testid="foreground-push-notification-banner"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[75] max-w-md w-[calc(100%-24px)] rounded-2xl bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-sky-500/45 dark:border-[#00E5FF]/45 p-3.5 shadow-[0_18px_42px_-10px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-10px_rgba(0,0,0,0.92)] flex items-start justify-between gap-3"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const dest = resolvePushActionDestination(
+                foregroundPushNotice.data,
+                isCloudAdmin
+              );
+              setForegroundPushNotice(null);
+              if (dest.route === 'admin' && isCloudAdmin) {
+                setActiveRoute('admin');
+                if (dest.adminSection) {
+                  openAdminSectionAndClear(dest.adminSection);
+                }
+                return;
+              }
+              setActiveRoute(
+                resolveAuthorizedPortalRoute(dest.route, isCloudAdmin, isVerifiedSession)
+              );
+            }}
+            className="flex items-start gap-2.5 text-right min-w-0 flex-1 cursor-pointer"
+          >
+            <span className="w-9 h-9 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+              <BellRing className="w-4 h-4" />
+            </span>
+            <span className="min-w-0 space-y-0.5">
+              <span className="block text-xs font-black text-slate-900 dark:text-white leading-snug">
+                {foregroundPushNotice.title}
+              </span>
+              {foregroundPushNotice.body && (
+                <span className="block text-[11px] text-slate-600 dark:text-[#CBD5E1] leading-snug line-clamp-2">
+                  {foregroundPushNotice.body}
+                </span>
+              )}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="إغلاق الإشعار"
+            onClick={() => setForegroundPushNotice(null)}
+            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-500 dark:text-slate-300 inline-flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {toastNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="portal-brief-toast"
+          className={`fixed left-1/2 -translate-x-1/2 z-[60] max-w-sm w-[calc(100%-24px)] rounded-2xl bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-emerald-500/45 dark:border-emerald-400/45 px-4 py-2.5 flex items-center gap-2 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.88)] transition-[top] duration-200 ${
+            isCloudAdmin && isVerifiedSession && activeScreenNotification
+              ? 'top-[76px]'
+              : 'top-4'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span className="truncate">{toastNotice}</span>
+        </div>
+      )}
+
+      <div
+        className={`relative z-10 w-full max-w-[740px] mx-auto px-3 min-[360px]:px-4 sm:px-6 pt-[max(env(safe-area-inset-top,0px),12px)] flex-1 flex flex-col ${
+          !isVerifiedSession && activeRoute === 'profile' ? 'pb-10' : 'pb-28'
+        }`}
+      >
+        <UtilitySideDrawerTrigger
+          isOpen={sideDrawerOpen}
+          onOpen={() => setSideDrawerOpen(true)}
+          showDrawerTrigger={isVerifiedSession}
+          showProfileButton={isVerifiedSession}
+          isProfileActive={activeRoute === 'profile'}
+          onOpenProfile={() => {
+            setActiveRoute('profile');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          profileAvatarData={userProfile?.avatarData}
+          themeMode={themeMode}
+          onToggleThemeMode={onToggleThemeMode}
+          unreadAdminCount={
+            isCloudAdmin ? getTotalUnreadSupportCount(adminThreads) : 0
+          }
+          accountMasked={resolveHeaderAccountLabel({
+            loggedIn: session.loggedIn,
+            username: session.username,
+            isAdmin: isCloudAdmin,
+            adminDisplayName: SUPER_ADMIN_DISPLAY_NAME,
+          })}
+          customerName={
+            isVerifiedSession && !isCloudAdmin
+              ? userProfile?.fullName || ''
+              : ''
+          }
+          isAdmin={isCloudAdmin}
+          isVoucherLoggedIn={session.loggedIn}
+          onVoucherLogout={handleVoucherLogout}
+          subtitleAr={
+            isCloudAdmin
+              ? `شبكة نيترو • الإدارة ${SUPER_ADMIN_DISPLAY_NAME}`
+              : 'شبكة نيترو • خدمة المشترك'
+          }
+          onStatusPillClick={() => {
+            setActiveRoute('home');
+            if (session.loggedIn) {
+              setScreen((prev) => (prev === 'status' ? 'login' : 'status'));
+            }
+          }}
+        />
+
+        {activeRoute === 'home' && (
+          <ErrorBoundary scopeLabel="بوابة الاتصال" compact resetKey={screen}>
+            {screen === 'login' && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                className="space-y-3"
+              >
+                <form
+                  onSubmit={handleLoginSubmit}
+                  noValidate
+                  className="space-y-3"
+                >
+                  <VoucherCommandDeck
+                    cardInput={cardInput}
+                    onCardChange={handleCardChange}
+                    onCardBlur={() => setCardTouched(true)}
+                    cardValidation={cardValidation}
+                    showCardError={showCardError}
+                    showCardSuccess={showCardSuccess}
+                    isShaking={isShaking}
+                    isConnecting={isConnecting}
+                    savedCards={savedCards}
+                    availableGifts={
+                      isVerifiedSession && !isCloudAdmin
+                        ? customerMyPrizes
+                        : undefined
+                    }
+                    onSelectSavedCard={(username) => {
+                      setCardInput(username);
+                      setCardTouched(true);
+                    }}
+                    onRemoveSavedCard={handleRemoveSavedCard}
+                    onOpenQrScanner={() => setQrModalOpen(true)}
+                    onSubmit={handleLoginSubmit}
+                  />
+
+                  <div className="space-y-0.5">
+                    <SpeedSelectorGrid
+                      speedOptions={config.speedOptions}
+                      selectedSpeedValue={selectedSpeedValue}
+                      onSelectSpeed={handleSelectPreferredSpeed}
+                    />
+
+                    <DataSaverModule
+                      enabled={blockGoogleUpdates}
+                      onToggle={setBlockGoogleUpdates}
+                    />
+                  </div>
+                </form>
+
+                <WeeklyWinnerHomeBanner showcase={weeklyWinnerShowcase} />
+
+                {isVerifiedSession &&
+                  !isCloudAdmin &&
+                  userWeeklyDeliveries.find((d) => !d.acknowledgedAtMillis) && (
+                    <WinnerPrizeNoticeCard
+                      delivery={
+                        userWeeklyDeliveries.find(
+                          (d) => !d.acknowledgedAtMillis
+                        )!
+                      }
+                      onUsePrizeCode={(code) => {
+                        setCardInput(code);
+                        setCardTouched(true);
+                        showBriefNotice(
+                          'تم لصق كود الجائزة في خانة الكرت — اضغط دخول للاتصال.'
+                        );
+                      }}
+                      onAcknowledge={async (deliveryId) => {
+                        await acknowledgeWeeklyWinnerDelivery(deliveryId);
+                        setUserWeeklyDeliveries((prev) =>
+                          prev.map((d) =>
+                            d.deliveryId === deliveryId
+                              ? { ...d, acknowledgedAtMillis: Date.now() }
+                              : d
+                          )
+                        );
+                      }}
+                    />
+                  )}
+
+                <UtilityActionGrid
+                  developerName={config.developerName}
+                  sliderImages={cloudSliderImages}
+                  sliderVisible={portalMedia.sliderVisible}
+                  sliderHidden={sliderHidden}
+                  onToggleSlider={() => setSliderHidden((v) => !v)}
+                  cloudApps={cloudApps}
+                />
+              </motion.div>
+            )}
+
+            {screen === 'status' && session.loggedIn && (
+              <LiveSessionTelemetry
+                session={session}
+                sessionSpeedOption={sessionSpeedObj}
+                dailyMbSeries={isVerifiedSession ? realDailyMbSeries : undefined}
+                showDailyUsage={isVerifiedSession}
+                onToggleSessionDataSaver={handleToggleSessionDataSaver}
+                onOpenUsageAnalytics={
+                  isVerifiedSession
+                    ? () => setActiveRoute('usage-analytics')
+                    : undefined
+                }
+                onVoucherLogout={handleVoucherLogout}
+              />
+            )}
+
+            {screen === 'block' && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="mt-3 rounded-[26px] hud-glass-panel p-4 sm:p-6 space-y-4 overflow-hidden"
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-rose-500/70 to-transparent"
+                />
+                <div className="rounded-2xl hud-subpanel border border-rose-500/40 p-6 text-center space-y-2">
+                  <Ban className="w-9 h-9 text-rose-500 mx-auto" />
+                  <h2 className="text-xl font-bold text-rose-600 dark:text-rose-300">
+                    أنت محظور
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    تم حظرك بسبب تجاوز الحد المسموح من المحاولات الخاطئة
+                  </p>
+                </div>
+
+                <div className="rounded-2xl hud-subpanel p-6 text-center space-y-4">
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    بقي على فك الحظر
+                  </div>
+                  <div className="text-xl font-black text-rose-600 dark:text-rose-300 tabular-nums">
+                    {formatCountdown(blockRemainingMs)}
+                  </div>
+                  <a
+                    href={`tel:${config.phoneNumber}`}
+                    onClick={(e) => {
+                      if (AndroidBridge.hasNativeInterface()) {
+                        e.preventDefault();
+                        AndroidBridge.openExternalUrl(
+                          `tel:${config.phoneNumber}`
+                        );
+                      }
+                    }}
+                    className="min-h-[48px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl hud-action-tile text-violet-700 dark:text-[#E9D5FF] text-xs font-bold"
+                  >
+                    اتصل بنا ({config.phoneNumber})
+                  </a>
+                </div>
+              </motion.div>
+            )}
+          </ErrorBoundary>
+        )}
+
+        {isVerifiedSession && activeRoute === 'app-usage' && (
+          <ErrorBoundary
+            scopeLabel="استهلاك التطبيقات"
+            compact
+            resetKey={activeRoute}
+          >
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تحميل استهلاك التطبيقات..." />}
+            >
+              <AppDataUsageView
+                period={appUsagePeriod}
+                onSelectPeriod={setAppUsagePeriod}
+                onRefresh={() => void handleRefreshUsageAnalytics()}
+                onOpenUsageAnalytics={() => setActiveRoute('usage-analytics')}
+                sessionStartMillis={
+                  voucherSessions.find((s) => s.endedAtMillis === null)?.loginAtMillis ??
+                  fallbackSessionStartMillis
+                }
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {isVerifiedSession && activeRoute === 'usage-analytics' && (
+          <ErrorBoundary
+            scopeLabel="تحليلات الاستهلاك"
+            compact
+            resetKey={activeRoute}
+          >
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تحميل تحليلات الاستهلاك..." />}
+            >
+              <UsageAnalyticsView
+                records={dailyUsageRecords}
+                usedVouchers={usedVouchers}
+                voucherSessions={voucherSessions}
+                packages={config.packages}
+                selectedPeriod={usagePeriod}
+                onSelectPeriod={setUsagePeriod}
+                activeVoucherCode={session.loggedIn ? session.username || '' : ''}
+                remainingBytes={session.loggedIn ? session.remainBytesTotal : 0}
+                remainingTimeSeconds={
+                  session.loggedIn
+                    ? parseDurationToSeconds(session.sessionTimeLeft)
+                    : 0
+                }
+                onBack={() => setActiveRoute('settings')}
+                onRefresh={() => void handleRefreshUsageAnalytics()}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {isVerifiedSession && activeRoute === 'games' && (
+          <ErrorBoundary
+            scopeLabel="بطائق نيترو"
+            compact
+            resetKey={activeRoute}
+          >
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تجهيز بطائق نيترو..." />}
+            >
+              <LuckGamesView
+                userUid={localActorUid}
+                activeVoucher={session.loggedIn ? session.username || '' : ''}
+                isActiveVoucherLive={session.loggedIn}
+                verifiedUsedVouchers={usedVouchers}
+                activeProfile={sessionSpeedObj?.name ?? 'السرعة الافتراضية'}
+                winners={getLatestTenWinners(publicWinnersList, 10)}
+                remainingAttemptsOverride={
+                  userProfile?.remainingGameAttempts ??
+                  adminCustomers.find((c) => c.uid === localActorUid)
+                    ?.remainingAttempts ??
+                  0
+                }
+                onRemainingAttemptsChange={stableOnRemainingAttemptsChange}
+                onCheckedVoucherChange={setCheckedWheelVoucher}
+                activeWheelAd={activeWheelAd}
+                wheelAdSessionId={wheelAdSessionId}
+                onWheelAdClose={stableCloseWheelAd}
+                onWheelAdRewardClaimed={handleAdRewardClaimed}
+                onWheelAdDailyLimitReached={showBriefNotice}
+                onRequestNextWheelAd={handleRequestNextWheelAd}
+                eligibleWheelAdsCount={eligibleWheelAds.length}
+                wheelAdsConfiguredCount={wheelAdsConfigured.length}
+                nextWheelAdRewardAttempts={nextWheelAdPreview?.rewardAttempts ?? 0}
+                dailyWheelLimitReached={dailyWheelLimitReached}
+                gameEnabled={effectiveWheelGovernance.gameEnabled !== false}
+                revealThreshold={
+                  clampRevealThresholdPercent(
+                    effectiveWheelGovernance.revealThresholdPercent
+                  ) / 100
+                }
+                savedGifts={customerMyPrizes}
+                onGiftsChanged={setCustomerMyPrizes}
+                onOpenGiftBox={stableOpenGiftBox}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {isVerifiedSession && activeRoute === 'chat' && (
+          <ErrorBoundary scopeLabel="الدعم الفني" compact resetKey={activeRoute}>
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري فتح محادثة الدعم..." />}
+            >
+              <SupportChatView
+                messages={subscriberChatMessages}
+                isCloudSynced={authState === 'verified'}
+                isSending={isChatSending}
+                onSendMessage={handleSendSupportMessage}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {isVerifiedSession && activeRoute === 'more' && (
+          <ErrorBoundary scopeLabel="المزيد" compact resetKey={activeRoute}>
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تحميل الخدمات..." />}
+            >
+              <SubscriberMoreView config={config} cloudApps={cloudApps} />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {isVerifiedSession && activeRoute === 'settings' && (
+          <ErrorBoundary scopeLabel="الإعدادات" compact resetKey={activeRoute}>
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تحميل الإعدادات..." />}
+            >
+              <SubscriberSettingsView
+                alertSettings={alertSettings}
+                onUpdateAlertSettings={handleUpdateAlertSettings}
+                onNavigateRoute={(route) =>
+                  setActiveRoute(
+                    resolveAuthorizedPortalRoute(
+                      route,
+                      isCloudAdmin,
+                      isVerifiedSession
+                    )
+                  )
+                }
+                appUsagePeriod={appUsagePeriod}
+                onSelectAppUsagePeriod={setAppUsagePeriod}
+                onRefreshAppUsage={() => void handleRefreshUsageAnalytics()}
+                sessionStartMillis={
+                  voucherSessions.find((s) => s.endedAtMillis === null)?.loginAtMillis ??
+                  fallbackSessionStartMillis
+                }
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {activeRoute === 'profile' && (
+          <ErrorBoundary scopeLabel="حساب العميل" compact resetKey={activeRoute}>
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تحميل صفحة الحساب..." />}
+            >
+              <ProfileAuthView
+                authState={authState}
+                userEmail={firebaseUser?.email ?? userProfile?.email ?? ''}
+                userProfile={userProfile}
+                activeVoucherCode={session.loggedIn ? session.username : ''}
+                isVoucherLoggedIn={session.loggedIn}
+                onVoucherLogout={handleVoucherLogout}
+                onLogin={loginUserAccount}
+                onRegister={registerUserAccount}
+                onGoogleLogin={loginWithGooglePopup}
+                needsProfileCompletion={needsGoogleProfileCompletion}
+                onCompleteGoogleProfile={async (params) => {
+                  const res = await completeGoogleUserProfile(params);
+                  if (!res.ok) return { ok: false as const, error: res.error };
+                  setUserProfile(res.profile);
+                  return { ok: true as const };
+                }}
+                onSendPasswordReset={sendPasswordReset}
+                onCheckVerification={async () => {
+                  const verified = await checkCurrentEmailVerification();
+                  if (verified) setAuthState('verified');
+                  return verified;
+                }}
+                onResendVerification={resendCurrentVerificationEmail}
+                onUpdateProfile={handleUpdateAccountProfile}
+                onChangePassword={changeUserPassword}
+                onLogout={logoutAccount}
+                onBackToVoucherEntry={() => {
+                  setActiveRoute('home');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                isAdmin={isCloudAdmin}
+                clientSyncReport={clientSyncReport}
+                onTriggerClientSync={() => triggerLiveHybridSync(false)}
+                isClientSyncing={isSyncBusy}
+                savedGifts={customerMyPrizes}
+                onOpenGiftBox={() => {
+                  void refreshCustomerGiftBox();
+                  setGiftBoxModalOpen(true);
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {activeRoute === 'admin' && isCloudAdmin && (
+          <ErrorBoundary
+            scopeLabel="لوحة الإدارة العليا MT"
+            compact
+            resetKey={`${activeRoute}:${adminSection}`}
+          >
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تحميل لوحة الإدارة العليا MT..." />}
+            >
+              <AdminDashboardView
+                activeSection={adminSection}
+                hubViewMode={adminHubViewMode}
+                pinnedSections={pinnedAdminSections}
+                unseenCounts={sectionUnseenCounts}
+                notificationLog={notificationLog}
+                onMarkNotificationRead={handleMarkNotificationRead}
+                onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+                onResetNotifications={handleResetAdminNotifications}
+                onSelectSection={openAdminSectionAndClear}
+                onTogglePinSection={handleTogglePinAdminSection}
+                onReturnToHub={() => {
+                  setAdminHubViewMode('hub');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                isCloudAdmin={isCloudAdmin}
+                onBack={() => setActiveRoute('home')}
+                customers={adminCustomers}
+                customerVoucherUsages={customerVoucherUsages}
+                onMessageCustomer={handleOpenCustomerChat}
+                pendingSyncCount={pendingSyncCount}
+                onUpdateCustomer={handleUpdateAdminCustomer}
+                onDisableCustomer={handleDisableAdminCustomer}
+                onPermanentDeleteCustomer={handlePermanentDeleteAdminCustomer}
+                onMarkPendingSynced={handleMarkPendingSynced}
+                onSyncAllCustomersNow={() => triggerLiveHybridSync(false)}
+                isSyncingCustomers={isSyncBusy}
+                onExportSyncBundle={() => exportLocalSyncBundle('admin_mt')}
+                onImportSyncBundle={async (raw) => {
+                  const res = await importLocalSyncBundle(raw);
+                  setAdminCustomers(res.customers);
+                  setAdminThreads(res.threads);
+                  setGameWinners(res.winners);
+                  setPendingSyncCount((await loadPendingSyncQueue()).length);
+                }}
+                winners={gameWinners}
+                onUpdateWinnerDeliveryStatus={handleUpdateWinnerDeliveryStatus}
+                onRevealPrizeCode={handleRevealPrizeCodeForAdmin}
+                onDeleteWinners={handleDeleteWheelWinners}
+                prizes={prizeInventory}
+                onBulkAddPrizes={handleBulkAddPrizes}
+                onUpdatePrizeStatus={handleUpdatePrizeStatus}
+                onDeletePrizes={handleDeletePrizes}
+                threads={adminThreads}
+                selectedChatTarget={adminChatTarget}
+                onClearChatTarget={() => setAdminChatTarget(null)}
+                onSelectThread={handleSelectAdminThread}
+                onUpdateThreadStatus={handleUpdateThreadStatus}
+                onSendAdminReply={handleSendAdminReply}
+                dbSizeSummary={dbSizeSummary}
+                dbSizeHistory={dbSizeHistory}
+                dbOpsLogs={dbOpsLogs}
+                relaySummary={relaySummary}
+                activeResetEpoch={activeResetEpoch}
+                isDbControlBusy={isDbControlBusy}
+                onRefreshDbMetrics={handleRefreshDbMetrics}
+                onManualCleanup25Percent={async () => {
+                  setIsDbControlBusy(true);
+                  try {
+                    const res = await runLocalDbCleanup({
+                      mode: 'manual_cleanup',
+                      reason: 'تنظيف يدوي بأمر المدير MT (أقدم 25%)',
+                      activeVoucherCode: session.username || undefined,
+                    });
+                    await hydrateFromLocalStore();
+                    await handleRefreshDbMetrics();
+                    showBriefNotice(
+                      res.deletedCount > 0
+                        ? `تم حذف ${res.deletedCount} سجل قديم وتلخيص البيانات`
+                        : 'لا توجد سجلات استهلاك قديمة قابلة للتنظيف حالياً'
+                    );
+                  } finally {
+                    setIsDbControlBusy(false);
+                  }
+                }}
+                onCleanupRelayDocs={async () => {
+                  setIsDbControlBusy(true);
+                  try {
+                    const res = await cleanupAckedAndExpiredRelayDocs();
+                    await hydrateFromLocalStore();
+                    await handleRefreshDbMetrics();
+                    showBriefNotice(
+                      `تم حذف ${res.deletedCount} وثيقة مؤقتة من Relay`
+                    );
+                  } finally {
+                    setIsDbControlBusy(false);
+                  }
+                }}
+                onUpdateRelayTtlHours={async (hours) => {
+                  await setRelayTtlHours(hours);
+                  await handleRefreshDbMetrics();
+                  showBriefNotice(`تم ضبط TTL على ${hours} ساعة`);
+                }}
+                onCreateEncryptedBackup={createEncryptedMasterBackup}
+                onRestoreEncryptedBackup={async (raw, pass) => {
+                  const res = await restoreEncryptedMasterBackup(raw, pass);
+                  await hydrateFromLocalStore();
+                  await handleRefreshDbMetrics();
+                  return res;
+                }}
+                onVerifyMtPassword={reauthenticateCurrentUserPassword}
+                onExecuteMasterReset={async () => {
+                  const res = await executeMasterDatabaseReset();
+                  if (firebaseUser && isCloudAdmin) {
+                    await publishResetEpochToCloud(
+                      firebaseUser.uid,
+                      res.newResetEpoch
+                    );
+                  }
+                  await hydrateFromLocalStore();
+                  await handleRefreshDbMetrics();
+                }}
+                onInspectLegacyCounts={inspectLegacyFirestoreCounts}
+                onRunLegacyMigration={async () => {
+                  const res = await migrateLegacyFirestoreToLocalMaster();
+                  await hydrateFromLocalStore();
+                  await handleRefreshDbMetrics();
+                  return res;
+                }}
+                onCleanupLegacyFirestore={async () => {
+                  const res = await cleanupVerifiedLegacyFirestoreCollections();
+                  await handleRefreshDbMetrics();
+                  return res;
+                }}
+                ads={adminAds}
+                adStats={adStats}
+                adAnalytics={adAnalyticsSummary}
+                adAnalyticsPeriod={adAnalyticsPeriod}
+                onChangeAdAnalyticsPeriod={setAdAnalyticsPeriod}
+                onRefreshAdAnalytics={async () => {
+                  setAdStats(await fetchAdDailyStatsOnce());
+                }}
+                onSaveAd={async (
+                  input: AdCampaignInput,
+                  existingAd,
+                  onProgress
+                ) => {
+                  await saveAdCampaign(input, existingAd, onProgress);
+                }}
+                onToggleAdEnabled={toggleAdEnabled}
+                onArchiveAd={setAdArchived}
+                onDeleteAd={deleteAdCampaign}
+                portalMedia={portalMedia}
+                defaultAppsMeta={config.apps}
+                onSavePortalMedia={async (nextMedia) => {
+                  await savePortalMediaConfig(nextMedia, firebaseUser?.uid);
+                }}
+                onUploadPortalMediaFile={uploadPortalMediaFile}
+                wheelGovernance={effectiveWheelGovernance}
+                packages={config.packages}
+                usedVouchers={usedVouchers}
+                onSaveWheelGovernance={async (nextGov) => {
+                  await saveWheelGovernanceConfig(
+                    nextGov,
+                    firebaseUser?.uid || 'mt-admin'
+                  );
+                  setRemoteWheelGovernance(nextGov);
+                  showBriefNotice(
+                    'تم حفظ إعدادات بطائق نيترو ومزامنتها مع الخادم.'
+                  );
+                }}
+                portalConfig={config}
+                onSaveDropdownContent={async (nextContent) => {
+                  const saved = await savePortalContentConfig(
+                    nextContent,
+                    firebaseUser?.uid
+                  );
+                  setPortalContentOverride(saved);
+                  const merged = applyDropdownContentToConfig(
+                    initialConfig,
+                    saved
+                  );
+                  persistLocalHotspotConfig(merged);
+                  onUpdateConfig?.(merged);
+                  showBriefNotice(
+                    'تم حفظ تعديلات القائمة المنسدلة ومزامنتها سحابياً.'
+                  );
+                }}
+                weeklyArchives={weeklyTopConsumerArchives}
+                topConsumersLastUpdatedAtMillis={topConsumersLastUpdatedAtMillis}
+                weeklyShowcase={weeklyWinnerShowcase}
+                weeklyRewardConfig={weeklyRewardConfig}
+                weeklyPrizeCodes={weeklyPrizeCodes}
+                weeklyDeliveries={adminWeeklyDeliveries}
+                onToggleHomeWinnerVisibility={async (nextVisible) => {
+                  const latestFinalized =
+                    [...weeklyTopConsumerArchives]
+                      .filter(
+                        (a) => a.status === 'FINALIZED' && a.winners.length > 0
+                      )
+                      .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ??
+                    null;
+                  const saved = await saveWeeklyWinnerShowcase({
+                    latestFinalizedArchive: latestFinalized,
+                    isVisible: nextVisible,
+                    adminUid: firebaseUser?.uid || 'mt-admin',
+                  });
+                  setWeeklyWinnerShowcase(saved);
+                  showBriefNotice(
+                    nextVisible
+                      ? 'تم إظهار اسم الفائز الأسبوعي في الصفحة الرئيسية.'
+                      : 'تم إخفاء اسم الفائز الأسبوعي من الصفحة الرئيسية.'
+                  );
+                }}
+                onSaveWeeklyRewardConfig={async (nextCfg) => {
+                  const saved = await saveWeeklyWinnerRewardConfig({
+                    ...nextCfg,
+                    adminUid: firebaseUser?.uid || 'mt-admin',
+                  });
+                  setWeeklyRewardConfig(saved);
+                  showBriefNotice(
+                    saved.autoSendEnabled
+                      ? 'تم تفعيل الإرسال التلقائي لكود جائزة الفائز الأسبوعي.'
+                      : 'تم حفظ إعدادات جائزة الفائز الأسبوعي.'
+                  );
+                }}
+                onAddWeeklyPrizeCodes={async (rawText, label) => {
+                  const res = await addBulkWeeklyPrizeCodes({
+                    rawText,
+                    label,
+                    existingCodes: weeklyPrizeCodes,
+                    adminUid: firebaseUser?.uid || 'mt-admin',
+                  });
+                  if (res.addedCount > 0) {
+                    showBriefNotice(
+                      `تمت إضافة ${res.addedCount} كود إلى صندوق جوائز الفائز الأسبوعي.`
+                    );
+                  }
+                  return res;
+                }}
+                onDeleteWeeklyPrizeCode={async (codeId) => {
+                  await deleteWeeklyPrizeCode(codeId);
+                  showBriefNotice('تم حذف الكود من صندوق الجوائز.');
+                }}
+                onSendWeeklyPrizeNow={async (archive) => {
+                  const res = await executeWeeklyWinnerPrizeDeliveries({
+                    archive,
+                    existingDeliveries: adminWeeklyDeliveries,
+                    prizeCodes: weeklyPrizeCodes,
+                    rewardConfig: weeklyRewardConfig,
+                    customers: adminCustomers,
+                    adminUid: firebaseUser?.uid || 'mt-admin',
+                    ignoreAutoSendFlag: true,
+                  });
+                  if (res.sentCount > 0) {
+                    setAdminThreads(await loadLocalSupportThreads());
+                    showBriefNotice(
+                      `تم إرسال كود الجائزة إلى ${res.sentCount} فائز بنجاح.`
+                    );
+                  }
+                  return {
+                    sentCount: res.sentCount,
+                    outOfStockCount: res.outOfStockCount,
+                  };
+                }}
+                onRefreshTopConsumers={async () => {
+                  await triggerLiveHybridSync(false);
+                  const fetched = await fetchWeeklyTopConsumerArchivesOnce();
+                  const finalized = await autoFinalizeEndedWeeksIfNeeded({
+                    customers: adminCustomers,
+                    customerVoucherUsages,
+                    existingArchives: fetched,
+                    adminUid: firebaseUser?.uid || 'mt-admin',
+                  });
+                  setWeeklyTopConsumerArchives(finalized.archives);
+                  setTopConsumersLastUpdatedAtMillis(Date.now());
+                  const latestFinalized =
+                    [...finalized.archives]
+                      .filter(
+                        (a) => a.status === 'FINALIZED' && a.winners.length > 0
+                      )
+                      .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ??
+                    null;
+                  if (latestFinalized) {
+                    const synced = await saveWeeklyWinnerShowcase({
+                      latestFinalizedArchive: latestFinalized,
+                      isVisible: weeklyWinnerShowcase.isVisible,
+                      adminUid: firebaseUser?.uid || 'mt-admin',
+                    });
+                    setWeeklyWinnerShowcase(synced);
+                  }
+                  showBriefNotice(
+                    'تم تحديث إحصائيات أفضل العملاء وأرشيف الفائزين الأسبوعي.'
+                  );
+                }}
+                onApplyWeeklyArchiveCorrection={async (archived, reason) => {
+                  const corrected = await commitAuditedWeeklyArchiveCorrection({
+                    archived,
+                    customers: adminCustomers,
+                    customerVoucherUsages,
+                    reason,
+                    actorUid: firebaseUser?.uid || 'mt-admin',
+                  });
+                  const updatedArchives = [
+                    corrected,
+                    ...weeklyTopConsumerArchives.filter(
+                      (a) => a.weekId !== corrected.weekId
+                    ),
+                  ].sort((a, b) => b.weekId.localeCompare(a.weekId));
+                  setWeeklyTopConsumerArchives(updatedArchives);
+                  setTopConsumersLastUpdatedAtMillis(Date.now());
+                  const latestFinalized =
+                    updatedArchives.filter(
+                      (a) => a.status === 'FINALIZED' && a.winners.length > 0
+                    )[0] ?? null;
+                  if (
+                    latestFinalized &&
+                    latestFinalized.weekId === corrected.weekId
+                  ) {
+                    const synced = await saveWeeklyWinnerShowcase({
+                      latestFinalizedArchive: latestFinalized,
+                      isVisible: weeklyWinnerShowcase.isVisible,
+                      adminUid: firebaseUser?.uid || 'mt-admin',
+                    });
+                    setWeeklyWinnerShowcase(synced);
+                  }
+                  showBriefNotice(
+                    'تم اعتماد التصحيح الموثّق وحفظه في سجل الفائزين الأسبوعي.'
+                  );
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      </div>
+
+      {/* Animated Floating Ad Overlay (subscribers only; excluded for MT Admin and admin/profile routes) */}
+      {isVerifiedSession &&
+        !isCloudAdmin &&
+        activeRoute !== 'admin' &&
+        activeRoute !== 'profile' &&
+        activeOverlayAd && (
+          <Suspense fallback={null}>
+            <AdDisplayOverlay
+              ad={activeOverlayAd}
+              placement="OVERLAY"
+              sessionId={overlaySessionId}
+              onClose={() => setActiveOverlayAd(null)}
+              onRewardClaimed={handleAdRewardClaimed}
+            />
+          </Suspense>
+        )}
+
+      {isVerifiedSession && !isCloudAdmin && (
+        <FloatingSupportButton
+          isActive={activeRoute === 'chat'}
+          unreadCount={
+            activeRoute === 'chat'
+              ? 0
+              : countUnreadAdminSupportMessages(
+                  subscriberChatMessages,
+                  supportChatLastReadMillis
+                )
+          }
+          onToggleChat={() => {
+            setActiveRoute((prev) => (prev === 'chat' ? 'home' : 'chat'));
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
+
+      <BottomNavBar
+        activeRoute={activeRoute}
+        onSelectTab={handleSelectBottomTab}
+        isAuthenticated={isVerifiedSession}
+        isAdmin={isCloudAdmin}
+        activeAdminSection={adminSection}
+        adminHubViewMode={adminHubViewMode}
+        pinnedAdminSections={pinnedAdminSections}
+        sectionUnseenCounts={sectionUnseenCounts}
+        onSelectAdminShortcut={openAdminSectionAndClear}
+        onOpenAdminHub={() => {
+          if (!isCloudAdmin) return;
+          setAdminHubViewMode('hub');
+          setActiveRoute('admin');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        unreadAdminSupportCount={
+          isCloudAdmin ? getTotalUnreadSupportCount(adminThreads) : 0
+        }
+        onOpenLogin={() => {
+          setActiveRoute('profile');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        siteName={config.siteName}
+        logoDataUrl={config.logoDataUrl}
+      />
+
+      {qrModalOpen && (
+        <Suspense fallback={null}>
+          <QRScannerModal
+            open={qrModalOpen}
+            onClose={() => setQrModalOpen(false)}
+            onVoucherDetected={handleQrVoucherDetected}
+          />
+        </Suspense>
+      )}
+
+      {isVerifiedSession && (
+        <UtilitySideDrawer
+          open={sideDrawerOpen}
+          onClose={() => setSideDrawerOpen(false)}
+          config={config}
+          whatsappNumber={config.whatsappNumber}
+          phoneNumber={config.phoneNumber}
+          developerName={config.developerName}
+          onOpenSheet={setActiveSheet}
+          onOpenUsageRoute={() => {
+            setActiveRoute('usage-analytics');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenProfile={() => {
+            setActiveRoute('profile');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onLogout={async () => {
+            await logoutAccount();
+            setActiveRoute('home');
+          }}
+          adminEmail={firebaseUser?.email ?? userProfile?.email ?? ''}
+          isAdmin={isCloudAdmin}
+        />
+      )}
+
+      {activeSheet && (
+        <Suspense fallback={null}>
+          <InfoBottomSheets
+            activeSheet={activeSheet}
+            config={config}
+            onClose={() => setActiveSheet(null)}
+          />
+        </Suspense>
+      )}
+
+      {isVerifiedSession && !isCloudAdmin && giftBoxModalOpen && (
+        <Suspense fallback={null}>
+          <GiftBoxModal
+            isOpen={giftBoxModalOpen}
+            onClose={() => setGiftBoxModalOpen(false)}
+            uid={localActorUid}
+            prizes={customerMyPrizes}
+            onSoftDeleteGift={handleSoftDeleteCustomerGift}
+            onRefresh={refreshCustomerGiftBox}
+            onUseGiftCode={handleUseGiftCodeForLogin}
+            isRefreshing={isRefreshingGiftBox}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}

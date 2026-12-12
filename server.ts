@@ -1,0 +1,30 @@
+import express from 'express';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { handleAdApiRequest } from './server/adRewardHandler';
+import { handleNitroCardsApiRequest } from './server/nitroCardsHandler';
+
+const app = express();
+const port = Number(process.env.PORT) || 3000;
+const distDir = resolve(process.cwd(), 'dist');
+
+app.use(async (req, res, next) => {
+  try {
+    if (await handleAdApiRequest(req, res)) return;
+    if (await handleNitroCardsApiRequest(req, res)) return;
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+if (existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('*', (_req, res) => {
+    res.sendFile(resolve(distDir, 'index.html'));
+  });
+}
+
+app.listen(port, '0.0.0.0', () => {
+  console.log(`NITRO server listening on port ${port}`);
+});

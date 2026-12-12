@@ -1,0 +1,598 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import type {
+  NitroCardPendingOp,
+  NitroGameStatsSummary,
+  NitroPrizeBackorderRecord,
+  NitroScratchCardRecord,
+  NitroScratchRoundPublicState,
+  UserMyPrizeRecord,
+} from '../types/nitroFeatures';
+import {
+  buildOfflineRevealPendingOp,
+  NITRO_CARDS_OFFLINE_BLOCKED_MESSAGE_AR,
+  reconcilePendingOpsWithServerRound,
+} from '../utils/nitroCardsEngine';
+import {
+  dedupeCustomerGifts,
+  softDeleteCustomerGiftInList,
+} from '../utils/nitroGiftBoxLogic';
+import { auth, db } from './firebaseClient';
+import {
+  autoFulfillLocalBackordersAfterRestock,
+  enqueueSyncEvent,
+  loadLatestLocalNitroCardRoundForUser,
+  loadLocalNitroCardPendingOps,
+  loadLocalNitroCardRecords,
+  loadLocalPrizeBackorders,
+  loadLocalUserMyPrizes,
+  saveLocalNitroCardPendingOp,
+  saveLocalNitroCardRecord,
+  saveLocalNitroCardRound,
+  saveLocalUserMyPrize,
+} from './localNitroDb';
+
+export interface ActiveRoundApiResponse {
+  ok: boolean;
+  hasActiveRound?: boolean;
+  round: NitroScratchRoundPublicState | null;
+  remainingAttempts: number;
+  outOfAttempts: boolean;
+  canCreateNewRound: boolean;
+  gameEnabled?: boolean;
+  revealThresholdPercent?: number;
+  offlineFallback?: boolean;
+  messageAr?: string;
+}
+
+export interface CreateRoundApiResponse {
+  ok: boolean;
+  reusedActiveRound?: boolean;
+  round?: NitroScratchRoundPublicState;
+  remainingAttempts?: number;
+  outOfAttempts?: boolean;
+  gameEnabled?: boolean;
+  revealThresholdPercent?: number;
+  errorCode?: string;
+  messageAr: string;
+}
+
+export interface RevealCardApiResponse {
+  ok: boolean;
+  offlineQueued?: boolean;
+  idempotentReplay?: boolean;
+  attemptDeducted?: boolean;
+  cardRecord?: NitroScratchCardRecord;
+  backorderCreated?: NitroPrizeBackorderRecord | null;
+  round?: NitroScratchRoundPublicState | null;
+  remainingAttempts?: number;
+  gameEnabled?: boolean;
+  revealThresholdPercent?: number;
+  errorCode?: string;
+  messageAr: string;
+}
+
+function isBrowserOnline(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  return navigator.onLine !== false;
+}
+
+async function getCallerIdToken(): Promise<{ uid: string; idToken: string } | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  const idToken = await user.getIdToken();
+  return { uid: user.uid, idToken };
+}
+
+/**
+ * Loads the customer's active 6-card round from the trusted server (safe public view only).
+ * Falls back to read-only local IndexedDB cache when offline (never allowing unconfirmed reveals).
+ */
+export async function fetchActiveNitroCardRound(): Promise<ActiveRoundApiResponse> {
+  const caller = await getCallerIdToken();
+  if (!caller) {
+    return {
+      ok: false,
+      round: null,
+      remainingAttempts: 0,
+      outOfAttempts: true,
+      canCreateNewRound: false,
+      messageAr: 'يرجى تسجيل الدخول أولاً لفتح بطائق نيترو.',
+    };
+  }
+
+  if (!isBrowserOnline()) {
+    const cached = await loadLatestLocalNitroCardRoundForUser(caller.uid);
+    return {
+      ok: true,
+      hasActiveRound: Boolean(cached),
+      round: cached,
+      remainingAttempts: cached?.remainingAttempts ?? 0,
+      outOfAttempts: cached ? cached.outOfAttempts : true,
+      canCreateNewRound: false,
+      offlineFallback: true,
+      messageAr: 'أنت غير متصل بالإنترنت حالياً؛ يتم عرض آخر حالة مؤكدة محفوظة.',
+    };
+  }
+
+  try {
+    const res = await fetch('/api/nitro-cards/active-round', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${caller.idToken}`,
+      },
+    });
+    const data = (await res.json()) as ActiveRoundApiResponse;
+    if (data.ok && data.round) {
+      await saveLocalNitroCardRound(data.round);
+    }
+    return data;
+  } catch {
+    const cached = await loadLatestLocalNitroCardRoundForUser(caller.uid);
+    return {
+      ok: Boolean(cached),
+      hasActiveRound: Boolean(cached),
+      round: cached,
+      remainingAttempts: cached?.remainingAttempts ?? 0,
+      outOfAttempts: cached ? cached.outOfAttempts : true,
+      canCreateNewRound: false,
+      offlineFallback: true,
+      messageAr: 'تعذر الاتصال بخادم بطائق نيترو حالياً.',
+    };
+  }
+}
+
+/**
+ * Requests a new immutable 6-card round from the trusted server.
+ * Refuses to fabricate rounds offline.
+ */
+export async function createNitroCardRound(): Promise<CreateRoundApiResponse> {
+  const caller = await getCallerIdToken();
+  if (!caller) {
+    return {
+      ok: false,
+      messageAr: 'يرجى تسجيل الدخول أولاً لبدء جولة بطائق نيترو.',
+    };
+  }
+
+  if (!isBrowserOnline()) {
+    return {
+      ok: false,
+      errorCode: 'OFFLINE',
+      messageAr: 'يتطلب إنشاء مجموعة جديدة من 6 بطائق نيترو اتصالاً بالإنترنت.',
+    };
+  }
+
+  try {
+    const res = await fetch('/api/nitro-cards/create-round', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${caller.idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+    const data = (await res.json()) as CreateRoundApiResponse;
+    if (data.ok && data.round) {
+      await saveLocalNitroCardRound(data.round);
+    }
+    return data;
+  } catch {
+    return {
+      ok: false,
+      errorCode: 'NETWORK_ERROR',
+      messageAr: 'تعذر إنشاء مجموعة بطائق نيترو بسبب انقطاع الاتصال بالخادم.',
+    };
+  }
+}
+
+/**
+ * Reveals a single card inside the active 6-card round.
+ * Offline guarantee: NEVER shows an unconfirmed win when disconnected;
+ * instead persists an idempotent pending reveal request for safe reconciliation on reconnect.
+ */
+export async function revealNitroCard(params: {
+  roundId: string;
+  cardId: string;
+  requestId?: string;
+}): Promise<RevealCardApiResponse> {
+  const caller = await getCallerIdToken();
+  if (!caller) {
+    return {
+      ok: false,
+      messageAr: 'يرجى تسجيل الدخول أولاً لكشط البطاقة.',
+    };
+  }
+
+  const requestId =
+    (params.requestId || '').trim() || `rev_${params.cardId}`;
+
+  if (!isBrowserOnline()) {
+    const queued = buildOfflineRevealPendingOp({
+      uid: caller.uid,
+      roundId: params.roundId,
+      cardId: params.cardId,
+      requestId,
+      nowMillis: Date.now(),
+    });
+    await saveLocalNitroCardPendingOp(queued.pendingOp);
+    return {
+      ok: false,
+      offlineQueued: true,
+      attemptDeducted: false,
+      messageAr: queued.messageAr,
+    };
+  }
+
+  try {
+    const res = await fetch('/api/nitro-cards/reveal-card', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${caller.idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        roundId: params.roundId,
+        cardId: params.cardId,
+        requestId,
+      }),
+    });
+    const data = (await res.json()) as RevealCardApiResponse;
+
+    if (data.cardRecord) {
+      await saveLocalNitroCardRecord(data.cardRecord);
+    }
+    if (data.round) {
+      await saveLocalNitroCardRound(data.round);
+    }
+
+    // Notify MT Admin via hybrid sync relay when a card wins so Admin allocates a real encrypted code
+    // immediately if stock is available, or retains the PENDING_STOCK backorder until restock!
+    if (data.ok && data.cardRecord?.isWinner && data.backorderCreated) {
+      await enqueueSyncEvent('NITRO_CARD_WIN', data.backorderCreated);
+    }
+
+    return data;
+  } catch {
+    // Network dropped mid-flight: persist idempotent op so reconnect recovers result without double-deducting!
+    const queued = buildOfflineRevealPendingOp({
+      uid: caller.uid,
+      roundId: params.roundId,
+      cardId: params.cardId,
+      requestId,
+      nowMillis: Date.now(),
+    });
+    await saveLocalNitroCardPendingOp(queued.pendingOp);
+    return {
+      ok: false,
+      offlineQueued: true,
+      attemptDeducted: false,
+      messageAr: NITRO_CARDS_OFFLINE_BLOCKED_MESSAGE_AR,
+    };
+  }
+}
+
+/**
+ * Called upon network reconnect: fetches authoritative server round state,
+ * marks already-committed reveals as CONFIRMED (zero double-deduction!),
+ * and safely replays unsubmitted reveal intents with their original idempotent `requestId`.
+ */
+export async function reconcileAndFlushOfflineNitroCardOps(): Promise<{
+  recoveredCount: number;
+  replayedCount: number;
+  latestRound: NitroScratchRoundPublicState | null;
+}> {
+  const caller = await getCallerIdToken();
+  if (!caller || !isBrowserOnline()) {
+    return { recoveredCount: 0, replayedCount: 0, latestRound: null };
+  }
+
+  const [pendingOps, activeRes] = await Promise.all([
+    loadLocalNitroCardPendingOps(caller.uid),
+    fetchActiveNitroCardRound(),
+  ]);
+
+  const plan = reconcilePendingOpsWithServerRound({
+    pendingOps,
+    serverRound: activeRes.round,
+  });
+
+  for (const op of plan.alreadyConfirmedOps) {
+    await saveLocalNitroCardPendingOp(op);
+  }
+
+  let latestRound = activeRes.round;
+  let replayedCount = 0;
+
+  for (const op of plan.opsToReplay) {
+    if (op.kind === 'REVEAL_CARD' && op.roundId && op.cardId) {
+      const replayRes = await revealNitroCard({
+        roundId: op.roundId,
+        cardId: op.cardId,
+        requestId: op.requestId,
+      });
+      const nextOp: NitroCardPendingOp = {
+        ...op,
+        attemptsCount: op.attemptsCount + 1,
+        status: replayRes.ok
+          ? 'CONFIRMED'
+          : replayRes.errorCode === 'CARD_ALREADY_REVEALED' ||
+            replayRes.errorCode === 'NO_ATTEMPTS_REMAINING'
+          ? 'CONFLICT_RESOLVED'
+          : 'FAILED',
+        lastErrorAr: replayRes.ok ? null : replayRes.messageAr,
+      };
+      await saveLocalNitroCardPendingOp(nextOp);
+      if (replayRes.ok) {
+        replayedCount += 1;
+        if (replayRes.round) latestRound = replayRes.round;
+      }
+    }
+  }
+
+  return {
+    recoveredCount: plan.alreadyConfirmedOps.length,
+    replayedCount,
+    latestRound,
+  };
+}
+
+/**
+ * Fetches the customer's «صندوق الهدايا» (Gift Box) by merging Firestore `user_my_prizes`
+ * with locally stored deliveries, strictly isolated to `uid`.
+ */
+export async function loadCustomerMyPrizesMerged(
+  uid: string
+): Promise<UserMyPrizeRecord[]> {
+  if (!uid) return [];
+  const local = await loadLocalUserMyPrizes(uid);
+  const collected: UserMyPrizeRecord[] = [...local];
+
+  if (isBrowserOnline() && auth.currentUser?.uid === uid) {
+    try {
+      const q = query(
+        collection(db, 'user_my_prizes'),
+        where('uid', '==', uid),
+        limit(150)
+      );
+      const snap = await getDocs(q);
+      for (const docSnap of snap.docs) {
+        const d = docSnap.data();
+        const rec: UserMyPrizeRecord = {
+          prizeDeliveryId: String(d.prize_delivery_id ?? docSnap.id),
+          uid: String(d.uid ?? uid),
+          cardId: String(d.card_id ?? docSnap.id),
+          roundId: String(d.round_id ?? ''),
+          prizeId: String(d.prize_id ?? ''),
+          prizeProfile: String(d.prize_profile ?? 'هدية نيترو'),
+          prizeCode: String(d.prize_code ?? ''),
+          maskedCode: String(d.masked_code ?? '••••'),
+          sourceGame: d.source_game === 'WHEEL' ? 'WHEEL' : 'NITRO_CARDS',
+          status:
+            d.status === 'REDEEMED' || d.status === 'ACKNOWLEDGED'
+              ? d.status
+              : 'DELIVERED',
+          awardedAtMillis: Number(d.awarded_at_millis ?? 0),
+          deliveredAtMillis: Number(d.delivered_at_millis ?? 0),
+          acknowledgedAtMillis:
+            typeof d.acknowledged_at_millis === 'number'
+              ? d.acknowledged_at_millis
+              : null,
+          fulfilledFromBackorder: Boolean(d.fulfilled_from_backorder),
+          hiddenByCustomer: Boolean(d.hidden_by_customer),
+          hiddenAtMillis:
+            typeof d.hidden_at_millis === 'number' ? d.hidden_at_millis : null,
+        };
+        if (rec.prizeCode && rec.uid === uid) {
+          collected.push(rec);
+          await saveLocalUserMyPrize(rec);
+        }
+      }
+    } catch {
+      // Offline or rules fallback -> return local cache cleanly
+    }
+  }
+
+  return dedupeCustomerGifts(collected, uid);
+}
+
+/**
+ * Non-destructive soft delete from customer's «صندوق الهدايا» only:
+ * hides the item from the customer's Gift Box UI across devices without cancelling
+ * the original voucher code or removing it from Admin winner logs.
+ */
+export async function softDeleteCustomerGift(params: {
+  uid: string;
+  prizeDeliveryId: string;
+}): Promise<{
+  ok: boolean;
+  prizes: UserMyPrizeRecord[];
+  messageAr: string;
+}> {
+  const { uid, prizeDeliveryId } = params;
+  const current = await loadLocalUserMyPrizes(uid);
+  const res = softDeleteCustomerGiftInList({
+    records: current,
+    uid,
+    prizeDeliveryId,
+    nowMillis: Date.now(),
+  });
+
+  if (res.updatedRecord) {
+    await saveLocalUserMyPrize(res.updatedRecord);
+    if (isBrowserOnline() && auth.currentUser?.uid === uid) {
+      try {
+        await updateDoc(doc(db, 'user_my_prizes', prizeDeliveryId), {
+          hidden_by_customer: true,
+          hidden_at_millis: res.updatedRecord.hiddenAtMillis ?? Date.now(),
+        });
+      } catch {
+        // Offline or non-cloud record (local-only): stays hidden locally
+      }
+    }
+  }
+
+  const merged = dedupeCustomerGifts(res.nextRecords, uid);
+  return {
+    ok: Boolean(res.updatedRecord),
+    prizes: merged,
+    messageAr: res.updatedRecord
+      ? 'تم إخفاء الهدية من صندوق الهدايا في حسابك فقط.'
+      : 'تعذر العثور على الهدية المطلوبة.',
+  };
+}
+
+/**
+ * Admin helper to push fulfilled backorder deliveries to Firestore via `/api/nitro-cards/fulfill-backorder`
+ * so the customer immediately sees their prize code in «صندوق الهدايا» across all devices.
+ */
+export async function adminPublishFulfilledPrizeToCloud(
+  delivery: UserMyPrizeRecord
+): Promise<{ ok: boolean; messageAr: string }> {
+  const caller = await getCallerIdToken();
+  if (!caller || !isBrowserOnline()) {
+    return {
+      ok: false,
+      messageAr: 'تم الحفظ محلياً وسيتم التسليم السحابي عند توفر الاتصال.',
+    };
+  }
+  try {
+    const res = await fetch('/api/nitro-cards/fulfill-backorder', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${caller.idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        cardId: delivery.cardId,
+        winnerUid: delivery.uid,
+        roundId: delivery.roundId,
+        prizeId: delivery.prizeId,
+        prizeProfile: delivery.prizeProfile,
+        prizeCode: delivery.prizeCode,
+        maskedCode: delivery.maskedCode,
+        fulfilledFromBackorder: delivery.fulfilledFromBackorder,
+      }),
+    });
+    const data = (await res.json()) as { ok: boolean; messageAr: string };
+    return data;
+  } catch {
+    return {
+      ok: false,
+      messageAr: 'تعذر مزامنة تسليم الجائزة مع السحابة حالياً.',
+    };
+  }
+}
+
+/**
+ * Runs local FIFO restock fulfillment AND publishes each fulfilled delivery to Firestore `/user_my_prizes`.
+ */
+export async function fulfillBackordersAndPublishToCloud() {
+  const result = await autoFulfillLocalBackordersAfterRestock();
+  for (const item of result.fulfilled) {
+    void adminPublishFulfilledPrizeToCloud(item.delivery);
+  }
+  return result;
+}
+
+/**
+ * Loads Admin overview stats & recent participations for «بطائق نيترو» from Firestore + IndexedDB.
+ */
+export async function fetchAdminNitroGameStats(): Promise<NitroGameStatsSummary> {
+  const [localRecords, localBackorders] = await Promise.all([
+    loadLocalNitroCardRecords(),
+    loadLocalPrizeBackorders(),
+  ]);
+
+  const byCardId = new Map<string, NitroScratchCardRecord>();
+  for (const r of localRecords) {
+    byCardId.set(r.cardId, r);
+  }
+
+  let totalRounds = 0;
+  let pendingBackorders = localBackorders.filter(
+    (b) => b.status === 'PENDING_STOCK'
+  ).length;
+
+  if (isBrowserOnline() && auth.currentUser) {
+    try {
+      const [roundsSnap, recordsSnap, backordersSnap] = await Promise.all([
+        getDocs(query(collection(db, 'nitro_card_rounds'), limit(500))),
+        getDocs(
+          query(
+            collection(db, 'nitro_card_records'),
+            orderBy('revealed_at_millis', 'desc'),
+            limit(120)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, 'nitro_prize_backorders'),
+            where('status', '==', 'PENDING_STOCK'),
+            limit(100)
+          )
+        ),
+      ]);
+
+      totalRounds = roundsSnap.size;
+      pendingBackorders = Math.max(pendingBackorders, backordersSnap.size);
+
+      for (const docSnap of recordsSnap.docs) {
+        const d = docSnap.data();
+        const cardId = String(d.card_id ?? docSnap.id);
+        const rawOutcome = String(d.outcome ?? 'LOSS');
+        const rec: NitroScratchCardRecord = {
+          cardId,
+          cardIndex: Number(d.card_index ?? 0),
+          roundId: String(d.round_id ?? ''),
+          uid: String(d.uid ?? ''),
+          createdAtMillis: Number(d.created_at_millis ?? 0),
+          revealedAtMillis: Number(d.revealed_at_millis ?? 0),
+          outcome:
+            rawOutcome === 'WIN' || rawOutcome === 'PENDING_STOCK'
+              ? rawOutcome
+              : 'LOSS',
+          isWinner: Boolean(d.is_winner),
+          prizeId: typeof d.prize_id === 'string' ? d.prize_id : null,
+          prizeProfile: typeof d.prize_profile === 'string' ? d.prize_profile : null,
+          prizeCode: typeof d.prize_code === 'string' ? d.prize_code : null,
+          maskedPrizeCode:
+            typeof d.masked_prize_code === 'string' ? d.masked_prize_code : null,
+          attemptConsumed: Boolean(d.attempt_consumed),
+          revealRequestId: String(d.reveal_request_id ?? ''),
+          statusMessageAr: String(d.status_message_ar ?? ''),
+        };
+        byCardId.set(cardId, rec);
+      }
+    } catch {
+      // Fallback gracefully to local records when offline
+    }
+  }
+
+  const allRecords = Array.from(byCardId.values()).sort(
+    (a, b) => b.revealedAtMillis - a.revealedAtMillis
+  );
+  if (totalRounds === 0 && allRecords.length > 0) {
+    totalRounds = new Set(allRecords.map((r) => r.roundId)).size;
+  }
+
+  const totalWins = allRecords.filter((r) => r.isWinner).length;
+  const totalLosses = allRecords.filter((r) => !r.isWinner).length;
+
+  return {
+    totalRounds,
+    totalRevealedCards: allRecords.length,
+    totalWins,
+    totalLosses,
+    pendingBackorders,
+    recentParticipations: allRecords.slice(0, 40),
+  };
+}

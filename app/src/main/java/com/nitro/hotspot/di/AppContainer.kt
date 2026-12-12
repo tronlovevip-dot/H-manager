@@ -1,0 +1,106 @@
+package com.nitro.hotspot.di
+
+import android.content.Context
+import com.nitro.hotspot.data.local.NitroDatabase
+import com.nitro.hotspot.data.media.AdMediaCacheManager
+import com.nitro.hotspot.data.repository.AdRepository
+import com.nitro.hotspot.data.repository.AdminRepository
+import com.nitro.hotspot.data.repository.AppDataUsageRepository
+import com.nitro.hotspot.data.repository.AuthRepository
+import com.nitro.hotspot.data.repository.DatabaseControlRepository
+import com.nitro.hotspot.data.repository.HotspotRepository
+import com.nitro.hotspot.data.repository.HybridSyncRepository
+import com.nitro.hotspot.data.repository.LuckGameRepository
+import com.nitro.hotspot.data.repository.MikrotikUsageRepository
+import com.nitro.hotspot.data.repository.NetworkMonitorRepository
+import com.nitro.hotspot.data.repository.SpeedTestRepository
+import com.nitro.hotspot.data.repository.SupportChatRepository
+import com.nitro.hotspot.data.repository.UsageSessionRepository
+import com.nitro.hotspot.data.repository.VoucherVaultRepository
+
+class AppContainer(context: Context) {
+    val appContext: Context = context.applicationContext
+    val database: NitroDatabase = NitroDatabase.getInstance(appContext)
+    val networkMonitorRepository: NetworkMonitorRepository = NetworkMonitorRepository(appContext)
+
+    val authRepository: AuthRepository = AuthRepository(
+        appContext,
+        database.userCacheDao(),
+        database.nitroLocalSyncDao()
+    )
+
+    val voucherVaultRepository: VoucherVaultRepository = VoucherVaultRepository(
+        appContext,
+        database.voucherVaultDao()
+    )
+
+    val mikrotikUsageRepository: MikrotikUsageRepository = MikrotikUsageRepository(
+        appContext,
+        database.dailyUsageDao(),
+        voucherVaultRepository,
+        database.nitroLocalSyncDao()
+    )
+
+    val hybridSyncRepository: HybridSyncRepository = HybridSyncRepository(
+        appContext,
+        database.nitroLocalSyncDao(),
+        database.dailyUsageDao(),
+        authRepository,
+        networkMonitorRepository,
+        voucherVaultRepository
+    )
+
+    val databaseControlRepository: DatabaseControlRepository = DatabaseControlRepository(
+        appContext,
+        database,
+        hybridSyncRepository
+    )
+
+    init {
+        authRepository.attachHybridSync(hybridSyncRepository)
+        mikrotikUsageRepository.attachHybridSync(hybridSyncRepository)
+    }
+
+    val appDataUsageRepository: AppDataUsageRepository = AppDataUsageRepository(
+        appContext,
+        database.usageSessionDao()
+    )
+
+    val usageSessionRepository: UsageSessionRepository = UsageSessionRepository(
+        database.usageSessionDao(),
+        appDataUsageRepository
+    )
+
+    val adminRepository: AdminRepository = AdminRepository(
+        appContext,
+        database.nitroLocalSyncDao(),
+        authRepository,
+        hybridSyncRepository
+    )
+
+    val hotspotRepository: HotspotRepository = HotspotRepository(appContext)
+    val speedTestRepository: SpeedTestRepository = SpeedTestRepository()
+
+    val luckGameRepository: LuckGameRepository = LuckGameRepository(
+        appContext,
+        voucherVaultRepository,
+        authRepository,
+        database.nitroLocalSyncDao(),
+        hybridSyncRepository,
+        hotspotRepository
+    )
+
+    val supportChatRepository: SupportChatRepository = SupportChatRepository(
+        appContext,
+        database.nitroLocalSyncDao(),
+        authRepository,
+        hybridSyncRepository
+    )
+
+    val adMediaCacheManager: AdMediaCacheManager = AdMediaCacheManager(appContext)
+
+    val adRepository: AdRepository = AdRepository(
+        appContext,
+        database.nitroLocalSyncDao()
+    )
+}

@@ -1,0 +1,827 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  increment,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import {
+  deleteObject,
+  getDownloadURL,
+  ref as storageRef,
+  uploadBytesResumable,
+} from 'firebase/storage';
+import type {
+  AdCampaign,
+  AdCampaignInput,
+  AdDailyCapRecord,
+  AdDailyStatRecord,
+  AdPlacement,
+  AdRequirementMode,
+  AdRewardClaimResult,
+  AdType,
+  AdWatchSessionStartResponse,
+} from '../types/nitroFeatures';
+import {
+  buildAdDailyStatId,
+  clampAdDurationSeconds,
+  clampMaxDailyClaims,
+  clampRewardAttempts,
+  estimateBase64DecodedBytes,
+  formatAdenYmd,
+  MAX_AD_MEDIA_BYTES,
+  resolveAdMediaMimeType,
+} from '../utils/adSystemLogic';
+import { auth, db, handleFirestoreError, OperationType, storage } from './firebaseClient';
+
+const AD_MEDIA_CACHE_NAME = 'nitro-ad-media-v1';
+
+function timestampToMillis(value: unknown, fallback: number = Date.now()): number {
+  if (value instanceof Timestamp) return value.toMillis();
+  if (
+    value &&
+    typeof value === 'object' &&
+    'toMillis' in value &&
+    typeof (value as { toMillis: () => number }).toMillis === 'function'
+  ) {
+    return (value as { toMillis: () => number }).toMillis();
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return fallback;
+}
+
+function mapAdDoc(id: string, data: Record<string, unknown>): AdCampaign {
+  const requirementMode: AdRequirementMode =
+    (data.requirement_mode as AdRequirementMode) === 'MANDATORY'
+      ? 'MANDATORY'
+      : 'OPTIONAL';
+  const rawMaxDaily = Number(data.max_daily_claims_per_user);
+  return {
+    id,
+    title: typeof data.title === 'string' ? data.title : 'إعلان بدون عنوان',
+    adType: (data.ad_type as AdType) || 'TEXT',
+    textContent: typeof data.text_content === 'string' ? data.text_content : '',
+    mediaUrl: typeof data.media_url === 'string' ? data.media_url : '',
+    storagePath: typeof data.storage_path === 'string' ? data.storage_path : '',
+    mimeType: typeof data.mime_type === 'string' ? data.mime_type : '',
+    fileSizeBytes: Math.max(0, Number(data.file_size_bytes) || 0),
+    isEnabled: Boolean(data.is_enabled),
+    isArchived: Boolean(data.is_archived),
+    requirementMode,
+    rewardAttempts: clampRewardAttempts(Number(data.reward_attempts) || 0),
+    maxDailyClaimsPerUser:
+      requirementMode === 'MANDATORY'
+        ? clampMaxDailyClaims(
+            Number.isFinite(rawMaxDaily) && rawMaxDaily >= 1 ? rawMaxDaily : 1,
+            true
+          )
+        : 0,
+    showInWheel: Boolean(data.show_in_wheel),
+    showInOverlay: Boolean(data.show_in_overlay),
+    wheelDurationSeconds: clampAdDurationSeconds(
+      Number(data.wheel_duration_seconds) || 10
+    ),
+    overlayDurationSeconds: clampAdDurationSeconds(
+      Number(data.overlay_duration_seconds) || 15
+    ),
+    priorityOrder: Math.max(0, Math.round(Number(data.priority_order) || 1)),
+    createdByUid:
+      typeof data.created_by_uid === 'string' ? data.created_by_uid : '',
+    createdAtMillis: timestampToMillis(data.created_at),
+    updatedAtMillis: timestampToMillis(data.updated_at),
+  };
+}
+
+function mapStatDoc(id: string, data: Record<string, unknown>): AdDailyStatRecord {
+  return {
+    statId: typeof data.stat_id === 'string' ? data.stat_id : id,
+    dateYmd: typeof data.date_ymd === 'string' ? data.date_ymd : formatAdenYmd(),
+    adId: typeof data.ad_id === 'string' ? data.ad_id : '',
+    adTitle: typeof data.ad_title === 'string' ? data.ad_title : 'إعلان',
+    adType: (data.ad_type as AdType) || 'TEXT',
+    viewsCount: Math.max(0, Number(data.views_count) || 0),
+    completedViews: Math.max(0, Number(data.completed_views) || 0),
+    skippedViews: Math.max(0, Number(data.skipped_views) || 0),
+    actualDownloadCount: Math.max(0, Number(data.actual_download_count) || 0),
+    downloadedBytes: Math.max(0, Number(data.downloaded_bytes) || 0),
+    attemptsGranted: Math.max(0, Number(data.attempts_granted) || 0),
+    updatedAtMillis: timestampToMillis(data.updated_at),
+  };
+}
+
+export function subscribeAdminAds(
+  onUpdate: (ads: AdCampaign[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'ads'));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((docSnap) => mapAdDoc(docSnap.id, docSnap.data()))
+        .sort((a, b) => {
+          if (a.isArchived !== b.isArchived) return a.isArchived ? 1 : -1;
+          if (a.priorityOrder !== b.priorityOrder) {
+            return a.priorityOrder - b.priorityOrder;
+          }
+          return b.updatedAtMillis - a.updatedAtMillis;
+        });
+      onUpdate(list);
+    },
+    (error) => {
+      onError?.(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'ads');
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+}
+
+export function subscribeClientEligibleAds(
+  onUpdate: (ads: AdCampaign[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'ads'),
+    where('is_enabled', '==', true),
+    where('is_archived', '==', false)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((docSnap) => mapAdDoc(docSnap.id, docSnap.data()))
+        .sort((a, b) => a.priorityOrder - b.priorityOrder);
+      onUpdate(list);
+    },
+    (error) => {
+      onError?.(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'ads');
+      } catch {
+        // Logged
+      }
+    }
+  );
+}
+
+export function subscribeAdDailyStats(
+  onUpdate: (stats: AdDailyStatRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'ad_daily_stats'));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const rows = snapshot.docs.map((docSnap) =>
+        mapStatDoc(docSnap.id, docSnap.data())
+      );
+      onUpdate(rows);
+    },
+    (error) => {
+      onError?.(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'ad_daily_stats');
+      } catch {
+        // Logged
+      }
+    }
+  );
+}
+
+export async function fetchAdDailyStatsOnce(): Promise<AdDailyStatRecord[]> {
+  try {
+    const snap = await getDocs(collection(db, 'ad_daily_stats'));
+    return snap.docs.map((d) => mapStatDoc(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'ad_daily_stats');
+  }
+}
+
+export function subscribeUserDailyAdCaps(
+  uid: string,
+  onUpdate: (caps: AdDailyCapRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'ad_reward_daily_caps'),
+    where('uid', '==', uid)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const caps: AdDailyCapRecord[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          capId: typeof d.cap_id === 'string' ? d.cap_id : docSnap.id,
+          uid: typeof d.uid === 'string' ? d.uid : uid,
+          adId: typeof d.ad_id === 'string' ? d.ad_id : '',
+          dateYmd: typeof d.date_ymd === 'string' ? d.date_ymd : '',
+          voucherHash:
+            typeof d.voucher_hash === 'string' ? d.voucher_hash : undefined,
+          maskedVoucher:
+            typeof d.masked_voucher === 'string' ? d.masked_voucher : undefined,
+          claimsCount: Math.max(0, Number(d.claims_count) || 0),
+          maxDailyClaims: Math.max(1, Number(d.max_daily_claims) || 1),
+          lastClaimId: typeof d.last_claim_id === 'string' ? d.last_claim_id : '',
+          updatedAtMillis: timestampToMillis(d.updated_at),
+        };
+      });
+      onUpdate(caps);
+    },
+    (error) => {
+      onError?.(error);
+    }
+  );
+}
+
+const MAX_INLINE_IMAGE_DATA_URL_CHARS = 680_000;
+const STORAGE_UPLOAD_INACTIVITY_TIMEOUT_MS = 45_000;
+const STORAGE_UPLOAD_MAX_TIMEOUT_MS = 600_000;
+
+async function compressImageFileToDataUrl(
+  file: File,
+  maxChars: number = MAX_INLINE_IMAGE_DATA_URL_CHARS
+): Promise<string> {
+  if (typeof document === 'undefined') {
+    throw new Error('تعذر معالجة الصورة في هذه البيئة.');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('ملف الصورة غير صالح أو تالف.'));
+      el.src = objectUrl;
+    });
+
+    const naturalW = Math.max(1, img.naturalWidth || img.width || 1);
+    const naturalH = Math.max(1, img.naturalHeight || img.height || 1);
+    const maxDimensions = [1280, 960, 720, 540, 400];
+    const qualities = [0.84, 0.72, 0.58, 0.45, 0.34];
+
+    for (const maxDim of maxDimensions) {
+      const scale = Math.min(1, maxDim / Math.max(naturalW, naturalH));
+      const targetW = Math.max(1, Math.round(naturalW * scale));
+      const targetH = Math.max(1, Math.round(naturalH * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('تعذر تهيئة محرك ضغط الصورة.');
+      }
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      for (const quality of qualities) {
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (
+          dataUrl.length <= maxChars &&
+          /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(dataUrl)
+        ) {
+          return dataUrl;
+        }
+      }
+    }
+
+    throw new Error('حجم الصورة كبير جداً بعد الضغط. يرجى اختيار صورة أصغر.');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function saveAdCampaign(
+  input: AdCampaignInput,
+  existingAd: AdCampaign | null,
+  onUploadProgress?: (percent: number) => void
+): Promise<AdCampaign> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('يجب تسجيل الدخول بحساب الإدارة أولاً.');
+  }
+
+  const trimmedTitle = input.title.trim().slice(0, 120);
+  if (trimmedTitle.length < 2) {
+    throw new Error('أدخل اسم إعلان لا يقل عن حرفين.');
+  }
+
+  if (input.adType === 'TEXT' && !input.textContent.trim()) {
+    throw new Error('يرجى إدخال نص الإعلان.');
+  }
+
+  const adId = (
+    input.id ||
+    existingAd?.id ||
+    `ad_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  )
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 72);
+
+  let mediaUrl = existingAd?.mediaUrl || input.mediaUrl || '';
+  let storagePath = existingAd?.storagePath || input.storagePath || '';
+  let mimeType = existingAd?.mimeType || input.mimeType || 'text/plain';
+  let fileSizeBytes = existingAd?.fileSizeBytes ?? input.fileSizeBytes ?? 0;
+
+  const previousStoragePath = existingAd?.storagePath || '';
+
+  if (input.adType === 'TEXT') {
+    mediaUrl = '';
+    storagePath = '';
+    mimeType = 'text/plain';
+    fileSizeBytes = new TextEncoder().encode(input.textContent.trim()).length;
+  } else if (input.mediaFile) {
+    const file = input.mediaFile;
+    if (file.size > MAX_AD_MEDIA_BYTES) {
+      throw new Error('حجم الملف يتجاوز الحد الأقصى المسموح به (150 ميجابايت).');
+    }
+
+    const resolvedMime = resolveAdMediaMimeType(
+      file.name,
+      file.type,
+      input.adType
+    );
+    if (!resolvedMime) {
+      throw new Error(
+        input.adType === 'IMAGE'
+          ? 'يرجى اختيار ملف صورة صالح (PNG / JPG / WEBP).'
+          : 'يرجى اختيار ملف فيديو صالح (MP4 / WEBM).'
+      );
+    }
+
+    const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+    const nextPath = `ads/${adId}/${Date.now()}_${cleanName}`;
+    const fileRef = storageRef(storage, nextPath);
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        let lastBytesTransferred = -1;
+        const task = uploadBytesResumable(fileRef, file, {
+          contentType: resolvedMime,
+          cacheControl: 'public, max-age=604800',
+        });
+
+        const clearAllTimers = () => {
+          globalThis.clearTimeout(inactivityTimer);
+          globalThis.clearTimeout(maxTimer);
+        };
+
+        const failWithTimeout = () => {
+          if (settled) return;
+          settled = true;
+          clearAllTimers();
+          try {
+            task.cancel();
+          } catch {
+            // Ignore cancel errors
+          }
+          reject(new Error('STORAGE_UPLOAD_TIMEOUT'));
+        };
+
+        let inactivityTimer = globalThis.setTimeout(
+          failWithTimeout,
+          STORAGE_UPLOAD_INACTIVITY_TIMEOUT_MS
+        );
+        const maxTimer = globalThis.setTimeout(
+          failWithTimeout,
+          STORAGE_UPLOAD_MAX_TIMEOUT_MS
+        );
+
+        task.on(
+          'state_changed',
+          (snap) => {
+            if (snap.bytesTransferred > lastBytesTransferred) {
+              lastBytesTransferred = snap.bytesTransferred;
+              globalThis.clearTimeout(inactivityTimer);
+              inactivityTimer = globalThis.setTimeout(
+                failWithTimeout,
+                STORAGE_UPLOAD_INACTIVITY_TIMEOUT_MS
+              );
+            }
+            if (snap.totalBytes > 0) {
+              onUploadProgress?.(
+                Math.round((snap.bytesTransferred / snap.totalBytes) * 90)
+              );
+            }
+          },
+          (err) => {
+            if (settled) return;
+            settled = true;
+            clearAllTimers();
+            reject(err);
+          },
+          () => {
+            if (settled) return;
+            settled = true;
+            clearAllTimers();
+            resolve();
+          }
+        );
+      });
+
+      mediaUrl = await getDownloadURL(fileRef);
+      storagePath = nextPath;
+      mimeType = resolvedMime;
+      fileSizeBytes = file.size;
+      onUploadProgress?.(95);
+    } catch (storageErr) {
+      if (input.adType === 'IMAGE') {
+        onUploadProgress?.(65);
+        const compressedDataUrl = await compressImageFileToDataUrl(file);
+        mediaUrl = compressedDataUrl;
+        storagePath = `firestore_inline/${adId}`;
+        mimeType = 'image/jpeg';
+        fileSizeBytes = estimateBase64DecodedBytes(compressedDataUrl);
+        onUploadProgress?.(95);
+      } else {
+        throw storageErr;
+      }
+    }
+  } else if (!mediaUrl || !storagePath) {
+    throw new Error(
+      input.adType === 'IMAGE'
+        ? 'يرجى رفع صورة الإعلان أولاً.'
+        : 'يرجى رفع فيديو الإعلان أولاً.'
+    );
+  }
+
+  const now = Date.now();
+  const docRef = doc(db, 'ads', adId);
+  const wheelDuration = clampAdDurationSeconds(input.wheelDurationSeconds);
+  const overlayDuration = clampAdDurationSeconds(input.overlayDurationSeconds);
+  const rewardAttempts = clampRewardAttempts(input.rewardAttempts);
+  const maxDailyClaimsPerUser =
+    input.requirementMode === 'MANDATORY'
+      ? clampMaxDailyClaims(input.maxDailyClaimsPerUser ?? 1, true)
+      : 0;
+  const priorityOrder = Math.max(
+    0,
+    Math.min(10000, Math.round(input.priorityOrder || 1))
+  );
+
+  const basePayload = {
+    id: adId,
+    title: trimmedTitle,
+    ad_type: input.adType,
+    text_content:
+      input.adType === 'TEXT'
+        ? input.textContent.trim().slice(0, 4000)
+        : input.textContent.trim().slice(0, 1000),
+    media_url: mediaUrl,
+    storage_path: storagePath,
+    mime_type: mimeType,
+    file_size_bytes: Math.max(0, Math.round(fileSizeBytes)),
+    is_enabled: input.isArchived ? false : Boolean(input.isEnabled),
+    is_archived: Boolean(input.isArchived),
+    requirement_mode: input.requirementMode,
+    reward_attempts: rewardAttempts,
+    max_daily_claims_per_user: maxDailyClaimsPerUser,
+    show_in_wheel: Boolean(input.showInWheel),
+    show_in_overlay: Boolean(input.showInOverlay),
+    wheel_duration_seconds: wheelDuration,
+    overlay_duration_seconds: overlayDuration,
+    priority_order: priorityOrder,
+    updated_at: serverTimestamp(),
+  };
+
+  try {
+    if (existingAd) {
+      await setDoc(docRef, basePayload, { merge: true });
+    } else {
+      await setDoc(docRef, {
+        ...basePayload,
+        created_by_uid: currentUser.uid,
+        created_at: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `ads/${adId}`);
+  }
+
+  if (
+    previousStoragePath &&
+    !previousStoragePath.startsWith('firestore_inline/') &&
+    previousStoragePath !== storagePath
+  ) {
+    try {
+      await deleteObject(storageRef(storage, previousStoragePath));
+    } catch {
+      // Ignore if old file was already removed
+    }
+  }
+
+  return {
+    id: adId,
+    title: trimmedTitle,
+    adType: input.adType,
+    textContent: basePayload.text_content,
+    mediaUrl,
+    storagePath,
+    mimeType,
+    fileSizeBytes: basePayload.file_size_bytes,
+    isEnabled: basePayload.is_enabled,
+    isArchived: basePayload.is_archived,
+    requirementMode: basePayload.requirement_mode,
+    rewardAttempts,
+    maxDailyClaimsPerUser,
+    showInWheel: basePayload.show_in_wheel,
+    showInOverlay: basePayload.show_in_overlay,
+    wheelDurationSeconds: wheelDuration,
+    overlayDurationSeconds: overlayDuration,
+    priorityOrder,
+    createdByUid: existingAd?.createdByUid || currentUser.uid,
+    createdAtMillis: existingAd?.createdAtMillis || now,
+    updatedAtMillis: now,
+  };
+}
+
+export async function toggleAdEnabled(ad: AdCampaign, isEnabled: boolean): Promise<void> {
+  if (ad.isArchived && isEnabled) {
+    throw new Error('قم بإلغاء أرشفة الإعلان أولاً قبل تفعيله للعرض.');
+  }
+  try {
+    await setDoc(
+      doc(db, 'ads', ad.id),
+      {
+        is_enabled: isEnabled,
+        updated_at: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `ads/${ad.id}`);
+  }
+}
+
+export async function setAdArchived(ad: AdCampaign, isArchived: boolean): Promise<void> {
+  try {
+    await setDoc(
+      doc(db, 'ads', ad.id),
+      {
+        is_archived: isArchived,
+        is_enabled: isArchived ? false : ad.isEnabled,
+        updated_at: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `ads/${ad.id}`);
+  }
+}
+
+export async function deleteAdCampaign(ad: AdCampaign): Promise<void> {
+  if (ad.storagePath && !ad.storagePath.startsWith('firestore_inline/')) {
+    try {
+      await deleteObject(storageRef(storage, ad.storagePath));
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (!code.includes('object-not-found')) {
+        console.warn('Storage delete warning:', err);
+      }
+    }
+  }
+  try {
+    await deleteDoc(doc(db, 'ads', ad.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `ads/${ad.id}`);
+  }
+}
+
+export async function fetchCachedAdMedia(
+  mediaUrl: string,
+  declaredBytes: number
+): Promise<{
+  playableUrl: string;
+  revokeAfterUse: boolean;
+  cacheHit: boolean;
+  bytesTransferred: number;
+}> {
+  if (!mediaUrl || mediaUrl.startsWith('data:')) {
+    return {
+      playableUrl: mediaUrl,
+      revokeAfterUse: false,
+      cacheHit: true,
+      bytesTransferred: 0,
+    };
+  }
+
+  try {
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      const cache = await window.caches.open(AD_MEDIA_CACHE_NAME);
+      const cachedRes = await cache.match(mediaUrl);
+      if (cachedRes) {
+        const blob = await cachedRes.blob();
+        return {
+          playableUrl: URL.createObjectURL(blob),
+          revokeAfterUse: true,
+          cacheHit: true,
+          bytesTransferred: 0,
+        };
+      }
+
+      const networkRes = await fetch(mediaUrl, { mode: 'cors' });
+      if (networkRes.ok) {
+        const clone = networkRes.clone();
+        await cache.put(mediaUrl, clone);
+        const blob = await networkRes.blob();
+        return {
+          playableUrl: URL.createObjectURL(blob),
+          revokeAfterUse: true,
+          cacheHit: false,
+          bytesTransferred: blob.size > 0 ? blob.size : Math.max(0, declaredBytes),
+        };
+      }
+    }
+  } catch {
+    // Fallback below if Cache API or CORS fetch fails while <img/video src> still works
+  }
+
+  const sessionKey = `nitro_ad_dl_${mediaUrl.slice(-48)}`;
+  const seenBefore =
+    typeof window !== 'undefined' && window.localStorage.getItem(sessionKey) === '1';
+  if (!seenBefore && typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(sessionKey, '1');
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return {
+    playableUrl: mediaUrl,
+    revokeAfterUse: false,
+    cacheHit: seenBefore,
+    bytesTransferred: seenBefore ? 0 : Math.max(0, declaredBytes),
+  };
+}
+
+export async function recordAdDailyStatEvent(params: {
+  ad: AdCampaign;
+  viewsDelta?: number;
+  completedDelta?: number;
+  skippedDelta?: number;
+  actualDownloadDelta?: number;
+  downloadedBytesDelta?: number;
+  attemptsGrantedDelta?: number;
+}): Promise<void> {
+  if (!auth.currentUser?.uid) return;
+  const dateYmd = formatAdenYmd();
+  const statId = buildAdDailyStatId(dateYmd, params.ad.id);
+  const statRef = doc(db, 'ad_daily_stats', statId);
+
+  try {
+    await setDoc(
+      statRef,
+      {
+        stat_id: statId,
+        date_ymd: dateYmd,
+        ad_id: params.ad.id,
+        ad_title: params.ad.title.slice(0, 120),
+        ad_type: params.ad.adType,
+        views_count: increment(Math.max(0, Math.min(1, params.viewsDelta || 0))),
+        completed_views: increment(
+          Math.max(0, Math.min(1, params.completedDelta || 0))
+        ),
+        skipped_views: increment(
+          Math.max(0, Math.min(1, params.skippedDelta || 0))
+        ),
+        actual_download_count: increment(
+          Math.max(0, Math.min(1, params.actualDownloadDelta || 0))
+        ),
+        downloaded_bytes: increment(
+          Math.max(0, Math.min(MAX_AD_MEDIA_BYTES, Math.round(params.downloadedBytesDelta || 0)))
+        ),
+        attempts_granted: increment(
+          Math.max(0, Math.min(50, Math.round(params.attemptsGrantedDelta || 0)))
+        ),
+        updated_at: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    console.warn('recordAdDailyStatEvent skipped:', error);
+  }
+}
+
+export async function startServerAdWatchSession(params: {
+  ad: AdCampaign;
+  sessionId: string;
+  placement: AdPlacement;
+  voucherCode?: string;
+}): Promise<AdWatchSessionStartResponse> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('يجب تسجيل الدخول لحسابك أولاً لمشاهدة الإعلان.');
+  }
+  const idToken = await currentUser.getIdToken();
+  const res = await fetch('/api/ads/start-session', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      adId: params.ad.id,
+      sessionId: params.sessionId,
+      placement: params.placement,
+      voucherCode: params.voucherCode || '',
+    }),
+  });
+  const payload = (await res.json()) as AdWatchSessionStartResponse;
+  if (!res.ok && !payload.dailyLimitReached) {
+    throw new Error(
+      payload.messageAr || 'تعذر بدء جلسة التحقق من الإعلان على الخادم.'
+    );
+  }
+  return payload;
+}
+
+export async function verifyAndClaimServerAdReward(params: {
+  ad: AdCampaign;
+  sessionId: string;
+  placement: AdPlacement;
+  voucherCode?: string;
+  watchedSeconds: number;
+  requiredSeconds: number;
+  videoDurationSeconds?: number;
+  mediaCompleted: boolean;
+  playbackSpeedValid: boolean;
+}): Promise<AdRewardClaimResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('يجب تسجيل الدخول لحسابك لاستلام محاولات بطائق نيترو.');
+  }
+  if (params.ad.requirementMode !== 'MANDATORY' || params.ad.rewardAttempts <= 0) {
+    return {
+      claimed: false,
+      alreadyClaimed: false,
+      grantedAttempts: 0,
+      nextRemainingAttempts: 0,
+      messageAr: 'هذا الإعلان اختياري ولا يمنح محاولات.',
+    };
+  }
+  if (!params.mediaCompleted || !params.playbackSpeedValid) {
+    return {
+      claimed: false,
+      alreadyClaimed: false,
+      grantedAttempts: 0,
+      nextRemainingAttempts: 0,
+      messageAr: 'لم تكتمل المشاهدة الفعلية للإعلان.',
+    };
+  }
+
+  const idToken = await currentUser.getIdToken();
+  const res = await fetch('/api/ads/verify-reward', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      adId: params.ad.id,
+      sessionId: params.sessionId,
+      placement: params.placement,
+      voucherCode: params.voucherCode || '',
+      watchedSeconds: Math.max(0, Math.round(params.watchedSeconds)),
+      requiredSeconds: Math.max(0, Math.round(params.requiredSeconds)),
+      videoDurationSeconds: Math.max(
+        0,
+        Math.round(params.videoDurationSeconds || 0)
+      ),
+      mediaCompleted: params.mediaCompleted,
+      playbackSpeedValid: params.playbackSpeedValid,
+    }),
+  });
+
+  const payload = (await res.json()) as AdRewardClaimResult;
+  if (!res.ok && !payload.dailyLimitReached && !payload.alreadyClaimed) {
+    throw new Error(payload.messageAr || 'تعذر التحقق من مكافأة الإعلان على الخادم.');
+  }
+  return payload;
+}
+
+export async function claimMandatoryAdReward(params: {
+  ad: AdCampaign;
+  sessionId: string;
+  placement: AdPlacement;
+  voucherCode?: string;
+  watchedSeconds: number;
+  requiredSeconds: number;
+  videoDurationSeconds?: number;
+  mediaCompleted: boolean;
+  playbackSpeedValid?: boolean;
+}): Promise<AdRewardClaimResult> {
+  return verifyAndClaimServerAdReward({
+    ...params,
+    playbackSpeedValid: params.playbackSpeedValid !== false,
+  });
+}

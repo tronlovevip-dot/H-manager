@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="96dp"
+    android:viewportWidth="180"
+    android:viewportHeight="96">
+
+    <!-- Plexus cyber lines -->
+    <path
+        android:pathData="M24,22 L58,14 L92,26 L128,14 L156,24 L162,56 L124,74 L84,78 L44,72 L18,54 Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#5500F0FF" />
+    <path
+        android:pathData="M24,22 L44,72 M58,14 L84,78 M92,26 L124,74 M128,14 L156,24 M34,42 L146,42"
+        android:strokeWidth="0.9"
+        android:strokeColor="#40F5B041" />
+
+    <!-- Outer wing / shield chevron -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36,44 L90,16 L144,44 L132,70 L90,82 L48,70 Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#F5B041" />
+
+    <!-- Cyber inner bolt N -->
+    <path
+        android:fillColor="#00F0FF"
+        android:pathData="M62,62 L62,32 L72,32 L92,50 L92,32 L102,32 L102,62 L92,62 L72,44 L72,62 Z" />
+
+    <!-- Gold accent slash -->
+    <path
+        android:fillColor="#F5B041"
+        android:pathData="M107,32 L120,32 L113,46 L122,46 L104,66 L109,50 L101,50 Z" />
+
+    <!-- Nodes -->
+    <path
+        android:fillColor="#00F0FF"
+        android:pathData="M24,22 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M58,14 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M128,14 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M156,24 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+</vector>

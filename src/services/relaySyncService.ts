@@ -1,0 +1,1582 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import type {
+  AdminCustomerRecord,
+  AdminStockAlertRecord,
+  ChatMessage,
+  ClientSyncReport,
+  DailyUsagePoint,
+  GameWinnerRecord,
+  LegacyMigrationCounts,
+  LegacyMigrationSummary,
+  NitroPrizeBackorderRecord,
+  NitroScratchCardRecord,
+  RelayMonitorSummary,
+  SyncRelayEnvelope,
+  SyncRelayEventType,
+  SyncRelayLifecycleStatus,
+  TombstoneEvent,
+  UsedVoucherRecord,
+  UsedVoucherSessionRecord,
+  UserMyPrizeRecord,
+  WinnerTombstoneRecord,
+} from '../types/nitroFeatures';
+import {
+  buildAdminStockOutAlertMessageAr,
+  buildRestockCustomerNotificationAr,
+  NITRO_CARDS_WIN_MESSAGE_AR,
+} from '../utils/nitroCardsEngine';
+import {
+  compactRelayPayloadJson,
+  estimateJsonUtf8Bytes,
+  shouldAcceptIncomingRelayEvent,
+  verifyLegacyMigrationIntegrity,
+} from '../utils/hybridSyncLogic';
+import { auth, db } from './firebaseClient';
+import { adminPublishFulfilledPrizeToCloud } from './nitroCardsService';
+import {
+  allocatePrizeForWheelWin,
+  appendDbOperationLog,
+  applyCustomerTombstone,
+  applyIncomingWinnerTombstones,
+  checkAndEnforce900MbCap,
+  deleteSyncQueueItem,
+  enqueueSyncEvent,
+  getActiveResetEpoch,
+  getLegacySyncCounts,
+  getNextSyncSequence,
+  getOrCreateLocalDeviceId,
+  getRelayTtlHours,
+  getSettingValue,
+  isWinnerTombstoned,
+  loadAllSyncQueueItems,
+  loadLocalCustomers,
+  loadLocalNitroCardRecords,
+  loadLocalPrizeBackorders,
+  loadLocalUsedVouchers,
+  loadLocalVoucherSessions,
+  loadLocalWinners,
+  loadPendingSyncQueue,
+  loadPendingWinnerCloudDeleteTombstones,
+  loadProcessedEventIds,
+  markSyncQueueItemFailed,
+  markSyncQueueItemSynced,
+  measureLocalDbSizeSummary,
+  recordDbSizeHistorySnapshot,
+  recordProcessedEvent,
+  saveLocalAdminStockAlert,
+  saveLocalDailyUsagePoint,
+  saveLocalNitroCardRecord,
+  saveLocalPrizeBackorder,
+  saveLocalSupportMessage,
+  saveLocalUsedVouchers,
+  saveLocalUserMyPrize,
+  saveLocalVoucherSessions,
+  saveLocalWinner,
+  setActiveResetEpoch,
+  setSettingValue,
+  updateWinnerTombstoneCloudState,
+  upsertLocalCustomer,
+  upsertLocalCustomerVoucherUsage,
+  type SyncQueueItem,
+} from './localNitroDb';
+
+function mapQueueKindToRelayEventType(kind: SyncQueueItem['kind']): SyncRelayEventType {
+  switch (kind) {
+    case 'CUSTOMER_SNAPSHOT':
+      return 'CUSTOMER_UPSERT';
+    case 'SUPPORT_MESSAGE':
+      return 'SUPPORT_MESSAGE';
+    case 'WHEEL_WIN':
+      return 'WHEEL_WIN';
+    case 'NITRO_CARD_WIN':
+      return 'NITRO_CARD_WIN';
+    case 'TOMBSTONE':
+      return 'TOMBSTONE';
+    case 'MESSAGE_STATUS':
+      return 'SUPPORT_READ_RECEIPT';
+    case 'VOUCHER_LOGIN_RECORDED':
+      return 'VOUCHER_LOGIN_RECORDED';
+    case 'DAILY_USAGE_DELTA':
+      return 'DAILY_USAGE_DELTA';
+    case 'PRIZE_ASSIGNMENT':
+      return 'PRIZE_ASSIGNMENT';
+    case 'MY_PRIZE_DELIVERED':
+      return 'MY_PRIZE_DELIVERED';
+    case 'PRIZE_STOCK_OUT_ALERT':
+      return 'PRIZE_STOCK_OUT_ALERT';
+    case 'WINNER_TOMBSTONE':
+      return 'WINNER_TOMBSTONE';
+  }
+}
+
+function resolveTargetUidForOutgoingItem(
+  item: SyncQueueItem,
+  isAdminSender: boolean
+): string {
+  if (!isAdminSender) return 'MT_ADMIN';
+  const p = (item.payload ?? {}) as Record<string, unknown>;
+  if (typeof p.uid === 'string' && p.uid.trim()) return p.uid.trim();
+  if (typeof p.threadUid === 'string' && p.threadUid.trim()) return p.threadUid.trim();
+  if (typeof p.recipientUid === 'string' && p.recipientUid.trim()) return p.recipientUid.trim();
+  return 'MT_ADMIN';
+}
+
+function extractEntityId(item: SyncQueueItem): string {
+  const p = (item.payload ?? {}) as Record<string, unknown>;
+  if (typeof p.cardId === 'string' && p.cardId) return p.cardId.slice(0, 120);
+  if (typeof p.uid === 'string' && p.uid) return p.uid.slice(0, 120);
+  if (typeof p.id === 'string' && p.id) return p.id.slice(0, 120);
+  if (typeof p.winId === 'string' && p.winId) return p.winId.slice(0, 120);
+  if (typeof p.threadUid === 'string' && p.threadUid) return p.threadUid.slice(0, 120);
+  return item.id.slice(0, 120);
+}
+
+/**
+ * Strips raw hotspot passwords or sensitive auth tokens before writing into temporary Firestore relay,
+ * ensuring valid JSON strictly within 32KB without mid-string truncation.
+ */
+function sanitizeRelayPayloadJson(item: SyncQueueItem): string {
+  return compactRelayPayloadJson(item.payload, {
+    keepFreeVoucher:
+      item.kind === 'PRIZE_ASSIGNMENT' || item.kind === 'MY_PRIZE_DELIVERED',
+  });
+}
+
+export async function syncRemoteResetEpoch(): Promise<number> {
+  const localEpoch = await getActiveResetEpoch();
+  try {
+    const snap = await getDoc(doc(db, 'sync_meta', 'reset_epoch'));
+    if (snap.exists()) {
+      const remoteEpoch = Number(snap.data()?.epoch ?? 0);
+      if (Number.isFinite(remoteEpoch) && remoteEpoch > localEpoch) {
+        await setActiveResetEpoch(remoteEpoch);
+        return remoteEpoch;
+      }
+    }
+  } catch {
+    // Offline or unauthenticated
+  }
+  return localEpoch;
+}
+
+export async function publishResetEpochToCloud(
+  mtUid: string,
+  newEpoch: number
+): Promise<void> {
+  await setDoc(doc(db, 'sync_meta', 'reset_epoch'), {
+    epoch: Math.max(0, Math.floor(newEpoch)),
+    updatedAt: serverTimestamp(),
+    updatedByUid: mtUid,
+  });
+}
+
+export async function pushPendingOutboxToRelay(params: {
+  senderUid: string;
+  isAdmin: boolean;
+  onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
+}): Promise<{ sentCount: number; failedCount: number; lastError: string | null }> {
+  const pending = await loadPendingSyncQueue();
+  if (pending.length === 0) {
+    return { sentCount: 0, failedCount: 0, lastError: null };
+  }
+
+  const [deviceId, activeEpoch, ttlHours] = await Promise.all([
+    getOrCreateLocalDeviceId(),
+    syncRemoteResetEpoch(),
+    getRelayTtlHours(),
+  ]);
+
+  let sentCount = 0;
+  let failedCount = 0;
+  let lastError: string | null = null;
+
+  for (const item of pending) {
+    params.onStatusChange?.('SENDING');
+    const recipientUid = resolveTargetUidForOutgoingItem(item, params.isAdmin);
+    const seq = await getNextSyncSequence();
+    const safeEventId = item.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+    const expiresAt = Timestamp.fromMillis(Date.now() + ttlHours * 3600_000);
+    const payloadStr = sanitizeRelayPayloadJson(item);
+
+    try {
+      await setDoc(doc(db, 'sync_relay', safeEventId), {
+        eventId: safeEventId,
+        senderUid: params.senderUid,
+        senderDeviceId: deviceId,
+        recipientUid,
+        recipientDeviceId: '',
+        eventType: mapQueueKindToRelayEventType(item.kind),
+        entityId: extractEntityId(item),
+        schemaVersion: 1,
+        sequenceNumber: seq,
+        resetEpoch: activeEpoch,
+        payload: payloadStr,
+        createdAt: serverTimestamp(),
+        expiresAt,
+        deliveryStatus: 'SENT_TO_RELAY',
+        acknowledgedAt: null,
+        acknowledgedByUid: null,
+      });
+      await markSyncQueueItemSynced(item.id);
+      sentCount += 1;
+      params.onStatusChange?.('SENT_TO_FIRESTORE');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تعذر الإرسال إلى وسيط المزامنة';
+      await markSyncQueueItemFailed(item.id, msg);
+      failedCount += 1;
+      lastError = msg;
+      params.onStatusChange?.('FAILED');
+    }
+  }
+
+  return { sentCount, failedCount, lastError };
+}
+
+async function applyIncomingRelayEventLocally(
+  envelope: SyncRelayEnvelope,
+  currentUserUid: string,
+  isAdmin: boolean
+): Promise<boolean> {
+  const parsed = JSON.parse(envelope.payload) as Record<string, unknown>;
+
+  switch (envelope.eventType) {
+    case 'CUSTOMER_UPSERT': {
+      const cust = parsed as unknown as AdminCustomerRecord;
+      if (!cust.uid) return false;
+      await upsertLocalCustomer(
+        {
+          ...cust,
+          syncStatus: 'SYNCED',
+          lastSyncedAtMillis: Date.now(),
+        },
+        false // Never re-queue incoming sync event
+      );
+      if (Array.isArray(cust.dailyRecords)) {
+        for (const pt of cust.dailyRecords) {
+          if (pt?.voucherCode) {
+            await upsertLocalCustomerVoucherUsage({
+              uid: cust.uid,
+              customerName: cust.fullName,
+              voucherCode: pt.voucherCode,
+              dateYmd: pt.date,
+              bytesUsed: pt.bytesUsed,
+              downloadBytes: pt.rxBytes,
+              uploadBytes: pt.txBytes,
+              secondsUsed: pt.secondsUsed,
+              timestampMillis: cust.lastConnectedAtMillis ?? Date.now(),
+            });
+          }
+        }
+      }
+      if (cust.activeVoucher && cust.activeVoucher !== '—') {
+        await upsertLocalCustomerVoucherUsage({
+          uid: cust.uid,
+          customerName: cust.fullName,
+          voucherCode: cust.activeVoucher,
+          status: 'ACTIVE',
+          remainBytes: cust.remainBytesTotal,
+          timestampMillis: cust.lastConnectedAtMillis ?? Date.now(),
+        });
+      }
+      return true;
+    }
+    case 'DAILY_USAGE_DELTA': {
+      const pt = parsed as unknown as DailyUsagePoint & {
+        uid?: string;
+        customerName?: string;
+        downloadBytes?: number;
+        uploadBytes?: number;
+      };
+      if (pt.date) {
+        await saveLocalDailyUsagePoint(pt);
+      }
+      const actorUid = String(pt.uid || envelope.senderUid || '').trim();
+      if (actorUid && pt.voucherCode) {
+        await upsertLocalCustomerVoucherUsage({
+          uid: actorUid,
+          customerName: pt.customerName,
+          voucherCode: pt.voucherCode,
+          dateYmd: pt.date,
+          bytesUsed: pt.bytesUsed,
+          downloadBytes: pt.rxBytes ?? pt.downloadBytes,
+          uploadBytes: pt.txBytes ?? pt.uploadBytes,
+          secondsUsed: pt.secondsUsed,
+          timestampMillis: envelope.createdAtMillis,
+        });
+      }
+      return true;
+    }
+    case 'VOUCHER_LOGIN_RECORDED': {
+      const voucher = parsed.voucher as UsedVoucherRecord | undefined;
+      const session = parsed.session as UsedVoucherSessionRecord | undefined;
+      const actorUid = String(parsed.uid || envelope.senderUid || '').trim();
+      const customerName =
+        typeof parsed.customerName === 'string' ? parsed.customerName : undefined;
+      if (voucher?.voucherCode) {
+        const existing = await loadLocalUsedVouchers();
+        const merged = [
+          voucher,
+          ...existing.filter((x) => x.voucherCode !== voucher.voucherCode),
+        ];
+        await saveLocalUsedVouchers(merged);
+        if (actorUid) {
+          await upsertLocalCustomerVoucherUsage({
+            uid: actorUid,
+            customerName,
+            voucherCode: voucher.voucherCode,
+            packageName: voucher.packageName,
+            speedProfile: voucher.speedProfile,
+            status: voucher.status,
+            bytesUsed: voucher.totalBytesUsed,
+            downloadBytes: voucher.downloadBytesUsed,
+            uploadBytes: voucher.uploadBytesUsed,
+            secondsUsed: session?.durationSeconds ?? 0,
+            remainBytes: voucher.remainBytes,
+            incrementSessions: 1,
+            timestampMillis: voucher.lastUsedAtMillis || envelope.createdAtMillis,
+          });
+        }
+      }
+      if (session?.sessionId) {
+        const existingSess = await loadLocalVoucherSessions();
+        const mergedSess = [
+          session,
+          ...existingSess.filter((s) => s.sessionId !== session.sessionId),
+        ];
+        await saveLocalVoucherSessions(mergedSess);
+      }
+      return true;
+    }
+    case 'WHEEL_WIN': {
+      const win = parsed as unknown as GameWinnerRecord;
+      if (!win.id) return false;
+      if (await isWinnerTombstoned(win.id)) {
+        return true;
+      }
+      const existing = await loadLocalWinners();
+      if (!existing.some((w) => w.id === win.id)) {
+        await saveLocalWinner(win, false);
+      }
+      if (
+        isAdmin &&
+        (win.deliveryStatus === 'OUT_OF_STOCK' || win.deliveryStatus === 'PENDING_ASSIGNMENT') &&
+        !win.prizeVoucherId
+      ) {
+        const alloc = await allocatePrizeForWheelWin({
+          winnerUid: win.uid || envelope.senderUid,
+          winnerName: win.userName || 'مشترك نيترو',
+          winRecordId: win.id,
+        });
+        if (alloc.allocatedPrize && alloc.decryptedCode) {
+          const saved = await saveLocalWinner(
+            {
+              ...win,
+              deliveryStatus: 'ASSIGNED',
+              prizeVoucherId: alloc.allocatedPrize.id,
+              maskedPrizeCode: alloc.allocatedPrize.maskedCode,
+              prizeProfile: alloc.allocatedPrize.prizeProfile,
+              freeVoucher: '',
+            },
+            false
+          );
+          if (saved) {
+            await enqueueSyncEvent('PRIZE_ASSIGNMENT', {
+              id: `pa_${win.id}`,
+              uid: win.uid || envelope.senderUid,
+              winId: win.id,
+              freeVoucher: alloc.decryptedCode,
+              prizeProfile: alloc.allocatedPrize.prizeProfile,
+              maskedPrizeCode: alloc.allocatedPrize.maskedCode,
+            });
+          }
+        }
+      }
+      return true;
+    }
+    case 'PRIZE_ASSIGNMENT': {
+      const winId = String(parsed.winId ?? '').trim();
+      const resolvedWinId = winId || envelope.entityId.trim();
+      if (resolvedWinId && (await isWinnerTombstoned(resolvedWinId))) {
+        return true;
+      }
+      const freeVoucher = String(parsed.freeVoucher ?? '').trim();
+      const prizeProfile = String(parsed.prizeProfile ?? 'هدية نيترو');
+      const maskedPrizeCode = String(parsed.maskedPrizeCode ?? '••••');
+      if (!freeVoucher) return false;
+      const existingWinners = await loadLocalWinners();
+      const existingWin = existingWinners.find((w) => w.id === resolvedWinId);
+      if (existingWin) {
+        await saveLocalWinner(
+          {
+            ...existingWin,
+            freeVoucher,
+            maskedPrizeCode,
+            prizeProfile,
+            deliveryStatus: 'DELIVERED',
+          },
+          false
+        );
+      } else {
+        await saveLocalWinner(
+          {
+            id: resolvedWinId,
+            uid: currentUserUid,
+            userName: 'مشترك نيترو',
+            userPhone: '',
+            sourceVoucher: '',
+            sourceProfile: prizeProfile,
+            freeVoucher,
+            prizeProfile,
+            gameType: 'WHEEL',
+            wonAtMillis: envelope.createdAtMillis,
+            deliveryStatus: 'DELIVERED',
+            maskedPrizeCode,
+          },
+          false
+        );
+      }
+      return true;
+    }
+    case 'NITRO_CARD_WIN': {
+      const cardId = String(parsed.cardId ?? '').trim();
+      const roundId = String(parsed.roundId ?? '').trim();
+      const winnerUid = String(parsed.uid ?? envelope.senderUid).trim();
+      const userName = String(parsed.userName ?? 'مشترك نيترو').trim() || 'مشترك نيترو';
+      const userPhone = String(parsed.userPhone ?? '').trim();
+      const prizeProfile = String(parsed.prizeProfile ?? 'هدية نيترو').trim();
+      if (!cardId || !roundId || !winnerUid) return false;
+      if (!isAdmin) return true;
+
+      // Try immediate atomic allocation from Admin's encrypted voucher vault
+      const alloc = await allocatePrizeForWheelWin({
+        winnerUid,
+        winnerName: userName,
+        winRecordId: cardId,
+        preferredPrizeProfile: prizeProfile,
+      });
+
+      const now = Date.now();
+      if (alloc.allocatedPrize && alloc.decryptedCode) {
+        const delivery: UserMyPrizeRecord = {
+          prizeDeliveryId: cardId,
+          uid: winnerUid,
+          cardId,
+          roundId,
+          prizeId: alloc.allocatedPrize.id,
+          prizeProfile: alloc.allocatedPrize.prizeProfile,
+          prizeCode: alloc.decryptedCode,
+          maskedCode: alloc.allocatedPrize.maskedCode,
+          sourceGame: 'NITRO_CARDS',
+          status: 'DELIVERED',
+          awardedAtMillis: Number(parsed.createdAtMillis ?? now),
+          deliveredAtMillis: now,
+          acknowledgedAtMillis: null,
+          fulfilledFromBackorder: false,
+        };
+        await saveLocalUserMyPrize(delivery);
+        void adminPublishFulfilledPrizeToCloud(delivery);
+        await enqueueSyncEvent('MY_PRIZE_DELIVERED', {
+          ...delivery,
+          freeVoucher: delivery.prizeCode,
+        });
+        await saveLocalSupportMessage({
+          threadUid: winnerUid,
+          userName,
+          userPhone,
+          message: {
+            id: `msg_prize_${cardId}`,
+            senderId: 'mt-admin',
+            isAdmin: true,
+            text: buildRestockCustomerNotificationAr({
+              prizeProfile: delivery.prizeProfile,
+              maskedCode: delivery.maskedCode,
+            }),
+            timestampMillis: now,
+            deliveryStatus: 'PENDING_SEND',
+            syncState: 'LOCAL',
+          },
+          incrementUnreadForAdmin: false,
+          queueForSync: true,
+        });
+        await saveLocalWinner(
+          {
+            id: cardId,
+            uid: winnerUid,
+            userName,
+            userPhone,
+            sourceVoucher: '',
+            sourceProfile: 'بطائق نيترو',
+            freeVoucher: '',
+            prizeProfile: delivery.prizeProfile,
+            gameType: 'NITRO_CARDS',
+            wonAtMillis: delivery.awardedAtMillis,
+            deliveryStatus: 'ASSIGNED',
+            prizeVoucherId: delivery.prizeId,
+            maskedPrizeCode: delivery.maskedCode,
+          },
+          false
+        );
+      } else {
+        // Out of stock: queue PENDING_STOCK backorder + trigger Admin stock-out alert (NEVER fake a code!)
+        const existingBackorders = await loadLocalPrizeBackorders();
+        const backorder: NitroPrizeBackorderRecord = {
+          backorderId: cardId,
+          cardId,
+          roundId,
+          uid: winnerUid,
+          userName,
+          userPhone,
+          prizeProfile,
+          status: 'PENDING_STOCK',
+          createdAtMillis: Number(parsed.createdAtMillis ?? now),
+          fulfilledAtMillis: null,
+          fulfilledPrizeId: null,
+          fulfilledMaskedCode: null,
+          customerNotifiedAtMillis: null,
+        };
+        await saveLocalPrizeBackorder(backorder);
+        const pendingCount =
+          existingBackorders.filter(
+            (b) => b.status === 'PENDING_STOCK' && b.backorderId !== cardId
+          ).length + 1;
+        const alert: AdminStockAlertRecord = {
+          alertId: `stockout_${cardId}`,
+          type: 'PRIZE_STOCK_DEPLETED',
+          severity: pendingCount >= 3 ? 'CRITICAL' : 'HIGH',
+          triggeredByUid: winnerUid,
+          triggeredByCardId: cardId,
+          triggeredByRoundId: roundId,
+          pendingBackordersCount: pendingCount,
+          messageAr: buildAdminStockOutAlertMessageAr({
+            userName,
+            prizeProfile,
+            pendingCount,
+          }),
+          createdAtMillis: now,
+          resolvedAtMillis: null,
+          resolved: false,
+        };
+        await saveLocalAdminStockAlert(alert);
+      }
+      return true;
+    }
+    case 'PRIZE_STOCK_OUT_ALERT': {
+      if (!isAdmin) return true;
+      const alert = parsed as unknown as AdminStockAlertRecord;
+      if (alert?.alertId) {
+        await saveLocalAdminStockAlert(alert);
+      }
+      return true;
+    }
+    case 'MY_PRIZE_DELIVERED': {
+      const cardId = String(parsed.cardId ?? parsed.prizeDeliveryId ?? '').trim();
+      const prizeCode = String(parsed.prizeCode ?? parsed.freeVoucher ?? '').trim();
+      if (!cardId || !prizeCode) return false;
+      const delivery: UserMyPrizeRecord = {
+        prizeDeliveryId: cardId,
+        uid: String(parsed.uid ?? currentUserUid),
+        cardId,
+        roundId: String(parsed.roundId ?? ''),
+        prizeId: String(parsed.prizeId ?? ''),
+        prizeProfile: String(parsed.prizeProfile ?? 'هدية نيترو'),
+        prizeCode,
+        maskedCode: String(parsed.maskedCode ?? '••••'),
+        sourceGame: parsed.sourceGame === 'WHEEL' ? 'WHEEL' : 'NITRO_CARDS',
+        status: 'DELIVERED',
+        awardedAtMillis: Number(parsed.awardedAtMillis ?? envelope.createdAtMillis),
+        deliveredAtMillis: Number(parsed.deliveredAtMillis ?? Date.now()),
+        acknowledgedAtMillis: null,
+        fulfilledFromBackorder: Boolean(parsed.fulfilledFromBackorder),
+      };
+      await saveLocalUserMyPrize(delivery);
+
+      const records = await loadLocalNitroCardRecords(currentUserUid);
+      const existingRec = records.find((r) => r.cardId === cardId);
+      if (existingRec) {
+        const updatedRec: NitroScratchCardRecord = {
+          ...existingRec,
+          outcome: 'WIN',
+          prizeId: delivery.prizeId,
+          prizeProfile: delivery.prizeProfile,
+          prizeCode: delivery.prizeCode,
+          maskedPrizeCode: delivery.maskedCode,
+          statusMessageAr: NITRO_CARDS_WIN_MESSAGE_AR,
+        };
+        await saveLocalNitroCardRecord(updatedRec);
+      }
+      return true;
+    }
+    case 'WINNER_TOMBSTONE': {
+      const winId = String(parsed.winId ?? envelope.entityId ?? '').trim();
+      if (!winId) return false;
+      const deletedAtMillis = Number(
+        parsed.deletedAtMillis ?? envelope.createdAtMillis ?? Date.now()
+      );
+      const deletedByUid = String(
+        parsed.deletedByUid ?? envelope.senderUid ?? 'mt-admin'
+      );
+      await applyIncomingWinnerTombstones([
+        {
+          winId,
+          deletedAtMillis: Number.isFinite(deletedAtMillis)
+            ? deletedAtMillis
+            : Date.now(),
+          deletedByUid,
+          cloudDeleteStatus: 'DONE',
+          attempts: 1,
+          lastAttemptMillis: Date.now(),
+          lastError: null,
+        },
+      ]);
+      return true;
+    }
+    case 'SUPPORT_MESSAGE': {
+      const threadUid = String(parsed.threadUid ?? envelope.senderUid);
+      const userName = String(parsed.userName ?? 'مشترك نيترو');
+      const userPhone = String(parsed.userPhone ?? '');
+      const message = parsed.message as ChatMessage | undefined;
+      if (!message?.id || !message?.text) return false;
+      await saveLocalSupportMessage({
+        threadUid,
+        userName,
+        userPhone,
+        message: {
+          ...message,
+          deliveryStatus: 'DELIVERED',
+          syncState: 'SYNCED',
+        },
+        incrementUnreadForAdmin: !message.isAdmin && currentUserUid !== threadUid,
+        queueForSync: false,
+      });
+      return true;
+    }
+    case 'TOMBSTONE': {
+      const tomb = parsed as unknown as TombstoneEvent;
+      if (tomb.uid && tomb.action) {
+        await applyCustomerTombstone({
+          uid: tomb.uid,
+          action: tomb.action,
+          actorUid: tomb.actorUid || envelope.senderUid,
+          queueForSync: false,
+        });
+      }
+      return true;
+    }
+    case 'ATTEMPTS_ADJUSTED': {
+      const uid = String(parsed.uid ?? currentUserUid);
+      const nextAttempts = Number(parsed.remainingAttempts ?? 0);
+      const customers = await loadLocalCustomers();
+      const target = customers.find((c) => c.uid === uid);
+      if (target) {
+        await upsertLocalCustomer(
+          {
+            ...target,
+            remainingAttempts: Math.max(0, Math.min(999, Math.floor(nextAttempts))),
+            syncStatus: 'SYNCED',
+            lastSyncedAtMillis: Date.now(),
+          },
+          false
+        );
+      }
+      return true;
+    }
+    default:
+      return true;
+  }
+}
+
+function docToRelayEnvelope(id: string, data: Record<string, unknown>): SyncRelayEnvelope {
+  const createdMs =
+    (data.createdAt as { toMillis?: () => number } | undefined)?.toMillis?.() ?? Date.now();
+  const expiresMs =
+    (data.expiresAt as { toMillis?: () => number } | undefined)?.toMillis?.() ??
+    createdMs + 24 * 3600_000;
+  const ackMs =
+    (data.acknowledgedAt as { toMillis?: () => number } | undefined)?.toMillis?.() ?? null;
+  return {
+    eventId: String(data.eventId ?? id),
+    senderUid: String(data.senderUid ?? ''),
+    senderDeviceId: String(data.senderDeviceId ?? ''),
+    recipientUid: String(data.recipientUid ?? ''),
+    recipientDeviceId: String(data.recipientDeviceId ?? ''),
+    eventType: (data.eventType as SyncRelayEventType) ?? 'CUSTOMER_UPSERT',
+    entityId: String(data.entityId ?? id),
+    schemaVersion: Number(data.schemaVersion ?? 1),
+    sequenceNumber: Number(data.sequenceNumber ?? 0),
+    resetEpoch: Number(data.resetEpoch ?? 0),
+    payload: String(data.payload ?? '{}'),
+    createdAtMillis: createdMs,
+    expiresAtMillis: expiresMs,
+    deliveryStatus:
+      data.deliveryStatus === 'ACK_SAVED'
+        ? 'ACK_SAVED'
+        : data.deliveryStatus === 'RECEIVED_BY_TARGET'
+        ? 'RECEIVED_BY_TARGET'
+        : 'SENT_TO_RELAY',
+    acknowledgedAtMillis: ackMs,
+    acknowledgedByUid:
+      typeof data.acknowledgedByUid === 'string' ? data.acknowledgedByUid : null,
+  };
+}
+
+let pullInFlightPromise: Promise<{ receivedCount: number; failedCount: number }> | null = null;
+let rerunPullRequested = false;
+
+/**
+ * Pulls and applies pending relay events addressed to this device, writes ACK_SAVED,
+ * and deletes confirmed relay documents from Cloud Firestore immediately.
+ * Serialized with an in-flight lock so concurrent snapshot events cannot double-process or double-allocate prizes.
+ */
+export async function pullAndAckIncomingRelayEvents(params: {
+  receiverUid: string;
+  isAdmin: boolean;
+  activeVoucherCode?: string;
+  onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
+  onHydrate?: () => Promise<void>;
+}): Promise<{ receivedCount: number; failedCount: number }> {
+  if (pullInFlightPromise) {
+    rerunPullRequested = true;
+    return pullInFlightPromise;
+  }
+
+  pullInFlightPromise = (async () => {
+    let totalReceived = 0;
+    let totalFailed = 0;
+    do {
+      rerunPullRequested = false;
+      const res = await runPullAndAckPass(params);
+      totalReceived += res.receivedCount;
+      totalFailed += res.failedCount;
+    } while (rerunPullRequested);
+    return { receivedCount: totalReceived, failedCount: totalFailed };
+  })();
+
+  try {
+    return await pullInFlightPromise;
+  } finally {
+    pullInFlightPromise = null;
+  }
+}
+
+async function runPullAndAckPass(params: {
+  receiverUid: string;
+  isAdmin: boolean;
+  activeVoucherCode?: string;
+  onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
+  onHydrate?: () => Promise<void>;
+}): Promise<{ receivedCount: number; failedCount: number }> {
+  const recipientKey = params.isAdmin ? 'MT_ADMIN' : params.receiverUid;
+  const [activeEpoch, processedSet, localDeviceId] = await Promise.all([
+    syncRemoteResetEpoch(),
+    loadProcessedEventIds(),
+    getOrCreateLocalDeviceId(),
+  ]);
+
+  let receivedCount = 0;
+  let failedCount = 0;
+
+  const snap = await getDocs(
+    query(collection(db, 'sync_relay'), where('recipientUid', '==', recipientKey))
+  );
+
+  // Never confirm remote sync using offline local Firestore cache
+  if (snap.metadata.fromCache && snap.docs.length === 0) {
+    return { receivedCount: 0, failedCount: 0 };
+  }
+
+  for (const d of snap.docs) {
+    const env = docToRelayEnvelope(d.id, d.data());
+    if (env.senderUid === params.receiverUid && env.senderDeviceId === localDeviceId) {
+      continue;
+    }
+
+    params.onStatusChange?.('RECEIVED_BY_TARGET');
+    const decision = shouldAcceptIncomingRelayEvent({
+      event: env,
+      activeResetEpoch: activeEpoch,
+      processedEventIds: processedSet,
+    });
+
+    if (!decision.accept) {
+      // Delete duplicate/stale-epoch/expired doc to keep Firestore clean
+      if (decision.reason === 'expired' || decision.reason === 'stale_epoch' || decision.reason === 'duplicate') {
+        try {
+          await deleteDoc(doc(db, 'sync_relay', env.eventId));
+        } catch {
+          // Ignore delete failure if not permitted
+        }
+      }
+      continue;
+    }
+
+    try {
+      await applyIncomingRelayEventLocally(env, params.receiverUid, params.isAdmin);
+      await recordProcessedEvent(env.eventId);
+      processedSet.add(env.eventId);
+      params.onStatusChange?.('SAVED_LOCALLY_AT_TARGET');
+
+      // Send explicit ACK then delete relay doc immediately
+      try {
+        await updateDoc(doc(db, 'sync_relay', env.eventId), {
+          deliveryStatus: 'ACK_SAVED',
+          acknowledgedAt: serverTimestamp(),
+          acknowledgedByUid: params.receiverUid,
+        });
+      } catch {
+        // Proceed straight to delete if receiver owns delete permission
+      }
+      await deleteDoc(doc(db, 'sync_relay', env.eventId));
+      receivedCount += 1;
+      params.onStatusChange?.('SYNCED');
+    } catch {
+      failedCount += 1;
+      params.onStatusChange?.('FAILED');
+    }
+  }
+
+  await checkAndEnforce900MbCap(params.activeVoucherCode);
+  if (receivedCount > 0 && params.onHydrate) {
+    await params.onHydrate();
+  }
+  return { receivedCount, failedCount };
+}
+
+/**
+ * Subscribes to live sync_relay events targeting this user (or 'MT_ADMIN' for MT operator),
+ * plus cleanup of ACKed outgoing docs.
+ */
+export function subscribeHybridRelayListener(params: {
+  uid: string;
+  isAdmin: boolean;
+  activeVoucherCode?: string;
+  onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
+  onHydrate?: () => Promise<void>;
+  onError?: (msg: string) => void;
+}): Unsubscribe {
+  const recipientKey = params.isAdmin ? 'MT_ADMIN' : params.uid;
+  const qIncoming = query(
+    collection(db, 'sync_relay'),
+    where('recipientUid', '==', recipientKey)
+  );
+  const qOutgoingAck = query(
+    collection(db, 'sync_relay'),
+    where('senderUid', '==', params.uid),
+    where('deliveryStatus', '==', 'ACK_SAVED')
+  );
+
+  const unsubIn = onSnapshot(
+    qIncoming,
+    (snap) => {
+      if (snap.metadata.fromCache) return;
+      if (snap.docs.length > 0) {
+        void pullAndAckIncomingRelayEvents({
+          receiverUid: params.uid,
+          isAdmin: params.isAdmin,
+          activeVoucherCode: params.activeVoucherCode,
+          onStatusChange: params.onStatusChange,
+          onHydrate: params.onHydrate,
+        });
+      }
+    },
+    (err) => {
+      params.onError?.(err.message);
+    }
+  );
+
+  const unsubAck = onSnapshot(
+    qOutgoingAck,
+    (snap) => {
+      if (snap.metadata.fromCache) return;
+      for (const d of snap.docs) {
+        void deleteDoc(doc(db, 'sync_relay', d.id)).catch(() => undefined);
+        void deleteSyncQueueItem(d.id).catch(() => undefined);
+      }
+    },
+    () => undefined
+  );
+
+  return () => {
+    unsubIn();
+    unsubAck();
+  };
+}
+
+export async function runHybridManualSync(params: {
+  uid: string;
+  isAdmin: boolean;
+  activeVoucherCode?: string;
+  onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
+  onHydrate?: () => Promise<void>;
+}): Promise<ClientSyncReport> {
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  if (!online) {
+    const pending = await loadPendingSyncQueue();
+    return {
+      lastSyncedAtMillis: await getSettingValue<number | null>('last_synced_at', null),
+      sentCount: 0,
+      receivedCount: 0,
+      failedCount: pending.length,
+      pendingCount: pending.length,
+      connectionState: 'offline',
+      latestStatus: pending.length > 0 ? 'LOCAL_SAVED' : 'FAILED',
+      lastError: 'لا يوجد اتصال بالشبكة حالياً — التغييرات محفوظة محلياً وستُرسل فور عودة الاتصال.',
+    };
+  }
+
+  let latestStatus: SyncRelayLifecycleStatus = 'SENDING';
+  const track = (s: SyncRelayLifecycleStatus) => {
+    latestStatus = s;
+    params.onStatusChange?.(s);
+  };
+
+  let remoteTombstonesPulled = 0;
+  let pendingCloudDeleteRetryFailures = 0;
+  if (params.isAdmin) {
+    const retryRes = await processPendingWinnerCloudDeletions(params.uid);
+    pendingCloudDeleteRetryFailures = retryRes.failedIdsCount;
+    remoteTombstonesPulled = await pullRemoteWinnerTombstones();
+  }
+
+  const pushRes = await pushPendingOutboxToRelay({
+    senderUid: params.uid,
+    isAdmin: params.isAdmin,
+    onStatusChange: track,
+  });
+
+  const pullRes = await pullAndAckIncomingRelayEvents({
+    receiverUid: params.uid,
+    isAdmin: params.isAdmin,
+    activeVoucherCode: params.activeVoucherCode,
+    onStatusChange: track,
+    onHydrate: params.onHydrate,
+  });
+
+  if (remoteTombstonesPulled > 0 && params.onHydrate) {
+    await params.onHydrate();
+  }
+
+  const remaining = await loadPendingSyncQueue();
+  const totalFailed =
+    pushRes.failedCount + pullRes.failedCount + pendingCloudDeleteRetryFailures;
+  const now = Date.now();
+  if (totalFailed === 0) {
+    await setSettingValue('last_synced_at', now);
+    latestStatus = 'SYNCED';
+  }
+
+  const size = await measureLocalDbSizeSummary();
+  const relaySummary = await fetchRelayMonitorSummary();
+  await recordDbSizeHistorySnapshot(size.totalBytes, relaySummary.estimatedBytes);
+
+  return {
+    lastSyncedAtMillis: await getSettingValue<number | null>('last_synced_at', null),
+    sentCount: pushRes.sentCount,
+    receivedCount: pullRes.receivedCount + remoteTombstonesPulled,
+    failedCount: totalFailed,
+    pendingCount: remaining.length,
+    connectionState: 'online',
+    latestStatus,
+    lastError: pushRes.lastError,
+  };
+}
+
+export async function fetchRelayMonitorSummary(): Promise<RelayMonitorSummary> {
+  const ttlHours = await getRelayTtlHours();
+  const lastCleanup = await getSettingValue<number | null>('last_relay_cleanup_at', null);
+  const base: RelayMonitorSummary = {
+    docCount: 0,
+    estimatedBytes: 0,
+    pendingCount: 0,
+    ackedCount: 0,
+    failedCount: 0,
+    expiredCount: 0,
+    lastCleanupAtMillis: lastCleanup,
+    ttlHours,
+    estimatedNoticeAr:
+      'قيمة تقديرية محسوبة من وثائق sync_relay النشطة داخل التطبيق وليست قراءة فوترة Cloud Firestore الكلية.',
+  };
+
+  try {
+    const snap = await getDocs(collection(db, 'sync_relay'));
+    const now = Date.now();
+    let estBytes = 0;
+    let pending = 0;
+    let acked = 0;
+    let expired = 0;
+
+    for (const d of snap.docs) {
+      const data = d.data();
+      estBytes += estimateJsonUtf8Bytes(data) + 128;
+      const expMs = data.expiresAt?.toMillis?.() ?? 0;
+      if (expMs > 0 && expMs <= now) expired += 1;
+      if (data.deliveryStatus === 'ACK_SAVED') acked += 1;
+      else pending += 1;
+    }
+
+    const queue = await loadAllSyncQueueItems();
+    const failedCount = queue.filter((q) => !q.synced && (q.attempts ?? 0) > 0).length;
+
+    return {
+      ...base,
+      docCount: snap.size,
+      estimatedBytes: estBytes,
+      pendingCount: pending,
+      ackedCount: acked,
+      failedCount,
+      expiredCount: expired,
+    };
+  } catch {
+    return base;
+  }
+}
+
+export async function cleanupAckedAndExpiredRelayDocs(): Promise<{
+  deletedCount: number;
+  freedEstimatedBytes: number;
+}> {
+  const snap = await getDocs(collection(db, 'sync_relay'));
+  const now = Date.now();
+  let deletedCount = 0;
+  let freedEstimatedBytes = 0;
+
+  for (const d of snap.docs) {
+    const data = d.data();
+    const expMs = data.expiresAt?.toMillis?.() ?? 0;
+    if (data.deliveryStatus === 'ACK_SAVED' || (expMs > 0 && expMs <= now)) {
+      freedEstimatedBytes += estimateJsonUtf8Bytes(data) + 128;
+      await deleteDoc(doc(db, 'sync_relay', d.id));
+      deletedCount += 1;
+    }
+  }
+
+  const queue = await loadAllSyncQueueItems();
+  for (const item of queue) {
+    if (item.synced) {
+      await deleteSyncQueueItem(item.id);
+    }
+  }
+
+  await setSettingValue('last_relay_cleanup_at', now);
+  const size = await measureLocalDbSizeSummary();
+  await appendDbOperationLog({
+    operationType: 'relay_cleanup',
+    reason: 'تنظيف وثائق sync_relay المستلمة والمنتهية الصلاحية',
+    sizeBeforeBytes: size.totalBytes,
+    sizeAfterBytes: size.totalBytes,
+    freedBytes: freedEstimatedBytes,
+    deletedRecordsCount: deletedCount,
+    details: `تم حذف ${deletedCount} وثيقة مؤقتة من Firestore sync_relay (~${freedEstimatedBytes} بايت تقديري).`,
+  });
+
+  return { deletedCount, freedEstimatedBytes };
+}
+
+// ====================== SECTION 8: SAFE ONE-TIME LEGACY DATA MIGRATION ======================
+
+export async function inspectLegacyFirestoreCounts(): Promise<LegacyMigrationCounts> {
+  const [usersSnap, winnersSnap, chatsSnap] = await Promise.all([
+    getDocs(collection(db, 'users')),
+    getDocs(collection(db, 'game_winners')),
+    getDocs(collection(db, 'chats')),
+  ]);
+
+  let dailyUsage = 0;
+  let vouchers = 0;
+  for (const u of usersSnap.docs) {
+    const [dSnap, vSnap] = await Promise.all([
+      getDocs(collection(db, 'users', u.id, 'daily_usage')),
+      getDocs(collection(db, 'users', u.id, 'vouchers')),
+    ]);
+    dailyUsage += dSnap.size;
+    vouchers += vSnap.size;
+  }
+
+  let chatMessages = 0;
+  for (const c of chatsSnap.docs) {
+    const mSnap = await getDocs(collection(db, 'chats', c.id, 'messages'));
+    chatMessages += mSnap.size;
+  }
+
+  return {
+    users: usersSnap.size,
+    dailyUsage,
+    vouchers,
+    gameWinners: winnersSnap.size,
+    chatThreads: chatsSnap.size,
+    chatMessages,
+  };
+}
+
+export async function migrateLegacyFirestoreToLocalMaster(): Promise<LegacyMigrationSummary> {
+  const sizeBefore = await measureLocalDbSizeSummary();
+  const preCounts = await inspectLegacyFirestoreCounts();
+  const errors: string[] = [];
+
+  const usersSnap = await getDocs(collection(db, 'users'));
+  for (const u of usersSnap.docs) {
+    try {
+      const data = u.data();
+      const uid = String(data.uid ?? u.id);
+      const [dSnap, vSnap] = await Promise.all([
+        getDocs(collection(db, 'users', u.id, 'daily_usage')),
+        getDocs(collection(db, 'users', u.id, 'vouchers')),
+      ]);
+
+      const dailyRecords: DailyUsagePoint[] = [];
+      for (const ds of dSnap.docs) {
+        const dd = ds.data();
+        const pt: DailyUsagePoint = {
+          date: String(dd.date ?? ds.id),
+          voucherCode: String(dd.voucher_code ?? ''),
+          bytesUsed: Number(dd.bytes_used ?? 0),
+          secondsUsed: Number(dd.seconds_used ?? 0),
+        };
+        dailyRecords.push(pt);
+        await saveLocalDailyUsagePoint(pt);
+      }
+
+      const existingVouchers = await loadLocalUsedVouchers();
+      const migratedVouchers: UsedVoucherRecord[] = [];
+      for (const vs of vSnap.docs) {
+        const vd = vs.data();
+        const code = String(vd.voucher_code ?? vs.id);
+        if (!existingVouchers.some((ev) => ev.voucherCode === code)) {
+          migratedVouchers.push({
+            id: code,
+            voucherCode: code,
+            maskedCode: code.length > 4 ? `${code.slice(0, 2)}****${code.slice(-2)}` : code,
+            packageName: String(vd.speed_profile ?? 'ترحيل سحابي'),
+            speedProfile: String(vd.speed_profile ?? ''),
+            status: vd.status === 'ACTIVE' ? 'ACTIVE' : vd.status === 'EXHAUSTED' ? 'EXHAUSTED' : 'ENDED',
+            firstLoginAtMillis: Number(vd.saved_at?.toMillis?.() ?? Date.now()),
+            lastUsedAtMillis: Number(vd.updated_at?.toMillis?.() ?? Date.now()),
+            totalBytesUsed: 0,
+            downloadBytesUsed: 0,
+            uploadBytesUsed: 0,
+            remainBytes: Number(vd.remain_bytes ?? 0),
+            sessionsCount: 1,
+          });
+        }
+      }
+      if (migratedVouchers.length > 0) {
+        await saveLocalUsedVouchers([...existingVouchers, ...migratedVouchers]);
+      }
+
+      const totalBytes = dailyRecords.reduce((s, r) => s + r.bytesUsed, 0);
+      await upsertLocalCustomer(
+        {
+          uid,
+          fullName: String(data.full_name ?? ''),
+          email: String(data.email ?? ''),
+          phone: String(data.phone ?? ''),
+          role: data.role === 'admin' ? 'admin' : 'user',
+          isDeleted: Boolean(data.is_deleted),
+          remainingAttempts: Number(data.remaining_game_attempts ?? 3),
+          totalAttempts: Math.max(3, Number(data.remaining_game_attempts ?? 3)),
+          activeVoucher: dailyRecords[dailyRecords.length - 1]?.voucherCode || '—',
+          bytesUsedTotal: totalBytes,
+          remainBytesTotal: Number(dSnap.docs[dSnap.docs.length - 1]?.data()?.remain_bytes ?? 0),
+          sessionTimeLeft: 'مرحّل للمركز المحلي',
+          dailyRecords,
+          createdAtMillis: Number(data.created_at?.toMillis?.() ?? Date.now()),
+          lastSyncedAtMillis: Date.now(),
+          usedVouchersCount: Math.max(migratedVouchers.length, dailyRecords.length > 0 ? 1 : 0),
+          syncStatus: 'SYNCED',
+        },
+        false
+      );
+    } catch (err) {
+      errors.push(`User ${u.id}: ${err instanceof Error ? err.message : 'خطأ ترحيل'}`);
+    }
+  }
+
+  try {
+    await pullRemoteWinnerTombstones();
+  } catch {
+    // Non-fatal if remote tombstones cannot be fetched before migration
+  }
+
+  let skippedTombstonedWinners = 0;
+  const winnersSnap = await getDocs(collection(db, 'game_winners'));
+  for (const w of winnersSnap.docs) {
+    try {
+      if (await isWinnerTombstoned(w.id)) {
+        skippedTombstonedWinners += 1;
+        continue;
+      }
+      const wd = w.data();
+      const saved = await saveLocalWinner(
+        {
+          id: w.id,
+          uid: String(wd.uid ?? ''),
+          userName: String(wd.user_name ?? ''),
+          userPhone: String(wd.user_phone ?? ''),
+          sourceVoucher: String(wd.source_voucher ?? ''),
+          sourceProfile: String(wd.source_profile ?? ''),
+          freeVoucher: String(wd.free_voucher ?? ''),
+          prizeProfile: String(wd.source_profile ?? 'هدية نيترو'),
+          gameType: wd.game_type === 'ARROW' ? 'ARROW' : 'WHEEL',
+          wonAtMillis: Number(wd.won_at?.toMillis?.() ?? Date.now()),
+          deliveryStatus: 'DELIVERED',
+        },
+        false
+      );
+      if (!saved) {
+        skippedTombstonedWinners += 1;
+      }
+    } catch (err) {
+      errors.push(`Winner ${w.id}: ${err instanceof Error ? err.message : 'خطأ ترحيل'}`);
+    }
+  }
+
+  const chatsSnap = await getDocs(collection(db, 'chats'));
+  for (const c of chatsSnap.docs) {
+    try {
+      const cd = c.data();
+      const mSnap = await getDocs(collection(db, 'chats', c.id, 'messages'));
+      for (const m of mSnap.docs) {
+        const md = m.data();
+        await saveLocalSupportMessage({
+          threadUid: String(cd.uid ?? c.id),
+          userName: String(cd.user_name ?? 'مشترك نيترو'),
+          userPhone: String(cd.user_phone ?? ''),
+          message: {
+            id: m.id,
+            senderId: String(md.sender_id ?? c.id),
+            isAdmin: Boolean(md.is_admin),
+            text: String(md.text ?? ''),
+            timestampMillis: Number(md.timestamp?.toMillis?.() ?? Date.now()),
+            deliveryStatus: 'DELIVERED',
+            syncState: 'SYNCED',
+          },
+          incrementUnreadForAdmin: false,
+          queueForSync: false,
+        });
+      }
+    } catch (err) {
+      errors.push(`Chat ${c.id}: ${err instanceof Error ? err.message : 'خطأ ترحيل'}`);
+    }
+  }
+
+  const postLocalCounts = await getLegacySyncCounts();
+  const adjustedPreCounts: LegacyMigrationCounts = {
+    ...preCounts,
+    gameWinners: Math.max(0, preCounts.gameWinners - skippedTombstonedWinners),
+  };
+  const check = verifyLegacyMigrationIntegrity(adjustedPreCounts, postLocalCounts);
+  const sizeAfter = await measureLocalDbSizeSummary();
+
+  await appendDbOperationLog({
+    operationType: 'legacy_migration',
+    reason: 'ترحيل البيانات التاريخية من Firestore إلى قاعدة المدير المحلية',
+    sizeBeforeBytes: sizeBefore.totalBytes,
+    sizeAfterBytes: sizeAfter.totalBytes,
+    freedBytes: 0,
+    deletedRecordsCount: 0,
+    details: `تم فحص وترحيل ${preCounts.users} عميل، ${preCounts.dailyUsage} يوم، ${adjustedPreCounts.gameWinners} فائز (استبعاد ${skippedTombstonedWinners} محذوفاً)، ${preCounts.chatMessages} رسالة (${check.matched ? 'تطابق مؤكد' : check.mismatches.join('؛ ')}). لم يتم حذف أي بيانات سحابية تلقائياً.`,
+  });
+
+  return {
+    executedAtMillis: Date.now(),
+    preCounts: adjustedPreCounts,
+    postLocalCounts,
+    matched: check.matched && errors.length === 0,
+    errors: [...errors, ...check.mismatches],
+    legacyCleanupExecuted: false,
+  };
+}
+
+/**
+ * Separate, explicit post-verification legacy cleanup: removes ONLY non-auth legacy usage/vouchers/winners/chats
+ * after MT confirms local migration verification succeeded (NEVER deletes /users or /admins auth profiles).
+ */
+export async function cleanupVerifiedLegacyFirestoreCollections(): Promise<{
+  deletedDocsCount: number;
+}> {
+  let deletedDocsCount = 0;
+  const usersSnap = await getDocs(collection(db, 'users'));
+  for (const u of usersSnap.docs) {
+    const [dSnap, vSnap] = await Promise.all([
+      getDocs(collection(db, 'users', u.id, 'daily_usage')),
+      getDocs(collection(db, 'users', u.id, 'vouchers')),
+    ]);
+    for (const d of dSnap.docs) {
+      await deleteDoc(doc(db, 'users', u.id, 'daily_usage', d.id));
+      deletedDocsCount += 1;
+    }
+    for (const v of vSnap.docs) {
+      await deleteDoc(doc(db, 'users', u.id, 'vouchers', v.id));
+      deletedDocsCount += 1;
+    }
+  }
+
+  const winnersSnap = await getDocs(collection(db, 'game_winners'));
+  for (const w of winnersSnap.docs) {
+    await deleteDoc(doc(db, 'game_winners', w.id));
+    deletedDocsCount += 1;
+  }
+
+  const chatsSnap = await getDocs(collection(db, 'chats'));
+  for (const c of chatsSnap.docs) {
+    const mSnap = await getDocs(collection(db, 'chats', c.id, 'messages'));
+    for (const m of mSnap.docs) {
+      await deleteDoc(doc(db, 'chats', c.id, 'messages', m.id));
+      deletedDocsCount += 1;
+    }
+    await deleteDoc(doc(db, 'chats', c.id));
+    deletedDocsCount += 1;
+  }
+
+  const size = await measureLocalDbSizeSummary();
+  await appendDbOperationLog({
+    operationType: 'delete_data',
+    reason: 'تنظيف السجلات التاريخية من Firestore بعد التحقق من الترحيل المحلي',
+    sizeBeforeBytes: size.totalBytes,
+    sizeAfterBytes: size.totalBytes,
+    freedBytes: 0,
+    deletedRecordsCount: deletedDocsCount,
+    details: `تم حذف ${deletedDocsCount} وثيقة تشغيلية قديمة من Firestore (مع الإبقاء التام على /users و/admins للمصادقة).`,
+  });
+
+  return { deletedDocsCount };
+}
+
+export interface CloudWinnerDeleteResult {
+  deletedDocsCount: number;
+  confirmedIdsCount: number;
+  pendingIdsCount: number;
+  failedIdsCount: number;
+  isOnline: boolean;
+  failedCount: number;
+}
+
+export async function pullRemoteWinnerTombstones(): Promise<number> {
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  if (!isOnline) return 0;
+
+  try {
+    const snap = await getDocs(collection(db, 'winner_tombstones'));
+    if (snap.metadata.fromCache && snap.docs.length === 0) {
+      return 0;
+    }
+    const incoming: WinnerTombstoneRecord[] = snap.docs
+      .map((d): WinnerTombstoneRecord | null => {
+        const data = d.data();
+        const winId = String(data.win_id ?? d.id).trim();
+        if (!winId) return null;
+        const deletedAtMillis =
+          Number(data.deleted_at_millis ?? data.deleted_at?.toMillis?.() ?? Date.now()) ||
+          Date.now();
+        return {
+          winId,
+          deletedAtMillis,
+          deletedByUid: String(data.deleted_by_uid ?? 'mt-admin'),
+          cloudDeleteStatus: 'DONE',
+          attempts: 1,
+          lastAttemptMillis: Date.now(),
+          lastError: null,
+        };
+      })
+      .filter((x): x is WinnerTombstoneRecord => x !== null);
+
+    if (incoming.length === 0) return 0;
+    await applyIncomingWinnerTombstones(incoming);
+    return incoming.length;
+  } catch {
+    return 0;
+  }
+}
+
+export async function deleteCloudWheelWinnersByIds(
+  winIds: string[],
+  actorUid?: string
+): Promise<CloudWinnerDeleteResult> {
+  const uniqueIds = Array.from(
+    new Set(winIds.map((id) => id.trim()).filter(Boolean))
+  );
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  const resolvedActorUid = auth.currentUser?.uid || actorUid || 'mt-admin';
+
+  if (uniqueIds.length === 0) {
+    return {
+      deletedDocsCount: 0,
+      confirmedIdsCount: 0,
+      pendingIdsCount: 0,
+      failedIdsCount: 0,
+      isOnline,
+      failedCount: 0,
+    };
+  }
+
+  if (!isOnline) {
+    for (const winId of uniqueIds) {
+      await updateWinnerTombstoneCloudState({
+        winId,
+        status: 'PENDING',
+        deletedByUid: resolvedActorUid,
+        incrementAttempt: false,
+        lastError: 'غير متصل بالإنترنت — بانتظار المزامنة',
+      });
+    }
+    return {
+      deletedDocsCount: 0,
+      confirmedIdsCount: 0,
+      pendingIdsCount: uniqueIds.length,
+      failedIdsCount: 0,
+      isOnline: false,
+      failedCount: 0,
+    };
+  }
+
+  let deletedDocsCount = 0;
+  let failedCount = 0;
+  let confirmedIdsCount = 0;
+  let failedIdsCount = 0;
+
+  let relayDocsByTargetId = new Map<string, string[]>();
+  let relayFetchFailed = false;
+  try {
+    const idSet = new Set(uniqueIds);
+    const paIdToWinId = new Map(uniqueIds.map((id) => [`pa_${id}`, id]));
+    const relaySnap = await getDocs(collection(db, 'sync_relay'));
+    for (const relayDoc of relaySnap.docs) {
+      const data = relayDoc.data();
+      const evType = String(data.eventType ?? '');
+      if (evType !== 'WHEEL_WIN' && evType !== 'PRIZE_ASSIGNMENT') continue;
+      const entityId = String(data.entityId ?? '');
+      let matchedWinId: string | null = null;
+      if (idSet.has(entityId)) {
+        matchedWinId = entityId;
+      } else if (paIdToWinId.has(entityId)) {
+        matchedWinId = paIdToWinId.get(entityId) ?? null;
+      } else {
+        try {
+          const parsed = JSON.parse(String(data.payload ?? '{}')) as Record<string, unknown>;
+          const pId = typeof parsed.id === 'string' ? parsed.id : '';
+          const pWinId = typeof parsed.winId === 'string' ? parsed.winId : '';
+          if (idSet.has(pId)) matchedWinId = pId;
+          else if (idSet.has(pWinId)) matchedWinId = pWinId;
+        } catch {
+          matchedWinId = null;
+        }
+      }
+      if (matchedWinId) {
+        const list = relayDocsByTargetId.get(matchedWinId) ?? [];
+        list.push(relayDoc.id);
+        relayDocsByTargetId.set(matchedWinId, list);
+      }
+    }
+  } catch {
+    relayFetchFailed = true;
+  }
+
+  for (const winId of uniqueIds) {
+    let winError: string | null = null;
+
+    for (const coll of ['game_winners', 'public_winners'] as const) {
+      try {
+        await deleteDoc(doc(db, coll, winId));
+        deletedDocsCount += 1;
+      } catch (err) {
+        failedCount += 1;
+        winError = err instanceof Error ? err.message : 'تعذر حذف سجل الفائز سحابياً';
+      }
+    }
+
+    // Write authoritative cloud tombstone so other admin devices never resurrect deleted winners
+    try {
+      await setDoc(doc(db, 'winner_tombstones', winId), {
+        win_id: winId,
+        deleted_by_uid: resolvedActorUid,
+        deleted_at: serverTimestamp(),
+        deleted_at_millis: Date.now(),
+      });
+    } catch (err) {
+      failedCount += 1;
+      winError =
+        winError ??
+        (err instanceof Error ? err.message : 'تعذر تسجيل Tombstone سحابياً');
+    }
+
+    const matchingRelayDocIds = relayDocsByTargetId.get(winId) ?? [];
+    for (const relayDocId of matchingRelayDocIds) {
+      try {
+        await deleteDoc(doc(db, 'sync_relay', relayDocId));
+        deletedDocsCount += 1;
+      } catch (err) {
+        failedCount += 1;
+        winError =
+          winError ??
+          (err instanceof Error ? err.message : 'تعذر تنظيف وسيط المزامنة لهذا الفائز');
+      }
+    }
+
+    if (relayFetchFailed && !winError) {
+      winError = 'تعذر فحص sync_relay لتنظيف الأحداث المؤقتة المرتبطة';
+    }
+
+    if (!winError) {
+      confirmedIdsCount += 1;
+      await updateWinnerTombstoneCloudState({
+        winId,
+        status: 'DONE',
+        deletedByUid: resolvedActorUid,
+        incrementAttempt: true,
+        lastError: null,
+      });
+    } else {
+      failedIdsCount += 1;
+      await updateWinnerTombstoneCloudState({
+        winId,
+        status: 'FAILED',
+        deletedByUid: resolvedActorUid,
+        incrementAttempt: true,
+        lastError: winError,
+      });
+    }
+  }
+
+  return {
+    deletedDocsCount,
+    confirmedIdsCount,
+    pendingIdsCount: 0,
+    failedIdsCount,
+    isOnline: true,
+    failedCount,
+  };
+}
+
+export async function processPendingWinnerCloudDeletions(
+  actorUid?: string
+): Promise<CloudWinnerDeleteResult> {
+  const pending = await loadPendingWinnerCloudDeleteTombstones();
+  if (pending.length === 0) {
+    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+    return {
+      deletedDocsCount: 0,
+      confirmedIdsCount: 0,
+      pendingIdsCount: 0,
+      failedIdsCount: 0,
+      isOnline,
+      failedCount: 0,
+    };
+  }
+  return deleteCloudWheelWinnersByIds(
+    pending.map((t) => t.winId),
+    actorUid
+  );
+}

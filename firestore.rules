@@ -1,0 +1,3358 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateId(id) {
+      return id is string && id.size() == 10 && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidUniquenessIndexId(indexId) {
+      return indexId is string &&
+        indexId.size() >= 69 &&
+        indexId.size() <= 72 &&
+        indexId.matches('^(name|phone)_[0-9a-f]{64}$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isActiveUserDoc(userId) {
+      let userPath = /databases/$(database)/documents/users/$(userId);
+      return exists(userPath) && get(userPath).data.is_deleted == false;
+    }
+
+    function isVerifiedMtOperatorEmail() {
+      return isSignedIn() &&
+        isEmailVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'strangerperson621@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && isEmailVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        isVerifiedMtOperatorEmail() ||
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin'
+      );
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'created_at']) &&
+        data.keys().hasOnly(['email', 'tag', 'created_at']) &&
+        data.email is string &&
+        data.email.size() >= 5 &&
+        data.email.size() <= 200 &&
+        (!('tag' in data) || data.tag == 'MT') &&
+        data.created_at is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'full_name',
+          'email',
+          'phone',
+          'role',
+          'is_deleted',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'full_name',
+          'email',
+          'phone',
+          'role',
+          'is_deleted',
+          'remaining_game_attempts',
+          'last_reward_claim_id',
+          'last_wheel_spin_id',
+          'last_card_grant_id',
+          'active_nitro_round_id',
+          'last_nitro_card_id',
+          'avatar_data',
+          'device_hash',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.full_name is string &&
+        data.full_name.size() >= 2 &&
+        data.full_name.size() <= 120 &&
+        data.email is string &&
+        data.email.size() >= 5 &&
+        data.email.size() <= 200 &&
+        data.phone is string &&
+        data.phone.size() == 9 &&
+        data.phone.matches('^77[0-9]{7}$') &&
+        data.role in ['user', 'admin'] &&
+        data.is_deleted is bool &&
+        (!('remaining_game_attempts' in data) || (
+          data.remaining_game_attempts is int &&
+          data.remaining_game_attempts >= 0 &&
+          data.remaining_game_attempts <= 999
+        )) &&
+        (!('last_reward_claim_id' in data) || (
+          isValidId(data.last_reward_claim_id) &&
+          data.last_reward_claim_id.size() >= 4
+        )) &&
+        (!('last_wheel_spin_id' in data) || (
+          isValidId(data.last_wheel_spin_id) &&
+          data.last_wheel_spin_id.size() >= 4
+        )) &&
+        (!('last_card_grant_id' in data) || isValidVoucherHashHex(data.last_card_grant_id)) &&
+        (!('active_nitro_round_id' in data) || (
+          isValidId(data.active_nitro_round_id) &&
+          data.active_nitro_round_id.size() >= 4
+        )) &&
+        (!('last_nitro_card_id' in data) || (
+          isValidId(data.last_nitro_card_id) &&
+          data.last_nitro_card_id.size() >= 4
+        )) &&
+        (!('avatar_data' in data) || (
+          data.avatar_data is string &&
+          data.avatar_data.size() <= 12000 &&
+          (
+            data.avatar_data == '' ||
+            data.avatar_data.matches('^nitro-avatar:\\{.+\\}$') ||
+            data.avatar_data.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+          )
+        )) &&
+        (!('device_hash' in data) || (
+          data.device_hash is string &&
+          (
+            data.device_hash == '' ||
+            (data.device_hash.size() == 64 && data.device_hash.matches('^[0-9a-f]{64}$'))
+          )
+        )) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidAdRewardUserAttemptsUpdate(userId) {
+      let claimId = incoming().last_reward_claim_id;
+      let claimAfter = getAfter(/databases/$(database)/documents/ad_reward_claims/$(claimId)).data;
+      let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 0;
+      let rawNext = prevAttempts + claimAfter.granted_attempts;
+      let maxNext = rawNext > 999 ? 999 : rawNext;
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'remaining_game_attempts',
+          'last_reward_claim_id',
+          'updated_at'
+        ]) &&
+        'last_reward_claim_id' in incoming() &&
+        (!('last_reward_claim_id' in existing()) || claimId != existing().last_reward_claim_id) &&
+        !exists(/databases/$(database)/documents/ad_reward_claims/$(claimId)) &&
+        claimAfter.uid == userId &&
+        'remaining_game_attempts' in incoming() &&
+        incoming().remaining_game_attempts <= maxNext;
+    }
+
+    function isValidWheelSpinUserUpdate(userId) {
+      let spinId = incoming().last_wheel_spin_id;
+      let spinDocId = userId + '_' + spinId;
+      let spinAfter = getAfter(/databases/$(database)/documents/wheel_spins/$(spinDocId)).data;
+      let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 3;
+      let expectedNext = prevAttempts > 0 ? prevAttempts - 1 : 0;
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'remaining_game_attempts',
+          'last_wheel_spin_id',
+          'updated_at'
+        ]) &&
+        'last_wheel_spin_id' in incoming() &&
+        (!('last_wheel_spin_id' in existing()) || spinId != existing().last_wheel_spin_id) &&
+        !exists(/databases/$(database)/documents/wheel_spins/$(spinDocId)) &&
+        spinAfter.uid == userId &&
+        spinAfter.spin_id == spinId &&
+        'remaining_game_attempts' in incoming() &&
+        incoming().remaining_game_attempts == expectedNext;
+    }
+
+    function isValidCardGrantUserAttemptsUpdate(userId) {
+      let grantHash = incoming().last_card_grant_id;
+      let grantAfter = getAfter(/databases/$(database)/documents/card_first_login_grants/$(grantHash)).data;
+      let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 3;
+      let rawNext = prevAttempts + grantAfter.granted_attempts;
+      let maxNext = rawNext > 999 ? 999 : rawNext;
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'remaining_game_attempts',
+          'last_card_grant_id',
+          'updated_at'
+        ]) &&
+        'last_card_grant_id' in incoming() &&
+        (!('last_card_grant_id' in existing()) || grantHash != existing().last_card_grant_id) &&
+        !exists(/databases/$(database)/documents/card_first_login_grants/$(grantHash)) &&
+        grantAfter.uid == userId &&
+        'remaining_game_attempts' in incoming() &&
+        incoming().remaining_game_attempts >= prevAttempts &&
+        incoming().remaining_game_attempts <= maxNext;
+    }
+
+    function isValidNitroRoundPointerUserUpdate(userId) {
+      let roundId = incoming().active_nitro_round_id;
+      let roundDocId = userId + '_' + roundId;
+      let roundAfter = getAfter(/databases/$(database)/documents/nitro_card_rounds/$(roundDocId)).data;
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'active_nitro_round_id',
+          'updated_at'
+        ]) &&
+        'active_nitro_round_id' in incoming() &&
+        isValidId(roundId) &&
+        !exists(/databases/$(database)/documents/nitro_card_rounds/$(roundDocId)) &&
+        roundAfter.uid == userId &&
+        roundAfter.round_id == roundId &&
+        roundAfter.total_cards == 6;
+    }
+
+    function isValidNitroCardRevealUserUpdate(userId) {
+      let cardId = incoming().last_nitro_card_id;
+      let recAfter = getAfter(/databases/$(database)/documents/nitro_card_records/$(cardId)).data;
+      let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 0;
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'remaining_game_attempts',
+          'last_nitro_card_id',
+          'updated_at'
+        ]) &&
+        'last_nitro_card_id' in incoming() &&
+        isValidId(cardId) &&
+        (!('last_nitro_card_id' in existing()) || cardId != existing().last_nitro_card_id) &&
+        !exists(/databases/$(database)/documents/nitro_card_records/$(cardId)) &&
+        recAfter.uid == userId &&
+        recAfter.card_id == cardId &&
+        recAfter.attempt_consumed == true &&
+        prevAttempts >= 1 &&
+        'remaining_game_attempts' in incoming() &&
+        incoming().remaining_game_attempts == prevAttempts - 1;
+    }
+
+    function isValidUniquenessIndex(data, indexId) {
+      return data.keys().hasAll(['kind', 'hash', 'uid', 'updated_at']) &&
+        data.keys().hasOnly(['kind', 'hash', 'uid', 'updated_at']) &&
+        data.kind in ['NAME', 'PHONE'] &&
+        data.hash is string &&
+        data.hash.size() == 64 &&
+        data.hash.matches('^[0-9a-f]{64}$') &&
+        indexId == ((data.kind == 'NAME' ? 'name_' : 'phone_') + data.hash) &&
+        isValidId(data.uid) &&
+        data.uid.size() >= 1 &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidDailyUsage(data, userId, dateId) {
+      return data.keys().hasAll([
+          'uid',
+          'date',
+          'voucher_code',
+          'bytes_used',
+          'seconds_used',
+          'remain_bytes',
+          'time_left_seconds',
+          'mac',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'date',
+          'voucher_code',
+          'bytes_used',
+          'seconds_used',
+          'remain_bytes',
+          'time_left_seconds',
+          'mac',
+          'updated_at'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid == userId &&
+        data.date is string &&
+        data.date.size() == 10 &&
+        data.date == dateId &&
+        data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.voucher_code is string &&
+        data.voucher_code.size() >= 1 &&
+        data.voucher_code.size() <= 64 &&
+        data.bytes_used is int &&
+        data.bytes_used >= 0 &&
+        data.seconds_used is int &&
+        data.seconds_used >= 0 &&
+        data.remain_bytes is int &&
+        data.remain_bytes >= 0 &&
+        data.time_left_seconds is int &&
+        data.time_left_seconds >= 0 &&
+        data.mac is string &&
+        data.mac.size() <= 64 &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidVaultVoucher(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'voucher_code',
+          'source',
+          'status',
+          'is_gift',
+          'speed_profile',
+          'remain_bytes',
+          'time_left',
+          'notes',
+          'saved_at',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'voucher_code',
+          'source',
+          'status',
+          'is_gift',
+          'speed_profile',
+          'remain_bytes',
+          'time_left',
+          'notes',
+          'saved_at',
+          'updated_at'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid == userId &&
+        data.voucher_code is string &&
+        data.voucher_code.size() >= 3 &&
+        data.voucher_code.size() <= 64 &&
+        data.voucher_code.matches('^[0-9a-zA-Z_\\-]+$') &&
+        data.source in ['CONNECTED', 'GIFT_WIN', 'MANUAL'] &&
+        data.status in ['ACTIVE', 'SAVED', 'EXHAUSTED'] &&
+        data.is_gift is bool &&
+        data.speed_profile is string &&
+        data.speed_profile.size() <= 64 &&
+        data.remain_bytes is int &&
+        data.remain_bytes >= 0 &&
+        data.time_left is string &&
+        data.time_left.size() <= 64 &&
+        data.notes is string &&
+        data.notes.size() <= 200 &&
+        data.saved_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidGameWinner(data) {
+      return data.keys().hasAll([
+          'uid',
+          'user_name',
+          'user_phone',
+          'source_voucher',
+          'source_profile',
+          'free_voucher',
+          'game_type',
+          'won_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'user_name',
+          'user_phone',
+          'source_voucher',
+          'source_profile',
+          'free_voucher',
+          'game_type',
+          'won_at'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.user_name is string &&
+        data.user_name.size() >= 1 &&
+        data.user_name.size() <= 120 &&
+        data.user_phone is string &&
+        data.user_phone.size() <= 20 &&
+        data.source_voucher is string &&
+        data.source_voucher.size() >= 1 &&
+        data.source_voucher.size() <= 64 &&
+        data.source_profile is string &&
+        data.source_profile.size() <= 64 &&
+        data.free_voucher is string &&
+        data.free_voucher.size() >= 1 &&
+        data.free_voucher.size() <= 64 &&
+        data.game_type in ['WHEEL', 'ARROW', 'NITRO_CARDS'] &&
+        data.won_at is timestamp;
+    }
+
+    function isValidPublicWinner(data) {
+      return data.keys().hasAll([
+          'uid',
+          'account_name',
+          'game_type',
+          'prize_profile',
+          'won_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'account_name',
+          'game_type',
+          'prize_profile',
+          'won_at'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.account_name is string &&
+        data.account_name.size() >= 1 &&
+        data.account_name.size() <= 120 &&
+        data.game_type in ['WHEEL', 'ARROW', 'NITRO_CARDS'] &&
+        data.prize_profile is string &&
+        data.prize_profile.size() <= 64 &&
+        data.won_at is timestamp;
+    }
+
+    function isValidChatThread(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'user_name',
+          'user_phone',
+          'last_message',
+          'updated_at',
+          'unread_by_admin'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'user_name',
+          'user_phone',
+          'last_message',
+          'updated_at',
+          'unread_by_admin'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid == userId &&
+        data.user_name is string &&
+        data.user_name.size() <= 120 &&
+        data.user_phone is string &&
+        data.user_phone.size() <= 20 &&
+        data.last_message is string &&
+        data.last_message.size() <= 2000 &&
+        data.updated_at is timestamp &&
+        data.unread_by_admin is int &&
+        data.unread_by_admin >= 0;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.keys().hasAll([
+          'sender_id',
+          'is_admin',
+          'text',
+          'timestamp'
+        ]) &&
+        data.keys().hasOnly([
+          'sender_id',
+          'is_admin',
+          'text',
+          'timestamp'
+        ]) &&
+        data.sender_id is string &&
+        data.sender_id.size() >= 1 &&
+        data.sender_id.size() <= 128 &&
+        data.is_admin is bool &&
+        data.text is string &&
+        data.text.size() >= 1 &&
+        data.text.size() <= 2000 &&
+        data.timestamp is timestamp && (
+          isAdmin() ||
+          (data.sender_id == userId && data.is_admin == false)
+        );
+    }
+
+    function isValidAdCampaign(data, adId) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'ad_type',
+          'text_content',
+          'media_url',
+          'storage_path',
+          'mime_type',
+          'file_size_bytes',
+          'is_enabled',
+          'is_archived',
+          'requirement_mode',
+          'reward_attempts',
+          'show_in_wheel',
+          'show_in_overlay',
+          'wheel_duration_seconds',
+          'overlay_duration_seconds',
+          'priority_order',
+          'created_by_uid',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'title',
+          'ad_type',
+          'text_content',
+          'media_url',
+          'storage_path',
+          'mime_type',
+          'file_size_bytes',
+          'is_enabled',
+          'is_archived',
+          'requirement_mode',
+          'reward_attempts',
+          'show_in_wheel',
+          'show_in_overlay',
+          'wheel_duration_seconds',
+          'overlay_duration_seconds',
+          'priority_order',
+          'created_by_uid',
+          'created_at',
+          'updated_at',
+          'max_daily_claims_per_user'
+        ]) &&
+        data.id is string &&
+        data.id == adId &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 128 &&
+        data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 120 &&
+        data.ad_type in ['TEXT', 'IMAGE', 'VIDEO'] &&
+        data.text_content is string &&
+        data.text_content.size() <= 4000 &&
+        data.media_url is string &&
+        (
+          (
+            data.media_url.size() <= 2048 &&
+            !data.media_url.matches('^data:.*')
+          ) ||
+          (
+            data.ad_type == 'IMAGE' &&
+            data.media_url.size() <= 750000 &&
+            data.media_url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')
+          )
+        ) &&
+        data.storage_path is string &&
+        data.storage_path.size() <= 512 &&
+        data.mime_type is string &&
+        data.mime_type.size() <= 128 &&
+        data.file_size_bytes is int &&
+        data.file_size_bytes >= 0 &&
+        data.file_size_bytes <= 157286400 &&
+        data.is_enabled is bool &&
+        data.is_archived is bool &&
+        data.requirement_mode in ['MANDATORY', 'OPTIONAL'] &&
+        data.reward_attempts is int &&
+        data.reward_attempts >= 0 &&
+        data.reward_attempts <= 50 &&
+        (!('max_daily_claims_per_user' in data) || (
+          data.max_daily_claims_per_user is int &&
+          data.max_daily_claims_per_user >= 0 &&
+          data.max_daily_claims_per_user <= 50
+        )) &&
+        data.show_in_wheel is bool &&
+        data.show_in_overlay is bool &&
+        data.wheel_duration_seconds is int &&
+        data.wheel_duration_seconds >= 3 &&
+        data.wheel_duration_seconds <= 300 &&
+        data.overlay_duration_seconds is int &&
+        data.overlay_duration_seconds >= 3 &&
+        data.overlay_duration_seconds <= 300 &&
+        data.priority_order is int &&
+        data.priority_order >= 0 &&
+        data.priority_order <= 10000 &&
+        data.created_by_uid is string &&
+        data.created_by_uid.size() >= 1 &&
+        data.created_by_uid.size() <= 128 &&
+        data.created_by_uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp &&
+        (
+          (data.ad_type == 'TEXT' && data.text_content.size() >= 1) ||
+          (data.ad_type in ['IMAGE', 'VIDEO'] && data.media_url.size() >= 8 && data.storage_path.size() >= 4)
+        );
+    }
+
+    function isValidAdDailyStat(data, statId) {
+      return data.keys().hasAll([
+          'stat_id',
+          'date_ymd',
+          'ad_id',
+          'ad_title',
+          'ad_type',
+          'views_count',
+          'completed_views',
+          'skipped_views',
+          'actual_download_count',
+          'downloaded_bytes',
+          'attempts_granted',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'stat_id',
+          'date_ymd',
+          'ad_id',
+          'ad_title',
+          'ad_type',
+          'views_count',
+          'completed_views',
+          'skipped_views',
+          'actual_download_count',
+          'downloaded_bytes',
+          'attempts_granted',
+          'updated_at'
+        ]) &&
+        data.stat_id is string &&
+        data.stat_id == statId &&
+        data.stat_id.size() >= 1 &&
+        data.stat_id.size() <= 128 &&
+        data.stat_id.matches('^[0-9]{8}_[a-zA-Z0-9_\\-]+$') &&
+        data.date_ymd is string &&
+        data.date_ymd.size() == 10 &&
+        data.date_ymd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.ad_id is string &&
+        data.ad_id.size() >= 1 &&
+        data.ad_id.size() <= 128 &&
+        data.ad_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ad_title is string &&
+        data.ad_title.size() >= 1 &&
+        data.ad_title.size() <= 120 &&
+        data.ad_type in ['TEXT', 'IMAGE', 'VIDEO'] &&
+        data.views_count is int &&
+        data.views_count >= 0 &&
+        data.completed_views is int &&
+        data.completed_views >= 0 &&
+        data.skipped_views is int &&
+        data.skipped_views >= 0 &&
+        data.actual_download_count is int &&
+        data.actual_download_count >= 0 &&
+        data.downloaded_bytes is int &&
+        data.downloaded_bytes >= 0 &&
+        data.attempts_granted is int &&
+        data.attempts_granted >= 0 &&
+        data.updated_at is timestamp;
+    }
+
+    function pad2Digits(n) {
+      return n < 10 ? ('0' + string(n)) : string(n);
+    }
+
+    function serverUtcYmd() {
+      return string(request.time.year()) + '-' + pad2Digits(request.time.month()) + '-' + pad2Digits(request.time.day());
+    }
+
+    function serverAdenTime() {
+      return request.time + duration.value(3, 'h');
+    }
+
+    function serverAdenYmd() {
+      let t = serverAdenTime();
+      return string(t.year()) + '-' + pad2Digits(t.month()) + '-' + pad2Digits(t.day());
+    }
+
+    function isValidVoucherHashHex(h) {
+      return h is string && h.size() == 16 && h.matches('^[0-9a-f]{16}$');
+    }
+
+    function effectiveAdDailyCap(ad) {
+      return ('max_daily_claims_per_user' in ad && ad.max_daily_claims_per_user is int && ad.max_daily_claims_per_user >= 1)
+        ? ad.max_daily_claims_per_user
+        : 1;
+    }
+
+    function isValidAdWatchSession(data, sessionDocId) {
+      return data.keys().hasAll([
+          'session_doc_id',
+          'uid',
+          'ad_id',
+          'session_id',
+          'placement',
+          'voucher_hash',
+          'masked_voucher',
+          'date_ymd',
+          'required_seconds',
+          'min_verify_seconds',
+          'status',
+          'started_at'
+        ]) &&
+        data.keys().hasOnly([
+          'session_doc_id',
+          'uid',
+          'ad_id',
+          'session_id',
+          'placement',
+          'voucher_hash',
+          'masked_voucher',
+          'date_ymd',
+          'required_seconds',
+          'min_verify_seconds',
+          'status',
+          'started_at',
+          'completed_at'
+        ]) &&
+        data.session_doc_id is string &&
+        data.session_doc_id == sessionDocId &&
+        data.session_doc_id.size() >= 4 &&
+        data.session_doc_id.size() <= 128 &&
+        data.session_doc_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ad_id is string &&
+        data.ad_id.size() >= 1 &&
+        data.ad_id.size() <= 128 &&
+        data.ad_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.session_id is string &&
+        data.session_id.size() >= 4 &&
+        data.session_id.size() <= 96 &&
+        data.session_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.session_doc_id == request.auth.uid + '_' + data.session_id &&
+        data.placement in ['WHEEL', 'OVERLAY'] &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        data.masked_voucher is string &&
+        data.masked_voucher.size() >= 1 &&
+        data.masked_voucher.size() <= 64 &&
+        data.date_ymd is string &&
+        data.date_ymd.size() == 10 &&
+        data.date_ymd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.required_seconds is int &&
+        data.required_seconds >= 3 &&
+        data.required_seconds <= 300 &&
+        data.min_verify_seconds is int &&
+        data.min_verify_seconds >= 2 &&
+        data.min_verify_seconds <= 300 &&
+        data.status in ['STARTED', 'COMPLETED'] &&
+        data.started_at is timestamp &&
+        (!('completed_at' in data) || data.completed_at is timestamp);
+    }
+
+    function isValidAdRewardClaim(data, claimId) {
+      return data.keys().hasAll([
+          'claim_id',
+          'uid',
+          'ad_id',
+          'date_ymd',
+          'daily_cap_id',
+          'session_id',
+          'placement',
+          'granted_attempts',
+          'status',
+          'watched_seconds',
+          'required_seconds',
+          'media_completed',
+          'claimed_at'
+        ]) &&
+        data.keys().hasOnly([
+          'claim_id',
+          'uid',
+          'ad_id',
+          'date_ymd',
+          'daily_cap_id',
+          'voucher_hash',
+          'masked_voucher',
+          'session_id',
+          'placement',
+          'granted_attempts',
+          'status',
+          'watched_seconds',
+          'required_seconds',
+          'media_completed',
+          'claimed_at'
+        ]) &&
+        data.claim_id is string &&
+        data.claim_id == claimId &&
+        data.claim_id.size() >= 4 &&
+        data.claim_id.size() <= 128 &&
+        data.claim_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ad_id is string &&
+        data.ad_id.size() >= 1 &&
+        data.ad_id.size() <= 128 &&
+        data.ad_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.date_ymd is string &&
+        data.date_ymd.size() == 10 &&
+        data.date_ymd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.date_ymd == serverAdenYmd() &&
+        data.daily_cap_id is string &&
+        data.daily_cap_id.size() >= 4 &&
+        data.daily_cap_id.size() <= 128 &&
+        data.daily_cap_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        'voucher_hash' in data &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        (!('masked_voucher' in data) || (data.masked_voucher is string && data.masked_voucher.size() <= 64)) &&
+        data.daily_cap_id == request.auth.uid + '_' + data.date_ymd + '_' + data.voucher_hash + '_' + data.ad_id &&
+        data.session_id is string &&
+        data.session_id.size() >= 4 &&
+        data.session_id.size() <= 96 &&
+        data.session_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.claim_id == request.auth.uid + '_' + data.session_id &&
+        data.placement in ['WHEEL', 'OVERLAY'] &&
+        data.granted_attempts is int &&
+        data.granted_attempts >= 1 &&
+        data.granted_attempts <= 50 &&
+        data.status == 'CLAIMED' &&
+        data.watched_seconds is int &&
+        data.watched_seconds >= 0 &&
+        data.watched_seconds <= 86400 &&
+        data.required_seconds is int &&
+        data.required_seconds >= 0 &&
+        data.required_seconds <= 300 &&
+        data.media_completed is bool &&
+        data.media_completed == true &&
+        data.claimed_at is timestamp;
+    }
+
+    function isValidMandatoryClaimAgainstAd(data) {
+      let ad = get(/databases/$(database)/documents/ads/$(data.ad_id)).data;
+      let capAfter = getAfter(/databases/$(database)/documents/ad_reward_daily_caps/$(data.daily_cap_id)).data;
+      let sessionAfter = getAfter(/databases/$(database)/documents/ad_watch_sessions/$(request.auth.uid + '_' + data.session_id)).data;
+      return ad.is_enabled == true &&
+        ad.is_archived == false &&
+        ad.requirement_mode == 'MANDATORY' &&
+        ad.reward_attempts >= 1 &&
+        data.granted_attempts == ad.reward_attempts &&
+        sessionAfter.uid == request.auth.uid &&
+        sessionAfter.ad_id == data.ad_id &&
+        sessionAfter.placement == data.placement &&
+        sessionAfter.voucher_hash == data.voucher_hash &&
+        sessionAfter.status == 'COMPLETED' &&
+        capAfter.uid == request.auth.uid &&
+        capAfter.ad_id == data.ad_id &&
+        capAfter.date_ymd == data.date_ymd &&
+        capAfter.voucher_hash == data.voucher_hash &&
+        capAfter.last_claim_id == data.claim_id &&
+        capAfter.claims_count <= effectiveAdDailyCap(ad) &&
+        (
+          (data.placement == 'WHEEL' && ad.show_in_wheel == true) ||
+          (data.placement == 'OVERLAY' && ad.show_in_overlay == true)
+        ) &&
+        (
+          ad.ad_type == 'VIDEO' ||
+          (
+            data.placement == 'WHEEL' &&
+            data.required_seconds == ad.wheel_duration_seconds &&
+            data.watched_seconds >= ad.wheel_duration_seconds
+          ) ||
+          (
+            data.placement == 'OVERLAY' &&
+            data.required_seconds == ad.overlay_duration_seconds &&
+            data.watched_seconds >= ad.overlay_duration_seconds
+          )
+        );
+    }
+
+    function isValidAdRewardDailyCap(data, capId) {
+      return data.keys().hasAll([
+          'cap_id',
+          'uid',
+          'ad_id',
+          'date_ymd',
+          'voucher_hash',
+          'claims_count',
+          'max_daily_claims',
+          'last_claim_id',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'cap_id',
+          'uid',
+          'ad_id',
+          'date_ymd',
+          'voucher_hash',
+          'masked_voucher',
+          'claims_count',
+          'max_daily_claims',
+          'last_claim_id',
+          'updated_at'
+        ]) &&
+        data.cap_id is string &&
+        data.cap_id == capId &&
+        data.cap_id.size() >= 4 &&
+        data.cap_id.size() <= 128 &&
+        data.cap_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ad_id is string &&
+        data.ad_id.size() >= 1 &&
+        data.ad_id.size() <= 128 &&
+        data.ad_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.date_ymd is string &&
+        data.date_ymd.size() == 10 &&
+        data.date_ymd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.date_ymd == serverAdenYmd() &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        (!('masked_voucher' in data) || (data.masked_voucher is string && data.masked_voucher.size() <= 64)) &&
+        data.cap_id == request.auth.uid + '_' + data.date_ymd + '_' + data.voucher_hash + '_' + data.ad_id &&
+        data.claims_count is int &&
+        data.claims_count >= 1 &&
+        data.claims_count <= 50 &&
+        data.max_daily_claims is int &&
+        data.max_daily_claims >= 1 &&
+        data.max_daily_claims <= 50 &&
+        data.claims_count <= data.max_daily_claims &&
+        data.last_claim_id is string &&
+        data.last_claim_id.size() >= 4 &&
+        data.last_claim_id.size() <= 128 &&
+        data.last_claim_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.updated_at is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'user' &&
+        incoming().is_deleted == false &&
+        !('last_reward_claim_id' in incoming()) &&
+        !('last_wheel_spin_id' in incoming()) &&
+        !('last_card_grant_id' in incoming()) &&
+        !('active_nitro_round_id' in incoming()) &&
+        !('last_nitro_card_id' in incoming()) &&
+        (!('remaining_game_attempts' in incoming()) || incoming().remaining_game_attempts == 3) &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(userId) &&
+        isSignedIn() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            existing().is_deleted == false &&
+            incoming().role == existing().role &&
+            incoming().is_deleted == existing().is_deleted &&
+            incoming().email == existing().email && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'full_name',
+                'phone',
+                'avatar_data',
+                'updated_at'
+              ]) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'remaining_game_attempts',
+                  'updated_at'
+                ]) &&
+                'remaining_game_attempts' in incoming() &&
+                (
+                  ('remaining_game_attempts' in existing() && incoming().remaining_game_attempts < existing().remaining_game_attempts) ||
+                  (!('remaining_game_attempts' in existing()) && incoming().remaining_game_attempts <= 3)
+                )
+              ) ||
+              isValidAdRewardUserAttemptsUpdate(userId) ||
+              isValidWheelSpinUserUpdate(userId) ||
+              isValidCardGrantUserAttemptsUpdate(userId) ||
+              isValidNitroRoundPointerUserUpdate(userId) ||
+              isValidNitroCardRevealUserUpdate(userId)
+            )
+          )
+        );
+
+      allow delete: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+
+      match /daily_usage/{dateId} {
+        allow get: if isValidId(userId) && isValidDateId(dateId) && isSignedIn() && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) &&
+          isValidDateId(dateId) &&
+          isOwner(userId) &&
+          isEmailVerified() &&
+          isActiveUserDoc(userId) &&
+          isValidDailyUsage(incoming(), userId, dateId) &&
+          incoming().updated_at == request.time;
+
+        allow update: if isValidId(userId) &&
+          isValidDateId(dateId) &&
+          isOwner(userId) &&
+          isEmailVerified() &&
+          isActiveUserDoc(userId) &&
+          isValidDailyUsage(incoming(), userId, dateId) &&
+          incoming().uid == existing().uid &&
+          incoming().date == existing().date &&
+          incoming().updated_at == request.time;
+
+        allow delete: if isValidId(userId) && isValidDateId(dateId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /vouchers/{voucherId} {
+        allow get: if isValidId(userId) && isValidId(voucherId) && isSignedIn() && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) &&
+          isValidId(voucherId) &&
+          isOwner(userId) &&
+          isEmailVerified() &&
+          isActiveUserDoc(userId) &&
+          isValidVaultVoucher(incoming(), userId) &&
+          incoming().saved_at == request.time &&
+          incoming().updated_at == request.time;
+
+        allow update: if isValidId(userId) &&
+          isValidId(voucherId) &&
+          isOwner(userId) &&
+          isEmailVerified() &&
+          isActiveUserDoc(userId) &&
+          isValidVaultVoucher(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().voucher_code == existing().voucher_code &&
+          incoming().saved_at == existing().saved_at &&
+          incoming().updated_at == request.time;
+
+        allow delete: if isValidId(userId) && isValidId(voucherId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /uniqueness_index/{indexId} {
+      allow get: if isValidUniquenessIndexId(indexId);
+      allow list: if false;
+
+      allow create: if isValidUniquenessIndexId(indexId) &&
+        isSignedIn() &&
+        isValidUniquenessIndex(incoming(), indexId) &&
+        !exists(/databases/$(database)/documents/uniqueness_index/$(indexId)) &&
+        (isAdmin() || incoming().uid == request.auth.uid) &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidUniquenessIndexId(indexId) &&
+        isSignedIn() &&
+        isEmailVerified() &&
+        isValidUniquenessIndex(incoming(), indexId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'updated_at']) &&
+        incoming().kind == existing().kind &&
+        incoming().hash == existing().hash &&
+        (isAdmin() || (existing().uid == request.auth.uid && incoming().uid == request.auth.uid)) &&
+        incoming().updated_at == request.time;
+
+      allow delete: if isValidUniquenessIndexId(indexId) &&
+        isSignedIn() &&
+        isEmailVerified() &&
+        (isAdmin() || existing().uid == request.auth.uid);
+    }
+
+    match /game_winners/{winnerId} {
+      allow get: if isValidId(winnerId) && isSignedIn() && (
+        isAdmin() ||
+        existing().uid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(winnerId) &&
+        isEmailVerified() &&
+        isActiveUserDoc(request.auth.uid) &&
+        isValidGameWinner(incoming()) &&
+        incoming().won_at == request.time;
+
+      allow update, delete: if isValidId(winnerId) && isAdmin();
+    }
+
+    match /public_winners/{winnerId} {
+      allow get: if isValidId(winnerId);
+      allow list: if request.query.limit != null && request.query.limit <= 10;
+
+      allow create: if isValidId(winnerId) &&
+        isEmailVerified() &&
+        isActiveUserDoc(request.auth.uid) &&
+        isValidPublicWinner(incoming()) &&
+        incoming().won_at == request.time &&
+        existsAfter(/databases/$(database)/documents/game_winners/$(winnerId));
+
+      allow update, delete: if isValidId(winnerId) && isAdmin();
+    }
+
+    function isValidWinnerTombstone(data, winId) {
+      return data.keys().hasAll(['win_id', 'deleted_at', 'deleted_by_uid']) &&
+        data.keys().hasOnly(['win_id', 'deleted_at', 'deleted_by_uid', 'deleted_at_millis']) &&
+        data.win_id is string &&
+        data.win_id == winId &&
+        data.win_id.size() >= 1 &&
+        data.win_id.size() <= 128 &&
+        data.deleted_by_uid is string &&
+        data.deleted_by_uid == request.auth.uid &&
+        data.deleted_by_uid.size() >= 1 &&
+        data.deleted_by_uid.size() <= 128 &&
+        data.deleted_at is timestamp &&
+        data.deleted_at == request.time &&
+        (!('deleted_at_millis' in data) || (data.deleted_at_millis is int && data.deleted_at_millis >= 0));
+    }
+
+    match /winner_tombstones/{winId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(winId) &&
+        isAdmin() &&
+        isValidWinnerTombstone(incoming(), winId);
+      allow delete: if false;
+    }
+
+    function isValidWelcomeSystemMessage(data, userId, messageId) {
+      return messageId == ('welcome_' + userId) &&
+        data.keys().hasAll(['sender_id', 'is_admin', 'text', 'timestamp']) &&
+        data.keys().hasOnly(['sender_id', 'is_admin', 'text', 'timestamp']) &&
+        data.sender_id == 'system_welcome' &&
+        data.is_admin == true &&
+        data.text is string &&
+        data.text.size() >= 1 &&
+        data.text.size() <= 2000 &&
+        data.timestamp is timestamp &&
+        data.timestamp == request.time;
+    }
+
+    match /chats/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isValidChatThread(incoming(), userId) &&
+        incoming().updated_at == request.time && (
+          (isAdmin() && incoming().unread_by_admin == 0) ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            isActiveUserDoc(userId) &&
+            incoming().unread_by_admin == 1
+          ) ||
+          (
+            isOwner(userId) &&
+            isSignedIn() &&
+            incoming().unread_by_admin == 0 &&
+            !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(userId)) &&
+            existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(userId))
+          )
+        );
+
+      allow update: if isValidId(userId) &&
+        isSignedIn() &&
+        isValidChatThread(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            isActiveUserDoc(userId) &&
+            incoming().unread_by_admin == existing().unread_by_admin + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'user_name',
+              'user_phone',
+              'last_message',
+              'updated_at',
+              'unread_by_admin'
+            ])
+          ) ||
+          (
+            isOwner(userId) &&
+            incoming().unread_by_admin == existing().unread_by_admin &&
+            !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(userId)) &&
+            existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(userId))
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isSignedIn() && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) &&
+          isValidId(messageId) && (
+            (
+              isEmailVerified() &&
+              isValidChatMessage(incoming(), userId) &&
+              incoming().timestamp == request.time && (
+                isAdmin() ||
+                (isOwner(userId) && isActiveUserDoc(userId))
+              )
+            ) ||
+            (
+              isSignedIn() &&
+              isOwner(userId) &&
+              isValidWelcomeSystemMessage(incoming(), userId, messageId) &&
+              !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(userId)) &&
+              existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(userId))
+            )
+          );
+
+        allow update, delete: if isValidId(userId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    match /ads/{adId} {
+      allow get: if isValidId(adId) && (
+        isAdmin() ||
+        (
+          isEmailVerified() &&
+          existing().is_enabled == true &&
+          existing().is_archived == false
+        )
+      );
+
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.is_enabled == true &&
+        resource.data.is_archived == false
+      );
+
+      allow create: if isValidId(adId) &&
+        isAdmin() &&
+        isValidAdCampaign(incoming(), adId) &&
+        incoming().created_by_uid == request.auth.uid &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(adId) &&
+        isAdmin() &&
+        isValidAdCampaign(incoming(), adId) &&
+        incoming().id == existing().id &&
+        incoming().created_by_uid == existing().created_by_uid &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time;
+
+      allow delete: if isValidId(adId) && isAdmin();
+    }
+
+    match /ad_daily_stats/{statId} {
+      allow get: if isValidId(statId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(statId) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidAdDailyStat(incoming(), statId) &&
+        exists(/databases/$(database)/documents/ads/$(incoming().ad_id)) &&
+        incoming().views_count <= 1 &&
+        incoming().completed_views <= 1 &&
+        incoming().skipped_views <= 1 &&
+        incoming().actual_download_count <= 1 &&
+        incoming().downloaded_bytes <= 157286400 &&
+        incoming().attempts_granted <= get(/databases/$(database)/documents/ads/$(incoming().ad_id)).data.reward_attempts &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(statId) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidAdDailyStat(incoming(), statId) &&
+        incoming().stat_id == existing().stat_id &&
+        incoming().date_ymd == existing().date_ymd &&
+        incoming().ad_id == existing().ad_id &&
+        exists(/databases/$(database)/documents/ads/$(incoming().ad_id)) &&
+        incoming().views_count >= existing().views_count &&
+        incoming().views_count <= existing().views_count + 1 &&
+        incoming().completed_views >= existing().completed_views &&
+        incoming().completed_views <= existing().completed_views + 1 &&
+        incoming().skipped_views >= existing().skipped_views &&
+        incoming().skipped_views <= existing().skipped_views + 1 &&
+        incoming().actual_download_count >= existing().actual_download_count &&
+        incoming().actual_download_count <= existing().actual_download_count + 1 &&
+        incoming().downloaded_bytes >= existing().downloaded_bytes &&
+        incoming().downloaded_bytes <= existing().downloaded_bytes + 157286400 &&
+        incoming().attempts_granted >= existing().attempts_granted &&
+        incoming().attempts_granted <= existing().attempts_granted + get(/databases/$(database)/documents/ads/$(incoming().ad_id)).data.reward_attempts &&
+        incoming().updated_at == request.time;
+
+      allow delete: if isValidId(statId) && isAdmin();
+    }
+
+    match /ad_reward_claims/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn() && (
+        isAdmin() ||
+        claimId.matches('^' + request.auth.uid + '_.+$')
+      );
+
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(claimId) &&
+        !exists(/databases/$(database)/documents/ad_reward_claims/$(claimId)) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidAdRewardClaim(incoming(), claimId) &&
+        isValidMandatoryClaimAgainstAd(incoming()) &&
+        incoming().claimed_at == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /ad_watch_sessions/{sessionDocId} {
+      allow get: if isValidId(sessionDocId) && isSignedIn() && (
+        isAdmin() ||
+        sessionDocId.matches('^' + request.auth.uid + '_.+$')
+      );
+
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(sessionDocId) &&
+        !exists(/databases/$(database)/documents/ad_watch_sessions/$(sessionDocId)) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidAdWatchSession(incoming(), sessionDocId) &&
+        incoming().status == 'STARTED' &&
+        !('completed_at' in incoming()) &&
+        incoming().date_ymd == serverAdenYmd() &&
+        incoming().started_at == request.time &&
+        exists(/databases/$(database)/documents/ads/$(incoming().ad_id));
+
+      allow update: if isValidId(sessionDocId) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidAdWatchSession(incoming(), sessionDocId) &&
+        existing().uid == request.auth.uid &&
+        existing().status == 'STARTED' &&
+        incoming().status == 'COMPLETED' &&
+        incoming().session_doc_id == existing().session_doc_id &&
+        incoming().uid == existing().uid &&
+        incoming().ad_id == existing().ad_id &&
+        incoming().session_id == existing().session_id &&
+        incoming().placement == existing().placement &&
+        incoming().voucher_hash == existing().voucher_hash &&
+        incoming().date_ymd == existing().date_ymd &&
+        incoming().required_seconds == existing().required_seconds &&
+        incoming().min_verify_seconds == existing().min_verify_seconds &&
+        incoming().started_at == existing().started_at &&
+        'completed_at' in incoming() &&
+        incoming().completed_at == request.time &&
+        request.time >= existing().started_at + duration.value(existing().min_verify_seconds, 's') &&
+        existsAfter(/databases/$(database)/documents/ad_reward_claims/$(request.auth.uid + '_' + existing().session_id));
+
+      allow delete: if isValidId(sessionDocId) && isAdmin();
+    }
+
+    match /ad_reward_daily_caps/{capId} {
+      allow get: if isValidId(capId) && isSignedIn() && (
+        isAdmin() ||
+        capId.matches('^' + request.auth.uid + '_.+$')
+      );
+
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(capId) &&
+        !exists(/databases/$(database)/documents/ad_reward_daily_caps/$(capId)) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidAdRewardDailyCap(incoming(), capId) &&
+        incoming().claims_count == 1 &&
+        incoming().max_daily_claims == effectiveAdDailyCap(get(/databases/$(database)/documents/ads/$(incoming().ad_id)).data) &&
+        getAfter(/databases/$(database)/documents/ad_reward_claims/$(incoming().last_claim_id)).data.daily_cap_id == capId &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(capId) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidAdRewardDailyCap(incoming(), capId) &&
+        incoming().cap_id == existing().cap_id &&
+        incoming().uid == existing().uid &&
+        incoming().ad_id == existing().ad_id &&
+        incoming().date_ymd == existing().date_ymd &&
+        incoming().voucher_hash == existing().voucher_hash &&
+        incoming().claims_count == existing().claims_count + 1 &&
+        incoming().max_daily_claims == effectiveAdDailyCap(get(/databases/$(database)/documents/ads/$(incoming().ad_id)).data) &&
+        incoming().claims_count <= incoming().max_daily_claims &&
+        getAfter(/databases/$(database)/documents/ad_reward_claims/$(incoming().last_claim_id)).data.daily_cap_id == capId &&
+        incoming().updated_at == request.time;
+
+      allow delete: if isValidId(capId) && isAdmin();
+    }
+
+    function isValidWheelGovernanceDoc(data, settingId) {
+      return data.keys().hasAll([
+          'setting_id',
+          'config_json',
+          'total_win_probability',
+          'odds_mode',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'setting_id',
+          'config_json',
+          'total_win_probability',
+          'odds_mode',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.setting_id == settingId &&
+        data.setting_id == 'wheel_governance' &&
+        data.config_json is string &&
+        data.config_json.size() >= 2 &&
+        data.config_json.size() <= 32000 &&
+        (data.total_win_probability is int || data.total_win_probability is float) &&
+        data.total_win_probability >= 0 &&
+        data.total_win_probability <= 100 &&
+        data.odds_mode in ['CUSTOM', 'UNIFIED'] &&
+        isValidId(data.updated_by_uid) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidWheelSpinDoc(data, spinDocId) {
+      return data.keys().hasAll([
+          'spin_doc_id',
+          'spin_id',
+          'uid',
+          'voucher_hash',
+          'is_winner',
+          'prize_profile',
+          'spin_at'
+        ]) &&
+        data.keys().hasOnly([
+          'spin_doc_id',
+          'spin_id',
+          'uid',
+          'voucher_hash',
+          'is_winner',
+          'prize_profile',
+          'spin_at'
+        ]) &&
+        isValidId(data.spin_doc_id) &&
+        data.spin_doc_id == spinDocId &&
+        isValidId(data.spin_id) &&
+        data.spin_id.size() >= 4 &&
+        data.spin_id.size() <= 96 &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.spin_doc_id == request.auth.uid + '_' + data.spin_id &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        data.is_winner is bool &&
+        data.prize_profile is string &&
+        data.prize_profile.size() <= 120 &&
+        data.spin_at is timestamp;
+    }
+
+    function isValidCardFirstLoginGrantDoc(data, voucherHash) {
+      return data.keys().hasAll([
+          'voucher_hash',
+          'masked_voucher',
+          'uid',
+          'tier_id',
+          'tier_label',
+          'granted_attempts',
+          'granted_at'
+        ]) &&
+        data.keys().hasOnly([
+          'voucher_hash',
+          'masked_voucher',
+          'uid',
+          'tier_id',
+          'tier_label',
+          'granted_attempts',
+          'granted_at'
+        ]) &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        data.voucher_hash == voucherHash &&
+        data.masked_voucher is string &&
+        data.masked_voucher.size() >= 1 &&
+        data.masked_voucher.size() <= 64 &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.tier_id is string &&
+        data.tier_id.size() >= 1 &&
+        data.tier_id.size() <= 128 &&
+        data.tier_label is string &&
+        data.tier_label.size() >= 1 &&
+        data.tier_label.size() <= 120 &&
+        data.granted_attempts is int &&
+        data.granted_attempts >= 1 &&
+        data.granted_attempts <= 50 &&
+        data.granted_at is timestamp;
+    }
+
+    function isValidPortalMediaDoc(data, settingId) {
+      return data.keys().hasAll([
+          'setting_id',
+          'apps_json',
+          'slider_images_json',
+          'slider_visible',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'setting_id',
+          'apps_json',
+          'slider_images_json',
+          'slider_visible',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.setting_id == settingId &&
+        data.setting_id == 'portal_media' &&
+        data.apps_json is string &&
+        data.apps_json.size() >= 2 &&
+        data.apps_json.size() <= 16000 &&
+        data.slider_images_json is string &&
+        data.slider_images_json.size() >= 2 &&
+        data.slider_images_json.size() <= 280000 &&
+        data.slider_visible is bool &&
+        isValidId(data.updated_by_uid) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidPortalContentDoc(data, settingId) {
+      return data.keys().hasAll([
+          'setting_id',
+          'content_json',
+          'packages_count',
+          'sales_points_count',
+          'notes_count',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'setting_id',
+          'content_json',
+          'packages_count',
+          'sales_points_count',
+          'notes_count',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.setting_id == settingId &&
+        data.setting_id == 'portal_content' &&
+        data.content_json is string &&
+        data.content_json.size() >= 2 &&
+        data.content_json.size() <= 60000 &&
+        data.packages_count is int &&
+        data.packages_count >= 1 &&
+        data.packages_count <= 30 &&
+        data.sales_points_count is int &&
+        data.sales_points_count >= 0 &&
+        data.sales_points_count <= 120 &&
+        data.notes_count is int &&
+        data.notes_count >= 0 &&
+        data.notes_count <= 40 &&
+        isValidId(data.updated_by_uid) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidWeeklyWinnerShowcaseDoc(data, settingId) {
+      return settingId == 'weekly_winner_showcase' &&
+        data.keys().hasAll([
+          'setting_id',
+          'is_visible',
+          'week_id',
+          'start_ymd',
+          'end_ymd',
+          'is_joint_tie',
+          'winners_json',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'setting_id',
+          'is_visible',
+          'week_id',
+          'start_ymd',
+          'end_ymd',
+          'is_joint_tie',
+          'winners_json',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.setting_id == 'weekly_winner_showcase' &&
+        data.is_visible is bool &&
+        data.week_id is string &&
+        (data.week_id == '' || data.week_id.matches('^\\d{4}-\\d{2}-\\d{2}$')) &&
+        data.start_ymd is string &&
+        data.start_ymd.size() <= 10 &&
+        data.end_ymd is string &&
+        data.end_ymd.size() <= 10 &&
+        data.is_joint_tie is bool &&
+        data.winners_json is string &&
+        data.winners_json.size() >= 2 &&
+        data.winners_json.size() <= 4000 &&
+        isValidId(data.updated_by_uid) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidWeeklyWinnerRewardConfigDoc(data, settingId) {
+      return settingId == 'weekly_winner_reward_config' &&
+        data.keys().hasAll([
+          'setting_id',
+          'auto_send_enabled',
+          'gift_label',
+          'message_template',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'setting_id',
+          'auto_send_enabled',
+          'gift_label',
+          'message_template',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.setting_id == 'weekly_winner_reward_config' &&
+        data.auto_send_enabled is bool &&
+        data.gift_label is string &&
+        data.gift_label.size() >= 1 &&
+        data.gift_label.size() <= 120 &&
+        data.message_template is string &&
+        data.message_template.size() >= 1 &&
+        data.message_template.size() <= 500 &&
+        isValidId(data.updated_by_uid) &&
+        data.updated_at is timestamp;
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && (
+        settingId == 'portal_media' ||
+        settingId == 'portal_content' ||
+        settingId == 'weekly_winner_showcase' ||
+        isAdmin() ||
+        (settingId != 'weekly_winner_reward_config' && isEmailVerified())
+      );
+      allow list: if isAdmin();
+
+      allow create, update: if isValidId(settingId) &&
+        isAdmin() &&
+        incoming().updated_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time && (
+          (settingId == 'wheel_governance' && isValidWheelGovernanceDoc(incoming(), settingId)) ||
+          (settingId == 'portal_media' && isValidPortalMediaDoc(incoming(), settingId)) ||
+          (settingId == 'portal_content' && isValidPortalContentDoc(incoming(), settingId)) ||
+          (settingId == 'weekly_winner_showcase' && isValidWeeklyWinnerShowcaseDoc(incoming(), settingId)) ||
+          (settingId == 'weekly_winner_reward_config' && isValidWeeklyWinnerRewardConfigDoc(incoming(), settingId))
+        );
+
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /wheel_spins/{spinDocId} {
+      allow get: if isValidId(spinDocId) && isSignedIn() && (
+        isAdmin() ||
+        spinDocId.matches('^' + request.auth.uid + '_.+$')
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(spinDocId) &&
+        !exists(/databases/$(database)/documents/wheel_spins/$(spinDocId)) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidWheelSpinDoc(incoming(), spinDocId) &&
+        incoming().spin_at == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /card_first_login_grants/{voucherHash} {
+      allow get: if isValidVoucherHashHex(voucherHash) && isEmailVerified();
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidVoucherHashHex(voucherHash) &&
+        !exists(/databases/$(database)/documents/card_first_login_grants/$(voucherHash)) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidCardFirstLoginGrantDoc(incoming(), voucherHash) &&
+        incoming().granted_at == request.time;
+
+      allow update, delete: if false;
+    }
+
+    function isValidSyncRelayEvent(data, eventId) {
+      return data.keys().hasAll([
+          'eventId',
+          'senderUid',
+          'senderDeviceId',
+          'recipientUid',
+          'recipientDeviceId',
+          'eventType',
+          'entityId',
+          'schemaVersion',
+          'sequenceNumber',
+          'resetEpoch',
+          'payload',
+          'createdAt',
+          'expiresAt',
+          'deliveryStatus'
+        ]) &&
+        data.keys().hasOnly([
+          'eventId',
+          'senderUid',
+          'senderDeviceId',
+          'recipientUid',
+          'recipientDeviceId',
+          'eventType',
+          'entityId',
+          'schemaVersion',
+          'sequenceNumber',
+          'resetEpoch',
+          'payload',
+          'createdAt',
+          'expiresAt',
+          'deliveryStatus',
+          'acknowledgedAt',
+          'acknowledgedByUid'
+        ]) &&
+        data.eventId is string &&
+        data.eventId == eventId &&
+        data.eventId.size() >= 4 &&
+        data.eventId.size() <= 128 &&
+        data.senderUid is string &&
+        data.senderUid.size() >= 1 &&
+        data.senderUid.size() <= 128 &&
+        data.senderUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.senderDeviceId is string &&
+        data.senderDeviceId.size() >= 1 &&
+        data.senderDeviceId.size() <= 128 &&
+        data.recipientUid is string &&
+        data.recipientUid.size() >= 1 &&
+        data.recipientUid.size() <= 128 &&
+        data.recipientUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.recipientDeviceId is string &&
+        data.recipientDeviceId.size() <= 128 &&
+        data.eventType in [
+          'CUSTOMER_UPSERT',
+          'VOUCHER_LOGIN_RECORDED',
+          'DAILY_USAGE_DELTA',
+          'WHEEL_WIN',
+          'NITRO_CARD_WIN',
+          'PRIZE_ASSIGNMENT',
+          'MY_PRIZE_DELIVERED',
+          'PRIZE_STOCK_OUT_ALERT',
+          'SUPPORT_MESSAGE',
+          'SUPPORT_READ_RECEIPT',
+          'TOMBSTONE',
+          'WINNER_TOMBSTONE',
+          'ATTEMPTS_ADJUSTED',
+          'SYNC_RESET_EPOCH'
+        ] &&
+        data.entityId is string &&
+        data.entityId.size() >= 1 &&
+        data.entityId.size() <= 128 &&
+        data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        data.schemaVersion <= 100 &&
+        data.sequenceNumber is int &&
+        data.sequenceNumber >= 0 &&
+        data.resetEpoch is int &&
+        data.resetEpoch >= 0 &&
+        data.payload is string &&
+        data.payload.size() >= 2 &&
+        data.payload.size() <= 32768 &&
+        data.createdAt is timestamp &&
+        data.expiresAt is timestamp &&
+        data.deliveryStatus in ['SENT_TO_RELAY', 'RECEIVED_BY_TARGET', 'ACK_SAVED'] &&
+        (!('acknowledgedAt' in data) || data.acknowledgedAt == null || data.acknowledgedAt is timestamp) &&
+        (!('acknowledgedByUid' in data) || data.acknowledgedByUid == null || (
+          data.acknowledgedByUid is string &&
+          data.acknowledgedByUid.size() >= 1 &&
+          data.acknowledgedByUid.size() <= 128
+        ));
+    }
+
+    function isValidSyncResetMeta(data) {
+      return data.keys().hasAll(['epoch', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['epoch', 'updatedAt', 'updatedByUid']) &&
+        data.epoch is int &&
+        data.epoch >= 0 &&
+        data.updatedAt is timestamp &&
+        data.updatedByUid is string &&
+        data.updatedByUid.size() >= 1 &&
+        data.updatedByUid.size() <= 128 &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().created_at == request.time && (
+          isAdmin() ||
+          (
+            isOwner(adminId) &&
+            isVerifiedMtOperatorEmail() &&
+            incoming().email is string &&
+            incoming().email.lower() == 'strangerperson621@gmail.com' &&
+            incoming().tag == 'MT' &&
+            !exists(/databases/$(database)/documents/admins/$(adminId))
+          )
+        );
+      allow update: if isValidId(adminId) &&
+        isAdmin() &&
+        isValidAdminRecord(incoming()) &&
+        incoming().created_at == existing().created_at;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    function isValidAdminPreferencesDoc(data, adminId) {
+      return data.keys().hasAll(['uid', 'pinned_sections', 'updated_at']) &&
+        data.keys().hasOnly(['uid', 'pinned_sections', 'updated_at']) &&
+        isValidId(data.uid) &&
+        data.uid == adminId &&
+        data.pinned_sections is list &&
+        data.pinned_sections.size() <= 3 &&
+        (data.pinned_sections.size() == 0 || data.pinned_sections[0] is string) &&
+        data.pinned_sections.hasOnly([
+          'notifications',
+          'customers',
+          'top-consumers',
+          'wheel-winners',
+          'wheel-control',
+          'prize-inventory',
+          'inbox',
+          'ads-control',
+          'dropdown-content',
+          'database-control',
+          'ota-updates'
+        ]) &&
+        data.updated_at is timestamp;
+    }
+
+    match /admin_preferences/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin() && isOwner(adminId);
+      allow list: if false;
+      allow create: if isValidId(adminId) &&
+        isAdmin() &&
+        isOwner(adminId) &&
+        isValidAdminPreferencesDoc(incoming(), adminId) &&
+        incoming().updated_at == request.time;
+      allow update: if isValidId(adminId) &&
+        isAdmin() &&
+        isOwner(adminId) &&
+        isValidAdminPreferencesDoc(incoming(), adminId) &&
+        incoming().uid == existing().uid &&
+        incoming().updated_at == request.time;
+      allow delete: if isValidId(adminId) && isAdmin() && isOwner(adminId);
+    }
+
+    match /sync_relay/{eventId} {
+      allow get: if isValidId(eventId) && isEmailVerified() && (
+        isAdmin() ||
+        existing().senderUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid
+      );
+
+      allow list: if isEmailVerified() && (
+        isAdmin() ||
+        resource.data.recipientUid == request.auth.uid ||
+        resource.data.senderUid == request.auth.uid
+      );
+
+      allow create: if isValidId(eventId) &&
+        isEmailVerified() &&
+        isValidSyncRelayEvent(incoming(), eventId) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().deliveryStatus == 'SENT_TO_RELAY' &&
+        (!('acknowledgedAt' in incoming()) || incoming().acknowledgedAt == null) &&
+        (!('acknowledgedByUid' in incoming()) || incoming().acknowledgedByUid == null) &&
+        incoming().createdAt == request.time &&
+        incoming().expiresAt > request.time && (
+          isAdmin() ||
+          (
+            incoming().recipientUid == 'MT_ADMIN' &&
+            isActiveUserDoc(request.auth.uid)
+          )
+        );
+
+      allow update: if isValidId(eventId) &&
+        isEmailVerified() &&
+        isValidSyncRelayEvent(incoming(), eventId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'deliveryStatus',
+          'acknowledgedAt',
+          'acknowledgedByUid'
+        ]) &&
+        incoming().eventId == existing().eventId &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().senderDeviceId == existing().senderDeviceId &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().recipientDeviceId == existing().recipientDeviceId &&
+        incoming().eventType == existing().eventType &&
+        incoming().entityId == existing().entityId &&
+        incoming().schemaVersion == existing().schemaVersion &&
+        incoming().sequenceNumber == existing().sequenceNumber &&
+        incoming().resetEpoch == existing().resetEpoch &&
+        incoming().payload == existing().payload &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().expiresAt == existing().expiresAt &&
+        incoming().deliveryStatus in ['RECEIVED_BY_TARGET', 'ACK_SAVED'] &&
+        incoming().acknowledgedByUid == request.auth.uid && (
+          incoming().deliveryStatus == 'RECEIVED_BY_TARGET' ||
+          incoming().acknowledgedAt == request.time
+        ) && (
+          isAdmin() ||
+          existing().recipientUid == request.auth.uid
+        );
+
+      allow delete: if isValidId(eventId) && isEmailVerified() && (
+        isAdmin() ||
+        existing().recipientUid == request.auth.uid ||
+        (
+          existing().senderUid == request.auth.uid &&
+          (
+            existing().deliveryStatus == 'ACK_SAVED' ||
+            existing().expiresAt <= request.time
+          )
+        )
+      );
+    }
+
+    match /sync_meta/{metaId} {
+      allow get: if metaId == 'reset_epoch' && isEmailVerified();
+      allow list: if false;
+      allow create: if metaId == 'reset_epoch' &&
+        isAdmin() &&
+        isValidSyncResetMeta(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if metaId == 'reset_epoch' &&
+        isAdmin() &&
+        isValidSyncResetMeta(incoming()) &&
+        incoming().epoch >= existing().epoch &&
+        incoming().updatedAt == request.time;
+      allow delete: if metaId == 'reset_epoch' && isAdmin();
+    }
+
+    function isValidWeekId(weekId) {
+      return weekId is string &&
+        weekId.size() == 10 &&
+        weekId.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidWeeklyTopConsumerArchiveDoc(data, weekId) {
+      return data.keys().hasAll([
+          'week_id',
+          'start_ymd',
+          'end_ymd',
+          'start_at_millis',
+          'end_at_millis',
+          'status',
+          'finalized_at_millis',
+          'total_weekly_bytes',
+          'total_weekly_dl_bytes',
+          'total_weekly_ul_bytes',
+          'has_separate_dl_ul',
+          'active_consumers_count',
+          'is_joint_tie',
+          'winner_uids',
+          'correction_count',
+          'snapshot_json',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'week_id',
+          'start_ymd',
+          'end_ymd',
+          'start_at_millis',
+          'end_at_millis',
+          'status',
+          'finalized_at_millis',
+          'total_weekly_bytes',
+          'total_weekly_dl_bytes',
+          'total_weekly_ul_bytes',
+          'has_separate_dl_ul',
+          'active_consumers_count',
+          'is_joint_tie',
+          'winner_uids',
+          'correction_count',
+          'snapshot_json',
+          'updated_by_uid',
+          'updated_at'
+        ]) &&
+        isValidWeekId(data.week_id) &&
+        data.week_id == weekId &&
+        isValidWeekId(data.start_ymd) &&
+        isValidWeekId(data.end_ymd) &&
+        data.start_at_millis is int &&
+        data.start_at_millis >= 0 &&
+        data.end_at_millis is int &&
+        data.end_at_millis > data.start_at_millis &&
+        data.status == 'FINALIZED' &&
+        data.finalized_at_millis is int &&
+        data.finalized_at_millis > 0 &&
+        data.total_weekly_bytes is int &&
+        data.total_weekly_bytes >= 0 &&
+        data.total_weekly_dl_bytes is int &&
+        data.total_weekly_dl_bytes >= 0 &&
+        data.total_weekly_ul_bytes is int &&
+        data.total_weekly_ul_bytes >= 0 &&
+        data.has_separate_dl_ul is bool &&
+        data.active_consumers_count is int &&
+        data.active_consumers_count >= 0 &&
+        data.active_consumers_count <= 100000 &&
+        data.is_joint_tie is bool &&
+        data.winner_uids is list &&
+        data.winner_uids.size() <= 10 &&
+        (data.winner_uids.size() == 0 || data.winner_uids[0] is string) &&
+        data.correction_count is int &&
+        data.correction_count >= 0 &&
+        data.correction_count <= 200 &&
+        data.snapshot_json is string &&
+        data.snapshot_json.size() >= 2 &&
+        data.snapshot_json.size() <= 160000 &&
+        isValidId(data.updated_by_uid) &&
+        data.updated_at is timestamp;
+    }
+
+    match /weekly_top_consumers/{weekId} {
+      allow get: if isValidWeekId(weekId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidWeekId(weekId) &&
+        isAdmin() &&
+        !exists(/databases/$(database)/documents/weekly_top_consumers/$(weekId)) &&
+        isValidWeeklyTopConsumerArchiveDoc(incoming(), weekId) &&
+        incoming().updated_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time &&
+        incoming().correction_count == 0;
+
+      allow update: if isValidWeekId(weekId) &&
+        isAdmin() &&
+        isValidWeeklyTopConsumerArchiveDoc(incoming(), weekId) &&
+        incoming().updated_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time &&
+        incoming().week_id == existing().week_id &&
+        incoming().start_ymd == existing().start_ymd &&
+        incoming().end_ymd == existing().end_ymd &&
+        incoming().finalized_at_millis == existing().finalized_at_millis &&
+        incoming().correction_count > existing().correction_count;
+
+      allow delete: if false;
+    }
+
+    function isValidWeeklyPrizeCodeDoc(data, codeId) {
+      return data.keys().hasAll([
+          'id',
+          'code',
+          'code_hash',
+          'masked_code',
+          'label',
+          'status',
+          'assigned_week_id',
+          'assigned_winner_uid',
+          'assigned_winner_name',
+          'sent_at_millis',
+          'created_at_millis',
+          'created_by_uid',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'code',
+          'code_hash',
+          'masked_code',
+          'label',
+          'status',
+          'assigned_week_id',
+          'assigned_winner_uid',
+          'assigned_winner_name',
+          'sent_at_millis',
+          'created_at_millis',
+          'created_by_uid',
+          'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == codeId &&
+        data.code is string &&
+        data.code.size() >= 4 &&
+        data.code.size() <= 64 &&
+        data.code_hash is string &&
+        data.code_hash.size() == 64 &&
+        data.code_hash.matches('^[0-9a-f]{64}$') &&
+        data.masked_code is string &&
+        data.masked_code.size() >= 1 &&
+        data.masked_code.size() <= 64 &&
+        data.label is string &&
+        data.label.size() <= 120 &&
+        data.status in ['AVAILABLE', 'SENT', 'DISABLED'] &&
+        data.assigned_week_id is string &&
+        data.assigned_week_id.size() <= 10 &&
+        data.assigned_winner_uid is string &&
+        data.assigned_winner_uid.size() <= 128 &&
+        data.assigned_winner_name is string &&
+        data.assigned_winner_name.size() <= 120 &&
+        data.sent_at_millis is int &&
+        data.sent_at_millis >= 0 &&
+        data.created_at_millis is int &&
+        data.created_at_millis > 0 &&
+        isValidId(data.created_by_uid) &&
+        data.updated_at is timestamp;
+    }
+
+    match /weekly_prize_codes/{codeId} {
+      allow get: if isValidId(codeId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(codeId) &&
+        isAdmin() &&
+        !exists(/databases/$(database)/documents/weekly_prize_codes/$(codeId)) &&
+        isValidWeeklyPrizeCodeDoc(incoming(), codeId) &&
+        incoming().created_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(codeId) &&
+        isAdmin() &&
+        isValidWeeklyPrizeCodeDoc(incoming(), codeId) &&
+        incoming().id == existing().id &&
+        incoming().code_hash == existing().code_hash &&
+        incoming().created_at_millis == existing().created_at_millis &&
+        incoming().updated_at == request.time;
+
+      allow delete: if isValidId(codeId) &&
+        isAdmin() &&
+        existing().status != 'SENT';
+    }
+
+    function isValidWeeklyWinnerDeliveryDoc(data, deliveryId) {
+      return data.keys().hasAll([
+          'delivery_id',
+          'week_id',
+          'start_ymd',
+          'end_ymd',
+          'winner_uid',
+          'winner_name',
+          'prize_code',
+          'masked_code',
+          'gift_label',
+          'sent_at_millis',
+          'sent_by_uid',
+          'acknowledged_at_millis',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'delivery_id',
+          'week_id',
+          'start_ymd',
+          'end_ymd',
+          'winner_uid',
+          'winner_name',
+          'prize_code',
+          'masked_code',
+          'gift_label',
+          'sent_at_millis',
+          'sent_by_uid',
+          'acknowledged_at_millis',
+          'updated_at'
+        ]) &&
+        data.delivery_id is string &&
+        data.delivery_id == deliveryId &&
+        isValidWeekId(data.week_id) &&
+        isValidWeekId(data.start_ymd) &&
+        isValidWeekId(data.end_ymd) &&
+        isValidId(data.winner_uid) &&
+        deliveryId == (data.week_id + '__' + data.winner_uid) &&
+        data.winner_name is string &&
+        data.winner_name.size() >= 1 &&
+        data.winner_name.size() <= 120 &&
+        data.prize_code is string &&
+        data.prize_code.size() >= 4 &&
+        data.prize_code.size() <= 64 &&
+        data.masked_code is string &&
+        data.masked_code.size() >= 1 &&
+        data.masked_code.size() <= 64 &&
+        data.gift_label is string &&
+        data.gift_label.size() >= 1 &&
+        data.gift_label.size() <= 120 &&
+        data.sent_at_millis is int &&
+        data.sent_at_millis > 0 &&
+        isValidId(data.sent_by_uid) &&
+        data.acknowledged_at_millis is int &&
+        data.acknowledged_at_millis >= 0 &&
+        data.updated_at is timestamp;
+    }
+
+    match /weekly_winner_deliveries/{deliveryId} {
+      allow get: if isValidId(deliveryId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().winner_uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.winner_uid == request.auth.uid
+      );
+
+      allow create: if isValidId(deliveryId) &&
+        isAdmin() &&
+        !exists(/databases/$(database)/documents/weekly_winner_deliveries/$(deliveryId)) &&
+        isValidWeeklyWinnerDeliveryDoc(incoming(), deliveryId) &&
+        incoming().sent_by_uid == request.auth.uid &&
+        incoming().acknowledged_at_millis == 0 &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(deliveryId) &&
+        isEmailVerified() &&
+        existing().winner_uid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'acknowledged_at_millis',
+          'updated_at'
+        ]) &&
+        incoming().acknowledged_at_millis is int &&
+        incoming().acknowledged_at_millis > 0 &&
+        incoming().updated_at == request.time;
+
+      allow delete: if false;
+    }
+
+    function isValidNitroCardRoundDoc(data, roundDocId) {
+      return data.keys().hasAll([
+          'round_id',
+          'uid',
+          'status',
+          'total_cards',
+          'revealed_count',
+          'card_ids_json',
+          'revealed_card_ids_json',
+          'sealed_outcomes_cipher',
+          'created_at_millis',
+          'completed_at_millis',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'round_id',
+          'uid',
+          'status',
+          'total_cards',
+          'revealed_count',
+          'card_ids_json',
+          'revealed_card_ids_json',
+          'sealed_outcomes_cipher',
+          'created_at_millis',
+          'completed_at_millis',
+          'created_at',
+          'updated_at'
+        ]) &&
+        isValidId(data.round_id) &&
+        isValidId(data.uid) &&
+        roundDocId == (data.uid + '_' + data.round_id) &&
+        data.status in ['ACTIVE', 'COMPLETED'] &&
+        data.total_cards is int &&
+        data.total_cards == 6 &&
+        data.revealed_count is int &&
+        data.revealed_count >= 0 &&
+        data.revealed_count <= 6 &&
+        data.card_ids_json is string &&
+        data.card_ids_json.size() >= 2 &&
+        data.card_ids_json.size() <= 2048 &&
+        data.revealed_card_ids_json is string &&
+        data.revealed_card_ids_json.size() >= 2 &&
+        data.revealed_card_ids_json.size() <= 2048 &&
+        data.sealed_outcomes_cipher is string &&
+        data.sealed_outcomes_cipher.size() >= 32 &&
+        data.sealed_outcomes_cipher.size() <= 8192 &&
+        data.sealed_outcomes_cipher.matches('^v1\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+$') &&
+        data.created_at_millis is int &&
+        data.created_at_millis > 0 &&
+        (data.completed_at_millis == null || (data.completed_at_millis is int && data.completed_at_millis > 0)) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    match /nitro_card_rounds/{roundDocId} {
+      allow get: if isValidId(roundDocId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(roundDocId) &&
+        isEmailVerified() &&
+        !exists(/databases/$(database)/documents/nitro_card_rounds/$(roundDocId)) &&
+        isValidNitroCardRoundDoc(incoming(), roundDocId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        incoming().revealed_count == 0 &&
+        incoming().revealed_card_ids_json == '[]' &&
+        incoming().completed_at_millis == null;
+
+      allow update: if isValidId(roundDocId) &&
+        isEmailVerified() &&
+        existing().uid == request.auth.uid &&
+        isValidNitroCardRoundDoc(incoming(), roundDocId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'revealed_count',
+          'revealed_card_ids_json',
+          'completed_at_millis',
+          'updated_at'
+        ]) &&
+        incoming().round_id == existing().round_id &&
+        incoming().uid == existing().uid &&
+        incoming().total_cards == existing().total_cards &&
+        incoming().card_ids_json == existing().card_ids_json &&
+        incoming().sealed_outcomes_cipher == existing().sealed_outcomes_cipher &&
+        incoming().created_at_millis == existing().created_at_millis &&
+        incoming().created_at == existing().created_at &&
+        incoming().revealed_count == existing().revealed_count + 1 &&
+        incoming().revealed_count <= 6;
+
+      allow delete: if false;
+    }
+
+    function isValidNitroCardRecordDoc(data, cardId) {
+      return data.keys().hasAll([
+          'card_id',
+          'card_index',
+          'round_id',
+          'uid',
+          'created_at_millis',
+          'revealed_at_millis',
+          'outcome',
+          'is_winner',
+          'prize_id',
+          'prize_profile',
+          'prize_code',
+          'masked_prize_code',
+          'attempt_consumed',
+          'reveal_request_id',
+          'status_message_ar',
+          'revealed_at'
+        ]) &&
+        data.keys().hasOnly([
+          'card_id',
+          'card_index',
+          'round_id',
+          'uid',
+          'created_at_millis',
+          'revealed_at_millis',
+          'outcome',
+          'is_winner',
+          'prize_id',
+          'prize_profile',
+          'prize_code',
+          'masked_prize_code',
+          'attempt_consumed',
+          'reveal_request_id',
+          'status_message_ar',
+          'revealed_at'
+        ]) &&
+        isValidId(data.card_id) &&
+        data.card_id == cardId &&
+        data.card_index is int &&
+        data.card_index >= 0 &&
+        data.card_index <= 5 &&
+        isValidId(data.round_id) &&
+        isValidId(data.uid) &&
+        data.created_at_millis is int &&
+        data.created_at_millis > 0 &&
+        data.revealed_at_millis is int &&
+        data.revealed_at_millis > 0 &&
+        data.outcome in ['WIN', 'LOSS', 'PENDING_STOCK'] &&
+        data.is_winner is bool &&
+        (data.prize_id == null || (data.prize_id is string && data.prize_id.size() <= 120)) &&
+        (data.prize_profile == null || (data.prize_profile is string && data.prize_profile.size() <= 120)) &&
+        (data.prize_code == null || (data.prize_code is string && data.prize_code.size() <= 64)) &&
+        (data.masked_prize_code == null || (data.masked_prize_code is string && data.masked_prize_code.size() <= 64)) &&
+        data.attempt_consumed is bool &&
+        isValidId(data.reveal_request_id) &&
+        data.status_message_ar is string &&
+        data.status_message_ar.size() >= 1 &&
+        data.status_message_ar.size() <= 300 &&
+        data.revealed_at is timestamp;
+    }
+
+    match /nitro_card_records/{cardId} {
+      allow get: if isValidId(cardId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(cardId) &&
+        isEmailVerified() &&
+        !exists(/databases/$(database)/documents/nitro_card_records/$(cardId)) &&
+        isValidNitroCardRecordDoc(incoming(), cardId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().attempt_consumed == true &&
+        incoming().prize_code == null &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.last_nitro_card_id == cardId;
+
+      allow update: if isValidId(cardId) &&
+        isAdmin() &&
+        isValidNitroCardRecordDoc(incoming(), cardId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'outcome',
+          'prize_id',
+          'prize_profile',
+          'prize_code',
+          'masked_prize_code',
+          'status_message_ar'
+        ]) &&
+        incoming().card_id == existing().card_id &&
+        incoming().round_id == existing().round_id &&
+        incoming().uid == existing().uid &&
+        incoming().created_at_millis == existing().created_at_millis &&
+        incoming().revealed_at_millis == existing().revealed_at_millis &&
+        incoming().attempt_consumed == existing().attempt_consumed &&
+        incoming().reveal_request_id == existing().reveal_request_id;
+
+      allow delete: if false;
+    }
+
+    function isValidNitroPrizeBackorderDoc(data, cardId) {
+      return data.keys().hasAll([
+          'backorder_id',
+          'card_id',
+          'round_id',
+          'uid',
+          'user_name',
+          'user_phone',
+          'prize_profile',
+          'status',
+          'created_at_millis',
+          'fulfilled_at_millis',
+          'fulfilled_prize_id',
+          'fulfilled_masked_code',
+          'customer_notified_at_millis',
+          'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'backorder_id',
+          'card_id',
+          'round_id',
+          'uid',
+          'user_name',
+          'user_phone',
+          'prize_profile',
+          'status',
+          'created_at_millis',
+          'fulfilled_at_millis',
+          'fulfilled_prize_id',
+          'fulfilled_masked_code',
+          'customer_notified_at_millis',
+          'created_at'
+        ]) &&
+        isValidId(data.backorder_id) &&
+        data.backorder_id == cardId &&
+        data.card_id == cardId &&
+        isValidId(data.round_id) &&
+        isValidId(data.uid) &&
+        data.user_name is string &&
+        data.user_name.size() >= 1 &&
+        data.user_name.size() <= 120 &&
+        data.user_phone is string &&
+        data.user_phone.size() <= 32 &&
+        data.prize_profile is string &&
+        data.prize_profile.size() >= 1 &&
+        data.prize_profile.size() <= 120 &&
+        data.status in ['PENDING_STOCK', 'FULFILLED'] &&
+        data.created_at_millis is int &&
+        data.created_at_millis > 0 &&
+        (data.fulfilled_at_millis == null || (data.fulfilled_at_millis is int && data.fulfilled_at_millis > 0)) &&
+        (data.fulfilled_prize_id == null || (data.fulfilled_prize_id is string && data.fulfilled_prize_id.size() <= 120)) &&
+        (data.fulfilled_masked_code == null || (data.fulfilled_masked_code is string && data.fulfilled_masked_code.size() <= 64)) &&
+        (data.customer_notified_at_millis == null || (data.customer_notified_at_millis is int && data.customer_notified_at_millis > 0)) &&
+        data.created_at is timestamp;
+    }
+
+    match /nitro_prize_backorders/{cardId} {
+      allow get: if isValidId(cardId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(cardId) &&
+        isEmailVerified() &&
+        !exists(/databases/$(database)/documents/nitro_prize_backorders/$(cardId)) &&
+        isValidNitroPrizeBackorderDoc(incoming(), cardId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'PENDING_STOCK' &&
+        incoming().fulfilled_at_millis == null &&
+        incoming().fulfilled_prize_id == null &&
+        getAfter(/databases/$(database)/documents/nitro_card_records/$(cardId)).data.uid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/nitro_card_records/$(cardId)).data.is_winner == true;
+
+      allow update: if isValidId(cardId) &&
+        isAdmin() &&
+        isValidNitroPrizeBackorderDoc(incoming(), cardId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'fulfilled_at_millis',
+          'fulfilled_prize_id',
+          'fulfilled_masked_code',
+          'customer_notified_at_millis'
+        ]) &&
+        incoming().backorder_id == existing().backorder_id &&
+        incoming().card_id == existing().card_id &&
+        incoming().uid == existing().uid;
+
+      allow delete: if false;
+    }
+
+    function isValidUserMyPrizeDoc(data, prizeDeliveryId) {
+      return data.keys().hasAll([
+          'prize_delivery_id',
+          'uid',
+          'card_id',
+          'round_id',
+          'prize_id',
+          'prize_profile',
+          'prize_code',
+          'masked_code',
+          'source_game',
+          'status',
+          'awarded_at_millis',
+          'delivered_at_millis',
+          'acknowledged_at_millis',
+          'fulfilled_from_backorder',
+          'delivered_at'
+        ]) &&
+        data.keys().hasOnly([
+          'prize_delivery_id',
+          'uid',
+          'card_id',
+          'round_id',
+          'prize_id',
+          'prize_profile',
+          'prize_code',
+          'masked_code',
+          'source_game',
+          'status',
+          'awarded_at_millis',
+          'delivered_at_millis',
+          'acknowledged_at_millis',
+          'fulfilled_from_backorder',
+          'hidden_by_customer',
+          'hidden_at_millis',
+          'delivered_at'
+        ]) &&
+        isValidId(data.prize_delivery_id) &&
+        data.prize_delivery_id == prizeDeliveryId &&
+        isValidId(data.uid) &&
+        isValidId(data.card_id) &&
+        isValidId(data.round_id) &&
+        isValidId(data.prize_id) &&
+        data.prize_profile is string &&
+        data.prize_profile.size() >= 1 &&
+        data.prize_profile.size() <= 120 &&
+        data.prize_code is string &&
+        data.prize_code.size() >= 4 &&
+        data.prize_code.size() <= 64 &&
+        data.masked_code is string &&
+        data.masked_code.size() >= 1 &&
+        data.masked_code.size() <= 64 &&
+        data.source_game in ['NITRO_CARDS', 'WHEEL'] &&
+        data.status in ['DELIVERED', 'ACKNOWLEDGED', 'REDEEMED'] &&
+        data.awarded_at_millis is int &&
+        data.awarded_at_millis > 0 &&
+        data.delivered_at_millis is int &&
+        data.delivered_at_millis > 0 &&
+        (data.acknowledged_at_millis == null || (data.acknowledged_at_millis is int && data.acknowledged_at_millis > 0)) &&
+        data.fulfilled_from_backorder is bool &&
+        (!('hidden_by_customer' in data) || data.hidden_by_customer is bool) &&
+        (!('hidden_at_millis' in data) || data.hidden_at_millis == null || (data.hidden_at_millis is int && data.hidden_at_millis > 0)) &&
+        data.delivered_at is timestamp;
+    }
+
+    match /user_my_prizes/{prizeDeliveryId} {
+      allow get: if isValidId(prizeDeliveryId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.uid == request.auth.uid
+      );
+
+      allow create: if isValidId(prizeDeliveryId) &&
+        isAdmin() &&
+        !exists(/databases/$(database)/documents/user_my_prizes/$(prizeDeliveryId)) &&
+        isValidUserMyPrizeDoc(incoming(), prizeDeliveryId);
+
+      allow update: if isValidId(prizeDeliveryId) &&
+        isEmailVerified() &&
+        existing().uid == request.auth.uid &&
+        isValidUserMyPrizeDoc(incoming(), prizeDeliveryId) &&
+        (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'acknowledged_at_millis'
+            ]) &&
+            incoming().status in ['ACKNOWLEDGED', 'REDEEMED']
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'hidden_by_customer',
+              'hidden_at_millis'
+            ]) &&
+            incoming().hidden_by_customer == true &&
+            incoming().hidden_at_millis is int &&
+            incoming().hidden_at_millis > 0
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    function isValidAdminStockAlertDoc(data, alertId) {
+      return data.keys().hasAll([
+          'alert_id',
+          'type',
+          'severity',
+          'triggered_by_uid',
+          'triggered_by_card_id',
+          'triggered_by_round_id',
+          'pending_backorders_count',
+          'message_ar',
+          'created_at_millis',
+          'resolved_at_millis',
+          'resolved',
+          'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'alert_id',
+          'type',
+          'severity',
+          'triggered_by_uid',
+          'triggered_by_card_id',
+          'triggered_by_round_id',
+          'pending_backorders_count',
+          'message_ar',
+          'created_at_millis',
+          'resolved_at_millis',
+          'resolved',
+          'created_at'
+        ]) &&
+        isValidId(data.alert_id) &&
+        data.alert_id == alertId &&
+        data.type == 'PRIZE_STOCK_DEPLETED' &&
+        data.severity in ['HIGH', 'CRITICAL'] &&
+        isValidId(data.triggered_by_uid) &&
+        isValidId(data.triggered_by_card_id) &&
+        isValidId(data.triggered_by_round_id) &&
+        alertId == ('stockout_' + data.triggered_by_card_id) &&
+        data.pending_backorders_count is int &&
+        data.pending_backorders_count >= 1 &&
+        data.message_ar is string &&
+        data.message_ar.size() >= 1 &&
+        data.message_ar.size() <= 400 &&
+        data.created_at_millis is int &&
+        data.created_at_millis > 0 &&
+        (data.resolved_at_millis == null || (data.resolved_at_millis is int && data.resolved_at_millis > 0)) &&
+        data.resolved is bool &&
+        data.created_at is timestamp;
+    }
+
+    match /admin_alerts/{alertId} {
+      allow get: if isValidId(alertId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(alertId) &&
+        !exists(/databases/$(database)/documents/admin_alerts/$(alertId)) &&
+        isValidAdminStockAlertDoc(incoming(), alertId) &&
+        incoming().resolved == false &&
+        incoming().resolved_at_millis == null && (
+          isAdmin() ||
+          (
+            isEmailVerified() &&
+            incoming().triggered_by_uid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/nitro_prize_backorders/$(incoming().triggered_by_card_id)).data.uid == request.auth.uid
+          )
+        );
+
+      allow update: if isValidId(alertId) &&
+        isAdmin() &&
+        isValidAdminStockAlertDoc(incoming(), alertId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'resolved',
+          'resolved_at_millis'
+        ]);
+
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+
+    // =========================================================================
+    // DEVICE ANTI-ABUSE REGISTRY + ISOLATED NEW-USER WELCOME PRIZE POOL
+    // =========================================================================
+    function isValidSha256Hash(val) {
+      return val is string &&
+        val.size() == 64 &&
+        val.matches('^[0-9a-f]{64}$');
+    }
+
+    function isValidDeviceRegistryDoc(data, deviceHash) {
+      return data.keys().hasAll([
+          'device_hash',
+          'active_uid',
+          'status',
+          'welcome_gift_claimed',
+          'last_deleted_uid',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'device_hash',
+          'active_uid',
+          'status',
+          'welcome_gift_claimed',
+          'last_deleted_uid',
+          'updated_at'
+        ]) &&
+        isValidSha256Hash(data.device_hash) &&
+        data.device_hash == deviceHash &&
+        data.active_uid is string &&
+        data.active_uid.size() <= 128 &&
+        data.status in ['ACTIVE', 'RELEASED'] &&
+        data.welcome_gift_claimed is bool &&
+        data.last_deleted_uid is string &&
+        data.last_deleted_uid.size() <= 128 &&
+        data.updated_at is timestamp;
+    }
+
+    match /device_registry/{deviceHash} {
+      // Exact 64-char SHA-256 lookup only (zero PII stored); no collection enumeration by non-admins.
+      allow get: if isValidSha256Hash(deviceHash);
+      allow list: if isAdmin();
+
+      allow create: if isValidSha256Hash(deviceHash) &&
+        isSignedIn() &&
+        isValidDeviceRegistryDoc(incoming(), deviceHash) &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (
+            incoming().status == 'ACTIVE' &&
+            incoming().active_uid == request.auth.uid &&
+            incoming().welcome_gift_claimed == false
+          )
+        );
+
+      allow update: if isValidSha256Hash(deviceHash) &&
+        isSignedIn() &&
+        isValidDeviceRegistryDoc(incoming(), deviceHash) &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (
+            existing().status == 'RELEASED' &&
+            incoming().status == 'ACTIVE' &&
+            incoming().active_uid == request.auth.uid &&
+            incoming().welcome_gift_claimed == existing().welcome_gift_claimed
+          ) ||
+          (
+            existing().status == 'ACTIVE' &&
+            existing().active_uid == request.auth.uid &&
+            incoming().status == 'ACTIVE' &&
+            incoming().active_uid == request.auth.uid &&
+            incoming().welcome_gift_claimed == true &&
+            existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isValidSha256Hash(deviceHash) && isAdmin();
+    }
+
+    function isValidWelcomePrizePoolDoc(data, codeId) {
+      return data.keys().hasAll([
+          'id',
+          'code',
+          'masked_code',
+          'code_hash',
+          'prize_profile',
+          'status',
+          'assigned_to_uid',
+          'assigned_to_name',
+          'created_by_uid',
+          'created_at_millis',
+          'delivered_at_millis',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'code',
+          'masked_code',
+          'code_hash',
+          'prize_profile',
+          'status',
+          'assigned_to_uid',
+          'assigned_to_name',
+          'created_by_uid',
+          'created_at_millis',
+          'delivered_at_millis',
+          'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == codeId &&
+        data.code is string &&
+        data.code.size() >= 4 &&
+        data.code.size() <= 64 &&
+        data.masked_code is string &&
+        data.masked_code.size() >= 2 &&
+        data.masked_code.size() <= 64 &&
+        isValidSha256Hash(data.code_hash) &&
+        data.prize_profile is string &&
+        data.prize_profile.size() >= 1 &&
+        data.prize_profile.size() <= 120 &&
+        data.status in ['AVAILABLE', 'DELIVERED', 'DISABLED'] &&
+        data.assigned_to_uid is string &&
+        data.assigned_to_uid.size() <= 128 &&
+        data.assigned_to_name is string &&
+        data.assigned_to_name.size() <= 120 &&
+        isValidId(data.created_by_uid) &&
+        data.created_at_millis is int &&
+        data.created_at_millis > 0 &&
+        data.delivered_at_millis is int &&
+        data.delivered_at_millis >= 0 &&
+        data.updated_at is timestamp;
+    }
+
+    match /welcome_prize_pool/{codeId} {
+      allow get: if isValidId(codeId) && (
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          existing().status == 'AVAILABLE' &&
+          !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(request.auth.uid))
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.status == 'AVAILABLE' &&
+        request.query.limit != null &&
+        request.query.limit <= 5 &&
+        !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(request.auth.uid))
+      );
+
+      allow create: if isValidId(codeId) &&
+        isAdmin() &&
+        isValidWelcomePrizePoolDoc(incoming(), codeId) &&
+        incoming().created_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(codeId) &&
+        isValidWelcomePrizePoolDoc(incoming(), codeId) &&
+        incoming().id == existing().id &&
+        incoming().code == existing().code &&
+        incoming().code_hash == existing().code_hash &&
+        incoming().created_by_uid == existing().created_by_uid &&
+        incoming().created_at_millis == existing().created_at_millis &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (
+            isSignedIn() &&
+            existing().status == 'AVAILABLE' &&
+            incoming().status == 'DELIVERED' &&
+            incoming().assigned_to_uid == request.auth.uid &&
+            incoming().delivered_at_millis > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'assigned_to_uid',
+              'assigned_to_name',
+              'delivered_at_millis',
+              'updated_at'
+            ]) &&
+            !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isValidId(codeId) && isAdmin();
+    }
+
+    function isValidWelcomePrizeDeliveryDoc(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'prize_pool_id',
+          'masked_code',
+          'prize_profile',
+          'status',
+          'device_hash',
+          'delivered_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'prize_pool_id',
+          'masked_code',
+          'prize_profile',
+          'status',
+          'device_hash',
+          'delivered_at'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.prize_pool_id is string &&
+        data.prize_pool_id.size() <= 128 &&
+        data.masked_code is string &&
+        data.masked_code.size() <= 64 &&
+        data.prize_profile is string &&
+        data.prize_profile.size() <= 120 &&
+        data.status in ['DELIVERED', 'OUT_OF_STOCK', 'SKIPPED_ALREADY_CLAIMED'] &&
+        isValidSha256Hash(data.device_hash) &&
+        data.delivered_at is timestamp;
+    }
+
+    match /welcome_prize_deliveries/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid) &&
+        isSignedIn() &&
+        isOwner(uid) &&
+        !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(uid)) &&
+        isValidWelcomePrizeDeliveryDoc(incoming(), uid) &&
+        incoming().delivered_at == request.time &&
+        existsAfter(/databases/$(database)/documents/chats/$(uid)/messages/$('welcome_' + uid));
+
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // MANDATORY OTA UPDATES SYSTEM (app_updates & config/active_update)
+    // =========================================================================
+    function isValidHttpsUrl(url) {
+      return url is string &&
+        url.size() >= 10 &&
+        url.size() <= 2048 &&
+        url.matches('^https://\\S+$');
+    }
+
+    function isValidOtaUpdateDoc(data, updateId) {
+      return data.keys().hasAll([
+          'id',
+          'deploymentVersion',
+          'versionName',
+          'zipUrl',
+          'sha256',
+          'minNativeVersionCode',
+          'comment',
+          'mandatory',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'deploymentVersion',
+          'versionName',
+          'zipUrl',
+          'sha256',
+          'minNativeVersionCode',
+          'apkUrl',
+          'comment',
+          'mandatory',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'publishedAt',
+          'rejectedAt',
+          'rollbackFromId',
+          'rollbackFromDeploymentVersion',
+          'createdByUid'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == updateId &&
+        data.id.size() >= 3 &&
+        data.deploymentVersion is int &&
+        data.deploymentVersion >= 1 &&
+        data.deploymentVersion <= 1000000000 &&
+        data.versionName is string &&
+        data.versionName.size() >= 1 &&
+        data.versionName.size() <= 64 &&
+        isValidHttpsUrl(data.zipUrl) &&
+        isValidSha256Hash(data.sha256) &&
+        data.minNativeVersionCode is int &&
+        data.minNativeVersionCode >= 1 &&
+        data.minNativeVersionCode <= 1000000000 &&
+        (!('apkUrl' in data) || isValidHttpsUrl(data.apkUrl)) &&
+        data.comment is string &&
+        data.comment.size() <= 500 &&
+        data.mandatory is bool &&
+        data.status in ['pending', 'published', 'rejected'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('publishedAt' in data) || data.publishedAt is timestamp) &&
+        (!('rejectedAt' in data) || data.rejectedAt is timestamp) &&
+        (!('rollbackFromId' in data) || (isValidId(data.rollbackFromId) && data.rollbackFromId.size() >= 3)) &&
+        (!('rollbackFromDeploymentVersion' in data) || (
+          data.rollbackFromDeploymentVersion is int &&
+          data.rollbackFromDeploymentVersion >= 1 &&
+          data.rollbackFromDeploymentVersion <= 1000000000
+        )) &&
+        (!('createdByUid' in data) || isValidId(data.createdByUid));
+    }
+
+    function isValidActiveOtaUpdateDoc(data) {
+      return data.keys().hasAll([
+          'activeUpdateId',
+          'deploymentVersion',
+          'highestDeploymentVersion',
+          'versionName',
+          'zipUrl',
+          'sha256',
+          'minNativeVersionCode',
+          'comment',
+          'mandatory',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'activeUpdateId',
+          'deploymentVersion',
+          'highestDeploymentVersion',
+          'versionName',
+          'zipUrl',
+          'sha256',
+          'minNativeVersionCode',
+          'apkUrl',
+          'comment',
+          'mandatory',
+          'createdAt',
+          'updatedAt',
+          'rollbackFromId',
+          'rollbackFromDeploymentVersion'
+        ]) &&
+        isValidId(data.activeUpdateId) &&
+        data.activeUpdateId.size() >= 3 &&
+        data.deploymentVersion is int &&
+        data.deploymentVersion >= 1 &&
+        data.deploymentVersion <= 1000000000 &&
+        data.highestDeploymentVersion is int &&
+        data.highestDeploymentVersion >= data.deploymentVersion &&
+        data.highestDeploymentVersion <= 1000000000 &&
+        data.versionName is string &&
+        data.versionName.size() >= 1 &&
+        data.versionName.size() <= 64 &&
+        isValidHttpsUrl(data.zipUrl) &&
+        isValidSha256Hash(data.sha256) &&
+        data.minNativeVersionCode is int &&
+        data.minNativeVersionCode >= 1 &&
+        data.minNativeVersionCode <= 1000000000 &&
+        (!('apkUrl' in data) || isValidHttpsUrl(data.apkUrl)) &&
+        data.comment is string &&
+        data.comment.size() <= 500 &&
+        data.mandatory is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('rollbackFromId' in data) || (isValidId(data.rollbackFromId) && data.rollbackFromId.size() >= 3)) &&
+        (!('rollbackFromDeploymentVersion' in data) || (
+          data.rollbackFromDeploymentVersion is int &&
+          data.rollbackFromDeploymentVersion >= 1 &&
+          data.rollbackFromDeploymentVersion <= 1000000000
+        ));
+    }
+
+    function isOtaAdminClaim() {
+      return (request.auth != null && request.auth.token.admin == true) || isAdmin();
+    }
+
+    match /app_updates/{updateId} {
+      allow get: if isValidId(updateId) && isOtaAdminClaim();
+      allow list: if isOtaAdminClaim();
+
+      allow create: if isValidId(updateId) &&
+        isOtaAdminClaim() &&
+        !exists(/databases/$(database)/documents/app_updates/$(updateId)) &&
+        isValidOtaUpdateDoc(incoming(), updateId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          incoming().status == 'pending' ||
+          (
+            incoming().status == 'published' &&
+            'rollbackFromId' in incoming() &&
+            exists(/databases/$(database)/documents/app_updates/$(incoming().rollbackFromId)) &&
+            getAfter(/databases/$(database)/documents/config/active_update).data.activeUpdateId == updateId
+          )
+        );
+
+      allow update: if isValidId(updateId) &&
+        isOtaAdminClaim() &&
+        isValidOtaUpdateDoc(incoming(), updateId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().zipUrl == existing().zipUrl &&
+        incoming().sha256 == existing().sha256 &&
+        incoming().versionName == existing().versionName &&
+        incoming().minNativeVersionCode == existing().minNativeVersionCode &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Atomic Approve & Publish (pending -> published + active_update swap)
+          (
+            existing().status == 'pending' &&
+            incoming().status == 'published' &&
+            incoming().deploymentVersion >= existing().deploymentVersion &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'deploymentVersion',
+              'comment',
+              'mandatory',
+              'publishedAt',
+              'updatedAt'
+            ]) &&
+            getAfter(/databases/$(database)/documents/config/active_update).data.activeUpdateId == updateId
+          ) ||
+          // Action 2: Reject Pending Candidate (pending -> rejected)
+          (
+            existing().status == 'pending' &&
+            incoming().status == 'rejected' &&
+            incoming().deploymentVersion == existing().deploymentVersion &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'comment',
+              'rejectedAt',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 3: Edit Comment on Currently Active Published Update
+          (
+            existing().status == 'published' &&
+            incoming().status == 'published' &&
+            incoming().deploymentVersion == existing().deploymentVersion &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'comment',
+              'updatedAt'
+            ]) &&
+            exists(/databases/$(database)/documents/config/active_update) &&
+            get(/databases/$(database)/documents/config/active_update).data.activeUpdateId == updateId
+          )
+        );
+
+      allow delete: if isValidId(updateId) &&
+        isOtaAdminClaim() &&
+        (
+          !exists(/databases/$(database)/documents/config/active_update) ||
+          get(/databases/$(database)/documents/config/active_update).data.activeUpdateId != updateId
+        );
+    }
+
+    match /config/active_update {
+      // Non-PII public OTA release metadata readable by all clients for mandatory update checks
+      allow get: if true;
+      allow list: if isOtaAdminClaim();
+
+      allow create: if isOtaAdminClaim() &&
+        isValidActiveOtaUpdateDoc(incoming()) &&
+        incoming().updatedAt == request.time &&
+        getAfter(/databases/$(database)/documents/app_updates/$(incoming().activeUpdateId)).data.status == 'published';
+
+      allow update: if isOtaAdminClaim() &&
+        isValidActiveOtaUpdateDoc(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().deploymentVersion >= existing().deploymentVersion &&
+        incoming().highestDeploymentVersion >= existing().highestDeploymentVersion && (
+          // Action 1: Update Active Update Comment only
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'comment',
+            'updatedAt'
+          ]) ||
+          // Action 2: Atomic Publish or Safe Monotonic Rollback to a strictly higher deploymentVersion
+          (
+            incoming().deploymentVersion > existing().deploymentVersion &&
+            getAfter(/databases/$(database)/documents/app_updates/$(incoming().activeUpdateId)).data.status == 'published'
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // ANDROID / IOS PUSH NOTIFICATIONS (FCM device_tokens & notifications)
+    // =========================================================================
+    function isValidFcmTokenId(tokenId) {
+      return tokenId is string &&
+        tokenId.size() >= 20 &&
+        tokenId.size() <= 512 &&
+        tokenId.matches('^[A-Za-z0-9:_\\-.~]+$');
+    }
+
+    function isValidDeviceTokenDoc(data, tokenId) {
+      return data.keys().hasAll([
+          'token',
+          'role',
+          'platform',
+          'channelId',
+          'uid',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'token',
+          'role',
+          'platform',
+          'channelId',
+          'uid',
+          'updatedAt'
+        ]) &&
+        data.token == tokenId &&
+        data.role in ['admin', 'client'] &&
+        data.platform in ['android', 'ios', 'web'] &&
+        data.channelId == 'high_importance_channel' &&
+        (data.uid == null || isValidId(data.uid)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBroadcastNotificationDoc(data) {
+      return data.keys().hasAll([
+          'title',
+          'body',
+          'targetAudience',
+          'targetRoute',
+          'channelId',
+          'deliveryStatus',
+          'sentCount',
+          'failureCount',
+          'createdByUid',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title',
+          'body',
+          'targetAudience',
+          'targetRoute',
+          'channelId',
+          'deliveryStatus',
+          'sentCount',
+          'failureCount',
+          'createdByUid',
+          'createdAt',
+          'processedAt',
+          'lastError'
+        ]) &&
+        data.title is string &&
+        data.title.size() >= 2 &&
+        data.title.size() <= 120 &&
+        data.body is string &&
+        data.body.size() >= 2 &&
+        data.body.size() <= 600 &&
+        data.targetAudience in ['all', 'client', 'admin'] &&
+        data.targetRoute in [
+          'home',
+          'app-usage',
+          'games',
+          'chat',
+          'more',
+          'settings',
+          'profile',
+          'usage-analytics',
+          'voucher-vault',
+          'admin'
+        ] &&
+        data.channelId == 'high_importance_channel' &&
+        data.deliveryStatus in ['queued', 'sent', 'partial', 'failed'] &&
+        data.sentCount is int &&
+        data.sentCount >= 0 &&
+        data.sentCount <= 1000000 &&
+        data.failureCount is int &&
+        data.failureCount >= 0 &&
+        data.failureCount <= 1000000 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    match /device_tokens/{tokenId} {
+      allow get: if isValidFcmTokenId(tokenId) && isOtaAdminClaim();
+      allow list: if isOtaAdminClaim();
+
+      allow create: if isValidFcmTokenId(tokenId) &&
+        isValidDeviceTokenDoc(incoming(), tokenId) &&
+        incoming().updatedAt == request.time && (
+          isOtaAdminClaim() ||
+          (
+            incoming().role == 'client' && (
+              (isSignedIn() && incoming().uid == request.auth.uid) ||
+              (!isSignedIn() && incoming().uid == null)
+            )
+          )
+        );
+
+      allow update: if isValidFcmTokenId(tokenId) &&
+        isValidDeviceTokenDoc(incoming(), tokenId) &&
+        incoming().token == existing().token &&
+        incoming().updatedAt == request.time && (
+          isOtaAdminClaim() ||
+          (
+            existing().role == 'client' &&
+            incoming().role == 'client' &&
+            (existing().uid == null || (isSignedIn() && existing().uid == request.auth.uid)) &&
+            ((isSignedIn() && incoming().uid == request.auth.uid) || (!isSignedIn() && incoming().uid == null))
+          )
+        );
+
+      allow delete: if isValidFcmTokenId(tokenId) && isOtaAdminClaim();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isOtaAdminClaim();
+      allow list: if isOtaAdminClaim();
+
+      allow create: if isValidId(notificationId) &&
+        isOtaAdminClaim() &&
+        isValidBroadcastNotificationDoc(incoming()) &&
+        incoming().deliveryStatus == 'queued' &&
+        incoming().sentCount == 0 &&
+        incoming().failureCount == 0 &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      // Only Cloud Functions Admin SDK transitions deliveryStatus/sentCount/failureCount
+      allow update: if false;
+
+      allow delete: if isValidId(notificationId) && isOtaAdminClaim();
+    }
+
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

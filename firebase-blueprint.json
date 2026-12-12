@@ -1,0 +1,2261 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered NITRO 5G-NET hotspot account profile with strict Yemen Mobile phone and uniqueness constraints.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "full_name": {
+          "type": "string",
+          "description": "Unique full display name of the registered user.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address for Firebase Auth and password reset.",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "description": "Normalized 9-digit Yemen Mobile phone number starting with 77.",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^77[0-9]{7}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "User authorization role."
+        },
+        "is_deleted": {
+          "type": "boolean",
+          "description": "Admin-controlled flag triggering automatic client Auth deletion and sign-out."
+        },
+        "remaining_game_attempts": {
+          "type": "integer",
+          "description": "Remaining luck games attempts tracked per subscriber account."
+        },
+        "last_reward_claim_id": {
+          "type": "string",
+          "description": "Latest mandatory ad reward claim ID paired atomically with remaining_game_attempts increment.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "last_wheel_spin_id": {
+          "type": "string",
+          "description": "Latest server-verified Luck Wheel spin ID paired atomically with remaining_game_attempts decrement.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "last_card_grant_id": {
+          "type": "string",
+          "description": "Latest first-login card grant hash paired atomically with remaining_game_attempts cumulative addition.",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "avatar_data": {
+          "type": "string",
+          "description": "Compressed profile avatar data URL or NITRO Avatar Studio configuration payload.",
+          "maxLength": 12000
+        },
+        "device_hash": {
+          "type": "string",
+          "description": "Privacy-preserving SHA-256 device fingerprint hash used for anti-multi-account protection.",
+          "maxLength": 64
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-enforced creation timestamp."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-enforced last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "full_name",
+        "email",
+        "phone",
+        "role",
+        "is_deleted",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "DailyUsageRecord": {
+      "title": "DailyUsageRecord",
+      "description": "Aggregated daily MikroTik hotspot usage synced for Admin telemetry monitoring.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "voucher_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "bytes_used": {
+          "type": "number"
+        },
+        "seconds_used": {
+          "type": "number"
+        },
+        "remain_bytes": {
+          "type": "number"
+        },
+        "time_left_seconds": {
+          "type": "number"
+        },
+        "mac": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "date",
+        "voucher_code",
+        "bytes_used",
+        "seconds_used",
+        "remain_bytes",
+        "time_left_seconds",
+        "mac",
+        "updated_at"
+      ]
+    },
+    "VaultVoucherRecord": {
+      "title": "VaultVoucherRecord",
+      "description": "Saved hotspot or WIN gift voucher stored inside a subscriber's private voucher vault.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voucher_code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[0-9a-zA-Z_\\-]+$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["CONNECTED", "GIFT_WIN", "MANUAL"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "SAVED", "EXHAUSTED"]
+        },
+        "is_gift": {
+          "type": "boolean"
+        },
+        "speed_profile": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "remain_bytes": {
+          "type": "number"
+        },
+        "time_left": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "saved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "voucher_code",
+        "source",
+        "status",
+        "is_gift",
+        "speed_profile",
+        "remain_bytes",
+        "time_left",
+        "notes",
+        "saved_at",
+        "updated_at"
+      ]
+    },
+    "GameWinnerRecord": {
+      "title": "GameWinnerRecord",
+      "description": "Luck games win log stored in Firestore for Admin tracking and subscriber prize history.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "user_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "user_phone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "source_voucher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "source_profile": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "free_voucher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "game_type": {
+          "type": "string",
+          "enum": ["WHEEL", "ARROW"]
+        },
+        "won_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "user_name",
+        "user_phone",
+        "source_voucher",
+        "source_profile",
+        "free_voucher",
+        "game_type",
+        "won_at"
+      ]
+    },
+    "SupportChatThread": {
+      "title": "SupportChatThread",
+      "description": "Parent support chat conversation thread keyed by subscriber UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "user_name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "user_phone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "last_message": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "unread_by_admin": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "uid",
+        "user_name",
+        "user_phone",
+        "last_message",
+        "updated_at",
+        "unread_by_admin"
+      ]
+    },
+    "SupportChatMessage": {
+      "title": "SupportChatMessage",
+      "description": "Real-time support message inside chats/{uid}/messages.",
+      "type": "object",
+      "properties": {
+        "sender_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "is_admin": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sender_id",
+        "is_admin",
+        "text",
+        "timestamp"
+      ]
+    },
+    "PublicWinnerEntry": {
+      "title": "PublicWinnerEntry",
+      "description": "PII-free public leaderboard entry displaying recent Luck Games winners' account names (capped at 10).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "account_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "game_type": {
+          "type": "string",
+          "enum": ["WHEEL", "ARROW"]
+        },
+        "prize_profile": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "won_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "account_name",
+        "game_type",
+        "prize_profile",
+        "won_at"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator grant document keyed by UID for the MT admin operator.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "tag": {
+          "type": "string",
+          "enum": ["MT"]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "created_at"]
+    },
+    "ConnectionCheck": {
+      "title": "ConnectionCheck",
+      "description": "Read-only diagnostic document used on startup to verify live Firestore connectivity.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "required": ["status"]
+    },
+    "SyncRelayEvent": {
+      "title": "SyncRelayEvent",
+      "description": "Ephemeral Firestore relay message transporting incremental delta events between MT Master DB and subscriber devices until locally acknowledged and deleted.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientDeviceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "CUSTOMER_UPSERT",
+            "VOUCHER_LOGIN_RECORDED",
+            "DAILY_USAGE_DELTA",
+            "WHEEL_WIN",
+            "PRIZE_ASSIGNMENT",
+            "SUPPORT_MESSAGE",
+            "SUPPORT_READ_RECEIPT",
+            "TOMBSTONE",
+            "WINNER_TOMBSTONE",
+            "ATTEMPTS_ADJUSTED",
+            "SYNC_RESET_EPOCH"
+          ]
+        },
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "sequenceNumber": {
+          "type": "integer"
+        },
+        "resetEpoch": {
+          "type": "integer"
+        },
+        "payload": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32768
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["SENT_TO_RELAY", "RECEIVED_BY_TARGET", "ACK_SAVED"]
+        },
+        "acknowledgedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "acknowledgedByUid": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "eventId",
+        "senderUid",
+        "senderDeviceId",
+        "recipientUid",
+        "recipientDeviceId",
+        "eventType",
+        "entityId",
+        "schemaVersion",
+        "sequenceNumber",
+        "resetEpoch",
+        "payload",
+        "createdAt",
+        "expiresAt",
+        "deliveryStatus"
+      ]
+    },
+    "SyncResetMeta": {
+      "title": "SyncResetMeta",
+      "description": "Global MT reset epoch marker preventing stale pre-reset client payloads from re-ingesting into the master DB.",
+      "type": "object",
+      "properties": {
+        "epoch": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["epoch", "updatedAt", "updatedByUid"]
+    },
+    "AdCampaign": {
+      "title": "AdCampaign",
+      "description": "Admin-managed advertisement record storing Cloud Storage media metadata, placement, independent durations, priority order, and mandatory reward attempts.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "ad_type": {
+          "type": "string",
+          "enum": ["TEXT", "IMAGE", "VIDEO"]
+        },
+        "text_content": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "media_url": {
+          "type": "string",
+          "maxLength": 750000,
+          "description": "Cloud Storage download URL or validated compressed inline data:image/*;base64 URL fallback for IMAGE ads."
+        },
+        "storage_path": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "mime_type": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "file_size_bytes": {
+          "type": "integer"
+        },
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "is_archived": {
+          "type": "boolean"
+        },
+        "requirement_mode": {
+          "type": "string",
+          "enum": ["MANDATORY", "OPTIONAL"]
+        },
+        "reward_attempts": {
+          "type": "integer"
+        },
+        "max_daily_claims_per_user": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "Maximum times per UTC day a single user can view and claim attempts from this mandatory ad (0 for optional)."
+        },
+        "show_in_wheel": {
+          "type": "boolean"
+        },
+        "show_in_overlay": {
+          "type": "boolean"
+        },
+        "wheel_duration_seconds": {
+          "type": "integer"
+        },
+        "overlay_duration_seconds": {
+          "type": "integer"
+        },
+        "priority_order": {
+          "type": "integer"
+        },
+        "created_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "ad_type",
+        "text_content",
+        "media_url",
+        "storage_path",
+        "mime_type",
+        "file_size_bytes",
+        "is_enabled",
+        "is_archived",
+        "requirement_mode",
+        "reward_attempts",
+        "show_in_wheel",
+        "show_in_overlay",
+        "wheel_duration_seconds",
+        "overlay_duration_seconds",
+        "priority_order",
+        "created_by_uid",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "AdDailyStat": {
+      "title": "AdDailyStat",
+      "description": "Aggregated per-day per-ad views, network download bytes, skips, and granted attempts.",
+      "type": "object",
+      "properties": {
+        "stat_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date_ymd": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "ad_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ad_title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ad_type": {
+          "type": "string",
+          "enum": ["TEXT", "IMAGE", "VIDEO"]
+        },
+        "views_count": { "type": "integer" },
+        "completed_views": { "type": "integer" },
+        "skipped_views": { "type": "integer" },
+        "actual_download_count": { "type": "integer" },
+        "downloaded_bytes": { "type": "integer" },
+        "attempts_granted": { "type": "integer" },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "stat_id",
+        "date_ymd",
+        "ad_id",
+        "ad_title",
+        "ad_type",
+        "views_count",
+        "completed_views",
+        "skipped_views",
+        "actual_download_count",
+        "downloaded_bytes",
+        "attempts_granted",
+        "updated_at"
+      ]
+    },
+    "AdRewardClaim": {
+      "title": "AdRewardClaim",
+      "description": "Immutable single-use idempotency receipt preventing replay or double-granting of mandatory ad attempts.",
+      "type": "object",
+      "properties": {
+        "claim_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ad_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date_ymd": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "daily_cap_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voucher_hash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "masked_voucher": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "placement": {
+          "type": "string",
+          "enum": ["WHEEL", "OVERLAY"]
+        },
+        "granted_attempts": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["CLAIMED"]
+        },
+        "watched_seconds": { "type": "integer" },
+        "required_seconds": { "type": "integer" },
+        "media_completed": { "type": "boolean" },
+        "claimed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "claim_id",
+        "uid",
+        "ad_id",
+        "date_ymd",
+        "daily_cap_id",
+        "voucher_hash",
+        "session_id",
+        "placement",
+        "granted_attempts",
+        "status",
+        "watched_seconds",
+        "required_seconds",
+        "media_completed",
+        "claimed_at"
+      ]
+    },
+    "AdWatchSession": {
+      "title": "AdWatchSession",
+      "description": "Server-timed ad watch session created at watch start with request.time and transitioned atomically to COMPLETED after minimum duration elapses.",
+      "type": "object",
+      "properties": {
+        "session_doc_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ad_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "placement": {
+          "type": "string",
+          "enum": ["WHEEL", "OVERLAY"]
+        },
+        "voucher_hash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "masked_voucher": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "date_ymd": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "required_seconds": { "type": "integer" },
+        "min_verify_seconds": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["STARTED", "COMPLETED"]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "session_doc_id",
+        "uid",
+        "ad_id",
+        "session_id",
+        "placement",
+        "voucher_hash",
+        "masked_voucher",
+        "date_ymd",
+        "required_seconds",
+        "min_verify_seconds",
+        "status",
+        "started_at"
+      ]
+    },
+    "AdRewardDailyCap": {
+      "title": "AdRewardDailyCap",
+      "description": "Atomic per-user per-card per-day (Asia/Aden) per-ad claim quota ledger enforcing max_daily_claims_per_user.",
+      "type": "object",
+      "properties": {
+        "cap_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ad_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date_ymd": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "voucher_hash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "masked_voucher": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "claims_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "max_daily_claims": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "last_claim_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "cap_id",
+        "uid",
+        "ad_id",
+        "date_ymd",
+        "voucher_hash",
+        "claims_count",
+        "max_daily_claims",
+        "last_claim_id",
+        "updated_at"
+      ]
+    },
+    "UniquenessIndex": {
+      "title": "UniquenessIndex",
+      "description": "Privacy-preserving SHA-256 uniqueness reservation record for normalized full_name and phone without exposing PII.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["NAME", "PHONE"]
+        },
+        "hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["kind", "hash", "uid", "updated_at"]
+    },
+    "WheelGovernanceConfig": {
+      "title": "WheelGovernanceConfig",
+      "description": "Admin-managed Luck Wheel card tier initial attempts table and prize win probability rules.",
+      "type": "object",
+      "properties": {
+        "setting_id": {
+          "type": "string",
+          "enum": ["wheel_governance"]
+        },
+        "config_json": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32000
+        },
+        "total_win_probability": {
+          "type": "number"
+        },
+        "odds_mode": {
+          "type": "string",
+          "enum": ["CUSTOM", "UNIFIED"]
+        },
+        "updated_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "setting_id",
+        "config_json",
+        "total_win_probability",
+        "odds_mode",
+        "updated_by_uid",
+        "updated_at"
+      ]
+    },
+    "PortalMediaConfig": {
+      "title": "PortalMediaConfig",
+      "description": "Admin-managed cloud portal slider images and companion Android APK download links.",
+      "type": "object",
+      "properties": {
+        "setting_id": {
+          "type": "string",
+          "enum": ["portal_media"]
+        },
+        "apps_json": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16000
+        },
+        "slider_images_json": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 280000
+        },
+        "slider_visible": {
+          "type": "boolean"
+        },
+        "updated_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "setting_id",
+        "apps_json",
+        "slider_images_json",
+        "slider_visible",
+        "updated_by_uid",
+        "updated_at"
+      ]
+    },
+    "PortalContentConfig": {
+      "title": "PortalContentConfig",
+      "description": "Admin-managed live overrides for dropdown menu sections (card packages/prices, offers, sales points, network info, contacts, and notes).",
+      "type": "object",
+      "properties": {
+        "setting_id": {
+          "type": "string",
+          "enum": ["portal_content"]
+        },
+        "content_json": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60000
+        },
+        "packages_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "sales_points_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        },
+        "notes_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "updated_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "setting_id",
+        "content_json",
+        "packages_count",
+        "sales_points_count",
+        "notes_count",
+        "updated_by_uid",
+        "updated_at"
+      ]
+    },
+    "WheelSpinReceipt": {
+      "title": "WheelSpinReceipt",
+      "description": "Immutable server-determined Luck Wheel RNG outcome receipt paired with atomic attempt deduction.",
+      "type": "object",
+      "properties": {
+        "spin_doc_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spin_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voucher_hash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "is_winner": { "type": "boolean" },
+        "prize_profile": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "spin_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "spin_doc_id",
+        "spin_id",
+        "uid",
+        "voucher_hash",
+        "is_winner",
+        "prize_profile",
+        "spin_at"
+      ]
+    },
+    "CardFirstLoginGrant": {
+      "title": "CardFirstLoginGrant",
+      "description": "One-time-per-card global receipt granting tier-configured Luck Wheel attempts cumulatively on first MikroTik login.",
+      "type": "object",
+      "properties": {
+        "voucher_hash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "masked_voucher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tier_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "tier_label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "granted_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "granted_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "voucher_hash",
+        "masked_voucher",
+        "uid",
+        "tier_id",
+        "tier_label",
+        "granted_attempts",
+        "granted_at"
+      ]
+    },
+    "WinnerTombstoneRecord": {
+      "title": "WinnerTombstoneRecord",
+      "description": "Durable admin-only deletion tombstone preventing deleted game winners from resurrecting across devices or legacy migrations.",
+      "type": "object",
+      "properties": {
+        "win_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deleted_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deleted_at_millis": {
+          "type": "integer"
+        }
+      },
+      "required": ["win_id", "deleted_by_uid", "deleted_at"]
+    },
+    "AdminPreferences": {
+      "title": "AdminPreferences",
+      "description": "Per-admin Control Hub pinned bottom dock shortcut preferences synced across devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pinned_sections": {
+          "type": "array",
+          "description": "Up to 3 ordered Control Hub section IDs pinned as quick-access bottom dock favorites."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "pinned_sections", "updated_at"]
+    },
+    "WeeklyTopConsumerArchive": {
+      "title": "WeeklyTopConsumerArchive",
+      "description": "Immutable finalized weekly Top 10 internet consumers leaderboard and automatic weekly winner archive keyed by Saturday Asia/Aden weekId (yyyy-MM-dd).",
+      "type": "object",
+      "properties": {
+        "week_id": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "start_ymd": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "end_ymd": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "start_at_millis": {
+          "type": "integer"
+        },
+        "end_at_millis": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["FINALIZED"]
+        },
+        "finalized_at_millis": {
+          "type": "integer"
+        },
+        "total_weekly_bytes": {
+          "type": "integer"
+        },
+        "total_weekly_dl_bytes": {
+          "type": "integer"
+        },
+        "total_weekly_ul_bytes": {
+          "type": "integer"
+        },
+        "has_separate_dl_ul": {
+          "type": "boolean"
+        },
+        "active_consumers_count": {
+          "type": "integer"
+        },
+        "is_joint_tie": {
+          "type": "boolean"
+        },
+        "winner_uids": {
+          "type": "array"
+        },
+        "correction_count": {
+          "type": "integer"
+        },
+        "snapshot_json": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160000
+        },
+        "updated_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "week_id",
+        "start_ymd",
+        "end_ymd",
+        "start_at_millis",
+        "end_at_millis",
+        "status",
+        "finalized_at_millis",
+        "total_weekly_bytes",
+        "total_weekly_dl_bytes",
+        "total_weekly_ul_bytes",
+        "has_separate_dl_ul",
+        "active_consumers_count",
+        "is_joint_tie",
+        "winner_uids",
+        "correction_count",
+        "snapshot_json",
+        "updated_by_uid",
+        "updated_at"
+      ]
+    },
+    "WeeklyWinnerShowcase": {
+      "title": "WeeklyWinnerShowcase",
+      "description": "PII-free public Home screen weekly winner banner payload controlled by MT Admin show/hide toggle.",
+      "type": "object",
+      "properties": {
+        "setting_id": { "type": "string", "enum": ["weekly_winner_showcase"] },
+        "is_visible": { "type": "boolean" },
+        "week_id": { "type": "string", "maxLength": 10 },
+        "start_ymd": { "type": "string", "maxLength": 10 },
+        "end_ymd": { "type": "string", "maxLength": 10 },
+        "is_joint_tie": { "type": "boolean" },
+        "winners_json": { "type": "string", "minLength": 2, "maxLength": 4000 },
+        "updated_by_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "setting_id",
+        "is_visible",
+        "week_id",
+        "start_ymd",
+        "end_ymd",
+        "is_joint_tie",
+        "winners_json",
+        "updated_by_uid",
+        "updated_at"
+      ]
+    },
+    "WeeklyWinnerRewardConfig": {
+      "title": "WeeklyWinnerRewardConfig",
+      "description": "MT Admin-only automatic weekly winner prize code dispatch toggle and message template.",
+      "type": "object",
+      "properties": {
+        "setting_id": { "type": "string", "enum": ["weekly_winner_reward_config"] },
+        "auto_send_enabled": { "type": "boolean" },
+        "gift_label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message_template": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "updated_by_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "setting_id",
+        "auto_send_enabled",
+        "gift_label",
+        "message_template",
+        "updated_by_uid",
+        "updated_at"
+      ]
+    },
+    "WeeklyPrizeCode": {
+      "title": "WeeklyPrizeCode",
+      "description": "MT Admin-only FIFO prize code inventory dedicated to Weekly Top Consumer winners.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "code_hash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" },
+        "masked_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "label": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["AVAILABLE", "SENT", "DISABLED"] },
+        "assigned_week_id": { "type": "string", "maxLength": 10 },
+        "assigned_winner_uid": { "type": "string", "maxLength": 128 },
+        "assigned_winner_name": { "type": "string", "maxLength": 120 },
+        "sent_at_millis": { "type": "integer" },
+        "created_at_millis": { "type": "integer" },
+        "created_by_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "code",
+        "code_hash",
+        "masked_code",
+        "label",
+        "status",
+        "assigned_week_id",
+        "assigned_winner_uid",
+        "assigned_winner_name",
+        "sent_at_millis",
+        "created_at_millis",
+        "created_by_uid",
+        "updated_at"
+      ]
+    },
+    "WeeklyWinnerDelivery": {
+      "title": "WeeklyWinnerDelivery",
+      "description": "Idempotent per-week per-winner prize delivery receipt readable strictly by the winning subscriber and MT Admin.",
+      "type": "object",
+      "properties": {
+        "delivery_id": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "week_id": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "start_ymd": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "end_ymd": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "winner_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "winner_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "prize_code": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "masked_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "gift_label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sent_at_millis": { "type": "integer" },
+        "sent_by_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "acknowledged_at_millis": { "type": "integer" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "delivery_id",
+        "week_id",
+        "start_ymd",
+        "end_ymd",
+        "winner_uid",
+        "winner_name",
+        "prize_code",
+        "masked_code",
+        "gift_label",
+        "sent_at_millis",
+        "sent_by_uid",
+        "acknowledged_at_millis",
+        "updated_at"
+      ]
+    },
+    "NitroCardRound": {
+      "title": "NitroCardRound",
+      "description": "Immutable 6-card batch for NITRO SCRATCH CARDS with AES-256-GCM server-sealed outcomes.",
+      "type": "object",
+      "properties": {
+        "round_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED"] },
+        "total_cards": { "type": "integer", "minimum": 6, "maximum": 6 },
+        "revealed_count": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "card_ids_json": { "type": "string", "maxLength": 2048 },
+        "revealed_card_ids_json": { "type": "string", "maxLength": 2048 },
+        "sealed_outcomes_cipher": { "type": "string", "maxLength": 8192 },
+        "created_at_millis": { "type": "integer" },
+        "completed_at_millis": { "type": ["integer", "null"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "round_id",
+        "uid",
+        "status",
+        "total_cards",
+        "revealed_count",
+        "card_ids_json",
+        "revealed_card_ids_json",
+        "sealed_outcomes_cipher",
+        "created_at_millis",
+        "completed_at_millis",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "NitroCardRecord": {
+      "title": "NitroCardRecord",
+      "description": "Auditable per-card reveal record linked to round, customer, attempt deduction, and prize outcome.",
+      "type": "object",
+      "properties": {
+        "card_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "card_index": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "round_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "created_at_millis": { "type": "integer" },
+        "revealed_at_millis": { "type": "integer" },
+        "outcome": { "type": "string", "enum": ["WIN", "LOSS", "PENDING_STOCK"] },
+        "is_winner": { "type": "boolean" },
+        "prize_id": { "type": ["string", "null"], "maxLength": 120 },
+        "prize_profile": { "type": ["string", "null"], "maxLength": 120 },
+        "prize_code": { "type": ["string", "null"], "maxLength": 64 },
+        "masked_prize_code": { "type": ["string", "null"], "maxLength": 64 },
+        "attempt_consumed": { "type": "boolean" },
+        "reveal_request_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "status_message_ar": { "type": "string", "maxLength": 300 },
+        "revealed_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "card_id",
+        "card_index",
+        "round_id",
+        "uid",
+        "created_at_millis",
+        "revealed_at_millis",
+        "outcome",
+        "is_winner",
+        "prize_id",
+        "prize_profile",
+        "prize_code",
+        "masked_prize_code",
+        "attempt_consumed",
+        "reveal_request_id",
+        "status_message_ar",
+        "revealed_at"
+      ]
+    },
+    "NitroPrizeBackorder": {
+      "title": "NitroPrizeBackorder",
+      "description": "Out-of-stock winning card backorder fulfilled automatically (FIFO) upon Admin restock.",
+      "type": "object",
+      "properties": {
+        "backorder_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "card_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "round_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "user_name": { "type": "string", "maxLength": 120 },
+        "user_phone": { "type": "string", "maxLength": 32 },
+        "prize_profile": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["PENDING_STOCK", "FULFILLED"] },
+        "created_at_millis": { "type": "integer" },
+        "fulfilled_at_millis": { "type": ["integer", "null"] },
+        "fulfilled_prize_id": { "type": ["string", "null"], "maxLength": 120 },
+        "fulfilled_masked_code": { "type": ["string", "null"], "maxLength": 64 },
+        "customer_notified_at_millis": { "type": ["integer", "null"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "backorder_id",
+        "card_id",
+        "round_id",
+        "uid",
+        "user_name",
+        "user_phone",
+        "prize_profile",
+        "status",
+        "created_at_millis",
+        "fulfilled_at_millis",
+        "fulfilled_prize_id",
+        "fulfilled_masked_code",
+        "customer_notified_at_millis",
+        "created_at"
+      ]
+    },
+    "UserMyPrize": {
+      "title": "UserMyPrize",
+      "description": "Customer's My Prizes (Gift Box / صندوق الهدايا) inbox record storing fulfilled real prize codes with non-destructive soft-delete support.",
+      "type": "object",
+      "properties": {
+        "prize_delivery_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "card_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "round_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "prize_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "prize_profile": { "type": "string", "maxLength": 120 },
+        "prize_code": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "masked_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "source_game": { "type": "string", "enum": ["NITRO_CARDS", "WHEEL"] },
+        "status": { "type": "string", "enum": ["DELIVERED", "ACKNOWLEDGED", "REDEEMED"] },
+        "awarded_at_millis": { "type": "integer" },
+        "delivered_at_millis": { "type": "integer" },
+        "acknowledged_at_millis": { "type": ["integer", "null"] },
+        "fulfilled_from_backorder": { "type": "boolean" },
+        "hidden_by_customer": { "type": "boolean" },
+        "hidden_at_millis": { "type": ["integer", "null"] },
+        "delivered_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "prize_delivery_id",
+        "uid",
+        "card_id",
+        "round_id",
+        "prize_id",
+        "prize_profile",
+        "prize_code",
+        "masked_code",
+        "source_game",
+        "status",
+        "awarded_at_millis",
+        "delivered_at_millis",
+        "acknowledged_at_millis",
+        "fulfilled_from_backorder",
+        "delivered_at"
+      ]
+    },
+    "AdminStockAlert": {
+      "title": "AdminStockAlert",
+      "description": "Admin stock-out alert generated automatically when a winning card encounters empty prize stock.",
+      "type": "object",
+      "properties": {
+        "alert_id": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["PRIZE_STOCK_DEPLETED"] },
+        "severity": { "type": "string", "enum": ["HIGH", "CRITICAL"] },
+        "triggered_by_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "triggered_by_card_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "triggered_by_round_id": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "pending_backorders_count": { "type": "integer", "minimum": 1 },
+        "message_ar": { "type": "string", "maxLength": 400 },
+        "created_at_millis": { "type": "integer" },
+        "resolved_at_millis": { "type": ["integer", "null"] },
+        "resolved": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "alert_id",
+        "type",
+        "severity",
+        "triggered_by_uid",
+        "triggered_by_card_id",
+        "triggered_by_round_id",
+        "pending_backorders_count",
+        "message_ar",
+        "created_at_millis",
+        "resolved_at_millis",
+        "resolved",
+        "created_at"
+      ]
+    },
+    "DeviceRegistry": {
+      "title": "DeviceRegistry",
+      "description": "Non-PII device fingerprint registry enforcing single active account per device while cleanly releasing devices upon permanent customer deletion.",
+      "type": "object",
+      "properties": {
+        "device_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "active_uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "RELEASED"]
+        },
+        "welcome_gift_claimed": {
+          "type": "boolean"
+        },
+        "last_deleted_uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "device_hash",
+        "active_uid",
+        "status",
+        "welcome_gift_claimed",
+        "last_deleted_uid",
+        "updated_at"
+      ]
+    },
+    "WelcomePrizePoolItem": {
+      "title": "WelcomePrizePoolItem",
+      "description": "Isolated Admin-stocked prize pool exclusively for automatic New User Welcome Gifts delivered via Support Chat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "masked_code": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "code_hash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" },
+        "prize_profile": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["AVAILABLE", "DELIVERED", "DISABLED"] },
+        "assigned_to_uid": { "type": "string", "maxLength": 128 },
+        "assigned_to_name": { "type": "string", "maxLength": 120 },
+        "created_by_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "created_at_millis": { "type": "integer" },
+        "delivered_at_millis": { "type": "integer" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "code",
+        "masked_code",
+        "code_hash",
+        "prize_profile",
+        "status",
+        "assigned_to_uid",
+        "assigned_to_name",
+        "created_by_uid",
+        "created_at_millis",
+        "delivered_at_millis",
+        "updated_at"
+      ]
+    },
+    "WelcomePrizeDelivery": {
+      "title": "WelcomePrizeDelivery",
+      "description": "Immutable per-UID receipt guaranteeing each newly registered account receives at most one automatic welcome gift support message.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "prize_pool_id": { "type": "string", "maxLength": 128 },
+        "masked_code": { "type": "string", "maxLength": 64 },
+        "prize_profile": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["DELIVERED", "OUT_OF_STOCK", "SKIPPED_ALREADY_CLAIMED"] },
+        "device_hash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" },
+        "delivered_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "prize_pool_id",
+        "masked_code",
+        "prize_profile",
+        "status",
+        "device_hash",
+        "delivered_at"
+      ]
+    },
+    "OtaUpdateRecord": {
+      "title": "OtaUpdateRecord",
+      "description": "Mandatory OTA release candidate or published deployment record with monotonic deploymentVersion separated from native Android versionCode.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deploymentVersion": {
+          "type": "integer"
+        },
+        "versionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "zipUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2048
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "minNativeVersionCode": {
+          "type": "integer"
+        },
+        "apkUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2048
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "mandatory": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "published", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "rejectedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "rollbackFromId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rollbackFromDeploymentVersion": {
+          "type": "integer"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "id",
+        "deploymentVersion",
+        "versionName",
+        "zipUrl",
+        "sha256",
+        "minNativeVersionCode",
+        "comment",
+        "mandatory",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActiveOtaUpdateConfig": {
+      "title": "ActiveOtaUpdateConfig",
+      "description": "Single authoritative live OTA release pointer read by clients at config/active_update with monotonic high-water mark.",
+      "type": "object",
+      "properties": {
+        "activeUpdateId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deploymentVersion": {
+          "type": "integer"
+        },
+        "highestDeploymentVersion": {
+          "type": "integer"
+        },
+        "versionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "zipUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2048
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "minNativeVersionCode": {
+          "type": "integer"
+        },
+        "apkUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2048
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "mandatory": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "rollbackFromId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rollbackFromDeploymentVersion": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "activeUpdateId",
+        "deploymentVersion",
+        "highestDeploymentVersion",
+        "versionName",
+        "zipUrl",
+        "sha256",
+        "minNativeVersionCode",
+        "comment",
+        "mandatory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeviceToken": {
+      "title": "DeviceToken",
+      "description": "FCM push notification registration token stored per device for background/killed Android & iOS push delivery.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 512
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "client"]
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "ios", "web"]
+        },
+        "channelId": {
+          "type": "string",
+          "enum": ["high_importance_channel"]
+        },
+        "uid": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["token", "role", "platform", "channelId", "uid", "updatedAt"]
+    },
+    "PushNotificationBroadcast": {
+      "title": "PushNotificationBroadcast",
+      "description": "Admin-created push notification broadcast record picked up by Firebase Cloud Functions to dispatch high-priority FCM messages.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "targetAudience": {
+          "type": "string",
+          "enum": ["all", "client", "admin"]
+        },
+        "targetRoute": {
+          "type": "string",
+          "enum": [
+            "home",
+            "app-usage",
+            "games",
+            "chat",
+            "more",
+            "settings",
+            "profile",
+            "usage-analytics",
+            "voucher-vault",
+            "admin"
+          ]
+        },
+        "channelId": {
+          "type": "string",
+          "enum": ["high_importance_channel"]
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["queued", "sent", "partial", "failed"]
+        },
+        "sentCount": {
+          "type": "integer"
+        },
+        "failureCount": {
+          "type": "integer"
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "processedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastError": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "targetAudience",
+        "targetRoute",
+        "channelId",
+        "deliveryStatus",
+        "sentCount",
+        "failureCount",
+        "createdByUid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Stores registered user profiles indexed by Firebase Auth UID."
+    },
+    "/users/{userId}/daily_usage/{dateId}": {
+      "schema": {
+        "$ref": "#/entities/DailyUsageRecord"
+      },
+      "description": "Legacy per-day MikroTik hotspot byte and time consumption (kept for safe read migration)."
+    },
+    "/users/{userId}/vouchers/{voucherId}": {
+      "schema": {
+        "$ref": "#/entities/VaultVoucherRecord"
+      },
+      "description": "Legacy subscriber voucher vault (kept for safe read migration)."
+    },
+    "/game_winners/{winnerId}": {
+      "schema": {
+        "$ref": "#/entities/GameWinnerRecord"
+      },
+      "description": "Legacy Luck Games audit log (kept for safe read migration)."
+    },
+    "/public_winners/{winnerId}": {
+      "schema": {
+        "$ref": "#/entities/PublicWinnerEntry"
+      },
+      "description": "PII-free public feed of the last 10 Luck Games winners displaying only account names and game/prize labels."
+    },
+    "/chats/{userId}": {
+      "schema": {
+        "$ref": "#/entities/SupportChatThread"
+      },
+      "description": "Legacy customer-to-Admin support thread summary document (kept for safe read migration)."
+    },
+    "/chats/{userId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/SupportChatMessage"
+      },
+      "description": "Legacy real-time support chat messages (kept for safe read migration)."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Stores administrator UIDs for zero-trust Firestore role lookups."
+    },
+    "/admin_preferences/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminPreferences"
+      },
+      "description": "Stores up to 3 pinned favorite Control Hub bottom dock shortcuts per verified Admin UID."
+    },
+    "/sync_relay/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/SyncRelayEvent"
+      },
+      "description": "Temporary ephemeral relay transport deleted automatically upon receiver ACK and local commit (TTL on expiresAt)."
+    },
+    "/sync_meta/{metaId}": {
+      "schema": {
+        "$ref": "#/entities/SyncResetMeta"
+      },
+      "description": "MT global database reset epoch barrier preventing stale client re-sync."
+    },
+    "/ads/{adId}": {
+      "schema": {
+        "$ref": "#/entities/AdCampaign"
+      },
+      "description": "Admin-managed ad campaigns targeting Luck Wheel or floating app overlay."
+    },
+    "/ad_daily_stats/{statId}": {
+      "schema": {
+        "$ref": "#/entities/AdDailyStat"
+      },
+      "description": "Aggregated daily-per-ad impressions, completed/skipped views, transfer bytes, and granted attempts."
+    },
+    "/ad_reward_claims/{claimId}": {
+      "schema": {
+        "$ref": "#/entities/AdRewardClaim"
+      },
+      "description": "Immutable idempotent receipts guaranteeing a mandatory ad viewing session grants attempts at most once."
+    },
+    "/ad_watch_sessions/{sessionDocId}": {
+      "schema": {
+        "$ref": "#/entities/AdWatchSession"
+      },
+      "description": "Server-timed ad watch sessions verifying elapsed foreground duration before atomic reward claims."
+    },
+    "/ad_reward_daily_caps/{capId}": {
+      "schema": {
+        "$ref": "#/entities/AdRewardDailyCap"
+      },
+      "description": "Per-user per-card per-day (Asia/Aden) per-ad atomic claim quota ledger enforcing daily mandatory ad limits."
+    },
+    "/uniqueness_index/{indexId}": {
+      "schema": {
+        "$ref": "#/entities/UniquenessIndex"
+      },
+      "description": "Server-checked SHA-256 uniqueness index enforcing unique names and phones without /users list queries."
+    },
+    "/app_settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/WheelGovernanceConfig"
+      },
+      "description": "Admin-managed application governance, media, and dropdown menu content settings (wheel_governance, portal_media, and portal_content)."
+    },
+    "/wheel_spins/{spinDocId}": {
+      "schema": {
+        "$ref": "#/entities/WheelSpinReceipt"
+      },
+      "description": "Immutable server-authoritative Luck Wheel spin outcomes paired atomically with user attempt deductions."
+    },
+    "/card_first_login_grants/{voucherHash}": {
+      "schema": {
+        "$ref": "#/entities/CardFirstLoginGrant"
+      },
+      "description": "One-time per-card MikroTik login attempt grant ledger preventing duplicate attempt grants across logins/devices."
+    },
+    "/winner_tombstones/{winId}": {
+      "schema": {
+        "$ref": "#/entities/WinnerTombstoneRecord"
+      },
+      "description": "Admin-only deletion tombstones preventing deleted wheel winners from reappearing after sync, restore, or login."
+    },
+    "/weekly_top_consumers/{weekId}": {
+      "schema": {
+        "$ref": "#/entities/WeeklyTopConsumerArchive"
+      },
+      "description": "Admin-only immutable finalized weekly Top 10 internet consumers and automatic weekly winners archive synced across MT devices."
+    },
+    "/weekly_prize_codes/{codeId}": {
+      "schema": {
+        "$ref": "#/entities/WeeklyPrizeCode"
+      },
+      "description": "MT Admin-only prize code box dedicated to Weekly Winner automatic and manual prize delivery."
+    },
+    "/weekly_winner_deliveries/{deliveryId}": {
+      "schema": {
+        "$ref": "#/entities/WeeklyWinnerDelivery"
+      },
+      "description": "Idempotent weekly winner prize delivery records keyed by weekId__winnerUid, readable only by the winning subscriber and MT Admin."
+    },
+    "/nitro_card_rounds/{roundDocId}": {
+      "schema": {
+        "$ref": "#/entities/NitroCardRound"
+      },
+      "description": "Immutable 6-card scratch batches for NITRO SCRATCH CARDS keyed by {uid}_{roundId} with AES-256-GCM server-sealed outcomes."
+    },
+    "/nitro_card_records/{cardId}": {
+      "schema": {
+        "$ref": "#/entities/NitroCardRecord"
+      },
+      "description": "Auditable per-card reveal records paired atomically with single-attempt deduction."
+    },
+    "/nitro_prize_backorders/{cardId}": {
+      "schema": {
+        "$ref": "#/entities/NitroPrizeBackorder"
+      },
+      "description": "Pending out-of-stock prize backorders fulfilled automatically (FIFO) on Admin restock."
+    },
+    "/user_my_prizes/{prizeDeliveryId}": {
+      "schema": {
+        "$ref": "#/entities/UserMyPrize"
+      },
+      "description": "Customer My Prizes inbox containing real delivered prize codes."
+    },
+    "/admin_alerts/{alertId}": {
+      "schema": {
+        "$ref": "#/entities/AdminStockAlert"
+      },
+      "description": "Admin stock-out notifications triggered when prize inventory runs empty."
+    },
+    "/device_registry/{deviceHash}": {
+      "schema": {
+        "$ref": "#/entities/DeviceRegistry"
+      },
+      "description": "Non-PII device fingerprint registry blocking duplicate active accounts while releasing devices on permanent customer deletion."
+    },
+    "/welcome_prize_pool/{codeId}": {
+      "schema": {
+        "$ref": "#/entities/WelcomePrizePoolItem"
+      },
+      "description": "Isolated Admin-stocked pool of New User Welcome Gift codes strictly separated from game prizes."
+    },
+    "/welcome_prize_deliveries/{uid}": {
+      "schema": {
+        "$ref": "#/entities/WelcomePrizeDelivery"
+      },
+      "description": "Immutable idempotent welcome gift delivery receipts keyed by subscriber UID."
+    },
+    "/app_updates/{updateId}": {
+      "schema": {
+        "$ref": "#/entities/OtaUpdateRecord"
+      },
+      "description": "Historical and pending OTA deployment records managed by verified MT Admin with atomic publishing and monotonic rollback."
+    },
+    "/config/active_update": {
+      "schema": {
+        "$ref": "#/entities/ActiveOtaUpdateConfig"
+      },
+      "description": "Live public OTA release pointer checked by clients for mandatory web-bundle or native APK updates."
+    },
+    "/device_tokens/{tokenId}": {
+      "schema": {
+        "$ref": "#/entities/DeviceToken"
+      },
+      "description": "FCM device tokens with role (admin/client) and high_importance_channel metadata for background/killed Android notifications."
+    },
+    "/notifications/{notificationId}": {
+      "schema": {
+        "$ref": "#/entities/PushNotificationBroadcast"
+      },
+      "description": "Admin-queued broadcast push notifications dispatched by Firebase Cloud Functions via high-priority FCM."
+    },
+    "/test/connection": {
+      "schema": {
+        "$ref": "#/entities/ConnectionCheck"
+      },
+      "description": "Startup Firestore server reachability check document."
+    }
+  }
+}

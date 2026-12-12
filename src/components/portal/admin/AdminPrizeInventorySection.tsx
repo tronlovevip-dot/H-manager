@@ -1,0 +1,855 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CheckSquare,
+  Gamepad2,
+  KeyRound,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Trash2,
+  UploadCloud,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import type {
+  PrizeDeleteSummary,
+  PrizePoolCategory,
+  PrizeVoucherRecord,
+  PrizeVoucherStatus,
+} from '../../../types/nitroFeatures';
+import { hashPrizeCodeSha256 } from '../../../services/localNitroDb';
+import {
+  buildBulkPrizeImportPreview,
+  canTransitionPrizeStatus,
+  computeDeterministicCodeFingerprint,
+  prizeStatusArabicLabel,
+  summarizePrizeDeletionTargets,
+  type BulkPrizeImportPreview,
+} from '../../../utils/adminHubLogic';
+import {
+  DEFAULT_GAME_PRIZE_PROFILE,
+  DEFAULT_WELCOME_PRIZE_PROFILE,
+  countAvailableByPrizeCategory,
+  defaultProfileForPrizeCategory,
+  normalizePrizeCategory,
+  prizeCategoryArabicLabel,
+} from '../../../utils/welcomeGiftAndDeviceGuardLogic';
+
+interface AdminPrizeInventorySectionProps {
+  prizes: PrizeVoucherRecord[];
+  onBulkAddPrizes: (
+    validCodes: string[],
+    prizeProfile: string,
+    prizeCategory: PrizePoolCategory
+  ) => Promise<void>;
+  onUpdatePrizeStatus: (
+    id: string,
+    nextStatus: PrizeVoucherStatus
+  ) => Promise<void>;
+  onDeletePrizes?: (ids: string[]) => Promise<void>;
+}
+
+const INVENTORY_STATUS_BADGE: Record<PrizeVoucherStatus, string> = {
+  AVAILABLE:
+    'bg-emerald-500/14 dark:bg-emerald-500/18 border-emerald-500/40 dark:border-emerald-400/45 text-emerald-700 dark:text-emerald-300',
+  RESERVED:
+    'bg-amber-500/14 dark:bg-amber-500/18 border-amber-500/40 dark:border-amber-400/45 text-amber-700 dark:text-amber-200',
+  ASSIGNED:
+    'bg-sky-500/14 dark:bg-[#00E5FF]/16 border-sky-500/40 dark:border-[#00E5FF]/45 text-sky-700 dark:text-[#00E5FF]',
+  DELIVERED:
+    'bg-violet-500/14 dark:bg-[#8B5CF6]/20 border-violet-500/40 dark:border-[#C084FC]/50 text-violet-700 dark:text-[#E9D5FF]',
+  REDEEMED:
+    'bg-slate-500/14 dark:bg-slate-500/20 border-slate-300 dark:border-white/20 text-slate-700 dark:text-slate-300',
+};
+
+export function AdminPrizeInventorySection({
+  prizes,
+  onBulkAddPrizes,
+  onUpdatePrizeStatus,
+  onDeletePrizes,
+}: AdminPrizeInventorySectionProps) {
+  const [selectedPrizeCategory, setSelectedPrizeCategory] =
+    useState<PrizePoolCategory>('GAME_PRIZE');
+  const [rawBulkText, setRawBulkText] = useState('');
+  const [prizeProfile, setPrizeProfile] = useState(DEFAULT_GAME_PRIZE_PROFILE);
+  const [preview, setPreview] = useState<BulkPrizeImportPreview | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<
+    PrizePoolCategory | 'ALL'
+  >('ALL');
+  const [statusFilter, setStatusFilter] = useState<PrizeVoucherStatus | 'ALL'>(
+    'ALL'
+  );
+  const [busy, setBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    summary: PrizeDeleteSummary;
+  } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const knownShaHashes = useMemo(
+    () => new Set(prizes.map((p) => p.codeHash)),
+    [prizes]
+  );
+
+  async function handleBuildPreview() {
+    setFeedback(null);
+    // Compute pre-commit SHA-256 map + synchronous preview without logging plaintext codes
+    const prePreview = buildBulkPrizeImportPreview({
+      rawText: rawBulkText,
+      existingCodeHashes: new Set(),
+      hashSyncFn: computeDeterministicCodeFingerprint,
+    });
+
+    const shaMatches = new Set<string>();
+    for (const code of prePreview.validCodes) {
+      const sha = await hashPrizeCodeSha256(code);
+      if (knownShaHashes.has(sha)) {
+        shaMatches.add(computeDeterministicCodeFingerprint(code));
+      }
+    }
+
+    const finalPreview = buildBulkPrizeImportPreview({
+      rawText: rawBulkText,
+      existingCodeHashes: shaMatches,
+      hashSyncFn: computeDeterministicCodeFingerprint,
+    });
+    setPreview(finalPreview);
+  }
+
+  function handleSelectPrizeCategory(nextCategory: PrizePoolCategory) {
+    setSelectedPrizeCategory(nextCategory);
+    setPrizeProfile((prev) => {
+      const trimmed = prev.trim();
+      if (
+        !trimmed ||
+        trimmed === DEFAULT_GAME_PRIZE_PROFILE ||
+        trimmed === DEFAULT_WELCOME_PRIZE_PROFILE
+      ) {
+        return defaultProfileForPrizeCategory(nextCategory);
+      }
+      return prev;
+    });
+  }
+
+  async function handleCommitImport() {
+    if (!preview || preview.validCodes.length === 0) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await onBulkAddPrizes(
+        preview.validCodes,
+        prizeProfile.trim() ||
+          defaultProfileForPrizeCategory(selectedPrizeCategory),
+        selectedPrizeCategory
+      );
+      setFeedback({
+        type: 'ok',
+        text:
+          selectedPrizeCategory === 'NEW_USER_WELCOME'
+            ? `تم تشفير وإضافة ${preview.validCodes.length} كرت إلى مخزون «جوائز المستخدمين الجدد» ومزامنتها للصرف التلقائي عبر الدعم.`
+            : `تم تشفير وإضافة ${preview.validCodes.length} كرت إلى مخزون «جوائز اللعبة» المحمي.`,
+      });
+      setRawBulkText('');
+      setPreview(null);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'تعذر تشفير وحفظ كروت الجوائز. تأكد من دعم WebCrypto وحاول مجدداً.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const filteredPrizes = useMemo(
+    () =>
+      prizes.filter((p) => {
+        const statusMatch =
+          statusFilter === 'ALL' || p.status === statusFilter;
+        const categoryMatch =
+          categoryFilter === 'ALL' ||
+          normalizePrizeCategory(p.prizeCategory) === categoryFilter;
+        return statusMatch && categoryMatch;
+      }),
+    [prizes, statusFilter, categoryFilter]
+  );
+
+  const poolCounts = useMemo(
+    () => countAvailableByPrizeCategory(prizes),
+    [prizes]
+  );
+
+  const counts = useMemo(
+    () => ({
+      available: poolCounts.totalAvailable,
+      gameAvailable: poolCounts.gameAvailable,
+      welcomeAvailable: poolCounts.welcomeAvailable,
+      assigned: prizes.filter(
+        (p) =>
+          p.status === 'ASSIGNED' ||
+          p.status === 'DELIVERED' ||
+          p.status === 'REDEEMED'
+      ).length,
+      total: prizes.length,
+    }),
+    [prizes, poolCounts]
+  );
+
+  const visibleIds = useMemo(
+    () => filteredPrizes.map((p) => p.id),
+    [filteredPrizes]
+  );
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+  const selectedActiveCount = useMemo(
+    () => prizes.filter((p) => selectedIds.has(p.id)).length,
+    [prizes, selectedIds]
+  );
+
+  function toggleSelectId(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function handleToggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of visibleIds) next.delete(id);
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of visibleIds) next.add(id);
+        return next;
+      });
+    }
+  }
+
+  function requestDeleteIds(ids: string[], title: string) {
+    if (!onDeletePrizes || ids.length === 0) return;
+    const summary = summarizePrizeDeletionTargets(prizes, ids);
+    if (summary.total === 0) return;
+    setPendingDelete({ title, summary });
+  }
+
+  async function handleConfirmDelete() {
+    if (!pendingDelete || !onDeletePrizes) return;
+    setDeleteBusy(true);
+    try {
+      const targetIds = pendingDelete.summary.ids;
+      await onDeletePrizes(targetIds);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of targetIds) next.delete(id);
+        return next;
+      });
+      setFeedback({
+        type: 'ok',
+        text: `تم حذف ${pendingDelete.summary.total} كود جائزة من المخزون بنجاح.`,
+      });
+      setPendingDelete(null);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'تعذر حذف أكواد الجوائز المحددة.',
+      });
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4" data-testid="admin-prize-inventory-section">
+      {/* Bulk Encrypted Import Card */}
+      <section className="rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
+            <div>
+              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                تغذية مخزون كروت الجوائز (مشفّر AES-GCM)
+              </h3>
+              <p className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
+                الصق عشرات أو مئات الكروت (كرت في كل سطر) — تُفحص التكرارات قبل الحفظ وتُحفظ مشفرة محلياً
+              </p>
+            </div>
+          </div>
+          <div className="text-[10.5px] font-mono font-bold text-slate-600 dark:text-[#9CA8C7] shrink-0 tabular-nums">
+            {selectedPrizeCategory === 'NEW_USER_WELCOME'
+              ? `${counts.welcomeAvailable} متاح للجدد`
+              : `${counts.gameAvailable} متاح للعبة`}
+          </div>
+        </div>
+
+        {/* Segmented Pool Selector: Game Prizes vs New Users Welcome Prizes */}
+        <div className="space-y-1.5">
+          <span className="block text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+            وجهة مخزون الكروت
+          </span>
+          <div
+            role="tablist"
+            aria-label="اختيار نوع مخزون الجوائز"
+            data-testid="prize-pool-selector"
+            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedPrizeCategory === 'GAME_PRIZE'}
+              data-testid="prize-pool-btn-game"
+              onClick={() => handleSelectPrizeCategory('GAME_PRIZE')}
+              className={`min-h-[42px] px-3 rounded-lg text-xs font-black inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
+                selectedPrizeCategory === 'GAME_PRIZE'
+                  ? 'bg-sky-600 dark:bg-[#00E5FF]/20 text-white dark:text-[#00E5FF] border border-sky-500/60 dark:border-[#00E5FF]/55 shadow-sm'
+                  : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <Gamepad2 className="w-4 h-4 shrink-0" />
+              <span>جوائز اللعبة</span>
+              <span className="font-mono text-[10.5px] opacity-85 tabular-nums">
+                ({counts.gameAvailable})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedPrizeCategory === 'NEW_USER_WELCOME'}
+              data-testid="prize-pool-btn-welcome"
+              onClick={() => handleSelectPrizeCategory('NEW_USER_WELCOME')}
+              className={`min-h-[42px] px-3 rounded-lg text-xs font-black inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
+                selectedPrizeCategory === 'NEW_USER_WELCOME'
+                  ? 'bg-emerald-600 dark:bg-emerald-500/22 text-white dark:text-emerald-300 border border-emerald-500/60 dark:border-emerald-400/55 shadow-sm'
+                  : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <UserPlus className="w-4 h-4 shrink-0" />
+              <span>جوائز المستخدمين الجدد</span>
+              <span className="font-mono text-[10.5px] opacity-85 tabular-nums">
+                ({counts.welcomeAvailable})
+              </span>
+            </button>
+          </div>
+          <p className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
+            {selectedPrizeCategory === 'NEW_USER_WELCOME'
+              ? 'تُصرف هذه الكروت تلقائياً عبر رسالة الدعم فور تسجيل أي حساب عميل جديد مؤهل (مع حماية معرف الجهاز).'
+              : 'تُصرف هذه الكروت حصراً للفائزين داخل لعبة بطائق نيترو دون التداخل مع مخزون المستخدمين الجدد.'}
+          </p>
+        </div>
+
+        <label className="block space-y-1">
+          <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+            وصف باقة الهدية
+          </span>
+          <input
+            type="text"
+            value={prizeProfile}
+            onChange={(e) => setPrizeProfile(e.target.value)}
+            aria-label="وصف باقة الهدية"
+            className="w-full min-h-[40px] rounded-xl hud-input-chassis px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
+          />
+        </label>
+
+        <label className="block space-y-1">
+          <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+            قائمة أرقام الكروت (سطر لكل كرت)
+          </span>
+          <textarea
+            dir="ltr"
+            value={rawBulkText}
+            onChange={(e) => {
+              setRawBulkText(e.target.value);
+              setPreview(null);
+            }}
+            placeholder={'77410293\n88551122\n99110044'}
+            aria-label="لصق كروت الجوائز"
+            data-testid="bulk-prize-textarea"
+            className="w-full h-32 rounded-xl hud-input-chassis p-3 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!rawBulkText.trim()}
+            onClick={() => void handleBuildPreview()}
+            data-testid="preview-bulk-prizes-btn"
+            className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>معاينة التحقق قبل الحفظ</span>
+          </button>
+
+          {preview && preview.validCodes.length > 0 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleCommitImport()}
+              data-testid="commit-bulk-prizes-btn"
+              className="min-h-[40px] px-4 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <UploadCloud className="w-4 h-4" />
+              <span>
+                {busy
+                  ? 'جاري التشفير والحفظ...'
+                  : `تأكيد التغذية المشفرة (${preview.validCodes.length})`}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {/* Validation Preview Summary */}
+        {preview && (
+          <div
+            data-testid="bulk-prize-preview-box"
+            className="rounded-2xl hud-subpanel border-sky-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-2.5 text-xs"
+          >
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="rounded-xl bg-emerald-500/12 dark:bg-emerald-500/15 border border-emerald-500/35 dark:border-emerald-400/35 p-2">
+                <div className="text-[10px] text-emerald-700 dark:text-emerald-200">جاهزة للإضافة</div>
+                <div className="text-base font-black font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  {preview.validCodes.length}
+                </div>
+              </div>
+              <div className="rounded-xl bg-amber-500/12 dark:bg-amber-500/15 border border-amber-500/35 dark:border-amber-400/35 p-2">
+                <div className="text-[10px] text-amber-700 dark:text-amber-200">مكرر بالدفعة</div>
+                <div className="text-base font-black font-mono text-amber-700 dark:text-amber-200 tabular-nums">
+                  {preview.duplicateInBatch.length}
+                </div>
+              </div>
+              <div className="rounded-xl bg-blue-500/12 dark:bg-[#3B82F6]/15 border border-blue-500/35 dark:border-[#60A5FA]/35 p-2">
+                <div className="text-[10px] text-blue-700 dark:text-[#93C5FD]">موجود مسبقاً</div>
+                <div className="text-base font-black font-mono text-blue-700 dark:text-[#93C5FD] tabular-nums">
+                  {preview.duplicateInInventory.length}
+                </div>
+              </div>
+              <div className="rounded-xl bg-rose-500/12 dark:bg-rose-500/15 border border-rose-500/35 dark:border-rose-400/35 p-2">
+                <div className="text-[10px] text-rose-700 dark:text-rose-200">أسطر مرفوضة</div>
+                <div className="text-base font-black font-mono text-rose-700 dark:text-rose-300 tabular-nums">
+                  {preview.invalidLines.length}
+                </div>
+              </div>
+            </div>
+
+            {preview.invalidLines.length > 0 && (
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-2.5 space-y-1 text-[11px] text-rose-700 dark:text-rose-200">
+                <div className="font-black flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>تفاصيل الأسطر غير الصالحة:</span>
+                </div>
+                {preview.invalidLines.slice(0, 6).map((item) => (
+                  <div key={item.lineNumber} className="font-mono">
+                    سطر {item.lineNumber}: {item.reason}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {feedback && (
+          <div
+            role={feedback.type === 'err' ? 'alert' : 'status'}
+            className={`rounded-xl border px-3 py-2 text-xs font-bold flex items-center gap-2 ${
+              feedback.type === 'err'
+                ? 'bg-rose-500/14 dark:bg-rose-500/16 border-rose-500/40 dark:border-rose-400/40 text-rose-700 dark:text-rose-200'
+                : 'bg-emerald-500/14 dark:bg-emerald-500/15 border-emerald-500/40 dark:border-emerald-400/40 text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            {feedback.type === 'err' ? (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        )}
+      </section>
+
+      {/* Inventory Filter & Table (Masked Codes, Monotonic Lifecycle) */}
+      <section className="rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+            <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+              سجل المخزون المحمي ({filteredPrizes.length} / {counts.total})
+            </h4>
+          </div>
+          <span className="text-[10.5px] font-mono text-slate-600 dark:text-[#9CA8C7] inline-flex items-center gap-1">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
+            <span>مخفي افتراضياً</span>
+          </span>
+        </div>
+
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          {(
+            [
+              { id: 'ALL', label: `كل المخزون (${counts.total})` },
+              { id: 'GAME_PRIZE', label: `جوائز اللعبة (${counts.gameAvailable} متاح)` },
+              {
+                id: 'NEW_USER_WELCOME',
+                label: `جوائز الجدد (${counts.welcomeAvailable} متاح)`,
+              },
+            ] as const
+          ).map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              data-testid={`prize-filter-cat-${cat.id}`}
+              onClick={() => setCategoryFilter(cat.id)}
+              className={`min-h-[34px] px-3 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap cursor-pointer border ${
+                categoryFilter === cat.id
+                  ? 'hud-tab-active border-emerald-500/50 dark:border-emerald-400/50'
+                  : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          {(
+            [
+              'ALL',
+              'AVAILABLE',
+              'RESERVED',
+              'ASSIGNED',
+              'DELIVERED',
+              'REDEEMED',
+            ] as const
+          ).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`min-h-[34px] px-3 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+                statusFilter === st
+                  ? 'hud-tab-active border-sky-500/50 dark:border-[#00E5FF]/50'
+                  : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
+              }`}
+            >
+              {st === 'ALL' ? 'الكل' : prizeStatusArabicLabel(st)}
+            </button>
+          ))}
+        </div>
+
+        {/* Bulk & List Delete Toolbar */}
+        {onDeletePrizes && prizes.length > 0 && (
+          <div
+            data-testid="prize-delete-toolbar"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100/80 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] px-3 py-2"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {filteredPrizes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleToggleSelectAllVisible}
+                  data-testid="select-all-prizes-btn"
+                  className="min-h-[32px] px-2.5 rounded-lg hud-action-tile text-[10.5px] font-extrabold text-slate-700 dark:text-[#E2E8F0] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {allVisibleSelected ? (
+                    <CheckSquare className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+                  ) : (
+                    <Square className="w-3.5 h-3.5 text-slate-500 dark:text-[#9CA8C7]" />
+                  )}
+                  <span>
+                    {allVisibleSelected
+                      ? 'إلغاء تحديد المعروض'
+                      : `تحديد المعروض (${filteredPrizes.length})`}
+                  </span>
+                </button>
+              )}
+
+              {selectedActiveCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    requestDeleteIds(
+                      Array.from(selectedIds),
+                      'حذف أكواد الجوائز المحددة'
+                    )
+                  }
+                  data-testid="delete-selected-prizes-btn"
+                  className="min-h-[32px] px-2.5 rounded-lg bg-rose-500/14 dark:bg-rose-500/20 border border-rose-500/45 dark:border-rose-400/50 text-[10.5px] font-black text-rose-700 dark:text-rose-200 inline-flex items-center gap-1 cursor-pointer tabular-nums"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>حذف المحدد ({selectedActiveCount})</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {filteredPrizes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    requestDeleteIds(
+                      visibleIds,
+                      statusFilter === 'ALL'
+                        ? 'حذف كل قائمة الأكواد المدخلة'
+                        : `حذف قائمة (${prizeStatusArabicLabel(statusFilter)})`
+                    )
+                  }
+                  data-testid="delete-filtered-prize-list-btn"
+                  className="min-h-[32px] px-2.5 rounded-lg hud-action-tile hud-action-tile-danger text-[10.5px] font-black text-rose-700 dark:text-rose-300 inline-flex items-center gap-1 cursor-pointer tabular-nums"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>
+                    {statusFilter === 'ALL'
+                      ? `حذف القائمة بالكامل (${filteredPrizes.length})`
+                      : `حذف القائمة المعروضة (${filteredPrizes.length})`}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {filteredPrizes.length === 0 ? (
+          <div className="rounded-2xl hud-subpanel p-6 text-center text-xs text-slate-600 dark:text-[#9CA8C7]">
+            {categoryFilter === 'NEW_USER_WELCOME'
+              ? 'لا توجد كروت في مخزون جوائز المستخدمين الجدد ضمن هذه الحالة حالياً.'
+              : categoryFilter === 'GAME_PRIZE'
+                ? 'لا توجد كروت في مخزون جوائز اللعبة ضمن هذه الحالة حالياً.'
+                : 'لا توجد كروت جوائز في هذا التصنيف حالياً.'}
+          </div>
+        ) : (
+          <div className="space-y-2 max-h-[360px] overflow-y-auto pe-1">
+            {filteredPrizes.map((item) => {
+              const isSelected = selectedIds.has(item.id);
+              const itemCategory = normalizePrizeCategory(item.prizeCategory);
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`prize-inventory-row-${item.id}`}
+                  data-prize-category={itemCategory}
+                  className={`rounded-xl hud-subpanel p-3 flex flex-wrap items-center justify-between gap-2 ${
+                    isSelected
+                      ? 'border-sky-500/55 dark:border-[#00E5FF]/55 bg-sky-500/[0.06] dark:bg-[#00E5FF]/[0.06]'
+                      : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {onDeletePrizes && (
+                      <button
+                        type="button"
+                        onClick={() => toggleSelectId(item.id)}
+                        aria-label={`تحديد كرت الجائزة ${item.maskedCode}`}
+                        data-testid={`select-prize-${item.id}`}
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-[#9CA8C7] hover:text-sky-600 dark:hover:text-[#00E5FF] cursor-pointer shrink-0"
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+                        ) : (
+                          <Square className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
+
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          dir="ltr"
+                          className="font-mono text-xs sm:text-sm font-black text-slate-900 dark:text-white"
+                        >
+                          {item.maskedCode}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[9.5px] font-black border ${INVENTORY_STATUS_BADGE[item.status]}`}
+                        >
+                          {prizeStatusArabicLabel(item.status)}
+                        </span>
+                        <span
+                          className={`text-[10px] font-extrabold ${
+                            itemCategory === 'NEW_USER_WELCOME'
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-sky-700 dark:text-[#00E5FF]'
+                          }`}
+                        >
+                          · {prizeCategoryArabicLabel(itemCategory)}
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] truncate">
+                        {item.prizeProfile}
+                        {item.assignedToName ? ` · مخصص لـ ${item.assignedToName}` : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {item.status === 'AVAILABLE' &&
+                      canTransitionPrizeStatus('AVAILABLE', 'RESERVED') && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onUpdatePrizeStatus(item.id, 'RESERVED')
+                          }
+                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-amber-700 dark:text-amber-200 cursor-pointer"
+                        >
+                          حجز مؤقت
+                        </button>
+                      )}
+                    {item.status === 'ASSIGNED' &&
+                      canTransitionPrizeStatus('ASSIGNED', 'DELIVERED') && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onUpdatePrizeStatus(item.id, 'DELIVERED')
+                          }
+                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-violet-700 dark:text-[#E9D5FF] cursor-pointer"
+                        >
+                          تأكيد التسليم
+                        </button>
+                      )}
+                    {item.status === 'DELIVERED' &&
+                      canTransitionPrizeStatus('DELIVERED', 'REDEEMED') && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onUpdatePrizeStatus(item.id, 'REDEEMED')
+                          }
+                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                        >
+                          تم التفعيل
+                        </button>
+                      )}
+                    {onDeletePrizes && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          requestDeleteIds(
+                            [item.id],
+                            `حذف كرت الجائزة (${item.maskedCode})`
+                          )
+                        }
+                        aria-label={`حذف كرت الجائزة ${item.maskedCode}`}
+                        data-testid={`delete-prize-${item.id}`}
+                        className="w-7 h-7 rounded-lg hud-action-tile hud-action-tile-danger text-rose-600 dark:text-rose-300 inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Delete Confirmation Modal */}
+      {pendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-prize-delete-title"
+          data-testid="confirm-delete-prizes-dialog"
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-[24px] hud-glass-panel border border-rose-500/45 dark:border-rose-400/45 p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-10 h-10 rounded-xl bg-rose-500/16 dark:bg-rose-500/20 border border-rose-500/45 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </span>
+                <div>
+                  <h4
+                    id="confirm-prize-delete-title"
+                    className="text-sm font-black text-slate-900 dark:text-white"
+                  >
+                    {pendingDelete.title}
+                  </h4>
+                  <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] tabular-nums">
+                    سيتم حذف {pendingDelete.summary.total} كود جائزة من المخزون
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                aria-label="إغلاق نافذة التأكيد"
+                className="w-8 h-8 rounded-lg hud-action-tile text-slate-600 dark:text-[#9CA8C7] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-center text-xs">
+              <div className="rounded-xl hud-subpanel p-2.5">
+                <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">
+                  غير مصروفة (متاح / محجوز)
+                </div>
+                <div className="text-base font-black font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  {pendingDelete.summary.availableOrReserved}
+                </div>
+              </div>
+              <div className="rounded-xl hud-subpanel p-2.5">
+                <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">
+                  مصروفة (مخصصة / مسلّمة)
+                </div>
+                <div className="text-base font-black font-mono text-rose-700 dark:text-rose-300 tabular-nums">
+                  {pendingDelete.summary.distributed}
+                </div>
+              </div>
+            </div>
+
+            {pendingDelete.summary.distributed > 0 && (
+              <div className="rounded-xl bg-rose-500/12 dark:bg-rose-500/16 border border-rose-500/40 dark:border-rose-400/40 px-3 py-2.5 text-[11px] font-bold text-rose-800 dark:text-rose-200 leading-relaxed">
+                تنبيه: يتضمن التحديد {pendingDelete.summary.distributed} كوداً مصروفاً أو مخصصاً لفائزين؛ سيتم حذفها من المخزون مع الإبقاء على سجل الفائزين التاريخي دون كسر.
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => setPendingDelete(null)}
+                data-testid="cancel-delete-prizes-btn"
+                className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-bold text-slate-600 dark:text-[#9CA8C7] cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => void handleConfirmDelete()}
+                data-testid="confirm-delete-prizes-btn"
+                className="min-h-[40px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 tabular-nums"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {deleteBusy
+                    ? 'جاري الحذف...'
+                    : `تأكيد الحذف (${pendingDelete.summary.total})`}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

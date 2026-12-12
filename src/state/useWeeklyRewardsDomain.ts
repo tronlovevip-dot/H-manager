@@ -1,0 +1,607 @@
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import type { User as FirebaseUser } from 'firebase/auth';
+import type {
+  AdCampaign,
+  AdminCustomerRecord,
+  AdminSupportThread,
+  AdminTabSection,
+  CustomerVoucherUsageRecord,
+  DbOperationLogEntry,
+  GameWinnerRecord,
+  PortalSubRoute,
+  PrizeVoucherRecord,
+  UserProfile,
+  WeeklyPrizeCodeRecord,
+  WeeklyTopConsumerArchiveRecord,
+  WeeklyWinnerDeliveryRecord,
+  WeeklyWinnerRewardConfig,
+  WeeklyWinnerShowcaseConfig,
+} from '../types/nitroFeatures';
+import {
+  loadLocalSupportThreads,
+  saveLocalSupportMessage,
+} from '../services/localNitroDb';
+import {
+  loadLocalNotificationLog,
+  loadLocalPinnedSections,
+  loadLocalSectionUnseenCounts,
+  persistLocalNotificationLog,
+  persistLocalSectionUnseenCounts,
+  saveAdminPinnedSections,
+  subscribeAdminPinnedSections,
+} from '../services/adminPreferencesService';
+import {
+  autoFinalizeEndedWeeksIfNeeded,
+  subscribeWeeklyTopConsumerArchives,
+} from '../services/weeklyTopConsumersService';
+import {
+  loadLocalWeeklyWinnerRewardConfig,
+  loadLocalWeeklyWinnerShowcase,
+  saveWeeklyWinnerShowcase,
+  subscribeAdminWeeklyWinnerDeliveries,
+  subscribeUserWeeklyWinnerDeliveries,
+  subscribeWeeklyPrizeCodes,
+  subscribeWeeklyWinnerRewardConfig,
+  subscribeWeeklyWinnerShowcase,
+  executeWeeklyWinnerPrizeDeliveries,
+} from '../services/weeklyWinnerRewardsService';
+import {
+  DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
+  formatWeeklyWinnerCongratsMessage,
+} from '../utils/weeklyWinnerRewardsLogic';
+import {
+  ADMIN_SECTION_META_MAP,
+  MAX_PINNED_ADMIN_SECTIONS,
+  togglePinnedSection,
+} from '../utils/adminControlHubLogic';
+import {
+  appendNotificationLogEntries,
+  clearSectionUnseenCount,
+  createEmptyUnseenCounts,
+  diffAdminSectionActivity,
+  markAllNotificationsRead,
+  markNotificationEntryRead,
+  markSectionNotificationsRead,
+  resetAllAdminUnseenCounts,
+  type AdminNotificationLogEntry,
+  type AdminSectionActivityBaseline,
+  type AdminSectionNotificationItem,
+  type AdminSectionUnseenCounts,
+} from '../utils/adminSectionAlertsLogic';
+
+export interface UseWeeklyRewardsDomainParams {
+  firebaseUser: FirebaseUser | null;
+  userProfile: UserProfile | null;
+  isVerifiedSession: boolean;
+  isCloudAdmin: boolean;
+  localStoreHydrated: boolean;
+  activeRoute: PortalSubRoute;
+  setActiveRoute: Dispatch<SetStateAction<PortalSubRoute>>;
+  adminCustomers: AdminCustomerRecord[];
+  customerVoucherUsages: CustomerVoucherUsageRecord[];
+  gameWinners: GameWinnerRecord[];
+  prizeInventory: PrizeVoucherRecord[];
+  adminThreads: AdminSupportThread[];
+  setAdminThreads: Dispatch<SetStateAction<AdminSupportThread[]>>;
+  adminAds: AdCampaign[];
+  wheelUpdatedAtMillis: number;
+  dropdownUpdatedAtMillis: number;
+  dbOpsLogs: DbOperationLogEntry[];
+  pendingSyncCount: number;
+  weeklyTopConsumerArchives: WeeklyTopConsumerArchiveRecord[];
+  setWeeklyTopConsumerArchives: Dispatch<
+    SetStateAction<WeeklyTopConsumerArchiveRecord[]>
+  >;
+  setTopConsumersLastUpdatedAtMillis: Dispatch<SetStateAction<number>>;
+  onRefreshDbMetrics: () => Promise<void>;
+  onBriefNotice: (msg: string) => void;
+}
+
+export function useWeeklyRewardsDomain({
+  firebaseUser,
+  userProfile,
+  isVerifiedSession,
+  isCloudAdmin,
+  localStoreHydrated,
+  activeRoute,
+  setActiveRoute,
+  adminCustomers,
+  customerVoucherUsages,
+  gameWinners,
+  prizeInventory,
+  adminThreads,
+  setAdminThreads,
+  adminAds,
+  wheelUpdatedAtMillis,
+  dropdownUpdatedAtMillis,
+  dbOpsLogs,
+  pendingSyncCount,
+  weeklyTopConsumerArchives,
+  setWeeklyTopConsumerArchives,
+  setTopConsumersLastUpdatedAtMillis,
+  onRefreshDbMetrics,
+  onBriefNotice,
+}: UseWeeklyRewardsDomainParams) {
+  const [adminSection, setAdminSection] = useState<AdminTabSection>('customers');
+  const [adminHubViewMode, setAdminHubViewMode] = useState<'hub' | 'section'>(
+    'hub'
+  );
+  const [pinnedAdminSections, setPinnedAdminSections] = useState<
+    AdminTabSection[]
+  >([]);
+  const [sectionUnseenCounts, setSectionUnseenCounts] =
+    useState<AdminSectionUnseenCounts>(() => createEmptyUnseenCounts());
+  const [notificationLog, setNotificationLog] = useState<
+    AdminNotificationLogEntry[]
+  >([]);
+  const [activeScreenNotification, setActiveScreenNotification] =
+    useState<AdminSectionNotificationItem | null>(null);
+
+  const [weeklyWinnerShowcase, setWeeklyWinnerShowcase] =
+    useState<WeeklyWinnerShowcaseConfig>(() => loadLocalWeeklyWinnerShowcase());
+  const [weeklyRewardConfig, setWeeklyRewardConfig] =
+    useState<WeeklyWinnerRewardConfig>(() =>
+      loadLocalWeeklyWinnerRewardConfig()
+    );
+  const [weeklyPrizeCodes, setWeeklyPrizeCodes] = useState<
+    WeeklyPrizeCodeRecord[]
+  >([]);
+  const [adminWeeklyDeliveries, setAdminWeeklyDeliveries] = useState<
+    WeeklyWinnerDeliveryRecord[]
+  >([]);
+  const [userWeeklyDeliveries, setUserWeeklyDeliveries] = useState<
+    WeeklyWinnerDeliveryRecord[]
+  >([]);
+
+  const notificationQueueRef = useRef<AdminSectionNotificationItem[]>([]);
+  const adminActivityBaselineRef = useRef<AdminSectionActivityBaseline | null>(
+    null
+  );
+  const adminBootstrapUntilRef = useRef<number>(0);
+  const adminUnseenCountsRef = useRef<AdminSectionUnseenCounts>(
+    sectionUnseenCounts
+  );
+  adminUnseenCountsRef.current = sectionUnseenCounts;
+  const weeklyAutoFinalizeSigRef = useRef<string>('');
+  const weeklyAutoDispatchSigRef = useRef<string>('');
+  const syncedUserDeliveryIdsRef = useRef<Set<string>>(new Set());
+  const onBriefNoticeRef = useRef(onBriefNotice);
+  onBriefNoticeRef.current = onBriefNotice;
+
+  // Public Home Screen Weekly Winner Showcase Subscription
+  useEffect(() => {
+    return subscribeWeeklyWinnerShowcase(setWeeklyWinnerShowcase);
+  }, []);
+
+  // Private Winner Prize Delivery Subscription (verified non-admin subscribers only)
+  useEffect(() => {
+    const uid =
+      isVerifiedSession && !isCloudAdmin ? firebaseUser?.uid ?? null : null;
+    if (!uid) {
+      setUserWeeklyDeliveries([]);
+      return;
+    }
+    return subscribeUserWeeklyWinnerDeliveries(uid, (deliveries) => {
+      setUserWeeklyDeliveries(deliveries);
+      for (const d of deliveries) {
+        if (syncedUserDeliveryIdsRef.current.has(d.deliveryId)) continue;
+        syncedUserDeliveryIdsRef.current.add(d.deliveryId);
+        const msgText = formatWeeklyWinnerCongratsMessage({
+          template: DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
+          winnerName: d.winnerName || userProfile?.fullName || 'مشترك نيترو',
+          prizeCode: d.prizeCode,
+          giftLabel: d.giftLabel,
+          startYmd: d.startYmd,
+          endYmd: d.endYmd,
+        });
+        void saveLocalSupportMessage({
+          threadUid: uid,
+          userName: d.winnerName || userProfile?.fullName || 'مشترك نيترو',
+          userPhone: userProfile?.phone || '',
+          message: {
+            id: `weekly-prize-${d.deliveryId}`,
+            senderId: d.sentByUid || 'mt-admin',
+            isAdmin: true,
+            text: msgText,
+            timestampMillis: d.sentAtMillis || Date.now(),
+            deliveryStatus: 'DELIVERED',
+            syncState: 'SYNCED',
+          },
+          incrementUnreadForAdmin: false,
+        }).then(setAdminThreads);
+      }
+    });
+  }, [
+    isVerifiedSession,
+    isCloudAdmin,
+    firebaseUser?.uid,
+    userProfile?.fullName,
+    userProfile?.phone,
+    setAdminThreads,
+  ]);
+
+  // Weekly Top Consumers Archives & Weekly Prize Rewards Subscriptions (MT Admin only)
+  useEffect(() => {
+    if (!isCloudAdmin || !isVerifiedSession) {
+      return;
+    }
+    const unsubArchives = subscribeWeeklyTopConsumerArchives(
+      true,
+      (mergedArchives) => {
+        setWeeklyTopConsumerArchives(mergedArchives);
+        setTopConsumersLastUpdatedAtMillis(Date.now());
+      }
+    );
+    const unsubRewardCfg = subscribeWeeklyWinnerRewardConfig(
+      true,
+      setWeeklyRewardConfig
+    );
+    const unsubPrizeCodes = subscribeWeeklyPrizeCodes(true, setWeeklyPrizeCodes);
+    const unsubDeliveries = subscribeAdminWeeklyWinnerDeliveries(
+      true,
+      setAdminWeeklyDeliveries
+    );
+    return () => {
+      unsubArchives();
+      unsubRewardCfg();
+      unsubPrizeCodes();
+      unsubDeliveries();
+    };
+  }, [
+    isCloudAdmin,
+    isVerifiedSession,
+    setWeeklyTopConsumerArchives,
+    setTopConsumersLastUpdatedAtMillis,
+  ]);
+
+  // Idempotent auto-finalization of ended weeks + public showcase sync
+  useEffect(() => {
+    if (
+      !isCloudAdmin ||
+      !isVerifiedSession ||
+      !firebaseUser ||
+      !localStoreHydrated
+    ) {
+      return;
+    }
+    const sig = `${adminCustomers.length}|${customerVoucherUsages.length}|${weeklyTopConsumerArchives.length}|${firebaseUser.uid}`;
+    if (weeklyAutoFinalizeSigRef.current === sig) return;
+    weeklyAutoFinalizeSigRef.current = sig;
+
+    let cancelled = false;
+    void autoFinalizeEndedWeeksIfNeeded({
+      customers: adminCustomers,
+      customerVoucherUsages,
+      existingArchives: weeklyTopConsumerArchives,
+      adminUid: firebaseUser.uid,
+    }).then(async (res) => {
+      if (cancelled) return;
+      if (res.newlyFinalizedWeekIds.length > 0) {
+        setWeeklyTopConsumerArchives(res.archives);
+        setTopConsumersLastUpdatedAtMillis(Date.now());
+      }
+      const latestFinalized =
+        [...res.archives]
+          .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
+          .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
+      if (
+        latestFinalized &&
+        weeklyWinnerShowcase.weekId !== latestFinalized.weekId
+      ) {
+        const syncedShowcase = await saveWeeklyWinnerShowcase({
+          latestFinalizedArchive: latestFinalized,
+          isVisible: weeklyWinnerShowcase.isVisible,
+          adminUid: firebaseUser.uid,
+        });
+        if (!cancelled) {
+          setWeeklyWinnerShowcase(syncedShowcase);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isCloudAdmin,
+    isVerifiedSession,
+    firebaseUser,
+    localStoreHydrated,
+    adminCustomers,
+    customerVoucherUsages,
+    weeklyTopConsumerArchives,
+    weeklyWinnerShowcase.weekId,
+    weeklyWinnerShowcase.isVisible,
+    setWeeklyTopConsumerArchives,
+    setTopConsumersLastUpdatedAtMillis,
+  ]);
+
+  // Idempotent automatic weekly prize code delivery when autoSendEnabled is active
+  useEffect(() => {
+    if (
+      !isCloudAdmin ||
+      !isVerifiedSession ||
+      !firebaseUser ||
+      !weeklyRewardConfig.autoSendEnabled
+    ) {
+      return;
+    }
+    const latestFinalized =
+      [...weeklyTopConsumerArchives]
+        .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
+        .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
+    if (!latestFinalized) return;
+
+    const availableCodesCount = weeklyPrizeCodes.filter(
+      (c) => c.status === 'AVAILABLE'
+    ).length;
+    if (availableCodesCount === 0) return;
+
+    const deliveredIds = new Set(
+      adminWeeklyDeliveries.map((d) => d.deliveryId)
+    );
+    const hasPendingWinner = latestFinalized.winners.some(
+      (w) => !deliveredIds.has(`${latestFinalized.weekId}__${w.uid}`)
+    );
+    if (!hasPendingWinner) return;
+
+    const dispatchSig = `${latestFinalized.weekId}|${availableCodesCount}|${adminWeeklyDeliveries.length}`;
+    if (weeklyAutoDispatchSigRef.current === dispatchSig) return;
+    weeklyAutoDispatchSigRef.current = dispatchSig;
+
+    let cancelled = false;
+    void executeWeeklyWinnerPrizeDeliveries({
+      archive: latestFinalized,
+      existingDeliveries: adminWeeklyDeliveries,
+      prizeCodes: weeklyPrizeCodes,
+      rewardConfig: weeklyRewardConfig,
+      customers: adminCustomers,
+      adminUid: firebaseUser.uid,
+    }).then(async (result) => {
+      if (cancelled || result.sentCount === 0) return;
+      setAdminThreads(await loadLocalSupportThreads());
+      onBriefNoticeRef.current(
+        `تم إرسال كود جائزة الفائز الأسبوعي تلقائياً (${result.sentCount}) عبر صندوق الدعم وحساب الفائز.`
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isCloudAdmin,
+    isVerifiedSession,
+    firebaseUser,
+    weeklyRewardConfig,
+    weeklyTopConsumerArchives,
+    weeklyPrizeCodes,
+    adminWeeklyDeliveries,
+    adminCustomers,
+    setAdminThreads,
+  ]);
+
+  // Admin Favorites (Local + Firestore sync) & Unseen Counters + Alert Log bootstrap
+  useEffect(() => {
+    if (!isCloudAdmin || !isVerifiedSession || !firebaseUser) {
+      setPinnedAdminSections([]);
+      setSectionUnseenCounts(createEmptyUnseenCounts());
+      setNotificationLog([]);
+      setActiveScreenNotification(null);
+      notificationQueueRef.current = [];
+      adminActivityBaselineRef.current = null;
+      return;
+    }
+    const uid = firebaseUser.uid;
+    adminBootstrapUntilRef.current = Date.now() + 1800;
+    setPinnedAdminSections(loadLocalPinnedSections(uid));
+    setSectionUnseenCounts(loadLocalSectionUnseenCounts(uid));
+    setNotificationLog(loadLocalNotificationLog(uid));
+    return subscribeAdminPinnedSections(uid, (remotePinned) => {
+      setPinnedAdminSections(remotePinned);
+    });
+  }, [isCloudAdmin, isVerifiedSession, firebaseUser]);
+
+  // Live incoming data detector across all Control Hub sections
+  useEffect(() => {
+    if (
+      !isCloudAdmin ||
+      !isVerifiedSession ||
+      !firebaseUser ||
+      !localStoreHydrated
+    ) {
+      return;
+    }
+    const isAdminSectionVisible =
+      activeRoute === 'admin' && adminHubViewMode === 'section';
+    const visibleSection = isAdminSectionVisible ? adminSection : null;
+    const isWithinSilentBootstrap = Date.now() < adminBootstrapUntilRef.current;
+
+    const diff = diffAdminSectionActivity({
+      prevBaseline: isWithinSilentBootstrap
+        ? null
+        : adminActivityBaselineRef.current,
+      prevUnseenCounts: adminUnseenCountsRef.current,
+      input: {
+        customers: adminCustomers,
+        winners: gameWinners,
+        prizes: prizeInventory,
+        threads: adminThreads,
+        ads: adminAds,
+        wheelUpdatedAtMillis,
+        dropdownUpdatedAtMillis,
+        dbOpsLogs,
+        pendingSyncCount,
+        archivedWeekIds: weeklyTopConsumerArchives.map((a) => a.weekId),
+      },
+      activeSection: visibleSection,
+      isAdminDashboardActive: isAdminSectionVisible,
+    });
+
+    adminActivityBaselineRef.current = diff.nextBaseline;
+    setSectionUnseenCounts(diff.nextUnseenCounts);
+    persistLocalSectionUnseenCounts(firebaseUser.uid, diff.nextUnseenCounts);
+
+    if (diff.notifications.length > 0) {
+      setNotificationLog((prevLog) => {
+        const nextLog = appendNotificationLogEntries(
+          prevLog,
+          diff.notifications
+        );
+        persistLocalNotificationLog(firebaseUser.uid, nextLog);
+        return nextLog;
+      });
+      notificationQueueRef.current.push(...diff.notifications);
+      setActiveScreenNotification((current) => {
+        if (current) return current;
+        return notificationQueueRef.current.shift() ?? null;
+      });
+    }
+  }, [
+    isCloudAdmin,
+    isVerifiedSession,
+    firebaseUser,
+    localStoreHydrated,
+    adminCustomers,
+    gameWinners,
+    prizeInventory,
+    adminThreads,
+    adminAds,
+    wheelUpdatedAtMillis,
+    dropdownUpdatedAtMillis,
+    dbOpsLogs,
+    pendingSyncCount,
+    weeklyTopConsumerArchives,
+    activeRoute,
+    adminHubViewMode,
+    adminSection,
+  ]);
+
+  // Auto-dismiss active screen notification & advance queue
+  useEffect(() => {
+    if (!activeScreenNotification) return;
+    const timer = window.setTimeout(() => {
+      const next = notificationQueueRef.current.shift() ?? null;
+      setActiveScreenNotification(next);
+    }, 5500);
+    return () => window.clearTimeout(timer);
+  }, [activeScreenNotification]);
+
+  function dismissScreenNotification() {
+    const next = notificationQueueRef.current.shift() ?? null;
+    setActiveScreenNotification(next);
+  }
+
+  function openAdminSectionAndClear(section: AdminTabSection) {
+    setAdminSection(section);
+    setAdminHubViewMode('section');
+    setActiveRoute('admin');
+    setSectionUnseenCounts((prev) => {
+      const cleared = clearSectionUnseenCount(prev, section);
+      if (firebaseUser) {
+        persistLocalSectionUnseenCounts(firebaseUser.uid, cleared);
+      }
+      return cleared;
+    });
+    if (section !== 'notifications') {
+      setNotificationLog((prevLog) => {
+        const nextLog = markSectionNotificationsRead(prevLog, section);
+        if (firebaseUser) {
+          persistLocalNotificationLog(firebaseUser.uid, nextLog);
+        }
+        return nextLog;
+      });
+    }
+    notificationQueueRef.current = notificationQueueRef.current.filter(
+      (item) => item.sectionId !== section
+    );
+    setActiveScreenNotification((current) => {
+      if (!current || current.sectionId !== section) return current;
+      return notificationQueueRef.current.shift() ?? null;
+    });
+    if (section === 'database-control') {
+      void onRefreshDbMetrics();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleMarkNotificationRead(entryId: string) {
+    setNotificationLog((prevLog) => {
+      const nextLog = markNotificationEntryRead(prevLog, entryId);
+      if (firebaseUser) {
+        persistLocalNotificationLog(firebaseUser.uid, nextLog);
+      }
+      return nextLog;
+    });
+  }
+
+  function handleMarkAllNotificationsRead() {
+    setNotificationLog((prevLog) => {
+      const nextLog = markAllNotificationsRead(prevLog);
+      if (firebaseUser) {
+        persistLocalNotificationLog(firebaseUser.uid, nextLog);
+      }
+      return nextLog;
+    });
+    onBriefNoticeRef.current('تم تحديد جميع التنبيهات كمقروءة');
+  }
+
+  function handleResetAdminNotifications() {
+    setNotificationLog([]);
+    notificationQueueRef.current = [];
+    setActiveScreenNotification(null);
+    const clearedCounts = resetAllAdminUnseenCounts();
+    setSectionUnseenCounts(clearedCounts);
+    if (firebaseUser) {
+      persistLocalNotificationLog(firebaseUser.uid, []);
+      persistLocalSectionUnseenCounts(firebaseUser.uid, clearedCounts);
+    }
+    onBriefNoticeRef.current('تم تصفير سجل التنبيهات والعدادات بنجاح');
+  }
+
+  function handleTogglePinAdminSection(section: AdminTabSection) {
+    const result = togglePinnedSection(
+      pinnedAdminSections,
+      section,
+      MAX_PINNED_ADMIN_SECTIONS
+    );
+    if (result.action === 'limit-reached') {
+      onBriefNoticeRef.current(
+        `الحد الأقصى ${MAX_PINNED_ADMIN_SECTIONS} اختصارات مفضلة بالقائمة السفلية — أزل قسماً لتثبيت آخر`
+      );
+      return;
+    }
+    setPinnedAdminSections(result.next);
+    const meta = ADMIN_SECTION_META_MAP[section];
+    if (firebaseUser) {
+      void saveAdminPinnedSections(firebaseUser.uid, result.next);
+    }
+    onBriefNoticeRef.current(
+      result.action === 'pinned'
+        ? `تم تثبيت «${meta.shortTitle}» في القائمة السفلية`
+        : `تمت إزالة «${meta.shortTitle}» من القائمة السفلية`
+    );
+  }
+
+  return {
+    adminSection,
+    adminHubViewMode,
+    setAdminHubViewMode,
+    pinnedAdminSections,
+    sectionUnseenCounts,
+    notificationLog,
+    activeScreenNotification,
+    weeklyWinnerShowcase,
+    setWeeklyWinnerShowcase,
+    weeklyRewardConfig,
+    setWeeklyRewardConfig,
+    weeklyPrizeCodes,
+    adminWeeklyDeliveries,
+    userWeeklyDeliveries,
+    setUserWeeklyDeliveries,
+    dismissScreenNotification,
+    openAdminSectionAndClear,
+    handleMarkNotificationRead,
+    handleMarkAllNotificationsRead,
+    handleResetAdminNotifications,
+    handleTogglePinAdminSection,
+  };
+}

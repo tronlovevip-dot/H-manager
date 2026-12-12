@@ -1,0 +1,963 @@
+import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  reauthenticateWithCredential,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updatePassword,
+  updateProfile,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import type {
+  PublicWinnerEntry,
+  UserProfile,
+} from '../types/nitroFeatures';
+import {
+  validateEmail,
+  validateFullName,
+  validatePassword,
+  validateYemenMobile,
+} from '../utils/nitroFeaturesLogic';
+import { validateAvatarDataString } from '../utils/profileAvatarLogic';
+import { isVerifiedMtAdmin, SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
+import { verifyOrBindTrustedAdminDevice } from './localNitroDb';
+import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
+import {
+  DEVICE_REGISTRY_COLLECTION,
+  checkDeviceRegistrationEligibility,
+  claimAndDeliverWelcomeGiftViaSupportChat,
+  getOrCreateStableDeviceHash,
+} from './welcomePrizeAndDeviceService';
+
+const UNIQUENESS_COLLECTION = 'uniqueness_index';
+
+async function sha256Hex(value: string): Promise<string> {
+  const canonical = value.trim().toLowerCase();
+  const encoded = new TextEncoder().encode(canonical);
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  throw new Error('تعذر تهيئة التشفير الآمن للتحقق من التفرد.');
+}
+
+async function buildUniquenessDocId(
+  kind: 'name' | 'phone',
+  normalizedValue: string
+): Promise<{ docId: string; hash: string }> {
+  const hash = await sha256Hex(normalizedValue);
+  return {
+    docId: `${kind}_${hash}`,
+    hash,
+  };
+}
+
+async function getUniquenessDocServer(docId: string) {
+  const ref = doc(db, UNIQUENESS_COLLECTION, docId);
+  try {
+    return await getDocFromServer(ref);
+  } catch {
+    return await getDoc(ref);
+  }
+}
+
+export async function backfillUniquenessIndex(profile: UserProfile): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !profile.uid || user.uid !== profile.uid) {
+    return;
+  }
+  const isMt = profile.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+  if (!isMt && profile.fullName.trim().length >= 2) {
+    try {
+      const { docId, hash } = await buildUniquenessDocId('name', profile.fullName);
+      const ref = doc(db, UNIQUENESS_COLLECTION, docId);
+      const snap = await getUniquenessDocServer(docId);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          kind: 'NAME',
+          hash,
+          uid: profile.uid,
+          updated_at: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Non-fatal background backfill
+    }
+  }
+  if (profile.phone.trim().length === 9 && /^77\d{7}$/.test(profile.phone.trim())) {
+    try {
+      const { docId, hash } = await buildUniquenessDocId('phone', profile.phone);
+      const ref = doc(db, UNIQUENESS_COLLECTION, docId);
+      const snap = await getUniquenessDocServer(docId);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          kind: 'PHONE',
+          hash,
+          uid: profile.uid,
+          updated_at: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Non-fatal background backfill
+    }
+  }
+}
+
+export async function verifyUserIsCloudAdmin(
+  user: FirebaseUser | null
+): Promise<boolean> {
+  if (!user || !user.emailVerified) return false;
+  const emailLower = (user.email ?? '').trim().toLowerCase();
+  if (emailLower !== SUPER_ADMIN_EMAIL) return false;
+
+  let claimsAdmin = false;
+  let claimsRole: string | null = null;
+  let hasAdminDoc = false;
+  try {
+    const tokenResult = await user.getIdTokenResult();
+    claimsAdmin = tokenResult.claims?.admin === true;
+    claimsRole =
+      typeof tokenResult.claims?.role === 'string'
+        ? tokenResult.claims.role
+        : null;
+  } catch {
+    // Ignore token refresh errors and verify Firestore doc fallback
+  }
+
+  try {
+    const adminSnap = await getDoc(doc(db, 'admins', user.uid));
+    hasAdminDoc = adminSnap.exists();
+  } catch {
+    hasAdminDoc = false;
+  }
+
+  // Secure one-time self-bootstrap for the verified Super Admin email (enforced by firestore.rules)
+  if (!hasAdminDoc) {
+    try {
+      await setDoc(doc(db, 'admins', user.uid), {
+        email: emailLower,
+        tag: 'MT',
+        created_at: serverTimestamp(),
+      });
+      hasAdminDoc = true;
+    } catch {
+      // Rules will reject if email is unverified or not the authorized MT email
+    }
+  }
+
+  const cloudPrivileged = Boolean(
+    claimsAdmin === true || claimsRole === 'admin' || hasAdminDoc === true
+  );
+  if (!cloudPrivileged) return false;
+
+  // Keep user profile metadata aligned with MT admin status when /users/{uid} exists
+  try {
+    const userRef = doc(db, 'users', user.uid);
+    const userSnap = await getDoc(userRef);
+    if (userSnap.exists()) {
+      const data = userSnap.data();
+      if (data?.role !== 'admin' || data?.full_name !== 'MT') {
+        await updateDoc(userRef, {
+          role: 'admin',
+          full_name: 'MT',
+          updated_at: serverTimestamp(),
+        });
+      }
+    }
+  } catch {
+    // Non-fatal if user profile sync is deferred
+  }
+
+  const trustedDeviceBound = await verifyOrBindTrustedAdminDevice({
+    uid: user.uid,
+    email: emailLower,
+    cloudPrivileged,
+  });
+
+  return isVerifiedMtAdmin({
+    authState: user.emailVerified ? 'verified' : 'unverified',
+    uid: user.uid,
+    email: emailLower,
+    claimsAdmin,
+    claimsRole,
+    hasAdminDoc,
+    trustedDeviceBound,
+  });
+}
+
+export async function fetchUserProfile(uid: string): Promise<UserProfile | null> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      uid: String(d.uid ?? uid),
+      fullName: String(d.full_name ?? ''),
+      email: String(d.email ?? ''),
+      phone: String(d.phone ?? ''),
+      role: d.role === 'admin' ? 'admin' : 'user',
+      isDeleted: Boolean(d.is_deleted),
+      remainingGameAttempts:
+        typeof d.remaining_game_attempts === 'number'
+          ? d.remaining_game_attempts
+          : 3,
+      avatarData: typeof d.avatar_data === 'string' ? d.avatar_data : '',
+      deviceHash:
+        typeof d.device_hash === 'string' && d.device_hash.trim()
+          ? d.device_hash.trim().toLowerCase()
+          : null,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function registerUserAccount(params: {
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+}): Promise<
+  | { ok: true; uid: string; welcomeGiftDelivered?: boolean }
+  | { ok: false; error: string }
+> {
+  const nameCheck = validateFullName(params.fullName);
+  if (!nameCheck.valid) return { ok: false, error: nameCheck.error ?? 'الاسم غير صالح' };
+
+  const emailCheck = validateEmail(params.email);
+  if (!emailCheck.valid) return { ok: false, error: emailCheck.error ?? 'البريد غير صالح' };
+
+  const phoneCheck = validateYemenMobile(params.phone);
+  if (!phoneCheck.valid) return { ok: false, error: phoneCheck.error ?? 'رقم الهاتف غير صالح' };
+
+  const passCheck = validatePassword(params.password);
+  if (!passCheck.valid) return { ok: false, error: passCheck.error ?? 'كلمة المرور ضعيفة' };
+
+  try {
+    const deviceHash = await getOrCreateStableDeviceHash();
+    const [{ gate, registry }, nameIdx, phoneIdx] = await Promise.all([
+      checkDeviceRegistrationEligibility(deviceHash),
+      buildUniquenessDocId('name', nameCheck.normalized),
+      buildUniquenessDocId('phone', phoneCheck.normalized),
+    ]);
+
+    if (!gate.allowed) {
+      return {
+        ok: false,
+        error:
+          gate.reasonAr ??
+          'يوجد حساب نشط مسجل مسبقاً على هذا الجهاز. لا يُسمح بتعدد الحسابات.',
+      };
+    }
+
+    const [nameSnap, phoneSnap] = await Promise.all([
+      getUniquenessDocServer(nameIdx.docId),
+      getUniquenessDocServer(phoneIdx.docId),
+    ]);
+    if (nameSnap.exists()) {
+      return { ok: false, error: 'الاسم الكامل مسجل مسبقاً لحساب آخر.' };
+    }
+    if (phoneSnap.exists()) {
+      return { ok: false, error: 'رقم يمن موبايل مسجل مسبقاً لحساب آخر.' };
+    }
+
+    const cred = await createUserWithEmailAndPassword(
+      auth,
+      emailCheck.normalized,
+      params.password
+    );
+
+    try {
+      await updateProfile(cred.user, { displayName: nameCheck.normalized });
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'users', cred.user.uid), {
+        uid: cred.user.uid,
+        full_name: nameCheck.normalized,
+        email: emailCheck.normalized,
+        phone: phoneCheck.normalized,
+        avatar_data: '',
+        device_hash: deviceHash,
+        role: 'user',
+        is_deleted: false,
+        remaining_game_attempts: 3,
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp(),
+      });
+      batch.set(doc(db, UNIQUENESS_COLLECTION, nameIdx.docId), {
+        kind: 'NAME',
+        hash: nameIdx.hash,
+        uid: cred.user.uid,
+        updated_at: serverTimestamp(),
+      });
+      batch.set(doc(db, UNIQUENESS_COLLECTION, phoneIdx.docId), {
+        kind: 'PHONE',
+        hash: phoneIdx.hash,
+        uid: cred.user.uid,
+        updated_at: serverTimestamp(),
+      });
+      batch.set(doc(db, DEVICE_REGISTRY_COLLECTION, deviceHash), {
+        device_hash: deviceHash,
+        active_uid: cred.user.uid,
+        status: 'ACTIVE',
+        welcome_gift_claimed: Boolean(registry?.welcomeGiftClaimed),
+        last_deleted_uid: registry?.lastDeletedUid ?? '',
+        updated_at: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (writeErr) {
+      await cred.user.delete().catch(() => signOut(auth));
+      throw writeErr;
+    }
+
+    const giftOutcome = await claimAndDeliverWelcomeGiftViaSupportChat({
+      uid: cred.user.uid,
+      fullName: nameCheck.normalized,
+      phone: phoneCheck.normalized,
+      deviceHash,
+      eligibleForWelcomeGift: gate.eligibleForWelcomeGift,
+    }).catch(() => ({ delivered: false }));
+
+    await sendEmailVerification(cred.user);
+    return {
+      ok: true,
+      uid: cred.user.uid,
+      welcomeGiftDelivered: giftOutcome.delivered,
+    };
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (code === 'auth/email-already-in-use') {
+      return { ok: false, error: 'البريد الإلكتروني مستخدم مسبقاً.' };
+    }
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'تعذر إنشاء الحساب حالياً',
+    };
+  }
+}
+
+export async function loginUserAccount(
+  emailRaw: string,
+  password: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const emailCheck = validateEmail(emailRaw);
+  if (!emailCheck.valid) return { ok: false, error: emailCheck.error ?? 'البريد غير صالح' };
+  if (!password) return { ok: false, error: 'يرجى إدخال كلمة المرور' };
+
+  try {
+    await signInWithEmailAndPassword(auth, emailCheck.normalized, password);
+    return { ok: true };
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return { ok: false, error: 'بيانات الدخول غير صحيحة.' };
+    }
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'تعذر تسجيل الدخول',
+    };
+  }
+}
+
+export function isUserProfileComplete(data: {
+  fullName?: string;
+  email?: string;
+  phone?: string;
+} | null | undefined): boolean {
+  if (!data) return false;
+  const fullName = String(data.fullName ?? '').trim();
+  const email = String(data.email ?? '').trim().toLowerCase();
+  const phone = String(data.phone ?? '').trim();
+  return (
+    fullName.length >= 2 &&
+    /^77\d{7}$/.test(phone) &&
+    email.length >= 5 &&
+    !email.endsWith('@nitro.local')
+  );
+}
+
+export async function loginWithGooglePopup(): Promise<
+  { ok: true; needsProfileCompletion: boolean } | { ok: false; error: string }
+> {
+  try {
+    const provider = new GoogleAuthProvider();
+    const res = await signInWithPopup(auth, provider);
+    const user = res.user;
+    const existing = await getDoc(doc(db, 'users', user.uid));
+    if (!existing.exists()) {
+      return { ok: true, needsProfileCompletion: true };
+    }
+    const d = existing.data();
+    const complete = isUserProfileComplete({
+      fullName: String(d?.full_name ?? ''),
+      email: String(d?.email ?? ''),
+      phone: String(d?.phone ?? ''),
+    });
+    return { ok: true, needsProfileCompletion: !complete };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'تعذر تسجيل الدخول عبر جوجل',
+    };
+  }
+}
+
+export async function completeGoogleUserProfile(params: {
+  fullName: string;
+  email: string;
+  phone: string;
+}): Promise<{ ok: true; profile: UserProfile } | { ok: false; error: string }> {
+  const user = auth.currentUser;
+  if (!user) {
+    return { ok: false, error: 'يجب تسجيل الدخول عبر جوجل أولاً.' };
+  }
+
+  const nameCheck = validateFullName(params.fullName);
+  if (!nameCheck.valid) {
+    return { ok: false, error: nameCheck.error ?? 'الاسم غير صالح' };
+  }
+
+  const phoneCheck = validateYemenMobile(params.phone);
+  if (!phoneCheck.valid) {
+    return { ok: false, error: phoneCheck.error ?? 'رقم الهاتف غير صالح' };
+  }
+
+  const emailCheck = validateEmail(params.email || user.email || '');
+  if (!emailCheck.valid) {
+    return { ok: false, error: emailCheck.error ?? 'يرجى إدخال بريد إلكتروني حقيقي وصالح.' };
+  }
+  if (emailCheck.normalized.endsWith('@nitro.local')) {
+    return { ok: false, error: 'يرجى إدخال بريد إلكتروني حقيقي وليس بريداً مؤقتاً.' };
+  }
+
+  try {
+    const userRef = doc(db, 'users', user.uid);
+    const existingSnap = await getDoc(userRef);
+    const existingData = existingSnap.exists() ? existingSnap.data() : null;
+    const isMt =
+      emailCheck.normalized === SUPER_ADMIN_EMAIL ||
+      String(user.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+    const targetName = isMt ? 'MT' : nameCheck.normalized;
+
+    const [nameIdx, phoneIdx] = await Promise.all([
+      buildUniquenessDocId('name', targetName),
+      buildUniquenessDocId('phone', phoneCheck.normalized),
+    ]);
+
+    if (!isMt) {
+      const dupNameSnap = await getUniquenessDocServer(nameIdx.docId);
+      if (dupNameSnap.exists() && dupNameSnap.data()?.uid !== user.uid) {
+        return { ok: false, error: 'الاسم الكامل مسجل مسبقاً لحساب آخر.' };
+      }
+    }
+
+    const dupPhoneSnap = await getUniquenessDocServer(phoneIdx.docId);
+    if (dupPhoneSnap.exists() && dupPhoneSnap.data()?.uid !== user.uid) {
+      return { ok: false, error: 'رقم الهاتف مسجل مسبقاً لحساب آخر.' };
+    }
+
+    const isNewGoogleAccount = !existingSnap.exists();
+    const deviceHash = await getOrCreateStableDeviceHash();
+    const { gate: deviceGate, registry: deviceRegistry } =
+      isNewGoogleAccount && !isMt
+        ? await checkDeviceRegistrationEligibility(deviceHash, user.uid)
+        : {
+            gate: { allowed: true, isMultiAccount: false, reasonAr: '' },
+            registry: null,
+          };
+
+    if (isNewGoogleAccount && !isMt && !deviceGate.allowed) {
+      return {
+        ok: false,
+        error:
+          deviceGate.reasonAr ||
+          'هذا الجهاز مرتبط بالفعل بحساب مشترك نشط. لا يُسمح بإنشاء حسابات متعددة من نفس الجهاز.',
+      };
+    }
+
+    await updateProfile(user, { displayName: targetName });
+
+    const batch = writeBatch(db);
+    if (isNewGoogleAccount) {
+      batch.set(userRef, {
+        uid: user.uid,
+        full_name: targetName,
+        email: emailCheck.normalized,
+        phone: phoneCheck.normalized,
+        avatar_data: '',
+        role: 'user',
+        is_deleted: false,
+        remaining_game_attempts: 3,
+        device_hash: deviceHash,
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp(),
+      });
+      if (!isMt) {
+        batch.set(doc(db, 'device_registry', deviceHash), {
+          device_hash: deviceHash,
+          active_uid: user.uid,
+          status: 'ACTIVE',
+          welcome_gift_claimed: Boolean(deviceRegistry?.welcomeGiftClaimed),
+          last_deleted_uid: deviceRegistry?.lastDeletedUid ?? '',
+          updated_at: serverTimestamp(),
+        });
+      }
+    } else {
+      const prevName = String(existingData?.full_name ?? '').trim();
+      const prevPhone = String(existingData?.phone ?? '').trim();
+      batch.update(userRef, {
+        full_name: targetName,
+        phone: phoneCheck.normalized,
+        updated_at: serverTimestamp(),
+      });
+      if (!isMt && prevName) {
+        const prevNameIdx = await buildUniquenessDocId('name', prevName);
+        if (prevNameIdx.docId !== nameIdx.docId) {
+          const oldNameSnap = await getUniquenessDocServer(prevNameIdx.docId);
+          if (oldNameSnap.exists() && oldNameSnap.data()?.uid === user.uid) {
+            batch.delete(doc(db, UNIQUENESS_COLLECTION, prevNameIdx.docId));
+          }
+        }
+      }
+      if (prevPhone && /^77\d{7}$/.test(prevPhone)) {
+        const prevPhoneIdx = await buildUniquenessDocId('phone', prevPhone);
+        if (prevPhoneIdx.docId !== phoneIdx.docId) {
+          const oldPhoneSnap = await getUniquenessDocServer(prevPhoneIdx.docId);
+          if (oldPhoneSnap.exists() && oldPhoneSnap.data()?.uid === user.uid) {
+            batch.delete(doc(db, UNIQUENESS_COLLECTION, prevPhoneIdx.docId));
+          }
+        }
+      }
+    }
+
+    if (!isMt) {
+      batch.set(doc(db, UNIQUENESS_COLLECTION, nameIdx.docId), {
+        kind: 'NAME',
+        hash: nameIdx.hash,
+        uid: user.uid,
+        updated_at: serverTimestamp(),
+      });
+    }
+    batch.set(doc(db, UNIQUENESS_COLLECTION, phoneIdx.docId), {
+      kind: 'PHONE',
+      hash: phoneIdx.hash,
+      uid: user.uid,
+      updated_at: serverTimestamp(),
+    });
+
+    await batch.commit();
+
+    if (isNewGoogleAccount && !isMt) {
+      try {
+        await claimAndDeliverWelcomeGiftViaSupportChat({
+          uid: user.uid,
+          fullName: targetName,
+          phone: phoneCheck.normalized,
+          deviceHash,
+          eligibleForWelcomeGift: !deviceRegistry?.welcomeGiftClaimed,
+        });
+      } catch {
+        // Non-fatal: registration already succeeded
+      }
+    }
+
+    const persistedEmail =
+      existingSnap.exists() && typeof existingData?.email === 'string' && existingData.email.trim()
+        ? existingData.email.trim()
+        : emailCheck.normalized;
+
+    return {
+      ok: true,
+      profile: {
+        uid: user.uid,
+        fullName: targetName,
+        email: persistedEmail,
+        phone: phoneCheck.normalized,
+        role: existingData?.role === 'admin' ? 'admin' : 'user',
+        isDeleted: false,
+        remainingGameAttempts:
+          typeof existingData?.remaining_game_attempts === 'number'
+            ? existingData.remaining_game_attempts
+            : 3,
+        avatarData:
+          typeof existingData?.avatar_data === 'string' ? existingData.avatar_data : '',
+        deviceHash,
+      },
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'تعذر حفظ بيانات الحساب الحقيقية',
+    };
+  }
+}
+
+export async function checkCurrentEmailVerification(): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user) return false;
+  await reload(user);
+  const refreshed = auth.currentUser;
+  if (refreshed?.emailVerified) {
+    await refreshed.getIdToken(true).catch(() => undefined);
+    return true;
+  }
+  return false;
+}
+
+export async function resendCurrentVerificationEmail(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('لا يوجد مستخدم مسجل حالياً');
+  await sendEmailVerification(user);
+}
+
+export async function sendPasswordReset(emailRaw: string): Promise<void> {
+  const emailCheck = validateEmail(emailRaw);
+  if (!emailCheck.valid) {
+    throw new Error(emailCheck.error ?? 'صيغة البريد غير صحيحة');
+  }
+  await sendPasswordResetEmail(auth, emailCheck.normalized);
+}
+
+export async function logoutAccount(): Promise<void> {
+  await signOut(auth);
+}
+
+export async function updateUserProfileDetails(params: {
+  uid: string;
+  fullName: string;
+  phone: string;
+  avatarData?: string | null;
+}): Promise<
+  | { ok: true; fullName: string; phone: string; avatarData: string }
+  | { ok: false; error: string }
+> {
+  const nameCheck = validateFullName(params.fullName);
+  if (!nameCheck.valid) {
+    return { ok: false, error: nameCheck.error ?? 'الاسم غير صالح' };
+  }
+
+  const phoneCheck = validateYemenMobile(params.phone);
+  if (!phoneCheck.valid) {
+    return { ok: false, error: phoneCheck.error ?? 'رقم الهاتف غير صالح' };
+  }
+
+  const avatarCheck = validateAvatarDataString(params.avatarData);
+  if (!avatarCheck.valid) {
+    return { ok: false, error: avatarCheck.error ?? 'صورة الحساب غير صالحة' };
+  }
+
+  const path = `users/${params.uid}`;
+  try {
+    const userRef = doc(db, 'users', params.uid);
+    const currentSnap = await getDoc(userRef);
+    const currentData = currentSnap.exists() ? currentSnap.data() : null;
+    const isMt =
+      ((currentData?.email as string | undefined) || auth.currentUser?.email || '')
+        .trim()
+        .toLowerCase() === SUPER_ADMIN_EMAIL;
+
+    const targetName = isMt ? 'MT' : nameCheck.normalized;
+    const [nameIdx, phoneIdx] = await Promise.all([
+      buildUniquenessDocId('name', targetName),
+      buildUniquenessDocId('phone', phoneCheck.normalized),
+    ]);
+
+    if (!isMt) {
+      const dupNameSnap = await getUniquenessDocServer(nameIdx.docId);
+      if (dupNameSnap.exists() && dupNameSnap.data()?.uid !== params.uid) {
+        return { ok: false, error: 'اسم المستخدم مسجل مسبقاً لحساب آخر.' };
+      }
+    }
+
+    const dupPhoneSnap = await getUniquenessDocServer(phoneIdx.docId);
+    if (dupPhoneSnap.exists() && dupPhoneSnap.data()?.uid !== params.uid) {
+      return { ok: false, error: 'رقم الهاتف مسجل مسبقاً لحساب آخر.' };
+    }
+
+    const currentUser = auth.currentUser;
+    if (currentUser && currentUser.uid === params.uid) {
+      await updateProfile(currentUser, { displayName: targetName });
+    }
+
+    const prevName = String(currentData?.full_name ?? '').trim();
+    const prevPhone = String(currentData?.phone ?? '').trim();
+    const batch = writeBatch(db);
+
+    batch.update(userRef, {
+      full_name: targetName,
+      phone: phoneCheck.normalized,
+      avatar_data: avatarCheck.normalized,
+      updated_at: serverTimestamp(),
+    });
+
+    if (!isMt) {
+      if (prevName) {
+        const prevNameIdx = await buildUniquenessDocId('name', prevName);
+        if (prevNameIdx.docId !== nameIdx.docId) {
+          const oldNameSnap = await getUniquenessDocServer(prevNameIdx.docId);
+          if (oldNameSnap.exists() && oldNameSnap.data()?.uid === params.uid) {
+            batch.delete(doc(db, UNIQUENESS_COLLECTION, prevNameIdx.docId));
+          }
+        }
+      }
+      batch.set(doc(db, UNIQUENESS_COLLECTION, nameIdx.docId), {
+        kind: 'NAME',
+        hash: nameIdx.hash,
+        uid: params.uid,
+        updated_at: serverTimestamp(),
+      });
+    }
+
+    if (prevPhone && /^77\d{7}$/.test(prevPhone)) {
+      const prevPhoneIdx = await buildUniquenessDocId('phone', prevPhone);
+      if (prevPhoneIdx.docId !== phoneIdx.docId) {
+        const oldPhoneSnap = await getUniquenessDocServer(prevPhoneIdx.docId);
+        if (oldPhoneSnap.exists() && oldPhoneSnap.data()?.uid === params.uid) {
+          batch.delete(doc(db, UNIQUENESS_COLLECTION, prevPhoneIdx.docId));
+        }
+      }
+    }
+    batch.set(doc(db, UNIQUENESS_COLLECTION, phoneIdx.docId), {
+      kind: 'PHONE',
+      hash: phoneIdx.hash,
+      uid: params.uid,
+      updated_at: serverTimestamp(),
+    });
+
+    await batch.commit();
+
+    return {
+      ok: true,
+      fullName: targetName,
+      phone: phoneCheck.normalized,
+      avatarData: avatarCheck.normalized,
+    };
+  } catch (err: unknown) {
+    try {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    } catch {
+      // Fall through to clean Arabic user-facing message
+    }
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'تعذر تحديث بيانات الحساب، حاول مرة أخرى.',
+    };
+  }
+}
+
+export async function changeUserPassword(params: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    return { ok: false, error: 'يجب تسجيل الدخول أولاً لتغيير كلمة السر.' };
+  }
+
+  const hasPasswordProvider = user.providerData.some(
+    (p) => p.providerId === 'password'
+  );
+  if (!hasPasswordProvider) {
+    return {
+      ok: false,
+      error:
+        'هذا الحساب مرتبط بتسجيل دخول Google. استخدم خيار إعادة تعيين كلمة السر عبر البريد الإلكتروني.',
+    };
+  }
+
+  if (!params.currentPassword) {
+    return { ok: false, error: 'يرجى إدخال كلمة السر الحالية للتحقق.' };
+  }
+
+  const passCheck = validatePassword(params.newPassword);
+  if (!passCheck.valid) {
+    return { ok: false, error: passCheck.error ?? 'كلمة السر الجديدة غير صالحة.' };
+  }
+
+  if (params.currentPassword === params.newPassword) {
+    return {
+      ok: false,
+      error: 'كلمة السر الجديدة مطابقة للحالية، يرجى اختيار كلمة سر مختلفة.',
+    };
+  }
+
+  try {
+    const credential = EmailAuthProvider.credential(
+      user.email,
+      params.currentPassword
+    );
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, params.newPassword);
+    return { ok: true };
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (
+      code === 'auth/wrong-password' ||
+      code === 'auth/invalid-credential'
+    ) {
+      return { ok: false, error: 'كلمة السر الحالية غير صحيحة.' };
+    }
+    if (code === 'auth/weak-password') {
+      return {
+        ok: false,
+        error: 'كلمة السر الجديدة ضعيفة، يجب أن تكون 6 أحرف على الأقل.',
+      };
+    }
+    if (code === 'auth/requires-recent-login') {
+      return {
+        ok: false,
+        error: 'انتهت صلاحية الجلسة، أعد تسجيل الدخول ثم حاول مجدداً.',
+      };
+    }
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : 'تعذر تحديث كلمة السر حالياً.',
+    };
+  }
+}
+
+export async function reauthenticateCurrentUserPassword(
+  currentPassword: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    return { ok: false, error: 'يجب تسجيل دخول حساب الإدارة أولاً.' };
+  }
+  if (!currentPassword.trim()) {
+    return { ok: false, error: 'أدخل كلمة سر حساب المدير MT للتحقق.' };
+  }
+  const hasPasswordProvider = user.providerData.some(
+    (p) => p.providerId === 'password'
+  );
+  if (!hasPasswordProvider) {
+    // Google-only signed-in MT admin verified session check
+    try {
+      await user.getIdToken(true);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'تعذر تجديد جلسة الدخول للتحقق.' };
+    }
+  }
+  try {
+    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, credential);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'كلمة السر المدخلة غير صحيحة.' };
+  }
+}
+
+export function subscribePublicRecentWinners(
+  onData: (entries: PublicWinnerEntry[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'public_winners';
+  const q = query(
+    collection(db, 'public_winners'),
+    orderBy('won_at', 'desc'),
+    limit(10)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const entries: PublicWinnerEntry[] = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          accountName: String(data.account_name ?? 'مشترك نيترو'),
+          gameType: data.game_type === 'ARROW' ? 'ARROW' : 'WHEEL',
+          prizeProfile: String(data.prize_profile ?? 'هدية نيترو'),
+          wonAtMillis: Number(data.won_at?.toMillis?.() ?? Date.now()),
+        };
+      });
+      onData(entries);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    }
+  );
+}
+
+export async function syncUserRemainingAttemptsInFirestore(
+  uid: string,
+  remainingAttempts: number
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      remaining_game_attempts: Math.max(0, Math.min(999, Math.floor(remainingAttempts))),
+      updated_at: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncAdminCustomerCloudUpdates(
+  uid: string,
+  updates: {
+    fullName?: string;
+    email?: string;
+    phone?: string;
+    role?: 'user' | 'admin';
+    isDeleted?: boolean;
+    remainingAttempts?: number;
+  }
+): Promise<void> {
+  if (!uid.trim()) return;
+  try {
+    const ref = doc(db, 'users', uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const payload: Record<string, unknown> = {
+      updated_at: serverTimestamp(),
+    };
+    if (updates.fullName !== undefined) payload.full_name = updates.fullName;
+    if (updates.email !== undefined) payload.email = updates.email;
+    if (updates.phone !== undefined) payload.phone = updates.phone;
+    if (updates.role !== undefined) payload.role = updates.role;
+    if (updates.isDeleted !== undefined) payload.is_deleted = updates.isDeleted;
+    if (updates.remainingAttempts !== undefined) {
+      payload.remaining_game_attempts = Math.max(
+        0,
+        Math.min(999, Math.floor(updates.remainingAttempts))
+      );
+    }
+    await updateDoc(ref, payload);
+  } catch {
+    // Non-fatal when offline; hybrid relay + tombstone preserves eventual consistency
+  }
+}
+
+

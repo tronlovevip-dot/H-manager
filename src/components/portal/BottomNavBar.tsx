@@ -1,0 +1,421 @@
+import { motion } from 'motion/react';
+import {
+  Home,
+  LayoutDashboard,
+  LayoutGrid,
+  LogIn,
+  Settings,
+  Sparkles,
+} from 'lucide-react';
+import type {
+  AdminTabSection,
+  PortalBottomTab,
+  PortalSubRoute,
+} from '../../types/nitroFeatures';
+import {
+  ADMIN_SECTION_META_MAP,
+  MAX_PINNED_ADMIN_SECTIONS,
+  sanitizePinnedSections,
+} from '../../utils/adminControlHubLogic';
+import {
+  createEmptyUnseenCounts,
+  getTotalAdminUnseenCount,
+  type AdminSectionUnseenCounts,
+} from '../../utils/adminSectionAlertsLogic';
+import { ADMIN_CONTROL_ICON_MAP } from './admin/AdminControlHub';
+import { AndroidBridge } from '../../utils/androidBridge';
+
+interface BottomNavBarProps {
+  activeRoute: PortalSubRoute;
+  onSelectTab: (tab: PortalBottomTab) => void;
+  isAuthenticated?: boolean;
+  isAdmin?: boolean;
+  activeAdminSection?: AdminTabSection;
+  adminHubViewMode?: 'hub' | 'section';
+  pinnedAdminSections?: AdminTabSection[];
+  sectionUnseenCounts?: AdminSectionUnseenCounts;
+  onSelectAdminShortcut?: (section: AdminTabSection) => void;
+  onOpenAdminHub?: () => void;
+  unreadAdminSupportCount?: number;
+  onOpenLogin?: () => void;
+  siteName?: string;
+  logoDataUrl?: string | null;
+}
+
+const SUBSCRIBER_NAV_ITEMS: Array<{
+  id: PortalBottomTab;
+  label: string;
+  Icon: typeof Home;
+}> = [
+  { id: 'home', label: 'الرئيسية', Icon: Home },
+  { id: 'games', label: 'بطائق نيترو', Icon: Sparkles },
+  { id: 'more', label: 'المزيد', Icon: LayoutGrid },
+  { id: 'settings', label: 'الإعدادات', Icon: Settings },
+];
+
+export function BottomNavBar({
+  activeRoute,
+  onSelectTab,
+  isAuthenticated = true,
+  isAdmin = false,
+  activeAdminSection = 'customers',
+  adminHubViewMode = 'hub',
+  pinnedAdminSections = [],
+  sectionUnseenCounts,
+  onSelectAdminShortcut,
+  onOpenAdminHub,
+  unreadAdminSupportCount = 0,
+  onOpenLogin,
+}: BottomNavBarProps) {
+  if (!isAuthenticated) {
+    if (activeRoute === 'profile') {
+      return null;
+    }
+    return (
+      <nav
+        aria-label="تسجيل الدخول للوصول الكامل"
+        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none pb-[max(env(safe-area-inset-bottom,0px),10px)] pt-2 px-2.5 sm:px-6"
+        data-testid="bottom-nav-bar"
+      >
+        <div className="pointer-events-auto w-full max-w-[720px] mx-auto rounded-[24px] bg-white/92 dark:bg-[#0B101D]/92 backdrop-blur-2xl border border-indigo-500/18 dark:border-white/[0.08] shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] p-1.5">
+          <button
+            type="button"
+            data-testid="bottom-nav-guest-login-btn"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              if (onOpenLogin) {
+                onOpenLogin();
+              } else {
+                onSelectTab('profile');
+              }
+            }}
+            className="w-full min-h-[50px] rounded-[18px] bg-gradient-to-l from-sky-500/16 via-indigo-500/12 to-violet-500/18 hover:from-sky-500/24 hover:to-violet-500/26 dark:from-[#00E5FF]/20 dark:via-[#00E5FF]/12 dark:to-[#8B5CF6]/20 dark:hover:from-[#00E5FF]/28 dark:hover:to-[#8B5CF6]/28 border border-sky-500/35 dark:border-[#00E5FF]/35 text-slate-900 dark:text-white flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] shadow-[0_6px_18px_-8px_rgba(2,132,199,0.28)] dark:shadow-[0_0_24px_-8px_rgba(0,229,255,0.4)]"
+          >
+            <LogIn className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+            <span className="whitespace-nowrap">قم بتسجيل الدخول</span>
+          </button>
+        </div>
+      </nav>
+    );
+  }
+
+  // Verified MT Admin bottom bar: الرئيسية + لوحة التحكم + 0..3 pinned favorite shortcuts
+  if (isAdmin) {
+    const cleanPinned = sanitizePinnedSections(
+      pinnedAdminSections,
+      MAX_PINNED_ADMIN_SECTIONS
+    );
+    const hasPinnedShortcuts = cleanPinned.length > 0;
+    const effectiveCounts: AdminSectionUnseenCounts =
+      sectionUnseenCounts ?? createEmptyUnseenCounts();
+    const totalUnseenBadge = Math.max(
+      unreadAdminSupportCount,
+      getTotalAdminUnseenCount(effectiveCounts)
+    );
+
+    const isHomeActive = activeRoute === 'home';
+    const isPinnedSectionFocused =
+      activeRoute === 'admin' &&
+      adminHubViewMode === 'section' &&
+      cleanPinned.includes(activeAdminSection);
+    const isAdminHubActive =
+      activeRoute === 'admin' && !isPinnedSectionFocused;
+
+    const totalTabs = 2 + cleanPinned.length;
+    const gridColsClass =
+      totalTabs === 5
+        ? 'grid-cols-5'
+        : totalTabs === 4
+        ? 'grid-cols-4'
+        : totalTabs === 3
+        ? 'grid-cols-3'
+        : 'grid-cols-2';
+
+    return (
+      <nav
+        aria-label="التنقل الرئيسي للإدارة"
+        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none pb-[max(env(safe-area-inset-bottom,0px),10px)] pt-2 px-2.5 sm:px-6"
+        data-testid="bottom-nav-bar"
+        data-admin-nav="true"
+        data-pinned-count={cleanPinned.length}
+      >
+        <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] bg-white/94 dark:bg-[#0B101D]/94 backdrop-blur-2xl border border-violet-500/22 dark:border-[#C084FC]/28 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.18)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] px-1.5 py-1.5 overflow-hidden">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-75"
+          />
+          <div className={`grid ${gridColsClass} items-center gap-1`}>
+            <button
+              type="button"
+              aria-current={isHomeActive ? 'page' : undefined}
+              data-testid="bottom-nav-tab-home"
+              onClick={() => {
+                AndroidBridge.haptic('light');
+                onSelectTab('home');
+              }}
+              className={`group relative min-h-[50px] rounded-[16px] px-1.5 py-1.5 flex ${
+                hasPinnedShortcuts
+                  ? 'flex-col gap-1'
+                  : 'flex-row gap-2 px-3'
+              } items-center justify-center transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+                isHomeActive
+                  ? 'bg-gradient-to-b from-sky-500/18 to-violet-500/18 dark:from-[#00E5FF]/[0.18] dark:to-[#8B5CF6]/[0.18] border border-sky-500/45 dark:border-[#00E5FF]/45 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.28)] dark:shadow-[0_0_20px_-6px_rgba(0,229,255,0.45)]'
+                  : 'bg-slate-100/80 dark:bg-white/[0.03] border border-indigo-500/12 dark:border-white/[0.06] text-slate-600 hover:text-slate-950 hover:bg-slate-200/70 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              {isHomeActive && (
+                <motion.span
+                  layoutId="bottom-nav-active-beam"
+                  aria-hidden="true"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
+                />
+              )}
+              <Home
+                className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
+                  isHomeActive
+                    ? 'text-sky-700 dark:text-[#00E5FF] scale-105'
+                    : 'text-slate-500 group-hover:text-slate-800 dark:text-[#94A3B8] dark:group-hover:text-white'
+                }`}
+                strokeWidth={isHomeActive ? 2.4 : 1.9}
+              />
+              <span
+                className={`${
+                  totalTabs >= 5
+                    ? 'text-[9.5px] sm:text-[11px]'
+                    : hasPinnedShortcuts
+                    ? 'text-[10px] sm:text-[11px]'
+                    : 'text-xs'
+                } font-extrabold leading-none whitespace-nowrap truncate max-w-full`}
+              >
+                الرئيسية
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-current={isAdminHubActive ? 'page' : undefined}
+              data-testid="bottom-nav-tab-admin-hub"
+              onClick={() => {
+                AndroidBridge.haptic('light');
+                onOpenAdminHub?.();
+              }}
+              className={`group relative min-h-[50px] rounded-[16px] px-1.5 py-1.5 flex ${
+                hasPinnedShortcuts
+                  ? 'flex-col gap-1'
+                  : 'flex-row gap-2 px-3'
+              } items-center justify-center transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC] ${
+                isAdminHubActive
+                  ? 'bg-gradient-to-b from-violet-500/20 to-sky-500/16 dark:from-[#8B5CF6]/[0.26] dark:to-[#00E5FF]/[0.16] border border-violet-500/50 dark:border-[#C084FC]/55 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(109,40,217,0.30)] dark:shadow-[0_0_20px_-6px_rgba(168,85,247,0.5)]'
+                  : 'bg-slate-100/80 dark:bg-white/[0.03] border border-indigo-500/12 dark:border-white/[0.06] text-slate-600 hover:text-slate-950 hover:bg-slate-200/70 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              {isAdminHubActive && (
+                <motion.span
+                  layoutId="bottom-nav-active-beam"
+                  aria-hidden="true"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-violet-500 dark:via-[#C084FC] to-transparent"
+                />
+              )}
+              <span className="relative inline-flex items-center justify-center">
+                <LayoutDashboard
+                  className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
+                    isAdminHubActive
+                      ? 'text-violet-700 dark:text-[#00E5FF] scale-105'
+                      : 'text-slate-500 group-hover:text-slate-800 dark:text-[#94A3B8] dark:group-hover:text-white'
+                  }`}
+                  strokeWidth={isAdminHubActive ? 2.4 : 1.9}
+                />
+                {hasPinnedShortcuts && totalUnseenBadge > 0 && (
+                  <span
+                    data-testid="bottom-nav-admin-inbox-dot"
+                    aria-label={`${totalUnseenBadge} تحديثات جديدة`}
+                    className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#0B101D]"
+                  >
+                    {totalUnseenBadge > 99 ? '99+' : totalUnseenBadge}
+                  </span>
+                )}
+              </span>
+
+              <span
+                className={`${
+                  totalTabs >= 5
+                    ? 'text-[9.5px] sm:text-[11px]'
+                    : hasPinnedShortcuts
+                    ? 'text-[10px] sm:text-[11px]'
+                    : 'text-xs'
+                } font-extrabold leading-none whitespace-nowrap truncate max-w-full`}
+              >
+                لوحة التحكم
+              </span>
+
+              {!hasPinnedShortcuts && totalUnseenBadge > 0 && (
+                <span
+                  data-testid="bottom-nav-admin-inbox-dot"
+                  aria-label={`${totalUnseenBadge} تحديثات جديدة`}
+                  className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9.5px] font-black font-mono flex items-center justify-center tabular-nums shrink-0"
+                >
+                  {totalUnseenBadge > 99 ? '99+' : totalUnseenBadge}
+                </span>
+              )}
+            </button>
+
+            {cleanPinned.map((sectionId) => {
+              const meta = ADMIN_SECTION_META_MAP[sectionId];
+              const ShortcutIcon = ADMIN_CONTROL_ICON_MAP[sectionId];
+              const isShortcutActive =
+                activeRoute === 'admin' &&
+                adminHubViewMode === 'section' &&
+                activeAdminSection === sectionId;
+              const badgeCount =
+                sectionId === 'inbox'
+                  ? Math.max(
+                      unreadAdminSupportCount,
+                      effectiveCounts.inbox || 0
+                    )
+                  : Math.max(0, effectiveCounts[sectionId] || 0);
+
+              return (
+                <button
+                  key={sectionId}
+                  type="button"
+                  aria-current={isShortcutActive ? 'page' : undefined}
+                  data-testid={`bottom-nav-pinned-${sectionId}`}
+                  onClick={() => {
+                    AndroidBridge.haptic('light');
+                    onSelectAdminShortcut?.(sectionId);
+                  }}
+                  className={`group relative min-h-[50px] rounded-[16px] px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:focus-visible:ring-amber-400 ${
+                    isShortcutActive
+                      ? 'bg-gradient-to-b from-amber-500/20 to-sky-500/14 dark:from-amber-400/[0.22] dark:to-[#00E5FF]/[0.14] border border-amber-500/50 dark:border-amber-400/55 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(217,119,6,0.30)]'
+                      : 'bg-slate-100/80 dark:bg-white/[0.03] border border-indigo-500/12 dark:border-white/[0.06] text-slate-600 hover:text-slate-950 hover:bg-slate-200/70 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {isShortcutActive && (
+                    <motion.span
+                      layoutId="bottom-nav-active-beam"
+                      aria-hidden="true"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      className="pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent via-amber-500 dark:via-amber-300 to-transparent"
+                    />
+                  )}
+                  <span className="relative inline-flex items-center justify-center">
+                    <ShortcutIcon
+                      className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
+                        isShortcutActive
+                          ? 'text-amber-700 dark:text-amber-300 scale-105'
+                          : 'text-slate-500 group-hover:text-slate-800 dark:text-[#94A3B8] dark:group-hover:text-white'
+                      }`}
+                      strokeWidth={isShortcutActive ? 2.4 : 1.9}
+                    />
+                    {badgeCount > 0 && (
+                      <span
+                        data-testid={`bottom-nav-pinned-badge-${sectionId}`}
+                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#0B101D]"
+                      >
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    )}
+                  </span>
+
+                  <span
+                    className={`${
+                      totalTabs >= 5 ? 'text-[9.5px] sm:text-[11px]' : 'text-[10px] sm:text-[11px]'
+                    } font-extrabold leading-none whitespace-nowrap truncate max-w-full`}
+                  >
+                    {meta?.shortTitle ?? sectionId}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </nav>
+    );
+  }
+
+  const effectiveTab: PortalBottomTab | null =
+    activeRoute === 'usage-analytics' || activeRoute === 'app-usage'
+      ? 'settings'
+      : activeRoute === 'voucher-vault' || activeRoute === 'admin'
+      ? 'home'
+      : activeRoute === 'profile' || activeRoute === 'chat'
+      ? null
+      : activeRoute;
+
+  const renderTabButton = (tab: {
+    id: PortalBottomTab;
+    label: string;
+    Icon: typeof Home;
+  }) => {
+    const isActive = effectiveTab === tab.id;
+    const Icon = tab.Icon;
+
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        aria-current={isActive ? 'page' : undefined}
+        data-testid={`bottom-nav-tab-${tab.id}`}
+        onClick={() => {
+          AndroidBridge.haptic('light');
+          onSelectTab(tab.id);
+        }}
+        className={`group relative flex-1 min-h-[52px] rounded-[16px] px-2 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+          isActive
+            ? 'bg-gradient-to-b from-sky-500/16 to-violet-500/16 dark:from-[#00E5FF]/[0.14] dark:to-[#8B5CF6]/[0.14] border border-sky-500/35 dark:border-[#00E5FF]/30 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.24)] dark:shadow-[0_0_20px_-6px_rgba(0,229,255,0.45)]'
+            : 'border border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100/70 dark:text-[#64748B] dark:hover:text-slate-300 dark:hover:bg-white/[0.03]'
+        }`}
+      >
+        {isActive && (
+          <motion.span
+            layoutId="bottom-nav-active-beam"
+            aria-hidden="true"
+            transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+            className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
+          />
+        )}
+        <span className="relative flex items-center justify-center">
+          <Icon
+            className={`w-[18px] h-[18px] transition-transform duration-200 ${
+              isActive
+                ? 'text-sky-700 dark:text-[#00E5FF] scale-105'
+                : 'text-slate-500 group-hover:text-slate-800 dark:text-[#64748B] dark:group-hover:text-slate-300'
+            }`}
+            strokeWidth={isActive ? 2.4 : 1.85}
+            fill={isActive ? 'rgba(2, 132, 199, 0.14)' : 'none'}
+          />
+        </span>
+
+        <span
+          className={`text-[10.5px] sm:text-[11px] leading-none whitespace-nowrap tracking-tight ${
+            isActive
+              ? 'font-extrabold text-slate-900 dark:text-white'
+              : 'font-medium text-slate-500 group-hover:text-slate-800 dark:text-[#64748B] dark:group-hover:text-slate-300'
+          }`}
+        >
+          {tab.label}
+        </span>
+      </button>
+    );
+  };
+
+  return (
+    <nav
+      aria-label="التنقل الرئيسي للتطبيق"
+      className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none pb-[max(env(safe-area-inset-bottom,0px),10px)] pt-2 px-2.5 sm:px-6"
+      data-testid="bottom-nav-bar"
+    >
+      <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] bg-white/92 dark:bg-[#0B101D]/90 backdrop-blur-2xl border border-indigo-500/18 dark:border-white/[0.08] shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] px-1.5 py-1.5 overflow-hidden">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-75"
+        />
+        <div dir="rtl" className="grid grid-cols-4 items-center gap-1">
+          {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}
+        </div>
+      </div>
+    </nav>
+  );
+}

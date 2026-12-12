@@ -1,0 +1,185 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const rulesContent = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8');
+
+test('firestore.rules contains zero hardcoded email backdoors and enforces MT claims or /admins doc', () => {
+  assert.equal(rulesContent.includes('tronlovevip@gmail.com'), false);
+  assert.ok(rulesContent.includes("request.auth.token.admin == true"));
+  assert.ok(rulesContent.includes("request.auth.token.role == 'admin'"));
+  assert.ok(rulesContent.includes("exists(/databases/$(database)/documents/admins/$(request.auth.uid))"));
+  assert.ok(rulesContent.includes('isEmailVerified()'));
+  assert.ok(rulesContent.includes('isVerifiedMtOperatorEmail()'));
+  assert.ok(rulesContent.includes("incoming().tag == 'MT'"));
+});
+
+test('firestore.rules enforces strict support chat isolation, user list privacy, and partitioned updates', () => {
+  assert.ok(rulesContent.includes('match /chats/{userId}'));
+  assert.ok(rulesContent.includes('allow list: if isAdmin();'));
+  assert.ok(!rulesContent.includes('request.query.limit <= 1)'));
+  assert.ok(rulesContent.includes('(data.sender_id == userId && data.is_admin == false)'));
+  assert.ok(rulesContent.includes("'full_name'"));
+  assert.ok(rulesContent.includes("'phone'"));
+  assert.ok(rulesContent.includes("'avatar_data'"));
+  assert.ok(rulesContent.includes("'last_reward_claim_id'"));
+  assert.ok(rulesContent.includes('isValidAdRewardUserAttemptsUpdate(userId)'));
+  assert.ok(rulesContent.includes('getAfter(/databases/$(database)/documents/ad_reward_claims/$(claimId))'));
+  assert.ok(rulesContent.includes('match /uniqueness_index/{indexId}'));
+  assert.ok(rulesContent.includes('isValidUniquenessIndex(incoming(), indexId)'));
+  assert.ok(rulesContent.includes("'avatar_data' in data"));
+  assert.ok(rulesContent.includes('data.avatar_data.size() <= 12000'));
+  assert.ok(rulesContent.includes('match /admins/{adminId}'));
+  assert.ok(rulesContent.includes('isValidAdminRecord(incoming())'));
+});
+
+test('firestore.rules enforces sync_relay isolation, immutable payloads, ACK-only updates, and sync_meta epoch guard', () => {
+  assert.ok(rulesContent.includes('match /sync_relay/{eventId}'));
+  assert.ok(rulesContent.includes('isValidSyncRelayEvent(incoming(), eventId)'));
+  assert.ok(rulesContent.includes("incoming().recipientUid == 'MT_ADMIN'"));
+  assert.ok(rulesContent.includes('incoming().payload == existing().payload'));
+  assert.ok(rulesContent.includes("incoming().deliveryStatus in ['RECEIVED_BY_TARGET', 'ACK_SAVED']"));
+  assert.ok(rulesContent.includes("existing().deliveryStatus == 'ACK_SAVED'"));
+  assert.ok(rulesContent.includes('match /sync_meta/{metaId}'));
+  assert.ok(rulesContent.includes("metaId == 'reset_epoch'"));
+  assert.ok(rulesContent.includes('allow list: if false;'));
+});
+
+test('firestore.rules enforces strict ad governance, non-binary metadata, stats caps, and immutable single-claim rewards', () => {
+  assert.ok(rulesContent.includes('match /ads/{adId}'));
+  assert.ok(rulesContent.includes('isValidAdCampaign(incoming(), adId)'));
+  assert.ok(rulesContent.includes("!data.media_url.matches('^data:.*')"));
+  assert.ok(rulesContent.includes("data.ad_type == 'IMAGE'"));
+  assert.ok(rulesContent.includes("data.media_url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')"));
+  assert.ok(rulesContent.includes('existing().is_enabled == true'));
+  assert.ok(rulesContent.includes('existing().is_archived == false'));
+  assert.ok(rulesContent.includes('match /ad_daily_stats/{statId}'));
+  assert.ok(rulesContent.includes('isValidAdDailyStat(incoming(), statId)'));
+  assert.ok(rulesContent.includes('match /ad_reward_claims/{claimId}'));
+  assert.ok(rulesContent.includes('isValidAdRewardClaim(incoming(), claimId)'));
+  assert.ok(rulesContent.includes('isValidMandatoryClaimAgainstAd(incoming())'));
+  assert.ok(rulesContent.includes("ad.requirement_mode == 'MANDATORY'"));
+  assert.ok(rulesContent.includes('allow update, delete: if false;'));
+  assert.ok(rulesContent.includes('max_daily_claims_per_user'));
+  assert.ok(rulesContent.includes('effectiveAdDailyCap(ad)'));
+  assert.ok(rulesContent.includes('match /ad_reward_daily_caps/{capId}'));
+  assert.ok(rulesContent.includes('isValidAdRewardDailyCap(incoming(), capId)'));
+  assert.ok(rulesContent.includes('incoming().claims_count == existing().claims_count + 1'));
+  assert.ok(rulesContent.includes('serverUtcYmd()'));
+  assert.ok(rulesContent.includes('serverAdenYmd()'));
+  assert.ok(rulesContent.includes("duration.value(3, 'h')"));
+  assert.ok(rulesContent.includes('match /ad_watch_sessions/{sessionDocId}'));
+  assert.ok(rulesContent.includes('isValidAdWatchSession(incoming(), sessionDocId)'));
+  assert.ok(rulesContent.includes('isValidVoucherHashHex(data.voucher_hash)'));
+});
+
+test('firestore.rules enforces wheel_governance & portal_content admin-only writes and atomic wheel_spins / card_first_login_grants updates', () => {
+  assert.ok(rulesContent.includes("'last_wheel_spin_id'"));
+  assert.ok(rulesContent.includes("'last_card_grant_id'"));
+  assert.ok(rulesContent.includes('isValidWheelSpinUserUpdate(userId)'));
+  assert.ok(rulesContent.includes('isValidCardGrantUserAttemptsUpdate(userId)'));
+  assert.ok(rulesContent.includes('match /app_settings/{settingId}'));
+  assert.ok(rulesContent.includes("settingId == 'wheel_governance'"));
+  assert.ok(rulesContent.includes('isValidWheelGovernanceDoc(incoming(), settingId)'));
+  assert.ok(rulesContent.includes("settingId == 'portal_content'"));
+  assert.ok(rulesContent.includes('isValidPortalContentDoc(incoming(), settingId)'));
+  assert.ok(rulesContent.includes('match /wheel_spins/{spinDocId}'));
+  assert.ok(rulesContent.includes('match /card_first_login_grants/{voucherHash}'));
+  assert.ok(rulesContent.includes('match /admin_preferences/{adminId}'));
+  assert.ok(rulesContent.includes('isValidAdminPreferencesDoc(incoming(), adminId)'));
+  assert.ok(rulesContent.includes('data.pinned_sections.size() <= 3'));
+});
+
+test('firestore.rules enforces Gift Box (/user_my_prizes) uid isolation, non-destructive soft delete, and bans hard delete', () => {
+  assert.ok(rulesContent.includes('match /user_my_prizes/{prizeDeliveryId}'));
+  assert.ok(rulesContent.includes("'hidden_by_customer'"));
+  assert.ok(rulesContent.includes("'hidden_at_millis'"));
+  assert.ok(rulesContent.includes('incoming().hidden_by_customer == true'));
+  assert.ok(rulesContent.includes('existing().uid == request.auth.uid'));
+});
+
+test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRESTORE_EMULATOR_HOST is configured', async (t) => {
+  if (!process.env.FIRESTORE_EMULATOR_HOST) {
+    t.skip('FIRESTORE_EMULATOR_HOST not running in sandbox; structural security assertions executed.');
+    return;
+  }
+
+  const { initializeTestEnvironment, assertFails, assertSucceeds } = await import(
+    '@firebase/rules-unit-testing'
+  );
+  const { doc, getDoc, setDoc, collection, getDocs, Timestamp } = await import(
+    'firebase/firestore'
+  );
+
+  const [host, portStr] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
+  const testEnv = await initializeTestEnvironment({
+    projectId: 'nitro-rules-test',
+    firestore: {
+      host,
+      port: Number(portStr) || 8080,
+      rules: rulesContent,
+    },
+  });
+
+  try {
+    const subA = testEnv.authenticatedContext('subA', {
+      email: 'suba@example.com',
+      email_verified: true,
+    });
+    const subB = testEnv.authenticatedContext('subB', {
+      email: 'subb@example.com',
+      email_verified: true,
+    });
+    const mtAdmin = testEnv.authenticatedContext('mtAdminUid', {
+      email: 'mt@nitro.local',
+      email_verified: true,
+      admin: true,
+      role: 'admin',
+    });
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'users', 'subA'), {
+        uid: 'subA',
+        full_name: 'Subscriber A',
+        email: 'suba@example.com',
+        phone: '771111111',
+        role: 'user',
+        is_deleted: false,
+        created_at: Timestamp.now(),
+        updated_at: Timestamp.now(),
+      });
+      await setDoc(doc(db, 'chats', 'subA'), {
+        uid: 'subA',
+        user_name: 'Subscriber A',
+        user_phone: '771111111',
+        last_message: 'Help',
+        updated_at: Timestamp.now(),
+        unread_by_admin: 1,
+      });
+    });
+
+    // Cross-user chat & role escalation blocked
+    await assertFails(getDoc(doc(subB.firestore(), 'chats', 'subA')));
+    await assertFails(getDocs(collection(subB.firestore(), 'chats')));
+    await assertFails(
+      setDoc(doc(subB.firestore(), 'admins', 'subB'), {
+        email: 'subb@example.com',
+        created_at: Timestamp.now(),
+      })
+    );
+    await assertFails(
+      setDoc(
+        doc(subA.firestore(), 'users', 'subA'),
+        { role: 'admin' },
+        { merge: true }
+      )
+    );
+
+    // MT Admin can read support threads
+    await assertSucceeds(getDocs(collection(mtAdmin.firestore(), 'chats')));
+  } finally {
+    await testEnv.cleanup();
+  }
+});
