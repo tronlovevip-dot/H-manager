@@ -280,19 +280,55 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check deployment mode (Free Starter Tier vs Admin SDK)
+        id: sa_check
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          OTA_VERSION_NAME: ${{ needs.build-and-package-ota.outputs.version_name }}
+          OTA_SHA256: ${{ needs.build-and-package-ota.outputs.zip_sha256 }}
+          OTA_MIN_NATIVE_VERSION_CODE: ${{ needs.build-and-package-ota.outputs.min_native_version_code }}
+          REPO_SLUG: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build-and-package-ota.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### ✅ Free Starter Tier Mode: GitHub Release Ready"
+              echo ""
+              echo "Web bundle (\`update.zip\`) built, hashed (\`${OTA_SHA256}\`), and uploaded to GitHub Releases successfully."
+              echo ""
+              echo "**Next step (Free Client SDK flow — no Firebase billing required):**"
+              echo "1. Open your app's **Admin Updates Panel** while signed in as Admin."
+              echo "2. Enter repository \`${REPO_SLUG}\` and click **فحص وجلب آخر تحديث**."
+              echo "3. Review the release notes and click **موافقة ونشر إجباري**."
+              echo ""
+              echo "- Release Tag: \`${RELEASE_TAG}\`"
+              echo "- Version: \`${OTA_VERSION_NAME}\`"
+              echo "- minNativeVersionCode: \`${OTA_MIN_NATIVE_VERSION_CODE}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Starter Tier mode active (no FIREBASE_SERVICE_ACCOUNT secret). Release ${RELEASE_TAG} is ready on GitHub Releases for 1-click import inside AdminUpdatesPanel."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.sa_check.outputs.configured == 'true'
         uses: actions/checkout@v4
 
       - name: Setup Node.js 22
+        if: steps.sa_check.outputs.configured == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies (npm ci)
+        if: steps.sa_check.outputs.configured == 'true'
         run: npm ci
 
-      - name: Register pending OTA update document via Firebase Admin SDK (optional on Starter Tier)
+      - name: Register pending OTA update document via Firebase Admin SDK
+        if: steps.sa_check.outputs.configured == 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_DATABASE_ID: ${{ secrets.FIREBASE_DATABASE_ID }}
@@ -303,26 +339,6 @@ jobs:
           OTA_APK_URL: ${{ needs.build-android-apk.outputs.apk_url }}
           OTA_COMMENT: ${{ needs.build-and-package-ota.outputs.release_comment }}
           OTA_MANDATORY: 'true'
-          REPO_SLUG: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.build-and-package-ota.outputs.release_tag }}
         run: |
           set -euo pipefail
-          if [ -z "${FIREBASE_SERVICE_ACCOUNT}" ]; then
-            {
-              echo "### ✅ Free Starter Tier Mode: GitHub Release Ready"
-              echo ""
-              echo "Web bundle (\`update.zip\`) built, hashed (\`${OTA_SHA256}\`), and uploaded to GitHub Releases successfully."
-              echo ""
-              echo "**Next step (Free Client SDK flow — no Firebase billing required):**"
-              echo "1. Open your app's **Admin Updates Panel** while signed in as Admin."
-              echo "2. Enter repository \`${REPO_SLUG}\` and click **جلب آخر تحديث من GitHub**."
-              echo "3. Review the release notes and click **موافقة ونشر إجباري**."
-              echo ""
-              echo "- Release Tag: \`${RELEASE_TAG}\`"
-              echo "- Version: \`${OTA_VERSION_NAME}\`"
-              echo "- minNativeVersionCode: \`${OTA_MIN_NATIVE_VERSION_CODE}\`"
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice::Starter Tier mode active (no FIREBASE_SERVICE_ACCOUNT secret). Release ${RELEASE_TAG} is ready on GitHub Releases for 1-click import inside AdminUpdatesPanel."
-            exit 0
-          fi
           node scripts/register-ota-update.mjs
