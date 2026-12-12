@@ -1,0 +1,16 @@
+{
+  "name": "𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ",
+  "short_name": "𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#060814",
+  "icons": [
+    {
+      "src": "/assets/aistudio/Picsart_26-12-12_08-59-22-515_98027f2d.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
