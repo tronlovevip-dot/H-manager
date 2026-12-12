@@ -920,7 +920,7 @@ private fun AnnotatedAppScreenPreviewCard(
 
                         val path = Path().apply {
                             moveTo(2f, y)
-                            quadraticBezierTo(size.width * 0.5f, y - 4f, size.width - 6f, y)
+                            quadraticTo(size.width * 0.5f, y - 4f, size.width - 6f, y)
                         }
                         drawPath(
                             path = path,
@@ -947,283 +947,285 @@ private fun AnnotatedAppScreenPreviewCard(
                 }
 
                 // Right: Authentic NITRO 5G-NET App Screen Replica
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFF050812),
-                        border = BorderStroke(1.dp, Color(0x2AFFFFFF)),
-                        modifier = Modifier.weight(0.64f)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            // Authentic Top Header Bar
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(Color(0xFF0B1122))
-                                    .then(
-                                        if (slide.kind == OnboardingSlideKind.SUPPORT && activeIndex == 0) {
-                                            Modifier.border(1.5.dp, activeAccent, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .clickable(enabled = slide.kind == OnboardingSlideKind.SUPPORT) {
-                                        onSelect(0)
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                Box(modifier = Modifier.weight(0.64f)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color(0xFF050812),
+                            border = BorderStroke(1.dp, Color(0x2AFFFFFF)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // Authentic Top Header Bar
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color(0xFF0B1122))
+                                        .then(
+                                            if (slide.kind == OnboardingSlideKind.SUPPORT && activeIndex == 0) {
+                                                Modifier.border(1.5.dp, activeAccent, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable(enabled = slide.kind == OnboardingSlideKind.SUPPORT) {
+                                            onSelect(0)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Wifi,
-                                        contentDescription = null,
-                                        tint = activeAccent,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = "NITRO 5G",
-                                        color = Color.White,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.Black
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Wifi,
+                                            contentDescription = null,
+                                            tint = activeAccent,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = "NITRO 5G",
+                                            color = Color.White,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DarkMode,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFCD34D),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Layers,
+                                            contentDescription = null,
+                                            tint = activeAccent,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DarkMode,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFCD34D),
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Rounded.Layers,
-                                        contentDescription = null,
-                                        tint = activeAccent,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                            }
 
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                when (slide.kind) {
-                                    OnboardingSlideKind.VOUCHER -> {
-                                        PreviewHighlightBox(
-                                            active = activeIndex == 0,
-                                            onClick = { onSelect(0) }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    when (slide.kind) {
+                                        OnboardingSlideKind.VOUCHER -> {
+                                            PreviewHighlightBox(
+                                                active = activeIndex == 0,
+                                                onClick = { onSelect(0) }
                                             ) {
-                                                Column {
-                                                    Text("رقم الكرت", color = Color(0xFF94A3B8), fontSize = 8.sp)
-                                                    Text("7712 8840", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black)
-                                                }
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = activeAccent.copy(alpha = 0.22f)
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                                    Column {
+                                                        Text("رقم الكرت", color = Color(0xFF94A3B8), fontSize = 8.sp)
+                                                        Text("7712 8840", color = Color.White, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black)
+                                                    }
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = activeAccent.copy(alpha = 0.22f)
                                                     ) {
-                                                        Icon(Icons.Rounded.QrCodeScanner, null, tint = activeAccent, modifier = Modifier.size(10.dp))
-                                                        Text("QR", color = activeAccent, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                                        ) {
+                                                            Icon(imageVector = Icons.Rounded.QrCodeScanner, contentDescription = null, tint = activeAccent, modifier = Modifier.size(10.dp))
+                                                            Text("QR", color = activeAccent, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                                        }
                                                     }
                                                 }
                                             }
-                                        }
 
-                                        PreviewHighlightBox(
-                                            active = activeIndex == 1,
-                                            onClick = { onSelect(1) }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            PreviewHighlightBox(
+                                                active = activeIndex == 1,
+                                                onClick = { onSelect(1) }
                                             ) {
-                                                SpeedChipPreview("اقتصادية", false, Modifier.weight(1f))
-                                                SpeedChipPreview("سريعة 4M", true, Modifier.weight(1f))
-                                                SpeedChipPreview("مفتوحة", false, Modifier.weight(1f))
-                                            }
-                                        }
-
-                                        PreviewHighlightBox(
-                                            active = activeIndex == 2,
-                                            fillColor = Color(0xFF0284C7),
-                                            onClick = { onSelect(2) }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(Icons.Rounded.Fingerprint, null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("تسجيل الدخول", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                                            }
-                                        }
-                                    }
-
-                                    OnboardingSlideKind.ANALYTICS -> {
-                                        PreviewHighlightBox(active = activeIndex == 0, onClick = { onSelect(0) }) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                    Text("الرصيد المتبقي", color = activeAccent, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                                                    Text("1.85 GB", color = Color.White, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black)
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(0x22FFFFFF))
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
+                                                    SpeedChipPreview("اقتصادية", false, Modifier.weight(1f))
+                                                    SpeedChipPreview("سريعة 4M", true, Modifier.weight(1f))
+                                                    SpeedChipPreview("مفتوحة", false, Modifier.weight(1f))
+                                                }
+                                            }
+
+                                            PreviewHighlightBox(
+                                                active = activeIndex == 2,
+                                                fillColor = Color(0xFF0284C7),
+                                                onClick = { onSelect(2) }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(imageVector = Icons.Rounded.Fingerprint, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("تسجيل الدخول", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                                }
+                                            }
+                                        }
+
+                                        OnboardingSlideKind.ANALYTICS -> {
+                                            PreviewHighlightBox(active = activeIndex == 0, onClick = { onSelect(0) }) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                        Text("الرصيد المتبقي", color = activeAccent, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                                        Text("1.85 GB", color = Color.White, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black)
+                                                    }
                                                     Box(
                                                         modifier = Modifier
-                                                            .fillMaxWidth(0.68f)
+                                                            .fillMaxWidth()
                                                             .height(5.dp)
-                                                            .background(Brush.horizontalGradient(listOf(activeAccent, Color(0xFF34D399))))
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        PreviewHighlightBox(active = activeIndex == 1, onClick = { onSelect(1) }) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Icon(Icons.Rounded.DataUsage, null, tint = activeAccent, modifier = Modifier.size(14.dp))
-                                                Column {
-                                                    Text("استهلاك التطبيقات والكروت", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                                    Text("YouTube · WhatsApp", color = Color(0xFF94A3B8), fontSize = 7.5.sp)
-                                                }
-                                            }
-                                        }
-
-                                        PreviewHighlightBox(active = activeIndex == 2, onClick = { onSelect(2) }) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Icon(Icons.Rounded.NotificationsActive, null, tint = Color(0xFFFCD34D), modifier = Modifier.size(14.dp))
-                                                Column {
-                                                    Text("التنبيهات المتخصصة", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                                    Text("تنبيه تلقائي عند 20%", color = Color(0xFF94A3B8), fontSize = 7.5.sp)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    OnboardingSlideKind.REWARDS -> {
-                                        PreviewHighlightBox(active = activeIndex == 0, onClick = { onSelect(0) }) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("بطائق نيترو", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                                Text("المحاولات: 2", color = Color(0xFFFCD34D), fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                            }
-                                        }
-
-                                        PreviewHighlightBox(
-                                            active = activeIndex == 1,
-                                            fillColor = Color(0x29F59E0B),
-                                            onClick = { onSelect(1) }
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                Text("امسح الطبقة الذهبية هنا", color = Color(0xFFFDE68A), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
-                                                Text("مبروك! كرت 1GB مجاني", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
-                                            }
-                                        }
-
-                                        PreviewHighlightBox(active = activeIndex == 2, onClick = { onSelect(2) }) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                    Icon(Icons.Rounded.CardGiftcard, null, tint = Color(0xFF34D399), modifier = Modifier.size(13.dp))
-                                                    Column {
-                                                        Text("صندوق الهدايا", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                                        Text("5541-9021", color = Color(0xFF6EE7B7), fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                                                            .clip(CircleShape)
+                                                            .background(Color(0x22FFFFFF))
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth(0.68f)
+                                                                .height(5.dp)
+                                                                .background(Brush.horizontalGradient(listOf(activeAccent, Color(0xFF34D399))))
+                                                        )
                                                     }
                                                 }
-                                                Icon(Icons.Rounded.ContentCopy, null, tint = activeAccent, modifier = Modifier.size(12.dp))
                                             }
-                                        }
-                                    }
 
-                                    OnboardingSlideKind.NETWORK -> {
-                                        PreviewHighlightBox(active = activeIndex == 0, onClick = { onSelect(0) }) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Icon(Icons.Rounded.Sell, null, tint = Color(0xFFC084FC), modifier = Modifier.size(11.dp))
-                                                    Text("أسعار الكروت", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
-                                                }
-                                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Icon(Icons.Rounded.LocationOn, null, tint = Color(0xFF60A5FA), modifier = Modifier.size(11.dp))
-                                                    Text("أماكن البيع", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                            PreviewHighlightBox(active = activeIndex == 1, onClick = { onSelect(1) }) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Icon(imageVector = Icons.Rounded.DataUsage, contentDescription = null, tint = activeAccent, modifier = Modifier.size(14.dp))
+                                                    Column {
+                                                        Text("استهلاك التطبيقات والكروت", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                                        Text("YouTube · WhatsApp", color = Color(0xFF94A3B8), fontSize = 7.5.sp)
+                                                    }
                                                 }
                                             }
-                                        }
 
-                                        PreviewHighlightBox(active = activeIndex == 1, onClick = { onSelect(1) }) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Icon(Icons.Rounded.LiveTv, null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(11.dp))
-                                                    Text("البث المباشر", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
-                                                }
-                                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Icon(Icons.Rounded.LocalCafe, null, tint = Color(0xFFFCD34D), modifier = Modifier.size(11.dp))
-                                                    Text("الاستراحة", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                            PreviewHighlightBox(active = activeIndex == 2, onClick = { onSelect(2) }) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Icon(imageVector = Icons.Rounded.NotificationsActive, contentDescription = null, tint = Color(0xFFFCD34D), modifier = Modifier.size(14.dp))
+                                                    Column {
+                                                        Text("التنبيهات المتخصصة", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                                        Text("تنبيه تلقائي عند 20%", color = Color(0xFF94A3B8), fontSize = 7.5.sp)
+                                                    }
                                                 }
                                             }
                                         }
 
-                                        PreviewHighlightBox(active = activeIndex == 2, onClick = { onSelect(2) }) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                                Icon(Icons.Rounded.Home, null, tint = activeAccent, modifier = Modifier.size(13.dp))
-                                                Icon(Icons.Rounded.DataUsage, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(13.dp))
-                                                Icon(Icons.Rounded.CardGiftcard, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(13.dp))
-                                                Icon(Icons.Rounded.Settings, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(13.dp))
+                                        OnboardingSlideKind.REWARDS -> {
+                                            PreviewHighlightBox(active = activeIndex == 0, onClick = { onSelect(0) }) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                    Text("بطائق نيترو", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                                    Text("المحاولات: 2", color = Color(0xFFFCD34D), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                                }
                                             }
-                                        }
-                                    }
 
-                                    OnboardingSlideKind.SUPPORT -> {
-                                        PreviewHighlightBox(active = activeIndex == 0, onClick = { onSelect(0) }) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Icon(Icons.Rounded.Person, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(13.dp))
-                                                Text("حسابي · المظهر الليلي", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                            PreviewHighlightBox(
+                                                active = activeIndex == 1,
+                                                fillColor = Color(0x29F59E0B),
+                                                onClick = { onSelect(1) }
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text("امسح الطبقة الذهبية هنا", color = Color(0xFFFDE68A), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                                    Text("مبروك! كرت 1GB مجاني", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                                                }
                                             }
-                                        }
 
-                                        PreviewHighlightBox(active = activeIndex == 1, onClick = { onSelect(1) }) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Icon(Icons.Rounded.Forum, null, tint = activeAccent, modifier = Modifier.size(13.dp))
-                                                Column {
-                                                    Text("محادثة الدعم MT", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                                    Text("تواصل مباشر وفوري", color = Color(0xFF94A3B8), fontSize = 7.5.sp)
+                                            PreviewHighlightBox(active = activeIndex == 2, onClick = { onSelect(2) }) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                        Icon(imageVector = Icons.Rounded.CardGiftcard, contentDescription = null, tint = Color(0xFF34D399), modifier = Modifier.size(13.dp))
+                                                        Column {
+                                                            Text("صندوق الهدايا", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                                            Text("5541-9021", color = Color(0xFF6EE7B7), fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                                                        }
+                                                    }
+                                                    Icon(imageVector = Icons.Rounded.ContentCopy, contentDescription = null, tint = activeAccent, modifier = Modifier.size(12.dp))
                                                 }
                                             }
                                         }
 
-                                        PreviewHighlightBox(
-                                            active = activeIndex == 2,
-                                            fillColor = activeAccent.copy(alpha = 0.16f),
-                                            onClick = { onSelect(2) }
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Icon(Icons.Rounded.Info, null, tint = activeAccent, modifier = Modifier.size(13.dp))
-                                                Text("زر «تعليمات» بالقائمة", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                        OnboardingSlideKind.NETWORK -> {
+                                            PreviewHighlightBox(active = activeIndex == 0, onClick = { onSelect(0) }) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Icon(imageVector = Icons.Rounded.Sell, contentDescription = null, tint = Color(0xFFC084FC), modifier = Modifier.size(11.dp))
+                                                        Text("أسعار الكروت", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                                    }
+                                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Icon(imageVector = Icons.Rounded.LocationOn, contentDescription = null, tint = Color(0xFF60A5FA), modifier = Modifier.size(11.dp))
+                                                        Text("أماكن البيع", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                                    }
+                                                }
+                                            }
+
+                                            PreviewHighlightBox(active = activeIndex == 1, onClick = { onSelect(1) }) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Icon(imageVector = Icons.Rounded.LiveTv, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(11.dp))
+                                                        Text("البث المباشر", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                                    }
+                                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Icon(imageVector = Icons.Rounded.LocalCafe, contentDescription = null, tint = Color(0xFFFCD34D), modifier = Modifier.size(11.dp))
+                                                        Text("الاستراحة", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                                    }
+                                                }
+                                            }
+
+                                            PreviewHighlightBox(active = activeIndex == 2, onClick = { onSelect(2) }) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                                    Icon(imageVector = Icons.Rounded.Home, contentDescription = null, tint = activeAccent, modifier = Modifier.size(13.dp))
+                                                    Icon(imageVector = Icons.Rounded.DataUsage, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(13.dp))
+                                                    Icon(imageVector = Icons.Rounded.CardGiftcard, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(13.dp))
+                                                    Icon(imageVector = Icons.Rounded.Settings, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(13.dp))
+                                                }
+                                            }
+                                        }
+
+                                        OnboardingSlideKind.SUPPORT -> {
+                                            PreviewHighlightBox(active = activeIndex == 0, onClick = { onSelect(0) }) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Icon(imageVector = Icons.Rounded.Person, contentDescription = null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(13.dp))
+                                                    Text("حسابي · المظهر الليلي", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                                }
+                                            }
+
+                                            PreviewHighlightBox(active = activeIndex == 1, onClick = { onSelect(1) }) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Icon(imageVector = Icons.Rounded.Forum, contentDescription = null, tint = activeAccent, modifier = Modifier.size(13.dp))
+                                                    Column {
+                                                        Text("محادثة الدعم MT", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                                        Text("تواصل مباشر وفوري", color = Color(0xFF94A3B8), fontSize = 7.5.sp)
+                                                    }
+                                                }
+                                            }
+
+                                            PreviewHighlightBox(
+                                                active = activeIndex == 2,
+                                                fillColor = activeAccent.copy(alpha = 0.16f),
+                                                onClick = { onSelect(2) }
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Icon(imageVector = Icons.Rounded.Info, contentDescription = null, tint = activeAccent, modifier = Modifier.size(13.dp))
+                                                    Text("زر «تعليمات» بالقائمة", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                                }
                                             }
                                         }
                                     }
