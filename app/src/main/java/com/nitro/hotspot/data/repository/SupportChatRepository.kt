@@ -51,7 +51,7 @@ class SupportChatRepository(
             if (uid == null) {
                 flowOf(emptyList())
             } else {
-                syncDao.observeSupportMessagesForThread(uid).map { list ->
+                syncDao.observeSupportMessages(uid).map { list ->
                     list.map {
                         ChatMessage(
                             id = it.id,

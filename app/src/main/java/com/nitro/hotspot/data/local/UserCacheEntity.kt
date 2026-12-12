@@ -40,7 +40,7 @@ data class UserCacheEntity(
             avatarData = avatarData,
             role = role,
             isDeleted = isDeleted,
-            remainingAttempts = remainingAttempts,
+            remainingGameAttempts = remainingAttempts,
             createdAtMillis = createdAtMillis,
             updatedAtMillis = updatedAtMillis,
             emailVerified = emailVerified
@@ -57,7 +57,7 @@ data class UserCacheEntity(
                 avatarData = profile.avatarData,
                 role = profile.role,
                 isDeleted = profile.isDeleted,
-                remainingAttempts = profile.remainingAttempts,
+                remainingAttempts = profile.remainingGameAttempts ?: 3,
                 emailVerified = emailVerified,
                 createdAtMillis = profile.createdAtMillis,
                 updatedAtMillis = profile.updatedAtMillis

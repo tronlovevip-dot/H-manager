@@ -1060,11 +1060,10 @@ class AdminRepository(
     private suspend fun saveLocalWeeklyTopConsumerArchives(
         archives: List<WeeklyTopConsumerArchiveRecord>
     ) = withContext(Dispatchers.IO) {
-        syncDao.putSetting(
+        syncDao.setSetting(
             NitroLocalSettingEntity(
                 key = KEY_WEEKLY_TOP_CONSUMERS_CACHE,
-                value = TopConsumersMath.serializeArchiveListToJson(archives),
-                updatedAtMillis = System.currentTimeMillis()
+                value = TopConsumersMath.serializeArchiveListToJson(archives)
             )
         )
     }
@@ -1282,11 +1281,10 @@ class AdminRepository(
             nowMillis = System.currentTimeMillis()
         )
         runCatching {
-            syncDao.putSetting(
+            syncDao.setSetting(
                 NitroLocalSettingEntity(
                     key = KEY_WEEKLY_SHOWCASE_CACHE,
-                    value = WeeklyWinnerRewardsMath.serializeShowcaseToJson(next),
-                    updatedAtMillis = next.updatedAtMillis
+                    value = WeeklyWinnerRewardsMath.serializeShowcaseToJson(next)
                 )
             )
             firestore.collection(APP_SETTINGS_COLLECTION)
@@ -1361,11 +1359,10 @@ class AdminRepository(
             updatedByUid = adminUid
         )
         runCatching {
-            syncDao.putSetting(
+            syncDao.setSetting(
                 NitroLocalSettingEntity(
                     key = KEY_WEEKLY_REWARD_CONFIG_CACHE,
-                    value = WeeklyWinnerRewardsMath.serializeRewardConfigToJson(cfg),
-                    updatedAtMillis = now
+                    value = WeeklyWinnerRewardsMath.serializeRewardConfigToJson(cfg)
                 )
             )
             firestore.collection(APP_SETTINGS_COLLECTION)

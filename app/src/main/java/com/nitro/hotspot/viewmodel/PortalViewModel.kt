@@ -257,6 +257,7 @@ class PortalViewModel(
                     isError = false
                 )
             )
+        }
     }
 
     fun submitLogin(onErrorHaptic: () -> Unit, onSuccessHaptic: () -> Unit) {

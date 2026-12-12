@@ -134,7 +134,7 @@ data class PrizeVoucherEntity(
     val assignedAtMillis: Long? = null,
     @ColumnInfo(name = "notes")
     val notes: String = "",
-    @ColumnInfo(name = "prize_category", defaultValue = "GAME_PRIZE")
+    @ColumnInfo(name = "prize_category", defaultValue = "'GAME_PRIZE'")
     val prizeCategory: String = "GAME_PRIZE"
 ) {
     fun toDomain(): PrizeVoucherRecord = PrizeVoucherRecord(
@@ -229,7 +229,7 @@ data class LocalCustomerEntity(
     val lastSyncedAtMillis: Long = 0L,
     @ColumnInfo(name = "sync_status")
     val syncStatus: String = SyncRelayLifecycleStatus.LOCAL_SAVED.name,
-    @ColumnInfo(name = "device_hash", defaultValue = "")
+    @ColumnInfo(name = "device_hash", defaultValue = "''")
     val deviceHash: String = ""
 ) {
     fun toDomain(): LocalCustomerRecord = LocalCustomerRecord(

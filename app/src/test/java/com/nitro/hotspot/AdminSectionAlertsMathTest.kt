@@ -16,9 +16,26 @@ import org.junit.Test
 class AdminSectionAlertsMathTest {
 
     private fun baseInput(): AdminSectionSnapshotInput = AdminSectionSnapshotInput(
-        customers = listOf(LocalCustomerRecord(uid = "c1", fullName = "أحمد")),
+        customers = listOf(
+            LocalCustomerRecord(
+                uid = "c1",
+                fullName = "أحمد",
+                email = "ahmed@example.com",
+                phone = "771111111"
+            )
+        ),
         winners = listOf(AdminGameWinnerRecord(id = "w1", userName = "سالم", prizeProfile = "1GB", wonAtMillis = 1000L)),
-        prizes = listOf(PrizeVoucherRecord(id = "p1", prizeProfile = "1GB", createdAtMillis = 1000L)),
+        prizes = listOf(
+            PrizeVoucherRecord(
+                id = "p1",
+                codeEncrypted = "enc_p1",
+                codeHash = "hash_p1",
+                maskedCode = "12***90",
+                speedProfile = "1GB",
+                status = "AVAILABLE",
+                createdAtMillis = 1000L
+            )
+        ),
         threads = listOf(
             AdminChatThread(
                 uid = "t1",
@@ -36,10 +53,13 @@ class AdminSectionAlertsMathTest {
             DbOperationLogEntity(
                 id = "d1",
                 operationType = "CLEANUP",
-                details = "تنظيف",
-                affectedRecords = 1,
-                deltaBytes = 0L,
-                executedAtMillis = 1000L
+                reason = "manual",
+                sizeBeforeBytes = 1024L,
+                sizeAfterBytes = 1024L,
+                freedBytes = 0L,
+                deletedRecordsCount = 1,
+                timestampMillis = 1000L,
+                details = "تنظيف"
             )
         ),
         pendingSyncCount = 0,
@@ -76,11 +96,32 @@ class AdminSectionAlertsMathTest {
 
         val base = baseInput()
         val updated = base.copy(
-            customers = base.customers + LocalCustomerRecord(uid = "c2", fullName = "محمد"),
+            customers = base.customers + LocalCustomerRecord(
+                uid = "c2",
+                fullName = "محمد",
+                email = "mohammed@example.com",
+                phone = "772222222"
+            ),
             winners = base.winners + AdminGameWinnerRecord(id = "w2", userName = "فهد", prizeProfile = "5GB", wonAtMillis = 7000L),
             prizes = base.prizes + listOf(
-                PrizeVoucherRecord(id = "p2", prizeProfile = "5GB", createdAtMillis = 7000L),
-                PrizeVoucherRecord(id = "p3", prizeProfile = "5GB", createdAtMillis = 7100L)
+                PrizeVoucherRecord(
+                    id = "p2",
+                    codeEncrypted = "enc_p2",
+                    codeHash = "hash_p2",
+                    maskedCode = "22***88",
+                    speedProfile = "5GB",
+                    status = "AVAILABLE",
+                    createdAtMillis = 7000L
+                ),
+                PrizeVoucherRecord(
+                    id = "p3",
+                    codeEncrypted = "enc_p3",
+                    codeHash = "hash_p3",
+                    maskedCode = "33***77",
+                    speedProfile = "5GB",
+                    status = "AVAILABLE",
+                    createdAtMillis = 7100L
+                )
             ),
             threads = listOf(
                 AdminChatThread(
@@ -98,10 +139,13 @@ class AdminSectionAlertsMathTest {
             dbOpsLogs = base.dbOpsLogs + DbOperationLogEntity(
                 id = "d2",
                 operationType = "BACKUP",
-                details = "نسخ احتياطي",
-                affectedRecords = 3,
-                deltaBytes = 100L,
-                executedAtMillis = 7900L
+                reason = "manual",
+                sizeBeforeBytes = 2048L,
+                sizeAfterBytes = 1948L,
+                freedBytes = 100L,
+                deletedRecordsCount = 3,
+                timestampMillis = 7900L,
+                details = "نسخ احتياطي"
             ),
             pendingSyncCount = 2,
             archivedWeekIds = listOf("2026-04-04", "2026-04-11")

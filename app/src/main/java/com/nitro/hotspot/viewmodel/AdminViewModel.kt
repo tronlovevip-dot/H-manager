@@ -1481,7 +1481,7 @@ class AdminViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, feedbackMessage = null) }
             runCatching {
-                hybridSyncRepository.syncNow(manual = true)
+                hybridSyncRepository.runManualSync()
             }
             val fetched = adminRepository.fetchWeeklyTopConsumerArchivesOnce()
             val stateNow = _uiState.value

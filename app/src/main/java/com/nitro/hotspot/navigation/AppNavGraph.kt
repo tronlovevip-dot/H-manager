@@ -1264,7 +1264,7 @@ private fun NitroAdminBottomNavigationBar(
                             if (totalBadgeCount > 0) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = NitroPalette.CoralDanger,
+                                    color = NitroPalette.RoseOffline,
                                     modifier = Modifier.offset(x = 6.dp, y = (-4).dp)
                                 ) {
                                     Text(
@@ -1313,7 +1313,7 @@ private fun NitroAdminBottomNavigationBar(
                             Spacer(modifier = Modifier.width(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = NitroPalette.CoralDanger
+                                color = NitroPalette.RoseOffline
                             ) {
                                 Text(
                                     text = if (totalBadgeCount > 99) "99+" else "$totalBadgeCount",
@@ -1367,7 +1367,7 @@ private fun NitroAdminBottomNavigationBar(
                             if (badgeCount > 0) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = NitroPalette.CoralDanger,
+                                    color = NitroPalette.RoseOffline,
                                     modifier = Modifier.offset(x = 6.dp, y = (-4).dp)
                                 ) {
                                     Text(
