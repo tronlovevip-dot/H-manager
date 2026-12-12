@@ -28,6 +28,9 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   build-and-package-ota:
     name: 1. Build Web Bundle, Verify SHA-256 & Upload Release
@@ -303,7 +306,18 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${FIREBASE_SERVICE_ACCOUNT}" ]; then
-            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is not configured in GitHub repository secrets."
+            {
+              echo "### ❌ Missing GitHub Secret: \`FIREBASE_SERVICE_ACCOUNT\`"
+              echo ""
+              echo "Web bundle build (\`update.zip\`) and GitHub Release succeeded, but registering the pending OTA document in Firestore requires a Firebase Service Account JSON key."
+              echo ""
+              echo "**How to fix (one-time setup):**"
+              echo "1. Open **Firebase Console -> Project Settings -> Service accounts -> Generate new private key** (JSON)."
+              echo "2. Open your GitHub repository **Settings -> Secrets and variables -> Actions -> New repository secret**."
+              echo "3. Name it \`FIREBASE_SERVICE_ACCOUNT\` and paste the entire JSON content."
+              echo "4. Click **Re-run failed jobs**."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is not configured in GitHub repository secrets (Settings -> Secrets and variables -> Actions -> New repository secret)."
             exit 1
           fi
           node scripts/register-ota-update.mjs
