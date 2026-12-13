@@ -366,17 +366,19 @@ class PortalViewModel(
                         lastAttemptClaimedVoucher = null
                         viewModelScope.launch {
                             val liveSnap = runCatching { mikrotikUsageRepository.pollRouterStatusOnce() }.getOrNull()
-                            val totalBytes = if (liveSnap != null && liveSnap.loggedIn) {
-                                liveSnap.bytesIn + liveSnap.bytesOut + liveSnap.remainBytes
-                            } else {
-                                0L
+                            if (liveSnap != null && liveSnap.loggedIn) {
+                                val totalBytes = liveSnap.bytesIn + liveSnap.bytesOut + liveSnap.remainBytes
+                                val totalSeconds = liveSnap.uptimeSeconds + liveSnap.timeLeftSeconds
+                                if (totalBytes > 0L || totalSeconds > 0L) {
+                                    lastAttemptClaimedVoucher = voucherToClaim
+                                    luckGameRepository.claimFirstLoginCardAttempts(
+                                        voucher = voucherToClaim,
+                                        totalCardBytes = totalBytes,
+                                        speedProfile = profileToClaim,
+                                        totalCardSeconds = totalSeconds
+                                    )
+                                }
                             }
-                            lastAttemptClaimedVoucher = voucherToClaim
-                            luckGameRepository.claimFirstLoginCardAttempts(
-                                voucher = voucherToClaim,
-                                totalCardBytes = totalBytes,
-                                speedProfile = profileToClaim
-                            )
                         }
                     }
                     usageSessionRepository.startSession(
@@ -487,15 +489,19 @@ class PortalViewModel(
                             live.remainBytes
                         )
                         if (live.username.isNotBlank() && live.username != lastAttemptClaimedVoucher) {
-                            lastAttemptClaimedVoucher = live.username
                             val totalCardBytes = live.bytesIn + live.bytesOut + live.remainBytes
-                            val profileVal = _uiState.value.selectedSpeedValue
-                            viewModelScope.launch {
-                                luckGameRepository.claimFirstLoginCardAttempts(
-                                    voucher = live.username,
-                                    totalCardBytes = totalCardBytes,
-                                    speedProfile = profileVal
-                                )
+                            val totalCardSeconds = live.uptimeSeconds + live.timeLeftSeconds
+                            if (totalCardBytes > 0L || totalCardSeconds > 0L) {
+                                lastAttemptClaimedVoucher = live.username
+                                val profileVal = _uiState.value.selectedSpeedValue
+                                viewModelScope.launch {
+                                    luckGameRepository.claimFirstLoginCardAttempts(
+                                        voucher = live.username,
+                                        totalCardBytes = totalCardBytes,
+                                        speedProfile = profileVal,
+                                        totalCardSeconds = totalCardSeconds
+                                    )
+                                }
                             }
                         }
                         _uiState.update { s ->

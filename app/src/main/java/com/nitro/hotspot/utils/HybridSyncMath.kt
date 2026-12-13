@@ -68,7 +68,8 @@ object HybridSyncMath {
         val estimatedBytes: Long,
         val usageBytes: Long,
         val usageSeconds: Long,
-        val dateLabel: String
+        val dateLabel: String,
+        val voucherCode: String = ""
     ) {
         enum class Bucket { DAILY, SESSION, VOUCHER }
     }
@@ -152,12 +153,33 @@ object HybridSyncMath {
         forceAtLeastOneIfEligible: Boolean = false
     ): EligibleCleanupPlan {
         val targetFreedBytes = ceil(max(0L, totalDbBytes) * CLEANUP_TARGET_FRACTION).toLong()
-        val activeClean = activeVoucherCode?.trim()?.uppercase().orEmpty()
+        val protectedVoucherCodes = buildSet {
+            val activeClean = activeVoucherCode?.trim()?.uppercase(Locale.ROOT).orEmpty()
+            if (activeClean.isNotEmpty()) add(activeClean)
+            for (v in usedVouchers) {
+                if (v.status == UsedVoucherStatus.ACTIVE) {
+                    val codeUpper = v.voucherCode.trim().uppercase(Locale.ROOT)
+                    if (codeUpper.isNotEmpty()) add(codeUpper)
+                }
+            }
+            for (sess in voucherSessions) {
+                if (sess.endedAtMillis == null) {
+                    val codeUpper = sess.voucherCode.trim().uppercase(Locale.ROOT)
+                    if (codeUpper.isNotEmpty()) add(codeUpper)
+                }
+            }
+        }
         val candidates = mutableListOf<CleanupCandidateItem>()
 
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
 
         for (row in dailyUsage) {
+            val codeUpper = row.voucherCode.trim().uppercase(Locale.ROOT)
+            if (codeUpper.isNotEmpty() && codeUpper in protectedVoucherCodes) {
+                continue // Never delete daily usage of active voucher / open session
+            }
             val sortMs = runCatching { sdf.parse(row.date)?.time ?: 0L }.getOrDefault(0L)
             candidates += CleanupCandidateItem(
                 bucket = CleanupCandidateItem.Bucket.DAILY,
@@ -166,12 +188,16 @@ object HybridSyncMath {
                 estimatedBytes = 256L + row.voucherCode.length * 2L,
                 usageBytes = max(0L, row.bytesUsed),
                 usageSeconds = max(0L, row.secondsUsed),
-                dateLabel = row.date
+                dateLabel = row.date,
+                voucherCode = codeUpper
             )
         }
 
         for (sess in voucherSessions) {
-            if (sess.endedAtMillis == null) continue // Never delete active session
+            val codeUpper = sess.voucherCode.trim().uppercase(Locale.ROOT)
+            if (sess.endedAtMillis == null || (codeUpper.isNotEmpty() && codeUpper in protectedVoucherCodes)) {
+                continue // Never delete active session or sessions of active voucher
+            }
             candidates += CleanupCandidateItem(
                 bucket = CleanupCandidateItem.Bucket.SESSION,
                 key = sess.sessionId,
@@ -179,13 +205,14 @@ object HybridSyncMath {
                 estimatedBytes = 256L,
                 usageBytes = max(0L, sess.bytesUsed),
                 usageSeconds = max(0L, sess.durationSeconds),
-                dateLabel = sdf.format(Date(sess.loginAtMillis))
+                dateLabel = sdf.format(Date(sess.loginAtMillis)),
+                voucherCode = codeUpper
             )
         }
 
         for (v in usedVouchers) {
-            val codeUpper = v.voucherCode.trim().uppercase()
-            if (v.status == UsedVoucherStatus.ACTIVE || (activeClean.isNotEmpty() && codeUpper == activeClean)) {
+            val codeUpper = v.voucherCode.trim().uppercase(Locale.ROOT)
+            if (v.status == UsedVoucherStatus.ACTIVE || (codeUpper.isNotEmpty() && codeUpper in protectedVoucherCodes)) {
                 continue // Never delete currently active voucher
             }
             val sortMs = if (v.lastUsedAtMillis > 0L) v.lastUsedAtMillis else v.firstLoginAtMillis
@@ -196,7 +223,8 @@ object HybridSyncMath {
                 estimatedBytes = 320L,
                 usageBytes = max(0L, v.totalBytesUsed),
                 usageSeconds = 0L,
-                dateLabel = sdf.format(Date(sortMs))
+                dateLabel = sdf.format(Date(sortMs)),
+                voucherCode = codeUpper
             )
         }
 
@@ -206,11 +234,16 @@ object HybridSyncMath {
         val sessionIds = mutableListOf<String>()
         val voucherIds = mutableListOf<String>()
         var freedBytes = 0L
-        var aggBytes = 0L
-        var aggSeconds = 0L
         var aggVouchers = 0
         var oldestDate = ""
         var newestDate = ""
+
+        val dailyBytesByVoucher = linkedMapOf<String, Long>()
+        val voucherBytesByVoucher = linkedMapOf<String, Long>()
+        val sessionBytesByVoucher = linkedMapOf<String, Long>()
+        val dailySecondsByVoucher = linkedMapOf<String, Long>()
+        val sessionSecondsByVoucher = linkedMapOf<String, Long>()
+        val affectedVoucherKeys = linkedSetOf<String>()
 
         for (item in candidates) {
             val reached = freedBytes >= targetFreedBytes
@@ -218,23 +251,42 @@ object HybridSyncMath {
                 val pickedAny = dailyDates.isNotEmpty() || sessionIds.isNotEmpty() || voucherIds.isNotEmpty()
                 if (!forceAtLeastOneIfEligible || pickedAny) break
             }
+            val groupKey = item.voucherCode.ifBlank { "__anon_${item.bucket.name}_${item.key}" }
+            affectedVoucherKeys += groupKey
             when (item.bucket) {
                 CleanupCandidateItem.Bucket.DAILY -> {
                     dailyDates += item.key
-                    aggBytes += item.usageBytes
-                    aggSeconds += item.usageSeconds
+                    dailyBytesByVoucher[groupKey] = (dailyBytesByVoucher[groupKey] ?: 0L) + item.usageBytes
+                    dailySecondsByVoucher[groupKey] = (dailySecondsByVoucher[groupKey] ?: 0L) + item.usageSeconds
                 }
                 CleanupCandidateItem.Bucket.SESSION -> {
                     sessionIds += item.key
+                    sessionBytesByVoucher[groupKey] = (sessionBytesByVoucher[groupKey] ?: 0L) + item.usageBytes
+                    sessionSecondsByVoucher[groupKey] = (sessionSecondsByVoucher[groupKey] ?: 0L) + item.usageSeconds
                 }
                 CleanupCandidateItem.Bucket.VOUCHER -> {
                     voucherIds += item.key
                     aggVouchers += 1
+                    voucherBytesByVoucher[groupKey] = max(voucherBytesByVoucher[groupKey] ?: 0L, item.usageBytes)
                 }
             }
             freedBytes += item.estimatedBytes
             if (oldestDate.isEmpty()) oldestDate = item.dateLabel
             newestDate = item.dateLabel
+        }
+
+        val aggBytes = affectedVoucherKeys.sumOf { key ->
+            maxOf(
+                dailyBytesByVoucher[key] ?: 0L,
+                voucherBytesByVoucher[key] ?: 0L,
+                sessionBytesByVoucher[key] ?: 0L
+            )
+        }
+        val aggSeconds = affectedVoucherKeys.sumOf { key ->
+            maxOf(
+                dailySecondsByVoucher[key] ?: 0L,
+                sessionSecondsByVoucher[key] ?: 0L
+            )
         }
 
         val count = dailyDates.size + sessionIds.size + voucherIds.size

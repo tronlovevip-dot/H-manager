@@ -43,12 +43,16 @@ export function sanitizeGovernanceTierId(raw: string): string {
  * Parses Arabic package capacity strings such as:
  * "700 ميجا", "1 جيجا و 800 ميجا", "3 جيجا و 700 ميجا", "9 جيجا", "37 جيجا".
  */
-export function parseArabicPackageBytes(sizeText: string): number {
-  const normalized = (sizeText || '')
+function normalizeArabicDigits(raw: string): string {
+  return (raw || '')
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/,/g, '')
     .toLowerCase();
+}
+
+export function parseArabicPackageBytes(sizeText: string): number {
+  const normalized = normalizeArabicDigits(sizeText);
 
   let totalBytes = 0;
   const gbMatches = normalized.matchAll(/(\d+(?:\.\d+)?)\s*(?:جيجا|gb|g)/g);
@@ -59,7 +63,40 @@ export function parseArabicPackageBytes(sizeText: string): number {
   for (const m of mbMatches) {
     totalBytes += Number(m[1]) * 1024 * 1024;
   }
-  return Math.round(totalBytes);
+  return Math.max(0, Math.round(totalBytes));
+}
+
+export function parseArabicPackageSeconds(timeText: string): number {
+  const normalized = normalizeArabicDigits(timeText).replace(/[()]/g, ' ');
+  let totalSeconds = 0;
+  for (const m of normalized.matchAll(/(\d+(?:\.\d+)?)\s*(?:أيام|ايام|يوم|days|day|d)(?=\s|$)/g)) {
+    totalSeconds += Number(m[1]) * 86_400;
+  }
+  for (const m of normalized.matchAll(/(\d+(?:\.\d+)?)\s*(?:ساعات|ساعة|ساعه|hours|hour|hrs|hr|h)(?=\s|$)/g)) {
+    totalSeconds += Number(m[1]) * 3_600;
+  }
+  for (const m of normalized.matchAll(/(\d+(?:\.\d+)?)\s*(?:دقائق|دقيقة|دقيقه|minutes|minute|mins|min)(?=\s|$)/g)) {
+    totalSeconds += Number(m[1]) * 60;
+  }
+  return Math.max(0, Math.round(totalSeconds));
+}
+
+function resolveEffectiveTierBytes(tier: CardTierAttemptsRule): number {
+  const parsedFromSize = parseArabicPackageBytes(tier.sizeLabel || '');
+  if (parsedFromSize > 0) return parsedFromSize;
+  if (typeof tier.estimatedBytes === 'number' && tier.estimatedBytes > 0) {
+    return tier.estimatedBytes;
+  }
+  return parseArabicPackageBytes(tier.label || '');
+}
+
+function resolveEffectiveTierSeconds(tier: CardTierAttemptsRule): number {
+  const parsedFromTime = parseArabicPackageSeconds(tier.timeLabel || '');
+  if (parsedFromTime > 0) return parsedFromTime;
+  if (typeof tier.estimatedSeconds === 'number' && tier.estimatedSeconds > 0) {
+    return tier.estimatedSeconds;
+  }
+  return parseArabicPackageSeconds(tier.label || '');
 }
 
 export function buildDynamicCardTiersFromPortal(params: {
@@ -81,9 +118,12 @@ export function buildDynamicCardTiersFromPortal(params: {
     const priceClean = pkg.price.trim();
     const titleClean = pkg.title.trim();
     const sizeClean = pkg.size.trim();
+    const timeClean = (pkg.time || '').trim();
     const label = priceClean ? `كرت ${priceClean} · ${titleClean}` : titleClean;
     const tierId = sanitizeGovernanceTierId(`${priceClean}_${titleClean}_${sizeClean}`);
     const prev = existingById.get(tierId) ?? existingByLabel.get(label);
+    const parsedSeconds =
+      parseArabicPackageSeconds(timeClean) || parseArabicPackageSeconds(titleClean);
 
     seenIds.add(tierId);
     out.push({
@@ -92,6 +132,8 @@ export function buildDynamicCardTiersFromPortal(params: {
       priceLabel: priceClean || titleClean,
       sizeLabel: sizeClean || 'غير محدد',
       estimatedBytes: parseArabicPackageBytes(sizeClean),
+      timeLabel: timeClean || prev?.timeLabel || '',
+      estimatedSeconds: parsedSeconds || prev?.estimatedSeconds || 0,
       enabled: prev ? prev.enabled : true,
       initialAttempts: prev ? clampNonNegativeInt(prev.initialAttempts, 50) : 1,
     });
@@ -115,7 +157,9 @@ export function buildDynamicCardTiersFromPortal(params: {
       label: pkgName,
       priceLabel: pkgName,
       sizeLabel: 'باقة مخصصة',
-      estimatedBytes: 0,
+      estimatedBytes: parseArabicPackageBytes(pkgName),
+      timeLabel: prev?.timeLabel || '',
+      estimatedSeconds: prev?.estimatedSeconds || parseArabicPackageSeconds(pkgName),
       enabled: prev ? prev.enabled : true,
       initialAttempts: prev ? clampNonNegativeInt(prev.initialAttempts, 50) : 1,
     });
@@ -127,6 +171,8 @@ export function buildDynamicCardTiersFromPortal(params: {
       seenIds.add(prev.tierId);
       out.push({
         ...prev,
+        estimatedBytes: resolveEffectiveTierBytes(prev),
+        estimatedSeconds: resolveEffectiveTierSeconds(prev),
         initialAttempts: clampNonNegativeInt(prev.initialAttempts, 50),
       });
     }
@@ -344,17 +390,51 @@ export function validateWheelGovernanceConfig(
 
 export function matchCardTierBySessionUsage(params: {
   totalCardBytes: number;
+  totalCardSeconds?: number;
   speedProfile?: string;
   cardTiers: CardTierAttemptsRule[];
+  allowUnmatchedFallback?: boolean;
 }): CardTierAttemptsRule | null {
   if (params.cardTiers.length === 0) return null;
 
-  const sizedTiers = params.cardTiers.filter((t) => t.estimatedBytes > 0);
-  if (params.totalCardBytes > 0 && sizedTiers.length > 0) {
+  const totalSecs =
+    typeof params.totalCardSeconds === 'number' && Number.isFinite(params.totalCardSeconds)
+      ? Math.max(0, params.totalCardSeconds)
+      : 0;
+
+  const sizedPairs = params.cardTiers
+    .map((tier) => ({ tier, bytes: resolveEffectiveTierBytes(tier) }))
+    .filter((entry) => entry.bytes > 0);
+
+  if (params.totalCardBytes > 0 && sizedPairs.length > 0) {
     let best: CardTierAttemptsRule | null = null;
     let bestDiff = Number.POSITIVE_INFINITY;
-    for (const tier of sizedTiers) {
-      const diff = Math.abs(tier.estimatedBytes - params.totalCardBytes);
+    let bestTimeDiff = Number.POSITIVE_INFINITY;
+    for (const { tier, bytes } of sizedPairs) {
+      const diff = Math.abs(bytes - params.totalCardBytes);
+      const tierSecs = resolveEffectiveTierSeconds(tier);
+      const timeDiff =
+        totalSecs > 0 && tierSecs > 0
+          ? Math.abs(tierSecs - totalSecs)
+          : Number.POSITIVE_INFINITY;
+      if (diff < bestDiff || (diff === bestDiff && timeDiff < bestTimeDiff)) {
+        bestDiff = diff;
+        bestTimeDiff = timeDiff;
+        best = tier;
+      }
+    }
+    if (best) return best;
+  }
+
+  const timedPairs = params.cardTiers
+    .map((tier) => ({ tier, secs: resolveEffectiveTierSeconds(tier) }))
+    .filter((entry) => entry.secs > 0);
+
+  if (totalSecs > 0 && timedPairs.length > 0) {
+    let best: CardTierAttemptsRule | null = null;
+    let bestDiff = Number.POSITIVE_INFINITY;
+    for (const { tier, secs } of timedPairs) {
+      const diff = Math.abs(secs - totalSecs);
       if (diff < bestDiff) {
         bestDiff = diff;
         best = tier;
@@ -373,7 +453,7 @@ export function matchCardTierBySessionUsage(params: {
     if (profileMatch) return profileMatch;
   }
 
-  return params.cardTiers[0] ?? null;
+  return params.allowUnmatchedFallback === false ? null : (params.cardTiers[0] ?? null);
 }
 
 /**

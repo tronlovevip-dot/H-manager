@@ -109,7 +109,21 @@ export function buildOldest25PercentCleanupPlan(params: {
   const targetFreedBytes = Math.ceil(
     Math.max(0, params.totalDbBytes) * CLEANUP_TARGET_FRACTION
   );
+  const protectedVoucherCodes = new Set<string>();
   const activeCodeClean = (params.activeVoucherCode ?? '').trim().toUpperCase();
+  if (activeCodeClean) protectedVoucherCodes.add(activeCodeClean);
+  for (const v of params.usedVouchers) {
+    if (v.status === 'ACTIVE') {
+      const codeUpper = v.voucherCode.trim().toUpperCase();
+      if (codeUpper) protectedVoucherCodes.add(codeUpper);
+    }
+  }
+  for (const sess of params.voucherSessions) {
+    if (sess.endedAtMillis === null) {
+      const codeUpper = sess.voucherCode.trim().toUpperCase();
+      if (codeUpper) protectedVoucherCodes.add(codeUpper);
+    }
+  }
 
   type Candidate = {
     bucket: 'daily' | 'voucher' | 'session';
@@ -119,11 +133,16 @@ export function buildOldest25PercentCleanupPlan(params: {
     usageBytes: number;
     usageSeconds: number;
     dateLabel: string;
+    voucherCode: string;
   };
 
   const candidates: Candidate[] = [];
 
   for (const row of params.dailyUsage) {
+    const codeUpper = row.voucherCode.trim().toUpperCase();
+    if (codeUpper && protectedVoucherCodes.has(codeUpper)) {
+      continue; // Never delete daily usage of active voucher / open session
+    }
     const parsedTime = Date.parse(`${row.date}T00:00:00Z`);
     const sortMillis = Number.isFinite(parsedTime) ? parsedTime : 0;
     candidates.push({
@@ -134,11 +153,15 @@ export function buildOldest25PercentCleanupPlan(params: {
       usageBytes: Math.max(0, row.bytesUsed),
       usageSeconds: Math.max(0, row.secondsUsed),
       dateLabel: row.date,
+      voucherCode: codeUpper,
     });
   }
 
   for (const sess of params.voucherSessions) {
-    if (sess.endedAtMillis === null) continue; // Never delete active session
+    const codeUpper = sess.voucherCode.trim().toUpperCase();
+    if (sess.endedAtMillis === null || (codeUpper && protectedVoucherCodes.has(codeUpper))) {
+      continue; // Never delete active session or sessions of active voucher
+    }
     candidates.push({
       bucket: 'session',
       id: sess.sessionId,
@@ -147,12 +170,13 @@ export function buildOldest25PercentCleanupPlan(params: {
       usageBytes: Math.max(0, sess.bytesUsed),
       usageSeconds: Math.max(0, sess.durationSeconds),
       dateLabel: new Date(sess.loginAtMillis).toISOString().slice(0, 10),
+      voucherCode: codeUpper,
     });
   }
 
   for (const v of params.usedVouchers) {
     const codeUpper = v.voucherCode.trim().toUpperCase();
-    if (v.status === 'ACTIVE' || (activeCodeClean && codeUpper === activeCodeClean)) {
+    if (v.status === 'ACTIVE' || (codeUpper && protectedVoucherCodes.has(codeUpper))) {
       continue; // Never delete currently active voucher
     }
     candidates.push({
@@ -165,6 +189,7 @@ export function buildOldest25PercentCleanupPlan(params: {
       dateLabel: new Date(v.lastUsedAtMillis || v.firstLoginAtMillis)
         .toISOString()
         .slice(0, 10),
+      voucherCode: codeUpper,
     });
   }
 
@@ -174,11 +199,16 @@ export function buildOldest25PercentCleanupPlan(params: {
   const usedVoucherIdsToDelete: string[] = [];
   const sessionIdsToDelete: string[] = [];
   let estimatedFreedBytes = 0;
-  let aggregatedTotalBytes = 0;
-  let aggregatedTotalSeconds = 0;
   let vouchersPrunedCount = 0;
   let oldestDate = '';
   let newestDate = '';
+
+  const dailyBytesByVoucher = new Map<string, number>();
+  const voucherBytesByVoucher = new Map<string, number>();
+  const sessionBytesByVoucher = new Map<string, number>();
+  const dailySecondsByVoucher = new Map<string, number>();
+  const sessionSecondsByVoucher = new Map<string, number>();
+  const affectedVoucherKeys = new Set<string>();
 
   for (const item of candidates) {
     const alreadyReached = estimatedFreedBytes >= targetFreedBytes;
@@ -194,19 +224,51 @@ export function buildOldest25PercentCleanupPlan(params: {
       }
     }
 
+    const groupKey = item.voucherCode || `__anon_${item.bucket}_${item.id}`;
+    affectedVoucherKeys.add(groupKey);
+
     if (item.bucket === 'daily') {
       dailyUsageIdsToDelete.push(item.id);
-      aggregatedTotalBytes += item.usageBytes;
-      aggregatedTotalSeconds += item.usageSeconds;
+      dailyBytesByVoucher.set(groupKey, (dailyBytesByVoucher.get(groupKey) ?? 0) + item.usageBytes);
+      dailySecondsByVoucher.set(
+        groupKey,
+        (dailySecondsByVoucher.get(groupKey) ?? 0) + item.usageSeconds
+      );
     } else if (item.bucket === 'session') {
       sessionIdsToDelete.push(item.id);
+      sessionBytesByVoucher.set(
+        groupKey,
+        (sessionBytesByVoucher.get(groupKey) ?? 0) + item.usageBytes
+      );
+      sessionSecondsByVoucher.set(
+        groupKey,
+        (sessionSecondsByVoucher.get(groupKey) ?? 0) + item.usageSeconds
+      );
     } else {
       usedVoucherIdsToDelete.push(item.id);
       vouchersPrunedCount += 1;
+      voucherBytesByVoucher.set(
+        groupKey,
+        Math.max(voucherBytesByVoucher.get(groupKey) ?? 0, item.usageBytes)
+      );
     }
     estimatedFreedBytes += item.bytes;
     if (!oldestDate) oldestDate = item.dateLabel;
     newestDate = item.dateLabel;
+  }
+
+  let aggregatedTotalBytes = 0;
+  let aggregatedTotalSeconds = 0;
+  for (const key of affectedVoucherKeys) {
+    aggregatedTotalBytes += Math.max(
+      dailyBytesByVoucher.get(key) ?? 0,
+      voucherBytesByVoucher.get(key) ?? 0,
+      sessionBytesByVoucher.get(key) ?? 0
+    );
+    aggregatedTotalSeconds += Math.max(
+      dailySecondsByVoucher.get(key) ?? 0,
+      sessionSecondsByVoucher.get(key) ?? 0
+    );
   }
 
   const deletedRecordsCount =

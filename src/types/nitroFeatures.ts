@@ -812,6 +812,8 @@ export interface CardTierAttemptsRule {
   priceLabel: string;
   sizeLabel: string;
   estimatedBytes: number;
+  timeLabel?: string;
+  estimatedSeconds?: number;
   enabled: boolean;
   initialAttempts: number;
 }

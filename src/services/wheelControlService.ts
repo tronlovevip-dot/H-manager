@@ -173,6 +173,7 @@ export async function saveWheelGovernanceConfig(
 export async function claimFirstLoginCardAttempts(params: {
   cardCode: string;
   totalCardBytes: number;
+  totalCardSeconds?: number;
   speedProfile?: string;
 }): Promise<CardFirstLoginGrantResult> {
   const user = auth.currentUser;
@@ -197,6 +198,7 @@ export async function claimFirstLoginCardAttempts(params: {
       body: JSON.stringify({
         cardCode: params.cardCode,
         totalCardBytes: params.totalCardBytes,
+        totalCardSeconds: params.totalCardSeconds ?? 0,
         speedProfile: params.speedProfile ?? '',
       }),
     });

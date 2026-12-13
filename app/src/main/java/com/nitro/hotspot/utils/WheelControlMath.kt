@@ -5,6 +5,7 @@ import com.nitro.hotspot.data.model.PrizeVoucherRecord
 import java.security.SecureRandom
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,7 +21,9 @@ data class CardTierAttemptsRule(
     val sizeLabel: String,
     val estimatedBytes: Long,
     val enabled: Boolean = true,
-    val initialAttempts: Int = 1
+    val initialAttempts: Int = 1,
+    val timeLabel: String = "",
+    val estimatedSeconds: Long = 0L
 )
 
 data class WheelPrizeOddsRule(
@@ -87,16 +90,7 @@ object WheelControlMath {
     }
 
     fun parseArabicPackageBytes(sizeText: String): Long {
-        val normalized = buildString {
-            for (ch in sizeText) {
-                when (ch) {
-                    in '٠'..'٩' -> append(('0'.code + (ch.code - '٠'.code)).toChar())
-                    in '۰'..'۹' -> append(('0'.code + (ch.code - '۰'.code)).toChar())
-                    ',' -> Unit
-                    else -> append(ch.lowercaseChar())
-                }
-            }
-        }
+        val normalized = normalizeArabicDigits(sizeText)
         var totalBytes = 0.0
         Regex("(\\d+(?:\\.\\d+)?)\\s*(?:جيجا|gb|g)").findAll(normalized).forEach { m ->
             val v = m.groupValues[1].toDoubleOrNull() ?: 0.0
@@ -106,7 +100,52 @@ object WheelControlMath {
             val v = m.groupValues[1].toDoubleOrNull() ?: 0.0
             totalBytes += v * 1024.0 * 1024.0
         }
-        return totalBytes.roundToInt().toLong().coerceAtLeast(0L)
+        return totalBytes.roundToLong().coerceAtLeast(0L)
+    }
+
+    fun parseArabicPackageSeconds(timeText: String): Long {
+        val normalized = normalizeArabicDigits(timeText)
+            .replace("(", " ")
+            .replace(")", " ")
+        var totalSeconds = 0.0
+        Regex("(\\d+(?:\\.\\d+)?)\\s*(?:أيام|ايام|يوم|days|day|d)(?=$|[\\s.,،/\\-])").findAll(normalized).forEach { m ->
+            val v = m.groupValues[1].toDoubleOrNull() ?: 0.0
+            totalSeconds += v * 86_400.0
+        }
+        Regex("(\\d+(?:\\.\\d+)?)\\s*(?:ساعات|ساعة|ساعه|hours|hour|hrs|hr|h)(?=$|[\\s.,،/\\-])").findAll(normalized).forEach { m ->
+            val v = m.groupValues[1].toDoubleOrNull() ?: 0.0
+            totalSeconds += v * 3_600.0
+        }
+        Regex("(\\d+(?:\\.\\d+)?)\\s*(?:دقائق|دقيقة|دقيقه|minutes|minute|mins|min)(?=$|[\\s.,،/\\-])").findAll(normalized).forEach { m ->
+            val v = m.groupValues[1].toDoubleOrNull() ?: 0.0
+            totalSeconds += v * 60.0
+        }
+        return totalSeconds.roundToLong().coerceAtLeast(0L)
+    }
+
+    private fun normalizeArabicDigits(raw: String): String = buildString {
+        for (ch in raw) {
+            when (ch) {
+                in '٠'..'٩' -> append(('0'.code + (ch.code - '٠'.code)).toChar())
+                in '۰'..'۹' -> append(('0'.code + (ch.code - '۰'.code)).toChar())
+                ',' -> Unit
+                else -> append(ch.lowercaseChar())
+            }
+        }
+    }
+
+    private fun resolveEffectiveTierBytes(tier: CardTierAttemptsRule): Long {
+        val parsedFromSize = parseArabicPackageBytes(tier.sizeLabel)
+        if (parsedFromSize > 0L) return parsedFromSize
+        if (tier.estimatedBytes > 0L) return tier.estimatedBytes
+        return parseArabicPackageBytes(tier.label)
+    }
+
+    private fun resolveEffectiveTierSeconds(tier: CardTierAttemptsRule): Long {
+        val parsedFromTime = parseArabicPackageSeconds(tier.timeLabel)
+        if (parsedFromTime > 0L) return parsedFromTime
+        if (tier.estimatedSeconds > 0L) return tier.estimatedSeconds
+        return parseArabicPackageSeconds(tier.label)
     }
 
     fun clampAttempts(value: Int, max: Int = 50): Int = value.coerceIn(0, max)
@@ -133,9 +172,12 @@ object WheelControlMath {
             val priceClean = pkg.price.trim()
             val titleClean = pkg.title.trim()
             val sizeClean = pkg.size.trim()
+            val timeClean = pkg.time.trim()
             val label = if (priceClean.isNotEmpty()) "كرت $priceClean · $titleClean" else titleClean
             val tierId = sanitizeGovernanceTierId("${priceClean}_${titleClean}_$sizeClean")
             val prev = existingById[tierId] ?: existingByLabel[label]
+            val parsedSeconds = parseArabicPackageSeconds(timeClean).takeIf { it > 0L }
+                ?: parseArabicPackageSeconds(titleClean)
             seenIds.add(tierId)
             out.add(
                 CardTierAttemptsRule(
@@ -145,7 +187,9 @@ object WheelControlMath {
                     sizeLabel = sizeClean.ifEmpty { "غير محدد" },
                     estimatedBytes = parseArabicPackageBytes(sizeClean),
                     enabled = prev?.enabled ?: true,
-                    initialAttempts = clampAttempts(prev?.initialAttempts ?: 1)
+                    initialAttempts = clampAttempts(prev?.initialAttempts ?: 1),
+                    timeLabel = timeClean.ifEmpty { prev?.timeLabel.orEmpty() },
+                    estimatedSeconds = parsedSeconds.takeIf { it > 0L } ?: (prev?.estimatedSeconds ?: 0L)
                 )
             )
         }
@@ -167,9 +211,11 @@ object WheelControlMath {
                     label = pkgName,
                     priceLabel = pkgName,
                     sizeLabel = "باقة مخصصة",
-                    estimatedBytes = 0L,
+                    estimatedBytes = parseArabicPackageBytes(pkgName),
                     enabled = prev?.enabled ?: true,
-                    initialAttempts = clampAttempts(prev?.initialAttempts ?: 1)
+                    initialAttempts = clampAttempts(prev?.initialAttempts ?: 1),
+                    timeLabel = prev?.timeLabel.orEmpty(),
+                    estimatedSeconds = prev?.estimatedSeconds?.takeIf { it > 0L } ?: parseArabicPackageSeconds(pkgName)
                 )
             )
         }
@@ -177,7 +223,15 @@ object WheelControlMath {
         for (prev in existingRules) {
             if (prev.tierId !in seenIds) {
                 seenIds.add(prev.tierId)
-                out.add(prev.copy(initialAttempts = clampAttempts(prev.initialAttempts)))
+                val repairedBytes = resolveEffectiveTierBytes(prev)
+                val repairedSeconds = resolveEffectiveTierSeconds(prev)
+                out.add(
+                    prev.copy(
+                        estimatedBytes = repairedBytes,
+                        estimatedSeconds = repairedSeconds,
+                        initialAttempts = clampAttempts(prev.initialAttempts)
+                    )
+                )
             }
         }
 
@@ -296,15 +350,46 @@ object WheelControlMath {
     fun matchCardTierBySessionUsage(
         totalCardBytes: Long,
         speedProfile: String?,
-        cardTiers: List<CardTierAttemptsRule>
+        cardTiers: List<CardTierAttemptsRule>,
+        totalCardSeconds: Long = 0L,
+        allowUnmatchedFallback: Boolean = true
     ): CardTierAttemptsRule? {
         if (cardTiers.isEmpty()) return null
-        val sizedTiers = cardTiers.filter { it.estimatedBytes > 0L }
-        if (totalCardBytes > 0L && sizedTiers.isNotEmpty()) {
+
+        val sizedPairs = cardTiers.mapNotNull { tier ->
+            val bytes = resolveEffectiveTierBytes(tier)
+            if (bytes > 0L) tier to bytes else null
+        }
+        if (totalCardBytes > 0L && sizedPairs.isNotEmpty()) {
             var best: CardTierAttemptsRule? = null
             var bestDiff = Long.MAX_VALUE
-            for (tier in sizedTiers) {
-                val diff = abs(tier.estimatedBytes - totalCardBytes)
+            var bestTimeDiff = Long.MAX_VALUE
+            for ((tier, effectiveBytes) in sizedPairs) {
+                val diff = abs(effectiveBytes - totalCardBytes)
+                val tierSecs = resolveEffectiveTierSeconds(tier)
+                val timeDiff = if (totalCardSeconds > 0L && tierSecs > 0L) {
+                    abs(tierSecs - totalCardSeconds)
+                } else {
+                    Long.MAX_VALUE
+                }
+                if (diff < bestDiff || (diff == bestDiff && timeDiff < bestTimeDiff)) {
+                    bestDiff = diff
+                    bestTimeDiff = timeDiff
+                    best = tier
+                }
+            }
+            if (best != null) return best
+        }
+
+        val timedPairs = cardTiers.mapNotNull { tier ->
+            val secs = resolveEffectiveTierSeconds(tier)
+            if (secs > 0L) tier to secs else null
+        }
+        if (totalCardSeconds > 0L && timedPairs.isNotEmpty()) {
+            var best: CardTierAttemptsRule? = null
+            var bestDiff = Long.MAX_VALUE
+            for ((tier, effectiveSecs) in timedPairs) {
+                val diff = abs(effectiveSecs - totalCardSeconds)
                 if (diff < bestDiff) {
                     bestDiff = diff
                     best = tier
@@ -312,6 +397,7 @@ object WheelControlMath {
             }
             if (best != null) return best
         }
+
         val profileLower = speedProfile.orEmpty().trim().lowercase()
         if (profileLower.isNotEmpty()) {
             val matched = cardTiers.firstOrNull { t ->
@@ -320,7 +406,8 @@ object WheelControlMath {
             }
             if (matched != null) return matched
         }
-        return cardTiers.firstOrNull()
+
+        return if (allowUnmatchedFallback) cardTiers.firstOrNull() else null
     }
 
     fun rollOutcome(prizeOddsRules: List<WheelPrizeOddsRule>): WheelOutcomeRoll {
@@ -380,13 +467,17 @@ object WheelControlMath {
                 "cardTierRules",
                 JSONArray().apply {
                     config.cardTierRules.forEach { t ->
+                        val effectiveBytes = resolveEffectiveTierBytes(t)
+                        val effectiveSeconds = resolveEffectiveTierSeconds(t)
                         put(
                             JSONObject().apply {
                                 put("tierId", t.tierId)
                                 put("label", t.label)
                                 put("priceLabel", t.priceLabel)
                                 put("sizeLabel", t.sizeLabel)
-                                put("estimatedBytes", t.estimatedBytes)
+                                put("estimatedBytes", effectiveBytes)
+                                put("timeLabel", t.timeLabel)
+                                put("estimatedSeconds", effectiveSeconds)
                                 put("enabled", t.enabled)
                                 put("initialAttempts", t.initialAttempts)
                             }
@@ -436,15 +527,26 @@ object WheelControlMath {
                         val tierId = item.optString("tierId", "").trim()
                         val label = item.optString("label", "").trim()
                         if (tierId.isEmpty() || label.isEmpty()) continue
+                        val sizeLabel = item.optString("sizeLabel", "")
+                        val timeLabel = item.optString("timeLabel", "")
+                        val rawBytes = item.optLong("estimatedBytes", 0L)
+                        val parsedBytes = parseArabicPackageBytes(sizeLabel)
+                        val safeBytes = if (parsedBytes > 0L) parsedBytes else rawBytes.coerceAtLeast(0L)
+                        val rawSeconds = item.optLong("estimatedSeconds", 0L)
+                        val parsedSeconds = parseArabicPackageSeconds(timeLabel).takeIf { it > 0L }
+                            ?: parseArabicPackageSeconds(label)
+                        val safeSeconds = if (parsedSeconds > 0L) parsedSeconds else rawSeconds.coerceAtLeast(0L)
                         add(
                             CardTierAttemptsRule(
                                 tierId = tierId,
                                 label = label,
                                 priceLabel = item.optString("priceLabel", label),
-                                sizeLabel = item.optString("sizeLabel", ""),
-                                estimatedBytes = item.optLong("estimatedBytes", 0L),
+                                sizeLabel = sizeLabel,
+                                estimatedBytes = safeBytes,
                                 enabled = item.optBoolean("enabled", true),
-                                initialAttempts = clampAttempts(item.optInt("initialAttempts", 1))
+                                initialAttempts = clampAttempts(item.optInt("initialAttempts", 1)),
+                                timeLabel = timeLabel,
+                                estimatedSeconds = safeSeconds
                             )
                         )
                     }

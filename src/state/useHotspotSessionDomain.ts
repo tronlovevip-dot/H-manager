@@ -610,10 +610,22 @@ export function useHotspotSessionDomain({
       setAdminCustomers(nextCustomers);
       setPendingSyncCount((await loadPendingSyncQueue()).length);
 
-      if (isVerifiedSession && !isCloudAdmin) {
+      const totalCardBytesForTier = freshRemain + freshIn + freshOut;
+      const totalCardSecondsForTier =
+        (liveStatus?.uptime ? parseDurationToSeconds(liveStatus.uptime) : 0) +
+        (liveStatus?.sessionTimeLeft
+          ? parseDurationToSeconds(liveStatus.sessionTimeLeft)
+          : 0);
+
+      if (
+        isVerifiedSession &&
+        !isCloudAdmin &&
+        (totalCardBytesForTier > 0 || totalCardSecondsForTier > 0)
+      ) {
         const grantRes = await claimFirstLoginCardAttempts({
           cardCode: verifiedCode,
-          totalCardBytes: freshRemain + freshIn + freshOut,
+          totalCardBytes: totalCardBytesForTier,
+          totalCardSeconds: totalCardSecondsForTier,
           speedProfile: speedLabel,
         });
         if (grantRes.ok && grantRes.grantedAttempts > 0) {

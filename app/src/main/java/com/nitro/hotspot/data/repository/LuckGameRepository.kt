@@ -593,7 +593,8 @@ class LuckGameRepository(
     suspend fun claimFirstLoginCardAttempts(
         voucher: String,
         totalCardBytes: Long,
-        speedProfile: String
+        speedProfile: String,
+        totalCardSeconds: Long = 0L
     ): Int = withContext(Dispatchers.IO) {
         val cleanCode = voucher.trim()
         val user = firebaseAuth.currentUser
@@ -612,7 +613,9 @@ class LuckGameRepository(
         val matched = WheelControlMath.matchCardTierBySessionUsage(
             totalCardBytes = totalCardBytes,
             speedProfile = speedProfile,
-            cardTiers = tiers
+            cardTiers = tiers,
+            totalCardSeconds = totalCardSeconds,
+            allowUnmatchedFallback = false
         ) ?: return@withContext 0
 
         if (!matched.enabled || matched.initialAttempts <= 0) {

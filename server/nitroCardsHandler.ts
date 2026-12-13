@@ -1228,6 +1228,10 @@ async function handleClaimCardAttempts(
     typeof body.totalCardBytes === 'number' && Number.isFinite(body.totalCardBytes)
       ? Math.max(0, Math.floor(body.totalCardBytes))
       : 0;
+  const totalCardSeconds =
+    typeof body.totalCardSeconds === 'number' && Number.isFinite(body.totalCardSeconds)
+      ? Math.max(0, Math.floor(body.totalCardSeconds))
+      : 0;
   const speedProfile =
     typeof body.speedProfile === 'string' ? body.speedProfile.trim() : '';
 
@@ -1295,8 +1299,10 @@ async function handleClaimCardAttempts(
 
     const matchedTier = matchCardTierBySessionUsage({
       totalCardBytes,
+      totalCardSeconds,
       speedProfile,
       cardTiers: parsedGov.cardTierRules,
+      allowUnmatchedFallback: false,
     });
 
     if (!matchedTier || !matchedTier.enabled || matchedTier.initialAttempts <= 0) {

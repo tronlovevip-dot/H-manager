@@ -163,3 +163,46 @@ test('verifyWheelVoucherEligibility rejects fake cards and accepts only verified
   assert.equal(usedNoAttempts.verified, true);
   assert.equal(usedNoAttempts.eligible, false);
 });
+
+test('matchCardTierBySessionUsage distinguishes >2GB packages, self-heals Int32 clamp, supports time-only cards, and blocks blind fallback', () => {
+  const tiers = buildDynamicCardTiersFromPortal({ packages: DEFAULT_HOTSPOT_CONFIG.packages });
+  // Simulate legacy Android Int.MAX_VALUE (2147483647) corruption for >2GB tiers
+  const corruptedTiers = tiers.map((t) =>
+    t.estimatedBytes > 2_147_483_647 ? { ...t, estimatedBytes: 2_147_483_647 } : t
+  );
+
+  const match9Gb = matchCardTierBySessionUsage({
+    totalCardBytes: 9 * 1024 * 1024 * 1024,
+    cardTiers: corruptedTiers,
+    allowUnmatchedFallback: false,
+  });
+  assert.ok(match9Gb?.sizeLabel.includes('9 جيجا'));
+
+  const match37Gb = matchCardTierBySessionUsage({
+    totalCardBytes: 37 * 1024 * 1024 * 1024,
+    cardTiers: corruptedTiers,
+    allowUnmatchedFallback: false,
+  });
+  assert.ok(match37Gb?.sizeLabel.includes('37 جيجا'));
+
+  // Time-only / unlimited-bytes card (360 hours -> 15-day 2,500 riyal package)
+  const matchByTime = matchCardTierBySessionUsage({
+    totalCardBytes: 0,
+    totalCardSeconds: 360 * 3600,
+    speedProfile: '2M/4M',
+    cardTiers: tiers,
+    allowUnmatchedFallback: false,
+  });
+  assert.ok(matchByTime?.priceLabel.includes('2,500'));
+
+  // Missing telemetry (0 bytes & 0 seconds & generic speed) must NOT burn grant on cheapest tier
+  const noTelemetry = matchCardTierBySessionUsage({
+    totalCardBytes: 0,
+    totalCardSeconds: 0,
+    speedProfile: '1M/2M',
+    cardTiers: tiers,
+    allowUnmatchedFallback: false,
+  });
+  assert.equal(noTelemetry, null);
+});
+
