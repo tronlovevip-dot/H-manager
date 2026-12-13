@@ -6,9 +6,11 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import com.nitro.hotspot.utils.HotspotLogic
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -44,6 +46,14 @@ class MikrotikBridgePlugin(
     }
 
     @JavascriptInterface
+    fun getWifiGatewayIp(): String {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return ""
+        val wifiNetwork = findActiveWifiNetwork(cm) ?: return ""
+        return detectWifiGatewayIp(cm, wifiNetwork).orEmpty()
+    }
+
+    @JavascriptInterface
     fun login(
         loginUrl: String,
         username: String,
@@ -51,21 +61,12 @@ class MikrotikBridgePlugin(
         domain: String,
         timeoutMs: Int
     ): String {
-        val safeUrl = normalizeGatewayUrl(loginUrl, "http://10.0.0.1/login")
-        val formBody = buildFormEncodedBody(
-            mapOf(
-                "username" to username,
-                "password" to password,
-                "domain" to domain,
-                "dst" to "",
-                "popup" to "true"
-            )
-        )
-        return executeOverWifi(
-            method = "POST",
-            targetUrl = safeUrl,
-            formBody = formBody,
-            timeoutMs = timeoutMs.coerceIn(1500, 15000)
+        return executeVerifiedLoginOverWifi(
+            loginUrl = loginUrl,
+            username = username,
+            password = password,
+            domain = domain,
+            timeoutMs = timeoutMs
         ).toString()
     }
 
@@ -105,19 +106,12 @@ class MikrotikBridgePlugin(
                     val password = payload.optString("password", "")
                     val domain = payload.optString("domain", "")
                     val timeoutMs = payload.optInt("timeoutMs", 6000)
-                    executeOverWifi(
-                        method = "POST",
-                        targetUrl = normalizeGatewayUrl(url, "http://10.0.0.1/login"),
-                        formBody = buildFormEncodedBody(
-                            mapOf(
-                                "username" to username,
-                                "password" to password,
-                                "domain" to domain,
-                                "dst" to "",
-                                "popup" to "true"
-                            )
-                        ),
-                        timeoutMs = timeoutMs.coerceIn(1500, 15000)
+                    executeVerifiedLoginOverWifi(
+                        loginUrl = url,
+                        username = username,
+                        password = password,
+                        domain = domain,
+                        timeoutMs = timeoutMs
                     )
                 }
                 "status" -> {
@@ -153,6 +147,384 @@ class MikrotikBridgePlugin(
             responseJson.put("requestId", cleanId)
             dispatchResultToWebView(responseJson)
         }
+    }
+
+    private fun executeVerifiedLoginOverWifi(
+        loginUrl: String,
+        username: String,
+        password: String,
+        domain: String,
+        timeoutMs: Int
+    ): JSONObject {
+        val requestedLoginUrl = normalizeGatewayUrl(loginUrl, "http://10.0.0.1/login")
+        val clampedTimeout = timeoutMs.coerceIn(1500, 15000)
+
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val activeWifi = cm?.let { findActiveWifiNetwork(it) }
+        val detectedGatewayIp = if (cm != null && activeWifi != null) {
+            detectWifiGatewayIp(cm, activeWifi)
+        } else {
+            null
+        }
+        val safeLoginUrl = resolveEffectiveGatewayUrl(requestedLoginUrl, detectedGatewayIp)
+        val effectiveGatewayHost = runCatching { URL(safeLoginUrl).host }.getOrDefault("10.0.0.1")
+
+        // Step 1: Probe GET /login to auto-negotiate RouterOS HTTP CHAP vs PAP
+        var authMode = "PAP"
+        var effectivePostUrl = safeLoginUrl
+        var effectivePassword = password
+
+        val probeResp = executeOverWifi(
+            method = "GET",
+            targetUrl = safeLoginUrl,
+            formBody = null,
+            timeoutMs = clampedTimeout.coerceIn(1500, 5000)
+        )
+        if (!probeResp.optBoolean("wifiConnected", false) || probeResp.optInt("statusCode", 0) == 0) {
+            // If dynamically detected gateway failed and differs from explicit requested URL, retry requested URL once.
+            if (safeLoginUrl != requestedLoginUrl && probeResp.optBoolean("wifiConnected", false)) {
+                return executeVerifiedLoginOverWifiDirect(
+                    safeLoginUrl = requestedLoginUrl,
+                    effectiveGatewayHost = runCatching { URL(requestedLoginUrl).host }.getOrDefault("10.0.0.1"),
+                    username = username,
+                    password = password,
+                    domain = domain,
+                    clampedTimeout = clampedTimeout
+                )
+            }
+            probeResp.put("ok", false)
+            probeResp.put("loggedIn", false)
+            probeResp.put("gatewayIp", effectiveGatewayHost)
+            return probeResp
+        }
+
+        val probeBody = probeResp.optString("body", "")
+        val probeChap = HotspotLogic.extractMikrotikChapChallenge(probeBody)
+        if (probeChap != null) {
+            authMode = "CHAP"
+            effectivePassword = HotspotLogic.computeMikrotikChapResponse(
+                chapId = probeChap.chapId,
+                password = password,
+                chapChallenge = probeChap.chapChallenge
+            )
+            if (!probeChap.loginActionUrl.isNullOrBlank()) {
+                effectivePostUrl = probeChap.loginActionUrl
+            }
+        }
+
+        val formBody = buildFormEncodedBody(
+            mapOf(
+                "username" to username,
+                "password" to effectivePassword,
+                "domain" to domain,
+                "dst" to "",
+                "popup" to "true",
+                "var" to "callBack"
+            )
+        )
+
+        var loginResp = executeOverWifi(
+            method = "POST",
+            targetUrl = effectivePostUrl,
+            formBody = formBody,
+            timeoutMs = clampedTimeout
+        )
+
+        val wifiConnected = loginResp.optBoolean("wifiConnected", false)
+        var loginStatusCode = loginResp.optInt("statusCode", 0)
+        if (!wifiConnected || loginStatusCode == 0) {
+            loginResp.put("ok", false)
+            loginResp.put("loggedIn", false)
+            loginResp.put("authMode", authMode)
+            loginResp.put("gatewayIp", effectiveGatewayHost)
+            return loginResp
+        }
+
+        var loginBody = loginResp.optString("body", "")
+        // Step 2b: If router issued a CHAP challenge in response to PAP POST, upgrade and retry once
+        if (authMode == "PAP") {
+            val postChap = HotspotLogic.extractMikrotikChapChallenge(loginBody)
+            if (postChap != null) {
+                authMode = "CHAP"
+                val chapHashed = HotspotLogic.computeMikrotikChapResponse(
+                    chapId = postChap.chapId,
+                    password = password,
+                    chapChallenge = postChap.chapChallenge
+                )
+                val chapFormBody = buildFormEncodedBody(
+                    mapOf(
+                        "username" to username,
+                        "password" to chapHashed,
+                        "domain" to domain,
+                        "dst" to "",
+                        "popup" to "true",
+                        "var" to "callBack"
+                    )
+                )
+                loginResp = executeOverWifi(
+                    method = "POST",
+                    targetUrl = postChap.loginActionUrl ?: effectivePostUrl,
+                    formBody = chapFormBody,
+                    timeoutMs = clampedTimeout
+                )
+                loginStatusCode = loginResp.optInt("statusCode", 0)
+                loginBody = loginResp.optString("body", "")
+                if (!loginResp.optBoolean("wifiConnected", false) || loginStatusCode == 0) {
+                    loginResp.put("ok", false)
+                    loginResp.put("loggedIn", false)
+                    loginResp.put("authMode", authMode)
+                    loginResp.put("gatewayIp", effectiveGatewayHost)
+                    return loginResp
+                }
+            }
+        }
+
+        val loginError = HotspotLogic.extractMikrotikRouterError(loginBody)
+        if (!loginError.isNullOrBlank()) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("wifiConnected", true)
+                put("statusCode", loginStatusCode)
+                put("body", loginBody)
+                put("finalUrl", loginResp.optString("finalUrl", effectivePostUrl))
+                put("loggedIn", false)
+                put("rejectedByRouter", true)
+                put("routerError", loginError)
+                put("errorCode", "ROUTER_REJECTED")
+                put("errorMessage", loginError)
+                put("authMode", authMode)
+                put("gatewayIp", effectiveGatewayHost)
+            }
+        }
+
+        val baseUrl = deriveGatewayBaseUrl(effectivePostUrl)
+        val directStatusUrl = "$baseUrl/status"
+        val statusTimeout = clampedTimeout.coerceIn(1500, 6000)
+
+        var statusResp = executeOverWifi(
+            method = "GET",
+            targetUrl = directStatusUrl,
+            formBody = null,
+            timeoutMs = statusTimeout
+        )
+        var statusHttpCode = statusResp.optInt("statusCode", 0)
+        var statusBody = statusResp.optString("body", "")
+        var statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusHttpCode)
+
+        // If the router uses NITRO's `status.html` template where `$(if var == "")` redirects to index.html,
+        // query `/status?var=callBack` (and `/api_status.html` if needed) without skipping strict validation.
+        if (statusEval.isRedirectStub && statusEval.routerError == null) {
+            val varStatusResp = executeOverWifi(
+                method = "GET",
+                targetUrl = "$baseUrl/status?var=callBack",
+                formBody = null,
+                timeoutMs = statusTimeout
+            )
+            if (varStatusResp.optInt("statusCode", 0) in 200..399) {
+                statusResp = varStatusResp
+                statusHttpCode = statusResp.optInt("statusCode", 0)
+                statusBody = statusResp.optString("body", "")
+                statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusHttpCode)
+            }
+            if (!statusEval.verifiedLoggedIn && statusEval.routerError == null && !statusEval.hasLoginForm) {
+                val apiStatusResp = executeOverWifi(
+                    method = "GET",
+                    targetUrl = "$baseUrl/api_status.html",
+                    formBody = null,
+                    timeoutMs = statusTimeout
+                )
+                if (apiStatusResp.optInt("statusCode", 0) in 200..399) {
+                    val apiBody = apiStatusResp.optString("body", "")
+                    val apiEval = HotspotLogic.evaluateMikrotikStatusBody(apiBody, apiStatusResp.optInt("statusCode", 0))
+                    if (apiEval.verifiedLoggedIn || apiEval.routerError != null) {
+                        statusResp = apiStatusResp
+                        statusHttpCode = apiStatusResp.optInt("statusCode", 0)
+                        statusBody = apiBody
+                        statusEval = apiEval
+                    }
+                }
+            }
+        }
+
+        if (!statusResp.optBoolean("wifiConnected", true) || statusHttpCode == 0) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("wifiConnected", statusResp.optBoolean("wifiConnected", true))
+                put("statusCode", 0)
+                put("body", loginBody)
+                put("statusBody", "")
+                put("loggedIn", false)
+                put("rejectedByRouter", false)
+                put("errorCode", statusResp.optString("errorCode", "STATUS_CONFIRMATION_FAILED"))
+                put(
+                    "errorMessage",
+                    statusResp.optString(
+                        "errorMessage",
+                        "تعذر تأكيد حالة الكرت من بوابة الشبكة (10.0.0.1)."
+                    )
+                )
+            }
+        }
+
+        val finalError = loginError ?: statusEval.routerError
+        val verified = finalError.isNullOrBlank() && statusEval.verifiedLoggedIn
+
+        return JSONObject().apply {
+            put("ok", verified)
+            put("wifiConnected", true)
+            put("statusCode", statusHttpCode)
+            put("loginStatusCode", loginStatusCode)
+            put("body", loginBody)
+            put("statusBody", statusBody)
+            put("finalUrl", statusResp.optString("finalUrl", directStatusUrl))
+            put("redirectedExternal", loginResp.optBoolean("redirectedExternal", false))
+            put("loggedIn", verified)
+            put("rejectedByRouter", !verified)
+            put("authMode", authMode)
+            put("gatewayIp", effectiveGatewayHost)
+            if (!finalError.isNullOrBlank()) {
+                put("routerError", finalError)
+                put("errorCode", "ROUTER_REJECTED")
+                put("errorMessage", finalError)
+            } else if (!verified) {
+                val rejectMsg =
+                    "رفضت بوابة الهوتسبوت ($effectiveGatewayHost) تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
+                put("routerError", rejectMsg)
+                put("errorCode", "ROUTER_NOT_LOGGED_IN")
+                put("errorMessage", rejectMsg)
+            }
+        }
+    }
+
+    private fun executeVerifiedLoginOverWifiDirect(
+        safeLoginUrl: String,
+        effectiveGatewayHost: String,
+        username: String,
+        password: String,
+        domain: String,
+        clampedTimeout: Int
+    ): JSONObject {
+        val formBody = buildFormEncodedBody(
+            mapOf(
+                "username" to username,
+                "password" to password,
+                "domain" to domain,
+                "dst" to "",
+                "popup" to "true",
+                "var" to "callBack"
+            )
+        )
+        val loginResp = executeOverWifi(
+            method = "POST",
+            targetUrl = safeLoginUrl,
+            formBody = formBody,
+            timeoutMs = clampedTimeout
+        )
+        val wifiConnected = loginResp.optBoolean("wifiConnected", false)
+        val loginStatusCode = loginResp.optInt("statusCode", 0)
+        if (!wifiConnected || loginStatusCode == 0) {
+            loginResp.put("ok", false)
+            loginResp.put("loggedIn", false)
+            loginResp.put("gatewayIp", effectiveGatewayHost)
+            return loginResp
+        }
+        val loginBody = loginResp.optString("body", "")
+        val loginError = HotspotLogic.extractMikrotikRouterError(loginBody)
+        if (!loginError.isNullOrBlank()) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("wifiConnected", true)
+                put("statusCode", loginStatusCode)
+                put("body", loginBody)
+                put("loggedIn", false)
+                put("rejectedByRouter", true)
+                put("routerError", loginError)
+                put("errorCode", "ROUTER_REJECTED")
+                put("errorMessage", loginError)
+                put("gatewayIp", effectiveGatewayHost)
+            }
+        }
+        val baseUrl = deriveGatewayBaseUrl(safeLoginUrl)
+        val statusResp = executeOverWifi(
+            method = "GET",
+            targetUrl = "$baseUrl/status",
+            formBody = null,
+            timeoutMs = clampedTimeout.coerceIn(1500, 6000)
+        )
+        val statusCode = statusResp.optInt("statusCode", 0)
+        val statusBody = statusResp.optString("body", "")
+        val statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusCode)
+        val verified = statusEval.routerError.isNullOrBlank() && statusEval.verifiedLoggedIn
+        return JSONObject().apply {
+            put("ok", verified)
+            put("wifiConnected", statusResp.optBoolean("wifiConnected", true))
+            put("statusCode", statusCode)
+            put("body", loginBody)
+            put("statusBody", statusBody)
+            put("loggedIn", verified)
+            put("rejectedByRouter", !verified)
+            put("gatewayIp", effectiveGatewayHost)
+            if (!statusEval.routerError.isNullOrBlank()) {
+                put("routerError", statusEval.routerError)
+                put("errorCode", "ROUTER_REJECTED")
+                put("errorMessage", statusEval.routerError)
+            } else if (!verified) {
+                val rejectMsg =
+                    "رفضت بوابة الهوتسبوت ($effectiveGatewayHost) تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
+                put("routerError", rejectMsg)
+                put("errorCode", "ROUTER_NOT_LOGGED_IN")
+                put("errorMessage", rejectMsg)
+            }
+        }
+    }
+
+    private fun detectWifiGatewayIp(cm: ConnectivityManager, wifiNetwork: Network): String? {
+        return runCatching {
+            val linkProps = cm.getLinkProperties(wifiNetwork) ?: return@runCatching null
+            for (route in linkProps.routes) {
+                val gw = route.gateway
+                if (route.isDefaultRoute && gw is Inet4Address) {
+                    val ip = gw.hostAddress?.trim().orEmpty()
+                    if (ip.isNotEmpty() && ip != "0.0.0.0" && isPrivateLanHost(ip)) {
+                        return@runCatching ip
+                    }
+                }
+            }
+            for (route in linkProps.routes) {
+                val gw = route.gateway
+                if (gw is Inet4Address) {
+                    val ip = gw.hostAddress?.trim().orEmpty()
+                    if (ip.isNotEmpty() && ip != "0.0.0.0" && isPrivateLanHost(ip)) {
+                        return@runCatching ip
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
+    private fun resolveEffectiveGatewayUrl(requestedUrl: String, detectedGatewayIp: String?): String {
+        if (detectedGatewayIp.isNullOrBlank()) return requestedUrl
+        return runCatching {
+            val parsed = URL(requestedUrl)
+            if (parsed.host.equals("10.0.0.1", ignoreCase = true) &&
+                !detectedGatewayIp.equals("10.0.0.1", ignoreCase = true)
+            ) {
+                val pathPart = if (parsed.path.isNullOrBlank()) "/login" else parsed.path
+                val queryPart = if (parsed.query.isNullOrBlank()) "" else "?${parsed.query}"
+                "${parsed.protocol}://$detectedGatewayIp$pathPart$queryPart"
+            } else {
+                requestedUrl
+            }
+        }.getOrDefault(requestedUrl)
+    }
+
+    private fun deriveGatewayBaseUrl(loginUrl: String): String {
+        return runCatching {
+            val parsed = URL(loginUrl)
+            val portPart = if (parsed.port != -1 && parsed.port != parsed.defaultPort) ":${parsed.port}" else ""
+            "${parsed.protocol}://${parsed.host}$portPart"
+        }.getOrDefault("http://10.0.0.1")
     }
 
     fun destroy() {

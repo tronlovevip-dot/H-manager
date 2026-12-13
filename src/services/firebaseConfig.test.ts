@@ -6,7 +6,9 @@ import appletConfig from '../../firebase-applet-config.json';
 import { resolveFirebaseConfigFromSources } from './firebaseConfigResolver';
 import {
   buildPasswordResetSuccessMessage,
+  mapFirebaseAuthErrorToArabic,
   mapPasswordResetFirebaseErrorToArabic,
+  sanitizeOAuthToken,
 } from '../utils/nitroFeaturesLogic';
 
 const ROOT = process.cwd();
@@ -290,4 +292,69 @@ test('Forgot Password uses real Firebase sendPasswordResetEmail with Arabic lang
   assert.ok(authRepoKt.includes('mapPasswordResetExceptionToArabic'));
   assert.ok(authRepoKt.includes('Spam / Junk'));
 });
+
+test('Firebase Auth prevents auth/argument-error with browserPopupRedirectResolver, strict token guards, and Arabic error mapping', () => {
+  assert.equal(sanitizeOAuthToken(''), null);
+  assert.equal(sanitizeOAuthToken('   '), null);
+  assert.equal(sanitizeOAuthToken('null'), null);
+  assert.equal(sanitizeOAuthToken('undefined'), null);
+  assert.equal(sanitizeOAuthToken(null), null);
+  assert.equal(sanitizeOAuthToken(undefined), null);
+  assert.equal(sanitizeOAuthToken('  valid-token-123  '), 'valid-token-123');
+
+  const argErrArabic = mapFirebaseAuthErrorToArabic({ code: 'auth/argument-error' });
+  assert.ok(!argErrArabic.includes('Firebase: Error'));
+  assert.ok(argErrArabic.includes('بيانات الدخول'));
+  assert.equal(
+    mapFirebaseAuthErrorToArabic(new Error('Firebase: Error (auth/argument-error).')),
+    argErrArabic
+  );
+
+  const firebaseClientTs = fs.readFileSync(
+    path.join(ROOT, 'src/services/firebaseClient.ts'),
+    'utf8'
+  );
+  assert.ok(firebaseClientTs.includes('popupRedirectResolver: browserPopupRedirectResolver'));
+
+  const handoffTsx = fs.readFileSync(
+    path.join(ROOT, 'src/components/portal/MobileGoogleOAuthHandoff.tsx'),
+    'utf8'
+  );
+  assert.ok(handoffTsx.includes('getRedirectResult(\n          auth,\n          browserPopupRedirectResolver'));
+  assert.ok(handoffTsx.includes('signInWithPopup(\n        auth,\n        provider,\n        browserPopupRedirectResolver'));
+  assert.ok(handoffTsx.includes('signInWithRedirect(\n            auth,\n            redirectProvider,\n            browserPopupRedirectResolver'));
+  assert.ok(handoffTsx.includes('sanitizeOAuthToken'));
+
+  const nitroFirebaseServiceTs = fs.readFileSync(
+    path.join(ROOT, 'src/services/nitroFirebaseService.ts'),
+    'utf8'
+  );
+  assert.ok(nitroFirebaseServiceTs.includes('sanitizeOAuthToken'));
+  assert.ok(nitroFirebaseServiceTs.includes('browserPopupRedirectResolver'));
+  assert.ok(nitroFirebaseServiceTs.includes('mapFirebaseAuthErrorToArabic'));
+
+  const mainActivityKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/MainActivity.kt'),
+    'utf8'
+  );
+  assert.ok(mainActivityKt.includes('fun sanitizeOAuthToken'));
+  assert.ok(mainActivityKt.includes('CredentialManager.create'));
+  assert.ok(mainActivityKt.includes('GetGoogleIdOption'));
+  assert.ok(mainActivityKt.includes('startNativeGoogleSignInOrFallback'));
+  assert.ok(mainActivityKt.includes('isCustomTabAuthActive'));
+  assert.ok(!mainActivityKt.includes('}, 450L)'));
+
+  const buildGradleKts = fs.readFileSync(
+    path.join(ROOT, 'app/build.gradle.kts'),
+    'utf8'
+  );
+  assert.ok(buildGradleKts.includes('libs.androidx.credentials'));
+  assert.ok(buildGradleKts.includes('libs.googleid'));
+
+  const appTsx = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.ok(appTsx.includes('PasswordResetActionView'));
+  assert.ok(appTsx.includes('parseFirebaseActionUrl'));
+});
+
+
 

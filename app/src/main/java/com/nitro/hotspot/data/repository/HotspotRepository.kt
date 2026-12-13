@@ -253,35 +253,117 @@ class HotspotRepository(context: Context) {
             loginEndpoint.startsWith("https://", ignoreCase = true)
         ) {
             try {
+                val wifiClient = buildWifiBoundHttpClient()
+                    ?: return@withContext HotspotLoginResult.RouterRejected(
+                        "يرجى الاتصال بشبكة الواي فاي الخاصة بالشبكة أولاً قبل إدخال الكرت"
+                    )
+
+                val formattedDomain = HotspotLogic.buildMikrotikDomainParam(
+                    speedValue = selectedSpeedValue,
+                    blockGoogleUpdates = _dataSaverEnabled.value
+                )
+
+                // Step 1: Probe GET /login to auto-negotiate RouterOS HTTP CHAP vs PAP
+                var effectivePostUrl = loginEndpoint
+                var effectivePassword = credentials.password
+                runCatching {
+                    val probeReq = Request.Builder().url(loginEndpoint).get().build()
+                    wifiClient.newCall(probeReq).execute().use { probeRes ->
+                        val probeBody = probeRes.body?.string().orEmpty()
+                        val chap = HotspotLogic.extractMikrotikChapChallenge(probeBody)
+                        if (chap != null) {
+                            effectivePassword = HotspotLogic.computeMikrotikChapResponse(
+                                chapId = chap.chapId,
+                                password = credentials.password,
+                                chapChallenge = chap.chapChallenge
+                            )
+                            if (!chap.loginActionUrl.isNullOrBlank()) {
+                                effectivePostUrl = chap.loginActionUrl
+                            }
+                        }
+                    }
+                }
+
                 val formBody = FormBody.Builder()
                     .add("username", credentials.username)
-                    .add("password", credentials.password)
-                    .add("domain", selectedSpeedValue)
+                    .add("password", effectivePassword)
+                    .add("domain", formattedDomain)
                     .add("dst", "")
                     .add("popup", "true")
+                    .add("var", "callBack")
                     .build()
 
                 val request = Request.Builder()
-                    .url(loginEndpoint)
+                    .url(effectivePostUrl)
                     .post(formBody)
                     .build()
 
-                httpClient.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    val errorMatch = Regex("class=[\"']err[\"'][^>]*>([^<]+)<", RegexOption.IGNORE_CASE)
-                        .find(body)
-                        ?.groupValues
-                        ?.getOrNull(1)
-                        ?.trim()
-                    if (!errorMatch.isNullOrBlank()) {
-                        return@withContext HotspotLoginResult.RouterRejected(
-                            HotspotLogic.toArabicError(errorMatch)
-                        )
+                val loginBody: String
+                val loginCode: Int
+                wifiClient.newCall(request).execute().use { response ->
+                    loginCode = response.code
+                    loginBody = response.body?.string().orEmpty()
+                }
+
+                val loginErr = HotspotLogic.extractMikrotikRouterError(loginBody)
+                if (!loginErr.isNullOrBlank()) {
+                    return@withContext HotspotLoginResult.RouterRejected(loginErr)
+                }
+                if (loginCode !in 200..399) {
+                    return@withContext HotspotLoginResult.RouterRejected(
+                        "رفضت بوابة الهوتسبوت (10.0.0.1) إتمام تسجيل الدخول. تأكد من صلاحية الكرت."
+                    )
+                }
+
+                val baseUrl = runCatching {
+                    val parsed = java.net.URL(effectivePostUrl)
+                    val portPart = if (parsed.port != -1 && parsed.port != parsed.defaultPort) ":${parsed.port}" else ""
+                    "${parsed.protocol}://${parsed.host}$portPart"
+                }.getOrDefault("http://10.0.0.1")
+
+                val statusReq = Request.Builder().url("$baseUrl/status").get().build()
+                var statusCode: Int
+                var statusBody: String
+                wifiClient.newCall(statusReq).execute().use { res ->
+                    statusCode = res.code
+                    statusBody = res.body?.string().orEmpty()
+                }
+                var statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusCode)
+
+                if (statusEval.isRedirectStub && statusEval.routerError == null) {
+                    val varReq = Request.Builder().url("$baseUrl/status?var=callBack").get().build()
+                    wifiClient.newCall(varReq).execute().use { res ->
+                        if (res.code in 200..399) {
+                            statusCode = res.code
+                            statusBody = res.body?.string().orEmpty()
+                            statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusCode)
+                        }
                     }
-                    if (response.isSuccessful) {
-                        return@withContext HotspotLoginResult.Success(isLiveRouterSession = true)
+                    if (!statusEval.verifiedLoggedIn && statusEval.routerError == null && !statusEval.hasLoginForm) {
+                        val apiReq = Request.Builder().url("$baseUrl/api_status.html").get().build()
+                        wifiClient.newCall(apiReq).execute().use { res ->
+                            if (res.code in 200..399) {
+                                val apiBody = res.body?.string().orEmpty()
+                                val apiEval = HotspotLogic.evaluateMikrotikStatusBody(apiBody, res.code)
+                                if (apiEval.verifiedLoggedIn || apiEval.routerError != null) {
+                                    statusEval = apiEval
+                                }
+                            }
+                        }
                     }
                 }
+
+                if (!statusEval.routerError.isNullOrBlank()) {
+                    return@withContext HotspotLoginResult.RouterRejected(statusEval.routerError!!)
+                }
+
+                if (statusEval.verifiedLoggedIn) {
+                    return@withContext HotspotLoginResult.Success(isLiveRouterSession = true)
+                }
+
+                return@withContext HotspotLoginResult.RouterRejected(
+                    "رفضت بوابة الهوتسبوت (10.0.0.1) تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
+                )
             } catch (_: Exception) {
                 return@withContext HotspotLoginResult.RouterRejected(
                     "تعذر تسجيل الدخول في بوابة الشبكة الفعلية (10.0.0.1). تأكد من اتصالك بشبكة نيترو وأن الكرت صالح."
@@ -292,6 +374,27 @@ class HotspotRepository(context: Context) {
         HotspotLoginResult.RouterRejected(
             "تعذر الوصول إلى عنوان بوابة الشبكة (10.0.0.1). يرجى التحقق من الاتصال."
         )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun buildWifiBoundHttpClient(): OkHttpClient? {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            ?: return null
+        var wifiNet: android.net.Network? = null
+        for (network in cm.allNetworks) {
+            val caps = cm.getNetworkCapabilities(network) ?: continue
+            if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
+                if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) {
+                    wifiNet = network
+                    break
+                }
+                if (wifiNet == null) wifiNet = network
+            }
+        }
+        val target = wifiNet ?: return null
+        return httpClient.newBuilder()
+            .socketFactory(target.socketFactory)
+            .build()
     }
 
     suspend fun logoutSession(loginEndpoint: String) = withContext(Dispatchers.IO) {

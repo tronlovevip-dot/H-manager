@@ -231,9 +231,10 @@ class AuthRepository(
             )
         }
 
+        val cleanPassword = passwordCheck.normalized.trim()
         val createdUser: FirebaseUser = try {
             val authResult = firebaseAuth
-                .createUserWithEmailAndPassword(cleanEmail, passwordRaw)
+                .createUserWithEmailAndPassword(cleanEmail, cleanPassword)
                 .await()
             authResult.user ?: return AuthActionResult.Failure(
                 message = "تعذر إنشاء الحساب حالياً، يرجى المحاولة مجدداً"
@@ -545,7 +546,8 @@ class AuthRepository(
                 field = AuthErrorField.EMAIL
             )
         }
-        if (passwordRaw.isEmpty()) {
+        val cleanPassword = passwordRaw.trim()
+        if (cleanPassword.isEmpty()) {
             return AuthActionResult.Failure(
                 message = "يرجى إدخال كلمة المرور",
                 field = AuthErrorField.PASSWORD
@@ -556,7 +558,7 @@ class AuthRepository(
         val cleanEmail = emailCheck.normalized
 
         val user = try {
-            val res = firebaseAuth.signInWithEmailAndPassword(cleanEmail, passwordRaw).await()
+            val res = firebaseAuth.signInWithEmailAndPassword(cleanEmail, cleanPassword).await()
             res.user ?: return AuthActionResult.Failure("تعذر تسجيل الدخول حالياً")
         } catch (e: Exception) {
             return AuthActionResult.Failure(
@@ -866,7 +868,26 @@ class AuthRepository(
 
         return try {
             firebaseAuth.setLanguageCode("ar")
-            firebaseAuth.sendPasswordResetEmail(trimmedEmail).await()
+            val continueUrl = com.nitro.hotspot.BuildConfig.NITRO_PUBLIC_APP_URL
+                .trim()
+                .takeIf { it.startsWith("https://", ignoreCase = true) && !it.contains(".run.app", ignoreCase = true) }
+                ?: "https://nitronet.tronlovevip.workers.dev"
+            val actionCodeSettings = com.google.firebase.auth.ActionCodeSettings.newBuilder()
+                .setUrl(continueUrl)
+                .setHandleCodeInApp(false)
+                .build()
+            try {
+                firebaseAuth.sendPasswordResetEmail(trimmedEmail, actionCodeSettings).await()
+            } catch (continueErr: Exception) {
+                val errCode = (continueErr as? com.google.firebase.auth.FirebaseAuthException)?.errorCode.orEmpty()
+                if (errCode.contains("CONTINUE_URI", ignoreCase = true) ||
+                    continueErr.message.orEmpty().contains("continue-uri", ignoreCase = true)
+                ) {
+                    firebaseAuth.sendPasswordResetEmail(trimmedEmail).await()
+                } else {
+                    throw continueErr
+                }
+            }
             AuthActionResult.Success(
                 "تم إرسال رابط إعادة تعيين كلمة المرور إلى ($trimmedEmail). إذا لم تجد الرسالة في صندوق الوارد خلال دقيقة، يرجى فحص مجلد الرسائل غير المرغوب فيها (Spam / Junk)."
             )
@@ -1157,6 +1178,10 @@ class AuthRepository(
     }
 
     private fun mapAuthExceptionToArabic(error: Exception): String {
+        Log.e(TAG, "FirebaseAuth failure: ${error.message}", error)
+        if (error is FirebaseAuthException && error.errorCode == "ERROR_ARGUMENT_ERROR") {
+            return "تعذر إتمام المصادقة بسبب نقص أو عدم صلاحية بيانات الدخول، يرجى المحاولة مرة أخرى"
+        }
         return when (error) {
             is FirebaseAuthInvalidUserException ->
                 "لا يوجد حساب مسجّل بهذا البريد الإلكتروني"

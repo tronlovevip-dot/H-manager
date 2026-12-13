@@ -452,6 +452,7 @@ export function useHotspotSessionDomain({
       username: creds.username,
       password: creds.password,
       speedValue: selectedSpeedValue,
+      blockGoogleUpdates,
       loginEndpoint: config.loginEndpoint,
     });
 
@@ -468,19 +469,18 @@ export function useHotspotSessionDomain({
       return;
     }
 
-    const liveStatus = await pollMikrotikGatewayStatus(config.loginEndpoint);
+    const liveStatus =
+      authResult.statusSnapshot ??
+      (await pollMikrotikGatewayStatus(config.loginEndpoint));
 
     setIsConnecting(false);
     setFailedAttempts(0);
     setSavedCards(saveRecentVoucher(creds.username));
 
-    const isLiveSession = liveStatus !== null;
-    const freshRemain = isLiveSession ? liveStatus.remainBytesTotal ?? 0 : 0;
-    const freshIn = isLiveSession ? liveStatus.bytesIn ?? 0 : 0;
-    const freshOut = isLiveSession ? liveStatus.bytesOut ?? 0 : 0;
-    const verifiedCode = isLiveSession
-      ? liveStatus.username ?? creds.username
-      : creds.username;
+    const freshRemain = liveStatus?.remainBytesTotal ?? 0;
+    const freshIn = liveStatus?.bytesIn ?? 0;
+    const freshOut = liveStatus?.bytesOut ?? 0;
+    const verifiedCode = liveStatus?.username ?? creds.username;
     const speedOption = visibleSpeeds.find(
       (s) => s.value === selectedSpeedValue
     );
@@ -491,14 +491,14 @@ export function useHotspotSessionDomain({
     setSession({
       loggedIn: true,
       username: verifiedCode,
-      ip: isLiveSession ? liveStatus.ip ?? '10.0.0.1' : '10.0.0.1',
+      ip: liveStatus?.ip ?? '10.0.0.1',
       speedValue: selectedSpeedValue,
       blockGoogleUpdates,
       bytesIn: freshIn,
       bytesOut: freshOut,
       remainBytesTotal: freshRemain,
-      uptime: isLiveSession ? liveStatus.uptime ?? '0h0m1s' : '0h0m1s',
-      sessionTimeLeft: isLiveSession ? liveStatus.sessionTimeLeft ?? '' : '',
+      uptime: liveStatus?.uptime ?? '0h0m1s',
+      sessionTimeLeft: liveStatus?.sessionTimeLeft ?? '',
     });
 
     if (authResult.liveRouterConnected) {

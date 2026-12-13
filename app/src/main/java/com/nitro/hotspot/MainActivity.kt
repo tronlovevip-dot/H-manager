@@ -31,11 +31,17 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.nitro.hotspot.alerts.NitroNotificationHelper
@@ -69,6 +75,10 @@ class MainActivity : ComponentActivity() {
     private var pendingGoogleAuthState: String? = null
     @Volatile
     private var pendingGoogleAuthResultJson: String? = null
+    @Volatile
+    private var isCustomTabAuthActive: Boolean = false
+    @Volatile
+    private var customTabLaunchedAtMillis: Long = 0L
 
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraPermissionRequest: PermissionRequest? = null
@@ -159,7 +169,7 @@ class MainActivity : ComponentActivity() {
                 }
             },
             onStartGoogleSignIn = { state, authBaseUrl ->
-                startGoogleSignInInCustomTab(state, authBaseUrl)
+                startNativeGoogleSignInOrFallback(state, authBaseUrl)
             },
             onSyncGoogleCredential = { idToken, accessToken ->
                 syncNativeFirebaseGoogleCredential(idToken, accessToken)
@@ -446,6 +456,80 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private fun startNativeGoogleSignInOrFallback(state: String, authBaseUrl: String): Boolean {
+        val cleanState = state.trim()
+        val webClientId = runCatching {
+            getString(R.string.nitro_oauth_web_client_id).trim()
+        }.getOrDefault("")
+
+        if (webClientId.isEmpty() || webClientId.contains("example", ignoreCase = true)) {
+            return startGoogleSignInInCustomTab(cleanState, authBaseUrl)
+        }
+
+        pendingGoogleAuthState = cleanState
+        pendingGoogleAuthResultJson = null
+        isCustomTabAuthActive = false
+
+        lifecycleScope.launch {
+            try {
+                val credentialManager = CredentialManager.create(this@MainActivity)
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(webClientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOption)
+                    .build()
+
+                val response = credentialManager.getCredential(
+                    context = this@MainActivity,
+                    request = request
+                )
+                val credential = response.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+                    val cleanIdToken = sanitizeOAuthToken(googleCred.idToken).orEmpty()
+                    if (cleanIdToken.isNotEmpty()) {
+                        pendingGoogleAuthState = null
+                        isCustomTabAuthActive = false
+                        syncNativeFirebaseGoogleCredential(cleanIdToken, "")
+                        pendingGoogleAuthResultJson = JSONObject().apply {
+                            put("ok", true)
+                            put("cancelled", false)
+                            put("error", "")
+                            put("state", cleanState)
+                            put("idToken", cleanIdToken)
+                            put("accessToken", "")
+                            put("method", "credential_manager")
+                        }.toString()
+                        dispatchPendingGoogleAuthResult()
+                        return@launch
+                    }
+                }
+                // Fallback if token was unexpectedly empty
+                startGoogleSignInInCustomTab(cleanState, authBaseUrl)
+            } catch (_: GetCredentialCancellationException) {
+                pendingGoogleAuthState = null
+                isCustomTabAuthActive = false
+                pendingGoogleAuthResultJson = JSONObject().apply {
+                    put("ok", false)
+                    put("cancelled", true)
+                    put("error", "تم إلغاء تسجيل الدخول بحساب Google")
+                    put("state", cleanState)
+                }.toString()
+                dispatchPendingGoogleAuthResult()
+            } catch (_: Throwable) {
+                // Gracefully fall back to Custom Tabs OAuth bridge when Play Services,
+                // SHA-1 registration, or device Credential Manager is unavailable.
+                startGoogleSignInInCustomTab(cleanState, authBaseUrl)
+            }
+        }
+        return true
+    }
+
     private fun startGoogleSignInInCustomTab(state: String, authBaseUrl: String): Boolean {
         val cleanState = state.trim()
         val resolvedBase = listOf(
@@ -466,6 +550,8 @@ class MainActivity : ComponentActivity() {
 
         pendingGoogleAuthState = cleanState
         pendingGoogleAuthResultJson = null
+        isCustomTabAuthActive = true
+        customTabLaunchedAtMillis = System.currentTimeMillis()
 
         runOnUiThread {
             try {
@@ -481,6 +567,7 @@ class MainActivity : ComponentActivity() {
                     startActivity(fallbackIntent)
                 }.onFailure {
                     pendingGoogleAuthState = null
+                    isCustomTabAuthActive = false
                     pendingGoogleAuthResultJson = JSONObject().apply {
                         put("ok", false)
                         put("state", cleanState)
@@ -493,9 +580,20 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private fun sanitizeOAuthToken(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.equals("null", ignoreCase = true) ||
+            trimmed.equals("undefined", ignoreCase = true)
+        ) {
+            return null
+        }
+        return trimmed
+    }
+
     private fun syncNativeFirebaseGoogleCredential(idToken: String, accessToken: String) {
-        val cleanIdToken = idToken.trim().ifEmpty { null }
-        val cleanAccessToken = accessToken.trim().ifEmpty { null }
+        val cleanIdToken = sanitizeOAuthToken(idToken)
+        val cleanAccessToken = sanitizeOAuthToken(accessToken)
         if (cleanIdToken == null && cleanAccessToken == null) return
 
         runCatching {
@@ -519,15 +617,18 @@ class MainActivity : ComponentActivity() {
             uri
         }
 
-        val state = paramsUri.getQueryParameter("state").orEmpty()
-        val cancelled = paramsUri.getQueryParameter("cancelled") == "1"
-        val errorMsg = paramsUri.getQueryParameter("error").orEmpty()
-        val idToken = paramsUri.getQueryParameter("id_token").orEmpty()
-        val accessToken = paramsUri.getQueryParameter("access_token").orEmpty()
+        val state = paramsUri.getQueryParameter("state").orEmpty().trim()
+        val cancelledParam = paramsUri.getQueryParameter("cancelled") == "1"
+        val errorMsg = paramsUri.getQueryParameter("error").orEmpty().trim()
+        val idToken = sanitizeOAuthToken(paramsUri.getQueryParameter("id_token")).orEmpty()
+        val accessToken = sanitizeOAuthToken(paramsUri.getQueryParameter("access_token")).orEmpty()
 
         pendingGoogleAuthState = null
+        isCustomTabAuthActive = false
 
-        val ok = !cancelled && errorMsg.isEmpty() && (idToken.isNotEmpty() || accessToken.isNotEmpty())
+        val hasToken = idToken.isNotEmpty() || accessToken.isNotEmpty()
+        val cancelled = cancelledParam || (!hasToken && errorMsg.isEmpty())
+        val ok = !cancelled && errorMsg.isEmpty() && hasToken
         if (ok) {
             syncNativeFirebaseGoogleCredential(idToken, accessToken)
         }
@@ -535,10 +636,11 @@ class MainActivity : ComponentActivity() {
         pendingGoogleAuthResultJson = JSONObject().apply {
             put("ok", ok)
             put("cancelled", cancelled)
-            put("error", errorMsg)
+            put("error", if (cancelled && errorMsg.isEmpty()) "تم إلغاء تسجيل الدخول بحساب Google" else errorMsg)
             put("state", state)
             put("idToken", idToken)
             put("accessToken", accessToken)
+            put("method", "custom_tabs")
         }.toString()
 
         dispatchPendingGoogleAuthResult()
@@ -612,10 +714,18 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized) {
             webView.onResume()
             val expectedState = pendingGoogleAuthState
-            if (!expectedState.isNullOrEmpty()) {
+            val elapsedSinceLaunch = System.currentTimeMillis() - customTabLaunchedAtMillis
+            if (isCustomTabAuthActive &&
+                !expectedState.isNullOrEmpty() &&
+                elapsedSinceLaunch >= 600L
+            ) {
                 webView.postDelayed({
-                    if (pendingGoogleAuthState == expectedState && pendingGoogleAuthResultJson == null) {
+                    if (isCustomTabAuthActive &&
+                        pendingGoogleAuthState == expectedState &&
+                        pendingGoogleAuthResultJson == null
+                    ) {
                         pendingGoogleAuthState = null
+                        isCustomTabAuthActive = false
                         pendingGoogleAuthResultJson = JSONObject().apply {
                             put("ok", false)
                             put("cancelled", true)
@@ -623,7 +733,7 @@ class MainActivity : ComponentActivity() {
                         }.toString()
                         dispatchPendingGoogleAuthResult()
                     }
-                }, 450L)
+                }, 1800L)
             }
         }
     }

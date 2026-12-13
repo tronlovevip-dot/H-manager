@@ -12,6 +12,8 @@ import {
 import { PortalPreview } from './components/PortalPreview';
 import { MandatoryUpdateGate } from './components/MandatoryUpdateGate';
 import { MobileGoogleOAuthHandoff } from './components/portal/MobileGoogleOAuthHandoff';
+import { PasswordResetActionView } from './components/portal/PasswordResetActionView';
+import { parseFirebaseActionUrl } from './utils/passwordResetLogic';
 
 const STORAGE_KEY = 'nitro_hotspot_studio_config_v2';
 
@@ -47,6 +49,11 @@ function loadInitialConfig(): HotspotConfig {
 export default function App() {
   const [config, setConfig] = useState<HotspotConfig>(loadInitialConfig);
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadInitialThemeMode);
+  const [passwordResetCode, setPasswordResetCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const parsed = parseFirebaseActionUrl(window.location.search);
+    return parsed.isPasswordResetAction ? parsed.oobCode : '';
+  });
   const isAndroidGoogleOAuthHandoff =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('nitro_android_oauth') === '1';
@@ -69,8 +76,26 @@ export default function App() {
     }
   }
 
+  function handleExitPasswordResetAction() {
+    setPasswordResetCode('');
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+  }
+
   if (isAndroidGoogleOAuthHandoff) {
     return <MobileGoogleOAuthHandoff themeMode={themeMode} />;
+  }
+
+  if (passwordResetCode) {
+    return (
+      <PasswordResetActionView
+        oobCode={passwordResetCode}
+        themeMode={themeMode}
+        onReturnToPortal={handleExitPasswordResetAction}
+      />
+    );
   }
 
   return (

@@ -87,7 +87,8 @@ export function validateFullName(raw: string): AuthFieldValidation {
 }
 
 export function validateEmail(raw: string): AuthFieldValidation {
-  const normalized = raw.trim().toLowerCase();
+  const safeRaw = typeof raw === 'string' ? raw : '';
+  const normalized = safeRaw.trim().toLowerCase();
   if (!normalized) {
     return { valid: false, normalized, error: 'يرجى إدخال البريد الإلكتروني' };
   }
@@ -102,17 +103,18 @@ export function validateEmail(raw: string): AuthFieldValidation {
 }
 
 export function validatePassword(raw: string): AuthFieldValidation {
-  if (!raw) {
-    return { valid: false, normalized: raw, error: 'يرجى إدخال كلمة المرور' };
+  const normalized = typeof raw === 'string' ? raw.trim() : '';
+  if (!normalized) {
+    return { valid: false, normalized, error: 'يرجى إدخال كلمة المرور' };
   }
-  if (raw.length < 6) {
+  if (normalized.length < 6) {
     return {
       valid: false,
-      normalized: raw,
+      normalized,
       error: 'كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام',
     };
   }
-  return { valid: true, normalized: raw, error: null };
+  return { valid: true, normalized, error: null };
 }
 
 export function isWinGiftVoucher(code: string): boolean {
@@ -439,6 +441,85 @@ export function computeBlockedAppsSummary(
   };
 }
 
+export function sanitizeOAuthToken(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'null' || lower === 'undefined') return null;
+  return trimmed;
+}
+
+export function mapFirebaseAuthErrorToArabic(
+  err: unknown,
+  fallbackMessage = 'تعذر إتمام المصادقة، يرجى المحاولة لاحقاً'
+): string {
+  const rawCode =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '').trim()
+      : '';
+  const code = rawCode.toLowerCase();
+
+  if (code === 'auth/argument-error') {
+    return 'تعذر إتمام المصادقة بسبب نقص أو عدم صلاحية بيانات الدخول، يرجى المحاولة مرة أخرى';
+  }
+  if (code === 'auth/user-not-found') {
+    return 'هذا البريد الإلكتروني غير مسجل لدينا';
+  }
+  if (code === 'auth/invalid-email' || code === 'auth/missing-email') {
+    return 'صيغة البريد الإلكتروني غير صحيحة';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+    return 'بيانات الدخول غير صحيحة.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'البريد الإلكتروني مستخدم مسبقاً.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'تم إرسال محاولات كثيرة، يرجى الانتظار قليلاً';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'تعذر الاتصال بالإنترنت، تحقق من الشبكة وحاول مجدداً';
+  }
+  if (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request'
+  ) {
+    return 'تم إلغاء تسجيل الدخول بحساب Google';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'قام المتصفح بحظر نافذة تسجيل الدخول. يرجى السماح بالنوافذ المنبثقة والمحاولة مجدداً';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'النطاق الحالي غير مضاف في Authorized Domains ضمن إعدادات Firebase Auth';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'تم تعطيل هذا الحساب، يرجى التواصل مع الدعم الفني';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'طريقة المصادقة هذه غير مفعّلة في إعدادات Firebase';
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'هذا البريد الإلكتروني مسجل مسبقاً بطريقة دخول أخرى';
+  }
+  if (code === 'auth/requires-recent-login') {
+    return 'انتهت صلاحية الجلسة، أعد تسجيل الدخول ثم حاول مجدداً';
+  }
+  if (rawCode) {
+    return `${fallbackMessage} (${rawCode})`;
+  }
+  if (err instanceof Error && err.message.trim()) {
+    if (err.message.includes('auth/argument-error')) {
+      return 'تعذر إتمام المصادقة بسبب نقص أو عدم صلاحية بيانات الدخول، يرجى المحاولة مرة أخرى';
+    }
+    return err.message.trim();
+  }
+  return fallbackMessage;
+}
+
 export function mapPasswordResetFirebaseErrorToArabic(err: unknown): string {
   const rawCode =
     typeof err === 'object' && err !== null && 'code' in err
@@ -446,20 +527,8 @@ export function mapPasswordResetFirebaseErrorToArabic(err: unknown): string {
       : '';
   const code = rawCode.toLowerCase();
 
-  if (code === 'auth/user-not-found') {
-    return 'هذا البريد الإلكتروني غير مسجل لدينا';
-  }
-  if (code === 'auth/invalid-email' || code === 'auth/missing-email') {
-    return 'صيغة البريد الإلكتروني غير صحيحة';
-  }
-  if (code === 'auth/too-many-requests') {
-    return 'تم إرسال محاولات كثيرة، يرجى الانتظار قليلاً';
-  }
   if (code === 'auth/network-request-failed') {
     return 'تعذر الاتصال بالإنترنت لإرسال الرابط';
-  }
-  if (code === 'auth/user-disabled') {
-    return 'تم تعطيل هذا الحساب، يرجى التواصل مع الدعم الفني';
   }
   if (code === 'auth/operation-not-allowed') {
     return 'خدمة استعادة كلمة المرور عبر البريد غير مفعّلة في إعدادات Firebase';
@@ -470,13 +539,10 @@ export function mapPasswordResetFirebaseErrorToArabic(err: unknown): string {
   ) {
     return 'رابط إعادة التوجيه غير مصرح به في إعدادات Firebase';
   }
-  if (rawCode) {
-    return `تعذر إرسال رابط إعادة تعيين كلمة المرور (${rawCode})`;
-  }
-  if (err instanceof Error && err.message.trim()) {
-    return err.message.trim();
-  }
-  return 'تعذر إرسال رابط إعادة تعيين كلمة المرور، يرجى المحاولة لاحقاً';
+  return mapFirebaseAuthErrorToArabic(
+    err,
+    'تعذر إرسال رابط إعادة تعيين كلمة المرور، يرجى المحاولة لاحقاً'
+  );
 }
 
 export function buildPasswordResetSuccessMessage(email: string): string {

@@ -1,6 +1,8 @@
 import {
   EmailAuthProvider,
   GoogleAuthProvider,
+  browserPopupRedirectResolver,
+  confirmPasswordReset,
   createUserWithEmailAndPassword,
   reauthenticateWithCredential,
   reload,
@@ -12,6 +14,7 @@ import {
   signOut,
   updatePassword,
   updateProfile,
+  verifyPasswordResetCode,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -34,7 +37,9 @@ import type {
   UserProfile,
 } from '../types/nitroFeatures';
 import {
+  mapFirebaseAuthErrorToArabic,
   mapPasswordResetFirebaseErrorToArabic,
+  sanitizeOAuthToken,
   validateEmail,
   validateFullName,
   validatePassword,
@@ -44,6 +49,10 @@ import { validateAvatarDataString } from '../utils/profileAvatarLogic';
 import { isVerifiedMtAdmin, SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
 import { verifyOrBindTrustedAdminDevice } from './localNitroDb';
 import { AndroidBridge } from '../utils/androidBridge';
+import {
+  buildPasswordResetActionCodeSettings,
+  isContinueUriConfigError,
+} from '../utils/passwordResetLogic';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 import {
   DEVICE_REGISTRY_COLLECTION,
@@ -270,6 +279,12 @@ export async function registerUserAccount(params: {
   const passCheck = validatePassword(params.password);
   if (!passCheck.valid) return { ok: false, error: passCheck.error ?? 'كلمة المرور ضعيفة' };
 
+  const cleanEmail = emailCheck.normalized;
+  const cleanPassword = passCheck.normalized;
+  if (!cleanEmail || !cleanPassword) {
+    return { ok: false, error: 'يرجى إدخال البريد الإلكتروني وكلمة المرور بشكل صحيح.' };
+  }
+
   try {
     const deviceHash = await getOrCreateStableDeviceHash();
     const [{ gate, registry }, nameIdx, phoneIdx] = await Promise.all([
@@ -300,8 +315,8 @@ export async function registerUserAccount(params: {
 
     const cred = await createUserWithEmailAndPassword(
       auth,
-      emailCheck.normalized,
-      params.password
+      cleanEmail,
+      cleanPassword
     );
 
     try {
@@ -362,13 +377,10 @@ export async function registerUserAccount(params: {
       welcomeGiftDelivered: giftOutcome.delivered,
     };
   } catch (err: unknown) {
-    const code = (err as { code?: string })?.code ?? '';
-    if (code === 'auth/email-already-in-use') {
-      return { ok: false, error: 'البريد الإلكتروني مستخدم مسبقاً.' };
-    }
+    console.error('[NITRO Auth] registerUserAccount error:', err);
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'تعذر إنشاء الحساب حالياً',
+      error: mapFirebaseAuthErrorToArabic(err, 'تعذر إنشاء الحساب حالياً'),
     };
   }
 }
@@ -378,20 +390,22 @@ export async function loginUserAccount(
   password: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const emailCheck = validateEmail(emailRaw);
-  if (!emailCheck.valid) return { ok: false, error: emailCheck.error ?? 'البريد غير صالح' };
-  if (!password) return { ok: false, error: 'يرجى إدخال كلمة المرور' };
+  if (!emailCheck.valid || !emailCheck.normalized) {
+    return { ok: false, error: emailCheck.error ?? 'البريد غير صالح' };
+  }
+  const cleanPassword = typeof password === 'string' ? password.trim() : '';
+  if (!cleanPassword) {
+    return { ok: false, error: 'يرجى إدخال كلمة المرور' };
+  }
 
   try {
-    await signInWithEmailAndPassword(auth, emailCheck.normalized, password);
+    await signInWithEmailAndPassword(auth, emailCheck.normalized, cleanPassword);
     return { ok: true };
   } catch (err: unknown) {
-    const code = (err as { code?: string })?.code ?? '';
-    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-      return { ok: false, error: 'بيانات الدخول غير صحيحة.' };
-    }
+    console.error('[NITRO Auth] loginUserAccount error:', err);
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'تعذر تسجيل الدخول',
+      error: mapFirebaseAuthErrorToArabic(err, 'تعذر تسجيل الدخول'),
     };
   }
 }
@@ -514,21 +528,25 @@ function requestGoogleTokensViaAndroidBridge(): Promise<
       if (!detail) return;
       if (detail.state && detail.state !== state) return;
 
+      const cleanIdToken = sanitizeOAuthToken(detail.idToken);
+      const cleanAccessToken = sanitizeOAuthToken(detail.accessToken);
+
       if (detail.cancelled) {
-        finish({ ok: false, error: 'تم إلغاء تسجيل الدخول عبر Google.' });
+        finish({ ok: false, error: 'تم إلغاء تسجيل الدخول بحساب Google' });
         return;
       }
-      if (!detail.ok || (!detail.idToken && !detail.accessToken)) {
+      if (!detail.ok || (!cleanIdToken && !cleanAccessToken)) {
+        const rawErr = typeof detail.error === 'string' ? detail.error.trim() : '';
         finish({
           ok: false,
-          error: detail.error || 'تعذر إتمام تسجيل الدخول عبر Google على أندرويد.',
+          error: rawErr || 'تم إلغاء تسجيل الدخول بحساب Google',
         });
         return;
       }
       finish({
         ok: true,
-        idToken: String(detail.idToken ?? ''),
-        accessToken: String(detail.accessToken ?? ''),
+        idToken: cleanIdToken ?? '',
+        accessToken: cleanAccessToken ?? '',
       });
     };
 
@@ -565,20 +583,29 @@ export async function loginWithGooglePopup(): Promise<
       if (!bridgeResult.ok) {
         return { ok: false, error: bridgeResult.error };
       }
+      const cleanIdToken = sanitizeOAuthToken(bridgeResult.idToken);
+      const cleanAccessToken = sanitizeOAuthToken(bridgeResult.accessToken);
+      if (!cleanIdToken && !cleanAccessToken) {
+        return { ok: false, error: 'تم إلغاء تسجيل الدخول بحساب Google' };
+      }
       const credential = GoogleAuthProvider.credential(
-        bridgeResult.idToken || null,
-        bridgeResult.accessToken || null
+        cleanIdToken,
+        cleanAccessToken
       );
       const res = await signInWithCredential(auth, credential);
       user = res.user;
       AndroidBridge.syncGoogleCredential(
-        bridgeResult.idToken,
-        bridgeResult.accessToken
+        cleanIdToken ?? '',
+        cleanAccessToken ?? ''
       );
     } else {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
-      const res = await signInWithPopup(auth, provider);
+      const res = await signInWithPopup(
+        auth,
+        provider,
+        browserPopupRedirectResolver
+      );
       user = res.user;
     }
 
@@ -594,9 +621,10 @@ export async function loginWithGooglePopup(): Promise<
     });
     return { ok: true, needsProfileCompletion: !complete };
   } catch (err: unknown) {
+    console.error('[NITRO Auth] loginWithGooglePopup error:', err);
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'تعذر تسجيل الدخول عبر جوجل',
+      error: mapFirebaseAuthErrorToArabic(err, 'تعذر تسجيل الدخول عبر جوجل'),
     };
   }
 }
@@ -811,16 +839,107 @@ export async function resendCurrentVerificationEmail(): Promise<void> {
 }
 
 export async function sendPasswordReset(emailRaw: string): Promise<void> {
-  const trimmedEmail = emailRaw.trim();
+  const trimmedEmail = typeof emailRaw === 'string' ? emailRaw.trim() : '';
   const emailCheck = validateEmail(trimmedEmail);
-  if (!emailCheck.valid) {
+  if (!emailCheck.valid || !trimmedEmail) {
     throw new Error(emailCheck.error ?? 'صيغة البريد الإلكتروني غير صحيحة');
   }
   auth.languageCode = 'ar';
+  const actionCodeSettings = buildPasswordResetActionCodeSettings(
+    resolveGoogleOAuthBridgeBaseUrl()
+  );
   try {
-    await sendPasswordResetEmail(auth, trimmedEmail);
+    await sendPasswordResetEmail(auth, trimmedEmail, actionCodeSettings);
   } catch (err: unknown) {
+    if (isContinueUriConfigError(err)) {
+      try {
+        await sendPasswordResetEmail(auth, trimmedEmail);
+        return;
+      } catch (fallbackErr: unknown) {
+        console.error('[NITRO Auth] sendPasswordReset fallback error:', fallbackErr);
+        throw new Error(mapPasswordResetFirebaseErrorToArabic(fallbackErr));
+      }
+    }
+    console.error('[NITRO Auth] sendPasswordReset error:', err);
     throw new Error(mapPasswordResetFirebaseErrorToArabic(err));
+  }
+}
+
+export async function verifyPasswordResetActionCode(
+  oobCodeRaw: string
+): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+  const code = typeof oobCodeRaw === 'string' ? oobCodeRaw.trim() : '';
+  if (!code) {
+    return { ok: false, error: 'رمز إعادة التعيين غير صالح أو مفقود.' };
+  }
+  try {
+    auth.languageCode = 'ar';
+    const email = await verifyPasswordResetCode(auth, code);
+    return { ok: true, email };
+  } catch (err: unknown) {
+    const errCode = String((err as { code?: string })?.code ?? '').toLowerCase();
+    if (errCode === 'auth/expired-action-code') {
+      return {
+        ok: false,
+        error: 'انتهت صلاحية رابط إعادة تعيين كلمة المرور. يرجى طلب رابط جديد.',
+      };
+    }
+    if (errCode === 'auth/invalid-action-code') {
+      return {
+        ok: false,
+        error: 'رابط إعادة التعيين غير صالح أو تم استخدامه مسبقاً.',
+      };
+    }
+    return {
+      ok: false,
+      error: mapFirebaseAuthErrorToArabic(
+        err,
+        'تعذر التحقق من صلاحية رابط إعادة تعيين كلمة المرور.'
+      ),
+    };
+  }
+}
+
+export async function confirmPasswordResetAction(
+  oobCodeRaw: string,
+  newPasswordRaw: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const code = typeof oobCodeRaw === 'string' ? oobCodeRaw.trim() : '';
+  if (!code) {
+    return { ok: false, error: 'رمز إعادة التعيين غير صالح أو مفقود.' };
+  }
+  const passCheck = validatePassword(newPasswordRaw);
+  if (!passCheck.valid || !passCheck.normalized) {
+    return {
+      ok: false,
+      error: passCheck.error ?? 'كلمة المرور يجب أن لا تقل عن 6 أحرف.',
+    };
+  }
+  try {
+    auth.languageCode = 'ar';
+    await confirmPasswordReset(auth, code, passCheck.normalized);
+    return { ok: true };
+  } catch (err: unknown) {
+    const errCode = String((err as { code?: string })?.code ?? '').toLowerCase();
+    if (errCode === 'auth/expired-action-code') {
+      return {
+        ok: false,
+        error: 'انتهت صلاحية الرابط أثناء الحفظ. يرجى طلب رابط استعادة جديد.',
+      };
+    }
+    if (errCode === 'auth/invalid-action-code') {
+      return {
+        ok: false,
+        error: 'هذا الرابط تم استخدامه بالفعل أو لم يعد صالحاً.',
+      };
+    }
+    return {
+      ok: false,
+      error: mapFirebaseAuthErrorToArabic(
+        err,
+        'تعذر تحديث كلمة المرور حالياً. حاول مرة أخرى.'
+      ),
+    };
   }
 }
 
@@ -974,7 +1093,9 @@ export async function changeUserPassword(params: {
     };
   }
 
-  if (!params.currentPassword) {
+  const currentPassword =
+    typeof params.currentPassword === 'string' ? params.currentPassword.trim() : '';
+  if (!currentPassword) {
     return { ok: false, error: 'يرجى إدخال كلمة السر الحالية للتحقق.' };
   }
 
@@ -983,22 +1104,25 @@ export async function changeUserPassword(params: {
     return { ok: false, error: passCheck.error ?? 'كلمة السر الجديدة غير صالحة.' };
   }
 
-  if (params.currentPassword === params.newPassword) {
+  if (currentPassword === passCheck.normalized) {
     return {
       ok: false,
       error: 'كلمة السر الجديدة مطابقة للحالية، يرجى اختيار كلمة سر مختلفة.',
     };
   }
 
+  const cleanEmail = user.email.trim();
+  if (!cleanEmail) {
+    return { ok: false, error: 'بيانات البريد الإلكتروني للحساب غير صالحة.' };
+  }
+
   try {
-    const credential = EmailAuthProvider.credential(
-      user.email,
-      params.currentPassword
-    );
+    const credential = EmailAuthProvider.credential(cleanEmail, currentPassword);
     await reauthenticateWithCredential(user, credential);
-    await updatePassword(user, params.newPassword);
+    await updatePassword(user, passCheck.normalized);
     return { ok: true };
   } catch (err: unknown) {
+    console.error('[NITRO Auth] changeUserPassword error:', err);
     const code = (err as { code?: string })?.code ?? '';
     if (
       code === 'auth/wrong-password' ||
@@ -1006,22 +1130,9 @@ export async function changeUserPassword(params: {
     ) {
       return { ok: false, error: 'كلمة السر الحالية غير صحيحة.' };
     }
-    if (code === 'auth/weak-password') {
-      return {
-        ok: false,
-        error: 'كلمة السر الجديدة ضعيفة، يجب أن تكون 6 أحرف على الأقل.',
-      };
-    }
-    if (code === 'auth/requires-recent-login') {
-      return {
-        ok: false,
-        error: 'انتهت صلاحية الجلسة، أعد تسجيل الدخول ثم حاول مجدداً.',
-      };
-    }
     return {
       ok: false,
-      error:
-        err instanceof Error ? err.message : 'تعذر تحديث كلمة السر حالياً.',
+      error: mapFirebaseAuthErrorToArabic(err, 'تعذر تحديث كلمة السر حالياً.'),
     };
   }
 }
@@ -1030,10 +1141,13 @@ export async function reauthenticateCurrentUserPassword(
   currentPassword: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const user = auth.currentUser;
-  if (!user || !user.email) {
+  const cleanEmail = user?.email?.trim() ?? '';
+  if (!user || !cleanEmail) {
     return { ok: false, error: 'يجب تسجيل دخول حساب الإدارة أولاً.' };
   }
-  if (!currentPassword.trim()) {
+  const cleanPassword =
+    typeof currentPassword === 'string' ? currentPassword.trim() : '';
+  if (!cleanPassword) {
     return { ok: false, error: 'أدخل كلمة سر حساب المدير MT للتحقق.' };
   }
   const hasPasswordProvider = user.providerData.some(
@@ -1049,10 +1163,11 @@ export async function reauthenticateCurrentUserPassword(
     }
   }
   try {
-    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+    const credential = EmailAuthProvider.credential(cleanEmail, cleanPassword);
     await reauthenticateWithCredential(user, credential);
     return { ok: true };
-  } catch {
+  } catch (err: unknown) {
+    console.error('[NITRO Auth] reauthenticateCurrentUserPassword error:', err);
     return { ok: false, error: 'كلمة السر المدخلة غير صحيحة.' };
   }
 }

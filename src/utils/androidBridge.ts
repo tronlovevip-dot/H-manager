@@ -60,10 +60,18 @@ export interface NativeMikrotikResponse {
   errorCode?: string;
   errorMessage?: string;
   requestId?: string;
+  loggedIn?: boolean;
+  rejectedByRouter?: boolean;
+  routerError?: string;
+  statusBody?: string;
+  loginStatusCode?: number;
+  authMode?: 'CHAP' | 'PAP' | 'ALREADY_LOGGED_IN' | string;
+  gatewayIp?: string;
 }
 
 export interface NativeMikrotikBridge {
   isWifiConnected?: () => boolean;
+  getWifiGatewayIp?: () => string;
   login?: (
     loginUrl: string,
     username: string,

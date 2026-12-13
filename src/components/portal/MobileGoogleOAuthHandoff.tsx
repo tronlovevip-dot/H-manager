@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
 import {
   GoogleAuthProvider,
+  browserPopupRedirectResolver,
   getRedirectResult,
   signInWithPopup,
   signInWithRedirect,
 } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, Loader2, LogIn, ShieldCheck } from 'lucide-react';
 import { auth } from '../../services/firebaseClient';
+import {
+  mapFirebaseAuthErrorToArabic,
+  sanitizeOAuthToken,
+} from '../../utils/nitroFeaturesLogic';
 import type { ThemeMode } from '../../utils/themeMode';
 
 interface MobileGoogleOAuthHandoffProps {
@@ -27,13 +32,24 @@ function resolveInitialOAuthState(): string {
     try {
       window.sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, fromQuery);
     } catch {
-      // Ignore storage restrictions
+      // Ignore sessionStorage restrictions
+    }
+    try {
+      window.localStorage.setItem(OAUTH_STATE_STORAGE_KEY, fromQuery);
+    } catch {
+      // Ignore localStorage restrictions
     }
     return fromQuery;
   }
   if (typeof window !== 'undefined') {
     try {
-      return window.sessionStorage.getItem(OAUTH_STATE_STORAGE_KEY)?.trim() || '';
+      const fromSession = window.sessionStorage.getItem(OAUTH_STATE_STORAGE_KEY)?.trim();
+      if (fromSession) return fromSession;
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
+    try {
+      return window.localStorage.getItem(OAUTH_STATE_STORAGE_KEY)?.trim() || '';
     } catch {
       return '';
     }
@@ -65,6 +81,7 @@ export function MobileGoogleOAuthHandoff({
     if (!callbackHref) return;
     try {
       window.sessionStorage.removeItem(OAUTH_STATE_STORAGE_KEY);
+      window.localStorage.removeItem(OAUTH_STATE_STORAGE_KEY);
     } catch {
       // Ignore storage cleanup error
     }
@@ -75,13 +92,16 @@ export function MobileGoogleOAuthHandoff({
     let active = true;
     void (async () => {
       try {
-        const redirectResult = await getRedirectResult(auth);
+        const redirectResult = await getRedirectResult(
+          auth,
+          browserPopupRedirectResolver
+        );
         if (!active || !redirectResult) return;
         const credential = GoogleAuthProvider.credentialFromResult(redirectResult);
-        const idToken = credential?.idToken ?? '';
-        const accessToken = credential?.accessToken ?? '';
+        const idToken = sanitizeOAuthToken(credential?.idToken) ?? '';
+        const accessToken = sanitizeOAuthToken(credential?.accessToken) ?? '';
         if (!idToken && !accessToken) {
-          setError('تعذر استلام رمز المصادقة من Google. يرجى المحاولة مرة أخرى.');
+          setError('تم إلغاء تسجيل الدخول بحساب Google أو لم يكتمل استلام رمز المصادقة.');
           setLoading(false);
           return;
         }
@@ -96,10 +116,12 @@ export function MobileGoogleOAuthHandoff({
         if (!active) return;
         const code = (err as { code?: string })?.code ?? '';
         if (code && code !== 'auth/no-auth-event') {
+          console.error('[NITRO OAuth Handoff] getRedirectResult error:', code, err);
           setError(
-            err instanceof Error
-              ? err.message
-              : 'تعذر إتمام تسجيل الدخول عبر Google حالياً.'
+            mapFirebaseAuthErrorToArabic(
+              err,
+              'تعذر إتمام تسجيل الدخول عبر Google حالياً.'
+            )
           );
           setLoading(false);
         }
@@ -116,13 +138,17 @@ export function MobileGoogleOAuthHandoff({
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
-      const result = await signInWithPopup(auth, provider);
+      const result = await signInWithPopup(
+        auth,
+        provider,
+        browserPopupRedirectResolver
+      );
       const credential = GoogleAuthProvider.credentialFromResult(result);
-      const idToken = credential?.idToken ?? '';
-      const accessToken = credential?.accessToken ?? '';
+      const idToken = sanitizeOAuthToken(credential?.idToken) ?? '';
+      const accessToken = sanitizeOAuthToken(credential?.accessToken) ?? '';
 
       if (!idToken && !accessToken) {
-        setError('تعذر استلام رمز المصادقة من Google. يرجى المحاولة مرة أخرى.');
+        setError('تم إلغاء تسجيل الدخول بحساب Google أو تعذر استلام رمز المصادقة.');
         setLoading(false);
         return;
       }
@@ -135,6 +161,7 @@ export function MobileGoogleOAuthHandoff({
       setCallbackHref(nextUrl);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
+      console.error('[NITRO OAuth Handoff] signInWithPopup error:', code, err);
       if (
         code === 'auth/popup-blocked' ||
         code === 'auth/operation-not-supported-in-this-environment'
@@ -145,25 +172,30 @@ export function MobileGoogleOAuthHandoff({
           }
           const redirectProvider = new GoogleAuthProvider();
           redirectProvider.setCustomParameters({ prompt: 'select_account' });
-          await signInWithRedirect(auth, redirectProvider);
+          await signInWithRedirect(
+            auth,
+            redirectProvider,
+            browserPopupRedirectResolver
+          );
           return;
-        } catch {
-          setError('قام المتصفح بحظر النافذة المنبثقة. اضغط على الزر مجدداً للسماح بها.');
+        } catch (redirectErr: unknown) {
+          console.error(
+            '[NITRO OAuth Handoff] signInWithRedirect error:',
+            redirectErr
+          );
+          setError(
+            mapFirebaseAuthErrorToArabic(
+              redirectErr,
+              'قام المتصفح بحظر النافذة المنبثقة. اضغط على الزر مجدداً للسماح بها.'
+            )
+          );
         }
-      } else if (
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request'
-      ) {
-        setError('تم إغلاق نافذة تسجيل الدخول قبل إتمام التحقق.');
-      } else if (code === 'auth/unauthorized-domain') {
-        setError(
-          'النطاق الحالي غير مضاف في Authorized Domains ضمن إعدادات Firebase Auth. أضف النطاق ثم أعد المحاولة.'
-        );
       } else {
         setError(
-          err instanceof Error
-            ? err.message
-            : 'تعذر إتمام تسجيل الدخول عبر Google حالياً.'
+          mapFirebaseAuthErrorToArabic(
+            err,
+            'تعذر إتمام تسجيل الدخول عبر Google حالياً.'
+          )
         );
       }
       setLoading(false);

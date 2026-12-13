@@ -43,6 +43,15 @@ function parseBridgeResponse(raw: unknown): NativeMikrotikResponse {
       errorCode: typeof obj.errorCode === 'string' ? obj.errorCode : undefined,
       errorMessage: typeof obj.errorMessage === 'string' ? obj.errorMessage : undefined,
       requestId: typeof obj.requestId === 'string' ? obj.requestId : undefined,
+      loggedIn: typeof obj.loggedIn === 'boolean' ? obj.loggedIn : undefined,
+      rejectedByRouter:
+        typeof obj.rejectedByRouter === 'boolean' ? obj.rejectedByRouter : undefined,
+      routerError: typeof obj.routerError === 'string' ? obj.routerError : undefined,
+      statusBody: typeof obj.statusBody === 'string' ? obj.statusBody : undefined,
+      loginStatusCode:
+        typeof obj.loginStatusCode === 'number' ? obj.loginStatusCode : undefined,
+      authMode: typeof obj.authMode === 'string' ? obj.authMode : undefined,
+      gatewayIp: typeof obj.gatewayIp === 'string' ? obj.gatewayIp : undefined,
     };
   }
   if (typeof raw !== 'string' || !raw.trim()) return fallback;
@@ -50,6 +59,17 @@ function parseBridgeResponse(raw: unknown): NativeMikrotikResponse {
     return parseBridgeResponse(JSON.parse(raw));
   } catch {
     return fallback;
+  }
+}
+
+export function getNativeWifiGatewayIp(): string | null {
+  const bridge = getNativeMikrotikBridge();
+  if (!bridge || typeof bridge.getWifiGatewayIp !== 'function') return null;
+  try {
+    const ip = bridge.getWifiGatewayIp()?.trim() ?? '';
+    return ip || null;
+  } catch {
+    return null;
   }
 }
 

@@ -449,4 +449,382 @@ object HotspotLogic {
         )
         return if (validateCardCode(normalized).valid) normalized else null
     }
+
+    data class MikrotikStatusEvaluation(
+        val verifiedLoggedIn: Boolean,
+        val explicitLoggedIn: Boolean?,
+        val routerError: String?,
+        val hasLoginForm: Boolean,
+        val hasLogoutIndicator: Boolean,
+        val isRedirectStub: Boolean
+    )
+
+    private val PLACEHOLDER_REGEX = Regex("^\\$\\([^)]+\\)$")
+
+    private fun cleanRouterValue(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty() || PLACEHOLDER_REGEX.matches(trimmed)) return null
+        return trimmed
+    }
+
+    private fun parseLoggedInFlag(raw: Any?): Boolean? {
+        return when (raw) {
+            is Boolean -> raw
+            is Number -> when (raw.toInt()) {
+                1 -> true
+                0 -> false
+                else -> null
+            }
+            is String -> {
+                val cleaned = cleanRouterValue(raw)?.lowercase() ?: return null
+                when (cleaned) {
+                    "true", "yes", "1", "on", "active" -> true
+                    "false", "no", "0", "off" -> false
+                    else -> null
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun extractNitroStatusJsonObject(rawBody: String): JSONObject? {
+        val tagRegex = Regex(
+            "<(?:script|div|span|pre)[^>]*id=[\"']?nitro-status-json[\"']?[^>]*>([\\s\\S]*?)</(?:script|div|span|pre)>",
+            RegexOption.IGNORE_CASE
+        )
+        val match = tagRegex.find(rawBody)
+        if (match != null) {
+            val inner = match.groupValues[1].trim()
+            val first = inner.indexOf('{')
+            val last = inner.lastIndexOf('}')
+            if (first != -1 && last > first) {
+                runCatching { return JSONObject(inner.substring(first, last + 1)) }
+            }
+        }
+        val trimmed = rawBody.trim()
+        val first = trimmed.indexOf('{')
+        val last = trimmed.lastIndexOf('}')
+        if (first != -1 && last > first) {
+            runCatching { return JSONObject(trimmed.substring(first, last + 1)) }
+        }
+        return null
+    }
+
+    fun extractMikrotikRouterError(rawBody: String?): String? {
+        val body = rawBody?.trim().orEmpty()
+        if (body.isEmpty()) return null
+
+        // 1) JSON / #nitro-status-json errors
+        extractNitroStatusJsonObject(body)?.let { json ->
+            val errVal = cleanRouterValue(json.optString("error", ""))
+                ?: cleanRouterValue(json.optString("error_orig", ""))
+                ?: cleanRouterValue(json.optString("errorOrig", ""))
+            if (errVal != null) {
+                return toArabicError(errVal)
+            }
+            val action = json.optString("action", "").trim()
+            if (action.equals("onLoginError", ignoreCase = true)) {
+                val msg = cleanRouterValue(json.optString("message", "")) ?: "invalid username or password"
+                return toArabicError(msg)
+            }
+        }
+
+        // 2) HTML error containers: class="err", id="err", class="error", error-msg, alert-danger
+        val htmlErrPatterns = listOf(
+            Regex("<[^>]*class=[\"'][^\"']*\\b(?:err|error|error-msg|alert-danger)\\b[^\"']*[\"'][^>]*>([\\s\\S]*?)</", RegexOption.IGNORE_CASE),
+            Regex("<[^>]*class=(?:err|error|error-msg)\\b[^>]*>([\\s\\S]*?)</", RegexOption.IGNORE_CASE),
+            Regex("<[^>]*id=[\"']?(?:err|error|error-msg|errorMessage)\\b[\"']?[^>]*>([\\s\\S]*?)</", RegexOption.IGNORE_CASE)
+        )
+        for (regex in htmlErrPatterns) {
+            val match = regex.find(body)
+            if (match != null) {
+                val text = match.groupValues[1]
+                    .replace(Regex("<[^>]+>"), " ")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                val cleaned = cleanRouterValue(text)
+                if (cleaned != null) {
+                    return toArabicError(cleaned)
+                }
+            }
+        }
+
+        // 3) Inline JS error variable assignment (excluding template dictionaries)
+        val isStaticLookupBundle = body.contains("simultaneous session limit reached|no more sessions") ||
+            body.contains("ERROR_PATTERNS")
+        if (!isStaticLookupBundle) {
+            val jsErrMatch = Regex(
+                "var\\s+(?:error|errMsg|loginError)\\s*=\\s*[\"']([^\"']+)[\"']",
+                RegexOption.IGNORE_CASE
+            ).find(body)
+            val jsErr = cleanRouterValue(jsErrMatch?.groupValues?.getOrNull(1))
+            if (jsErr != null) {
+                return toArabicError(jsErr)
+            }
+
+            // 4) Direct RouterOS failure text in HTML/plain responses
+            val lower = body.lowercase()
+            val directPhrases = listOf(
+                "invalid username or password",
+                "simultaneous session limit reached",
+                "no more sessions are allowed",
+                "uptime limit reached",
+                "no more online time",
+                "traffic limit reached",
+                "transfer limit reached",
+                "no valid profile found",
+                "invalid calling-station-id",
+                "invalid password",
+                "radius server is not responding",
+                "web browser did not send challenge response"
+            )
+            for (phrase in directPhrases) {
+                if (lower.contains(phrase)) {
+                    return toArabicError(phrase)
+                }
+            }
+            val userNotFoundMatch = Regex("user\\s+[^\\s<\"']+\\s+not\\s+found", RegexOption.IGNORE_CASE)
+                .find(body)
+            if (userNotFoundMatch != null) {
+                return toArabicError(userNotFoundMatch.value)
+            }
+        }
+
+        return null
+    }
+
+    fun hasMikrotikLoginForm(rawBody: String?): Boolean {
+        val body = rawBody.orEmpty()
+        if (body.isBlank()) return false
+        val hasFormTag = Regex("<form\\b", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        if (!hasFormTag) return false
+        val hasAuthInputs = Regex(
+            "(?:name\\s*=\\s*[\"']?(?:username|password|login)\\b|action\\s*=\\s*[\"']?[^\"'\\s>]*\\/login\\b)",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(body)
+        return hasAuthInputs
+    }
+
+    fun isNitroTemplateRedirectStub(rawBody: String?): Boolean {
+        val body = rawBody?.trim().orEmpty()
+        if (body.isEmpty()) return false
+        if (extractNitroStatusJsonObject(body) != null) return false
+        if (hasMikrotikLoginForm(body)) return false
+        return body.contains("window.location.href", ignoreCase = true) &&
+            body.contains("index.html", ignoreCase = true)
+    }
+
+    fun evaluateMikrotikStatusBody(
+        rawBody: String?,
+        httpCode: Int
+    ): MikrotikStatusEvaluation {
+        val body = rawBody.orEmpty()
+        val routerError = extractMikrotikRouterError(body)
+        val hasLoginForm = hasMikrotikLoginForm(body)
+        val isStub = isNitroTemplateRedirectStub(body)
+
+        val json = extractNitroStatusJsonObject(body)
+        val explicitLoggedIn = json?.let { obj ->
+            parseLoggedInFlag(obj.opt("loggedIn")) ?: parseLoggedInFlag(obj.opt("logged_in"))
+        }
+
+        val hasValidTelemetry = json?.let { obj ->
+            val user = cleanRouterValue(obj.optString("username", ""))
+                ?: cleanRouterValue(obj.optString("user", ""))
+            val ip = cleanRouterValue(obj.optString("ip", ""))
+            val hasBytes = obj.has("remain_bytes_total") ||
+                obj.has("remainBytesTotal") ||
+                obj.has("bytes_in") ||
+                obj.has("bytesIn") ||
+                obj.has("bytes_out") ||
+                obj.has("bytesOut")
+            user != null || ip != null || hasBytes
+        } ?: false
+
+        val hasLogoutIndicator = Regex(
+            "(?:\\blink-logout\\b|href\\s*=\\s*[\"'][^\"']*\\/logout\\b|action\\s*=\\s*[\"'][^\"']*\\/logout\\b|name\\s*=\\s*[\"']?logout\\b)",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(body)
+
+        val httpOk = httpCode in 200..399
+        val verified = httpOk &&
+            routerError == null &&
+            explicitLoggedIn != false &&
+            !isStub &&
+            (
+                explicitLoggedIn == true ||
+                    (!hasLoginForm && (hasLogoutIndicator || hasValidTelemetry))
+                )
+
+        return MikrotikStatusEvaluation(
+            verifiedLoggedIn = verified,
+            explicitLoggedIn = explicitLoggedIn,
+            routerError = routerError,
+            hasLoginForm = hasLoginForm,
+            hasLogoutIndicator = hasLogoutIndicator,
+            isRedirectStub = isStub
+        )
+    }
+
+    data class MikrotikChapChallenge(
+        val chapId: String,
+        val chapChallenge: String,
+        val loginActionUrl: String? = null
+    )
+
+    private fun isRealRouterToken(value: String?): Boolean {
+        val trimmed = value?.trim().orEmpty()
+        if (trimmed.isEmpty()) return false
+        if (PLACEHOLDER_REGEX.matches(trimmed)) return false
+        if (trimmed.contains("$(")) return false
+        return true
+    }
+
+    fun unescapeMikrotikOctal(raw: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '\\' && i + 1 < raw.length) {
+                val next = raw[i + 1]
+                if (next in '0'..'7') {
+                    val oct = StringBuilder().append(next)
+                    var step = 2
+                    if (i + 2 < raw.length && raw[i + 2] in '0'..'7') {
+                        oct.append(raw[i + 2])
+                        step = 3
+                        if (i + 3 < raw.length && raw[i + 3] in '0'..'7') {
+                            oct.append(raw[i + 3])
+                            step = 4
+                        }
+                    }
+                    out.write(oct.toString().toInt(8) and 0xFF)
+                    i += step
+                    continue
+                }
+                if ((next == 'x' || next == 'X') && i + 3 < raw.length) {
+                    val hex = raw.substring(i + 2, i + 4)
+                    val parsed = hex.toIntOrNull(16)
+                    if (parsed != null) {
+                        out.write(parsed and 0xFF)
+                        i += 4
+                        continue
+                    }
+                }
+                when (next) {
+                    '\\' -> { out.write(0x5C); i += 2; continue }
+                    '\'' -> { out.write(0x27); i += 2; continue }
+                    '"' -> { out.write(0x22); i += 2; continue }
+                    'n' -> { out.write(0x0A); i += 2; continue }
+                    'r' -> { out.write(0x0D); i += 2; continue }
+                    't' -> { out.write(0x09); i += 2; continue }
+                }
+            }
+            out.write(ch.code and 0xFF)
+            i += 1
+        }
+        return out.toByteArray()
+    }
+
+    fun computeMikrotikChapResponse(
+        chapId: String,
+        password: String,
+        chapChallenge: String
+    ): String {
+        val md = java.security.MessageDigest.getInstance("MD5")
+        md.update(unescapeMikrotikOctal(chapId))
+        md.update(password.toByteArray(Charsets.UTF_8))
+        md.update(unescapeMikrotikOctal(chapChallenge))
+        return md.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+    }
+
+    fun extractMikrotikChapChallenge(rawBody: String?): MikrotikChapChallenge? {
+        val body = rawBody?.trim().orEmpty()
+        if (body.isEmpty()) return null
+
+        var chapId: String? = null
+        var chapChallenge: String? = null
+
+        val hexMd5Regex = Regex(
+            "hexMD5\\s*\\(\\s*(['\"])((?:\\\\.|(?!\\1)[^\\\\])*)\\1\\s*\\+\\s*[^+]+?\\+\\s*(['\"])((?:\\\\.|(?!\\3)[^\\\\])*)\\3\\s*\\)",
+            RegexOption.IGNORE_CASE
+        )
+        val hexMd5Match = hexMd5Regex.find(body)
+        if (hexMd5Match != null) {
+            val candidateId = hexMd5Match.groupValues[2]
+            val candidateChallenge = hexMd5Match.groupValues[4]
+            if (isRealRouterToken(candidateId) && isRealRouterToken(candidateChallenge)) {
+                chapId = candidateId
+                chapChallenge = candidateChallenge
+            }
+        }
+
+        if (chapId == null || chapChallenge == null) {
+            val idInput = Regex(
+                "name\\s*=\\s*[\"']?chap[-_]id[\"']?[^>]*value\\s*=\\s*[\"']([^\"']+)[\"']",
+                RegexOption.IGNORE_CASE
+            ).find(body)?.groupValues?.getOrNull(1)
+                ?: Regex(
+                    "value\\s*=\\s*[\"']([^\"']+)[\"'][^>]*name\\s*=\\s*[\"']?chap[-_]id[\"']?",
+                    RegexOption.IGNORE_CASE
+                ).find(body)?.groupValues?.getOrNull(1)
+                ?: Regex(
+                    "(?:chap[-_]?id|chapId)\\s*[:=]\\s*[\"']((?:\\\\.|[^\"'\\\\])+)[\"']",
+                    RegexOption.IGNORE_CASE
+                ).find(body)?.groupValues?.getOrNull(1)
+
+            val challengeInput = Regex(
+                "name\\s*=\\s*[\"']?chap[-_]challenge[\"']?[^>]*value\\s*=\\s*[\"']([^\"']+)[\"']",
+                RegexOption.IGNORE_CASE
+            ).find(body)?.groupValues?.getOrNull(1)
+                ?: Regex(
+                    "value\\s*=\\s*[\"']([^\"']+)[\"'][^>]*name\\s*=\\s*[\"']?chap[-_]challenge[\"']?",
+                    RegexOption.IGNORE_CASE
+                ).find(body)?.groupValues?.getOrNull(1)
+                ?: Regex(
+                    "(?:chap[-_]?challenge|chapChallenge)\\s*[:=]\\s*[\"']((?:\\\\.|[^\"'\\\\])+)[\"']",
+                    RegexOption.IGNORE_CASE
+                ).find(body)?.groupValues?.getOrNull(1)
+
+            if (isRealRouterToken(idInput) && isRealRouterToken(challengeInput)) {
+                chapId = idInput
+                chapChallenge = challengeInput
+            }
+        }
+
+        if (!isRealRouterToken(chapId) || !isRealRouterToken(chapChallenge)) {
+            return null
+        }
+
+        val rawAction = Regex(
+            "<form[^>]*name\\s*=\\s*[\"']?(?:sendin|login)[\"']?[^>]*action\\s*=\\s*[\"']([^\"']+)[\"']",
+            RegexOption.IGNORE_CASE
+        ).find(body)?.groupValues?.getOrNull(1)
+            ?: Regex(
+                "<form[^>]*action\\s*=\\s*[\"']([^\"']*\\/login[^\"']*)[\"']",
+                RegexOption.IGNORE_CASE
+            ).find(body)?.groupValues?.getOrNull(1)
+
+        val loginActionUrl = rawAction?.trim()?.takeIf {
+            isRealRouterToken(it) &&
+                (it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true))
+        }
+
+        return MikrotikChapChallenge(
+            chapId = chapId!!,
+            chapChallenge = chapChallenge!!,
+            loginActionUrl = loginActionUrl
+        )
+    }
+
+    fun buildMikrotikDomainParam(
+        speedValue: String,
+        blockGoogleUpdates: Boolean? = null
+    ): String {
+        val cleanSpeed = speedValue.trim()
+        if (blockGoogleUpdates == null) return cleanSpeed
+        if (cleanSpeed.contains("|*")) return cleanSpeed
+        val flag = if (blockGoogleUpdates) "*yes**" else "*no**"
+        return if (cleanSpeed.isNotEmpty()) "$cleanSpeed|$flag" else flag
+    }
 }

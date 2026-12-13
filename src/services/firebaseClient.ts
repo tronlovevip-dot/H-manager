@@ -1,6 +1,8 @@
 import { initializeApp, getApps } from 'firebase/app';
 import {
   browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
   getAuth,
   indexedDBLocalPersistence,
   initializeAuth,
@@ -43,10 +45,18 @@ function createPersistentFirestore(): Firestore {
 }
 
 function createPersistentAuth(): Auth {
+  if (!app) {
+    throw new Error('Firebase app instance is not initialized.');
+  }
   let instance: Auth;
   try {
     instance = initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      persistence: [
+        indexedDBLocalPersistence,
+        browserLocalPersistence,
+        browserSessionPersistence,
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver,
     });
   } catch {
     instance = getAuth(app);
