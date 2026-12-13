@@ -699,7 +699,7 @@ export function AdminWheelWinnersSection({
           aria-modal="true"
           aria-labelledby="confirm-winners-delete-title"
           data-testid="confirm-winners-delete-dialog"
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center nitro-safe-modal"
         >
           <div className="w-full max-w-md rounded-[24px] hud-glass-panel border border-rose-500/45 p-5 space-y-4">
             <div className="flex items-start justify-between gap-2">

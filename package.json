@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
+    "build": "vite build && npm run sync:android",
     "start": "npx tsx server.ts",
     "preview": "vite preview",
+    "sync:android": "node scripts/sync-web-to-android.mjs",
+    "build:android-web": "npm run build",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },

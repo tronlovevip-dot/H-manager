@@ -26,6 +26,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Web dependencies & Sync Web UI to Android assets
+        run: |
+          npm ci
+          npm run build:android-web
+
+      - name: Run Web Unit & Integration Tests
+        run: npx tsx --test src/utils/*.test.ts src/services/*.test.ts
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -79,7 +93,7 @@ jobs:
           set -euo pipefail
           RELEASE_TAG="android-apk-latest"
           SHORT_SHA="$(printf '%s' "${COMMIT_SHA}" | cut -c1-7)"
-          NOTES="### تطبيق 𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ لأندرويد (تحديث تلقائي)
+          NOTES="### تطبيق 𝗡𝗜𝗧𝗥𝗢 لأندرويد (تحديث تلقائي)
 
           - **الملف المباشر:** \`NITRO-net.apk\`
           - **رقم البناء:** \`#${RUN_NUMBER}\` (\`${SHORT_SHA}\`)
@@ -91,11 +105,11 @@ jobs:
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" NITRO-net.apk --clobber
             gh release edit "${RELEASE_TAG}" \
-              --title "𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ — Android APK (#${RUN_NUMBER})" \
+              --title "𝗡𝗜𝗧𝗥𝗢 — Android APK (#${RUN_NUMBER})" \
               --notes "${NOTES}"
           else
             gh release create "${RELEASE_TAG}" NITRO-net.apk \
-              --title "𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ — Android APK (#${RUN_NUMBER})" \
+              --title "𝗡𝗜𝗧𝗥𝗢 — Android APK (#${RUN_NUMBER})" \
               --notes "${NOTES}" \
               --latest=false
           fi
@@ -104,7 +118,7 @@ jobs:
           echo "apk_url=${APK_URL}" >> "$GITHUB_OUTPUT"
 
           {
-            echo "## 📱 رابط تحميل تطبيق 𝗡𝗜𝗧𝗥𝗢 ⁿᵉᵗ المباشر"
+            echo "## 📱 رابط تحميل تطبيق 𝗡𝗜𝗧𝗥𝗢 المباشر"
             echo ""
             echo "### ⬇️ [اضغط هنا لتحميل التطبيق الآن (NITRO-net.apk)](${APK_URL})"
             echo ""

@@ -217,8 +217,8 @@ jobs:
             echo "[OTA-APK] No Android Gradle project found; skipping APK artifact."
           fi
 
-      - name: Setup Node.js 22 (Capacitor mode)
-        if: steps.check_android.outputs.mode == 'capacitor'
+      - name: Setup Node.js 22 (Web assets sync)
+        if: steps.check_android.outputs.mode == 'capacitor' || steps.check_android.outputs.mode == 'native_root'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -269,6 +269,8 @@ jobs:
         if: steps.check_android.outputs.mode == 'native_root'
         run: |
           set -euo pipefail
+          npm ci
+          npm run build:android-web
           gradle assembleDebug --no-daemon --console=plain
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "${APK_PATH}" ]; then

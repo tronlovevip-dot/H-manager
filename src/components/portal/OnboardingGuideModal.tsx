@@ -138,7 +138,7 @@ export function OnboardingGuideModal({
           aria-label="دليل استخدام تطبيق NITRO 5G-NET"
           data-testid="onboarding-guide-modal"
           dir="rtl"
-          className="fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-5"
+          className="fixed inset-0 z-[70] flex items-center justify-center nitro-safe-modal sm:p-5"
         >
           {/* Backdrop */}
           <motion.div

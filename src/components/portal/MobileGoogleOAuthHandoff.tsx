@@ -1,0 +1,189 @@
+import { useEffect, useState } from 'react';
+import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { AlertCircle, CheckCircle2, Loader2, LogIn, ShieldCheck } from 'lucide-react';
+import { auth } from '../../services/firebaseClient';
+import type { ThemeMode } from '../../utils/themeMode';
+
+interface MobileGoogleOAuthHandoffProps {
+  themeMode?: ThemeMode;
+}
+
+const ANDROID_AUTH_CALLBACK_BASE = 'nitrohotspot://auth-callback';
+
+function readOAuthSearchParam(name: string): string {
+  if (typeof window === 'undefined') return '';
+  return new URLSearchParams(window.location.search).get(name)?.trim() || '';
+}
+
+function buildCallbackUrl(params: Record<string, string>): string {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value) {
+      search.set(key, value);
+    }
+  });
+  return `${ANDROID_AUTH_CALLBACK_BASE}#${search.toString()}`;
+}
+
+export function MobileGoogleOAuthHandoff({
+  themeMode = 'dark',
+}: MobileGoogleOAuthHandoffProps) {
+  const [state] = useState<string>(() => readOAuthSearchParam('state'));
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [callbackHref, setCallbackHref] = useState<string | null>(null);
+
+  const isLight = themeMode === 'light';
+
+  useEffect(() => {
+    if (!callbackHref) return;
+    window.location.replace(callbackHref);
+  }, [callbackHref]);
+
+  async function handleStartGooglePopup() {
+    setError(null);
+    setLoading(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const result = await signInWithPopup(auth, provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const idToken = credential?.idToken ?? '';
+      const accessToken = credential?.accessToken ?? '';
+
+      if (!idToken && !accessToken) {
+        setError('تعذر استلام رمز المصادقة من Google. يرجى المحاولة مرة أخرى.');
+        setLoading(false);
+        return;
+      }
+
+      const nextUrl = buildCallbackUrl({
+        state,
+        id_token: idToken,
+        access_token: accessToken,
+      });
+      setCallbackHref(nextUrl);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setError('تم إغلاق نافذة تسجيل الدخول قبل إتمام التحقق.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError(
+          'النطاق الحالي غير مضاف في Authorized Domains ضمن إعدادات Firebase Auth. أضف النطاق ثم أعد المحاولة.'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setError('قام المتصفح بحظر النافذة المنبثقة. اضغط على الزر مجدداً للسماح بها.');
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'تعذر إتمام تسجيل الدخول عبر Google حالياً.'
+        );
+      }
+      setLoading(false);
+    }
+  }
+
+  function handleCancelAndReturn() {
+    const cancelUrl = buildCallbackUrl({
+      cancelled: '1',
+      state,
+    });
+    window.location.replace(cancelUrl);
+  }
+
+  return (
+    <div
+      dir="rtl"
+      className={`min-h-screen flex items-center justify-center p-5 ${
+        isLight
+          ? 'bg-[#F3F5FC] text-[#0F172A]'
+          : 'bg-[#050712] text-[#F1F5FF]'
+      }`}
+    >
+      <div
+        className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl ${
+          isLight
+            ? 'bg-white border-slate-200/80'
+            : 'bg-[#0B1124]/95 border-cyan-500/20'
+        }`}
+      >
+        <div className="flex items-center gap-3 mb-5">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25 shrink-0">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-lg font-extrabold tracking-tight">
+              تسجيل الدخول بحساب Google
+            </h1>
+            <p className="text-xs opacity-70 mt-0.5">
+              مصادقة آمنة ومرتبطة مباشرة بحساب تطبيق نيترو 5G نت
+            </p>
+          </div>
+        </div>
+
+        {callbackHref ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-4 flex items-start gap-3 text-emerald-400">
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+              <div className="text-sm leading-relaxed">
+                تم التحقق من حسابك بنجاح! يتم الآن إعادتك تلقائياً إلى تطبيق نيترو...
+              </div>
+            </div>
+            <a
+              href={callbackHref}
+              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>العودة إلى التطبيق الآن</span>
+            </a>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed opacity-85">
+              اضغط على الزر أدناه لاختيار حسابك في Google وإكمال الجلسة داخل التطبيق بنفس قاعدة البيانات الحية.
+            </p>
+
+            {error && (
+              <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-3.5 flex items-start gap-2.5 text-rose-400 text-xs leading-relaxed">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleStartGooglePopup}
+              disabled={loading}
+              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-cyan-500/20 transition-all cursor-pointer"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>جارٍ فتح نافذة Google...</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-4 h-4" />
+                  <span>المتابعة بحساب Google</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCancelAndReturn}
+              className={`w-full py-3 px-4 rounded-2xl border text-xs font-semibold transition-all cursor-pointer ${
+                isLight
+                  ? 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                  : 'border-white/15 text-slate-300 hover:bg-white/5'
+              }`}
+            >
+              إلغاء والعودة إلى التطبيق
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

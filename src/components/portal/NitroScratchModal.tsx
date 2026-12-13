@@ -640,7 +640,7 @@ export function NitroScratchModal({
       aria-modal="true"
       aria-label={`كشط بطاقة نيترو رقم ${slotNumber}`}
       data-testid="nitro-scratch-modal"
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center p-4 bg-[#050213]/82 ${
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center nitro-safe-modal overflow-x-hidden overflow-y-auto bg-[#050213]/82 ${
         perf.enableBackdropBlur ? 'backdrop-blur-md' : ''
       }`}
     >

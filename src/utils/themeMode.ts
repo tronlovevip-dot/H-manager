@@ -2,7 +2,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export const THEME_MODE_STORAGE_KEY = 'nitro_theme_mode_v1';
 export const LIGHT_THEME_COLOR = '#F3F5FC';
-export const DARK_THEME_COLOR = '#060814';
+export const DARK_THEME_COLOR = '#050712';
 
 export interface ThemeStorageLike {
   getItem(key: string): string | null;
@@ -51,11 +51,36 @@ export function applyThemeMode(mode: ThemeMode): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const isDark = mode === 'dark';
+  const canvasBg = isDark ? '#050712' : LIGHT_THEME_COLOR;
+  const inkColor = isDark ? '#F8FAFC' : '#0F1326';
+  const schemeValue = isDark ? 'only dark' : 'only light';
+
   root.classList.toggle('dark', isDark);
   root.setAttribute('data-theme', mode);
+  root.style.colorScheme = schemeValue;
+  root.style.backgroundColor = canvasBg;
+  root.style.color = inkColor;
+
+  if (document.body) {
+    document.body.style.backgroundColor = canvasBg;
+    document.body.style.color = inkColor;
+  }
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
     metaTheme.setAttribute('content', getThemeColorMeta(mode));
+  }
+
+  const metaScheme = document.querySelector('meta[name="color-scheme"]');
+  if (metaScheme) {
+    metaScheme.setAttribute('content', schemeValue);
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.AndroidBridge?.setSystemBarTheme?.(mode);
+    } catch {
+      // Ignore native bridge theme errors
+    }
   }
 }

@@ -1,0 +1,218 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import appletConfig from '../../firebase-applet-config.json';
+import { resolveFirebaseConfigFromSources } from './firebaseConfigResolver';
+
+const ROOT = process.cwd();
+
+test('Firebase Config Resolver defaults to firebase-applet-config.json and honors valid VITE_FIREBASE_* overrides', () => {
+  const defaulted = resolveFirebaseConfigFromSources({}, appletConfig);
+  assert.equal(defaulted.projectId, 'speedy-surf-98spf');
+  assert.equal(defaulted.authDomain, 'speedy-surf-98spf.firebaseapp.com');
+  assert.equal(
+    defaulted.firestoreDatabaseId,
+    'ai-studio-remixnitrohotspo-0e50078b-109d-4e8a-b9ad-ef4565324ab8'
+  );
+  assert.equal(defaulted.storageBucket, 'speedy-surf-98spf.firebasestorage.app');
+
+  const overridden = resolveFirebaseConfigFromSources(
+    {
+      VITE_FIREBASE_PROJECT_ID: 'custom-project-id',
+      VITE_FIREBASE_DATABASE_URL: 'https://custom-project-id-default-rtdb.firebaseio.com',
+      VITE_FIREBASE_API_KEY: 'remixed-api-key',
+    },
+    appletConfig
+  );
+  assert.equal(overridden.projectId, 'custom-project-id');
+  assert.equal(
+    overridden.databaseURL,
+    'https://custom-project-id-default-rtdb.firebaseio.com'
+  );
+  // Placeholder VITE_FIREBASE_API_KEY is rejected so live apiKey remains intact
+  assert.equal(overridden.apiKey, appletConfig.apiKey);
+});
+
+test('Web and Android builds share identical live Firebase project, API key, appId, databaseId, and storageBucket', () => {
+  const googleServicesRaw = fs.readFileSync(
+    path.join(ROOT, 'app/google-services.json'),
+    'utf8'
+  );
+  const googleServices = JSON.parse(googleServicesRaw) as {
+    project_info: {
+      project_number: string;
+      project_id: string;
+      storage_bucket: string;
+    };
+    client: Array<{
+      client_info: {
+        mobilesdk_app_id: string;
+        android_client_info: { package_name: string };
+      };
+      oauth_client: Array<{ client_id: string; client_type: number }>;
+      api_key: Array<{ current_key: string }>;
+    }>;
+  };
+
+  assert.equal(googleServices.project_info.project_id, appletConfig.projectId);
+  assert.equal(googleServices.project_info.storage_bucket, appletConfig.storageBucket);
+  assert.equal(googleServices.project_info.project_number, appletConfig.messagingSenderId);
+  assert.equal(
+    googleServices.client[0].client_info.android_client_info.package_name,
+    'com.nitro.hotspot.dnaoop'
+  );
+  assert.equal(googleServices.client[0].api_key[0].current_key, appletConfig.apiKey);
+  assert.equal(
+    googleServices.client[0].oauth_client[0].client_id,
+    appletConfig.oAuthClientId
+  );
+
+  const firebaseXml = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/res/values/firebase_applet_config.xml'),
+    'utf8'
+  );
+  assert.ok(firebaseXml.includes(`<string name="nitro_firebase_project_id" translatable="false">${appletConfig.projectId}</string>`));
+  assert.ok(firebaseXml.includes(`<string name="nitro_firestore_database_id" translatable="false">${appletConfig.firestoreDatabaseId}</string>`));
+  assert.ok(firebaseXml.includes(`<string name="nitro_firebase_api_key" translatable="false">${appletConfig.apiKey}</string>`));
+  assert.ok(firebaseXml.includes(`<string name="nitro_firebase_app_id" translatable="false">${appletConfig.appId}</string>`));
+  assert.ok(firebaseXml.includes(`<string name="nitro_firebase_auth_domain" translatable="false">${appletConfig.authDomain}</string>`));
+  assert.ok(firebaseXml.includes(`<string name="nitro_firebase_storage_bucket" translatable="false">${appletConfig.storageBucket}</string>`));
+  assert.ok(!firebaseXml.includes('gen-lang-client-0041538166'));
+  assert.ok(!firebaseXml.includes('remixed-project-id'));
+
+  const storageRules = fs.readFileSync(path.join(ROOT, 'storage.rules'), 'utf8');
+  assert.ok(storageRules.includes(appletConfig.firestoreDatabaseId));
+  assert.ok(!storageRules.includes('ai-studio-nitrohotspotstud-3881ef9c-901e-4d9a-b730-470772d97e70'));
+
+  const adRepoKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/data/repository/AdRepository.kt'),
+    'utf8'
+  );
+  assert.ok(!adRepoKt.includes('gen-lang-client-0041538166'));
+  assert.ok(adRepoKt.includes('R.string.nitro_firebase_storage_bucket'));
+
+  const hotspotRepoKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/data/repository/HotspotRepository.kt'),
+    'utf8'
+  );
+  assert.ok(!hotspotRepoKt.includes('isLiveRouterSession = false'));
+
+  const nitroAppKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/NitroApplication.kt'),
+    'utf8'
+  );
+  assert.ok(nitroAppKt.includes('PersistentCacheSettings'));
+  assert.ok(nitroAppKt.includes('CACHE_SIZE_UNLIMITED'));
+});
+
+test('Web & Android wire Firebase offline persistence, network permissions, CookieManager flush, and Google OAuth Custom Tabs bridge', () => {
+  const firebaseClientTs = fs.readFileSync(
+    path.join(ROOT, 'src/services/firebaseClient.ts'),
+    'utf8'
+  );
+  assert.ok(firebaseClientTs.includes('persistentLocalCache'));
+  assert.ok(firebaseClientTs.includes('persistentMultipleTabManager'));
+  assert.ok(firebaseClientTs.includes('indexedDBLocalPersistence'));
+  assert.ok(firebaseClientTs.includes('enableNetwork'));
+  assert.ok(firebaseClientTs.includes('nitro:network-change'));
+
+  const manifestXml = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/AndroidManifest.xml'),
+    'utf8'
+  );
+  assert.ok(manifestXml.includes('android.permission.INTERNET'));
+  assert.ok(manifestXml.includes('android.permission.ACCESS_NETWORK_STATE'));
+  assert.ok(manifestXml.includes('android:scheme="nitrohotspot"'));
+  assert.ok(manifestXml.includes('android:host="auth-callback"'));
+  assert.ok(manifestXml.includes('android.support.customtabs.action.CustomTabsService'));
+
+  const mainActivityKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/MainActivity.kt'),
+    'utf8'
+  );
+  assert.ok(mainActivityKt.includes('settings.domStorageEnabled = true'));
+  assert.ok(mainActivityKt.includes('settings.databaseEnabled = true'));
+  assert.ok(mainActivityKt.includes('CookieManager.getInstance().flush()'));
+  assert.ok(mainActivityKt.includes('CustomTabsIntent'));
+  assert.ok(mainActivityKt.includes('nitro:android-google-auth'));
+  assert.ok(mainActivityKt.includes('nitro:network-change'));
+  assert.ok(
+    !mainActivityKt.includes('host == "accounts.google.com"'),
+    'accounts.google.com must never be trapped inside WebView (403 disallowed_useragent)'
+  );
+
+  const webBridgeKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/web/NitroWebBridge.kt'),
+    'utf8'
+  );
+  assert.ok(webBridgeKt.includes('fun startGoogleSignIn'));
+  assert.ok(webBridgeKt.includes('fun syncGoogleCredential'));
+
+  const nitroFirebaseServiceTs = fs.readFileSync(
+    path.join(ROOT, 'src/services/nitroFirebaseService.ts'),
+    'utf8'
+  );
+  assert.ok(nitroFirebaseServiceTs.includes('signInWithCredential'));
+  assert.ok(nitroFirebaseServiceTs.includes('ANDROID_GOOGLE_AUTH_EVENT'));
+  assert.ok(nitroFirebaseServiceTs.includes('signInWithPopup'));
+
+  const handoffTsx = fs.readFileSync(
+    path.join(ROOT, 'src/components/portal/MobileGoogleOAuthHandoff.tsx'),
+    'utf8'
+  );
+  assert.ok(handoffTsx.includes('nitrohotspot://auth-callback'));
+  assert.ok(handoffTsx.includes('GoogleAuthProvider.credentialFromResult'));
+});
+
+test('End-to-end dist/ and app/src/main/assets/ share identical relative-path Web bundle & compiled Firebase config', () => {
+  const distDir = path.join(ROOT, 'dist');
+  const androidAssetsDir = path.join(ROOT, 'app/src/main/assets');
+
+  const distHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  const androidHtml = fs.readFileSync(path.join(androidAssetsDir, 'index.html'), 'utf8');
+  assert.equal(
+    androidHtml,
+    distHtml,
+    'app/src/main/assets/index.html must match dist/index.html byte-for-byte'
+  );
+  assert.ok(!distHtml.includes('"/assets/'), 'Compiled index.html must not use root-relative /assets/ paths');
+  assert.ok(distHtml.includes('"./assets/'), 'Compiled index.html must use relative ./assets/ paths');
+
+  const distAssets = fs
+    .readdirSync(path.join(distDir, 'assets'))
+    .filter((name) => name !== 'aistudio')
+    .sort();
+  const androidAssets = fs
+    .readdirSync(path.join(androidAssetsDir, 'assets'))
+    .filter((name) => name !== 'aistudio')
+    .sort();
+  assert.deepEqual(
+    androidAssets,
+    distAssets,
+    'Android assets/ must match dist/assets/ hashed filenames identically'
+  );
+
+  for (const fileName of distAssets) {
+    const distBytes = fs.readFileSync(path.join(distDir, 'assets', fileName));
+    const androidBytes = fs.readFileSync(path.join(androidAssetsDir, 'assets', fileName));
+    assert.equal(
+      Buffer.compare(distBytes, androidBytes),
+      0,
+      `Synced asset ${fileName} differs between dist/ and app/src/main/assets/`
+    );
+  }
+
+  const combinedBundleJs = androidAssets
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => fs.readFileSync(path.join(androidAssetsDir, 'assets', name), 'utf8'))
+    .join('\n');
+
+  assert.ok(combinedBundleJs.includes(appletConfig.projectId));
+  assert.ok(combinedBundleJs.includes(appletConfig.apiKey));
+  assert.ok(combinedBundleJs.includes(appletConfig.authDomain));
+  assert.ok(combinedBundleJs.includes(appletConfig.appId));
+  assert.ok(combinedBundleJs.includes(appletConfig.firestoreDatabaseId));
+  assert.ok(combinedBundleJs.includes(appletConfig.storageBucket));
+});
+

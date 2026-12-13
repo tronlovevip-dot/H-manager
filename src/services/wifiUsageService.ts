@@ -65,15 +65,111 @@ export interface WifiUsageRuntimeAdapter {
   now?: () => number;
 }
 
+function hasNativeWebViewWifiBridge(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.AndroidBridge?.getAppIntelligenceJson === 'function'
+  );
+}
+
+const nativeWebViewWifiPlugin: WifiUsagePluginInterface = {
+  async checkPermission(): Promise<WifiUsagePermissionResult> {
+    if (!hasNativeWebViewWifiBridge()) return { granted: false };
+    try {
+      const raw = window.AndroidBridge?.getAppIntelligenceJson?.('today', 0, 0);
+      if (!raw) return { granted: false };
+      const parsed = JSON.parse(raw) as { permissionGranted?: boolean };
+      return { granted: Boolean(parsed.permissionGranted) };
+    } catch {
+      return { granted: false };
+    }
+  },
+  async requestPermission(): Promise<WifiUsageRequestPermissionResult> {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.openUsageAccessSettings) {
+      return { opened: false };
+    }
+    window.AndroidBridge.openUsageAccessSettings();
+    return { opened: true };
+  },
+  async getWifiUsageStats(
+    options: WifiUsageStatsRequest
+  ): Promise<WifiUsagePluginResponse> {
+    if (!hasNativeWebViewWifiBridge()) {
+      return { granted: false, apps: [] };
+    }
+    const raw = window.AndroidBridge?.getAppIntelligenceJson?.(
+      'custom',
+      options.startTime,
+      options.endTime
+    );
+    if (!raw) {
+      return { granted: false, apps: [] };
+    }
+    const parsed = JSON.parse(raw) as {
+      permissionGranted?: boolean;
+      lastUpdatedMillis?: number;
+      errorMessage?: string | null;
+      apps?: Array<{
+        uid?: number;
+        appName?: string;
+        packageName?: string;
+        wifiRxBytes?: number;
+        wifiTxBytes?: number;
+        rxBytes?: number;
+        txBytes?: number;
+        iconBase64?: string | null;
+      }>;
+    };
+    const mappedApps: RawWifiAppUsageEntry[] = Array.isArray(parsed.apps)
+      ? parsed.apps.map((item) => ({
+          uid: Number(item.uid) || 0,
+          appName: String(item.appName || item.packageName || ''),
+          packageName: String(item.packageName || ''),
+          rxBytes:
+            typeof item.wifiRxBytes === 'number'
+              ? item.wifiRxBytes
+              : Number(item.rxBytes) || 0,
+          txBytes:
+            typeof item.wifiTxBytes === 'number'
+              ? item.wifiTxBytes
+              : Number(item.txBytes) || 0,
+          iconBase64: item.iconBase64 ?? null,
+        }))
+      : [];
+    return {
+      granted: Boolean(parsed.permissionGranted),
+      startTime: options.startTime,
+      endTime: options.endTime,
+      fetchedAtMillis: parsed.lastUpdatedMillis ?? Date.now(),
+      apps: mappedApps,
+      errorMessage: parsed.errorMessage ?? undefined,
+    };
+  },
+};
+
 const DEFAULT_ADAPTER: WifiUsageRuntimeAdapter = {
   isNativePlatform: () => {
     try {
+      if (hasNativeWebViewWifiBridge()) return true;
       return Capacitor.isNativePlatform();
     } catch {
-      return false;
+      return hasNativeWebViewWifiBridge();
     }
   },
-  plugin: WifiUsage,
+  plugin: {
+    checkPermission: () =>
+      hasNativeWebViewWifiBridge()
+        ? nativeWebViewWifiPlugin.checkPermission()
+        : WifiUsage.checkPermission(),
+    requestPermission: () =>
+      hasNativeWebViewWifiBridge()
+        ? nativeWebViewWifiPlugin.requestPermission()
+        : WifiUsage.requestPermission(),
+    getWifiUsageStats: (options) =>
+      hasNativeWebViewWifiBridge()
+        ? nativeWebViewWifiPlugin.getWifiUsageStats(options)
+        : WifiUsage.getWifiUsageStats(options),
+  },
   now: () => Date.now(),
 };
 

@@ -15,7 +15,7 @@ service firebase.storage {
           request.auth.token.admin == true ||
           request.auth.token.role == 'admin' ||
           (request.auth.token.email is string && request.auth.token.email.lower() == 'strangerperson621@gmail.com') ||
-          firestore.exists(/databases/ai-studio-nitrohotspotstud-3881ef9c-901e-4d9a-b730-470772d97e70/documents/admins/$(request.auth.uid))
+          firestore.exists(/databases/ai-studio-remixnitrohotspo-0e50078b-109d-4e8a-b9ad-ef4565324ab8/documents/admins/$(request.auth.uid))
         )
         && (
           // Allow deletion (request.resource == null) or validated image/video uploads <= 150 MB
@@ -36,7 +36,7 @@ service firebase.storage {
           request.auth.token.admin == true ||
           request.auth.token.role == 'admin' ||
           (request.auth.token.email is string && request.auth.token.email.lower() == 'strangerperson621@gmail.com') ||
-          firestore.exists(/databases/ai-studio-nitrohotspotstud-3881ef9c-901e-4d9a-b730-470772d97e70/documents/admins/$(request.auth.uid))
+          firestore.exists(/databases/ai-studio-remixnitrohotspo-0e50078b-109d-4e8a-b9ad-ef4565324ab8/documents/admins/$(request.auth.uid))
         )
         && (
           request.resource == null || (

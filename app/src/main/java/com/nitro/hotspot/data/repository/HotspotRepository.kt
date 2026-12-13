@@ -283,12 +283,15 @@ class HotspotRepository(context: Context) {
                     }
                 }
             } catch (_: Exception) {
-                // Offline / sandbox fallback when not physically connected to the MikroTik LAN
+                return@withContext HotspotLoginResult.RouterRejected(
+                    "تعذر تسجيل الدخول في بوابة الشبكة الفعلية (10.0.0.1). تأكد من اتصالك بشبكة نيترو وأن الكرت صالح."
+                )
             }
         }
 
-        delay(480)
-        HotspotLoginResult.Success(isLiveRouterSession = false)
+        HotspotLoginResult.RouterRejected(
+            "تعذر الوصول إلى عنوان بوابة الشبكة (10.0.0.1). يرجى التحقق من الاتصال."
+        )
     }
 
     suspend fun logoutSession(loginEndpoint: String) = withContext(Dispatchers.IO) {

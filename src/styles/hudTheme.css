@@ -1354,32 +1354,44 @@
 @keyframes cyberGlitchCyan {
   0%, 82%, 100% {
     opacity: 0;
+    -webkit-transform: translate3d(0, 0, 0);
     transform: translate3d(0, 0, 0);
+    -webkit-clip-path: inset(0 0 100% 0);
     clip-path: inset(0 0 100% 0);
   }
   84% {
     opacity: 0.88;
+    -webkit-transform: translate3d(-2.2px, -0.5px, 0);
     transform: translate3d(-2.2px, -0.5px, 0);
+    -webkit-clip-path: inset(12% 0 54% 0);
     clip-path: inset(12% 0 54% 0);
   }
   87% {
     opacity: 0.72;
+    -webkit-transform: translate3d(1.6px, 0.5px, 0);
     transform: translate3d(1.6px, 0.5px, 0);
+    -webkit-clip-path: inset(56% 0 12% 0);
     clip-path: inset(56% 0 12% 0);
   }
   90% {
     opacity: 0;
+    -webkit-transform: translate3d(0, 0, 0);
     transform: translate3d(0, 0, 0);
+    -webkit-clip-path: inset(0 0 100% 0);
     clip-path: inset(0 0 100% 0);
   }
   94% {
     opacity: 0.82;
+    -webkit-transform: translate3d(-1.6px, 0, 0);
     transform: translate3d(-1.6px, 0, 0);
+    -webkit-clip-path: inset(26% 0 36% 0);
     clip-path: inset(26% 0 36% 0);
   }
   97% {
     opacity: 0;
+    -webkit-transform: translate3d(0, 0, 0);
     transform: translate3d(0, 0, 0);
+    -webkit-clip-path: inset(0 0 100% 0);
     clip-path: inset(0 0 100% 0);
   }
 }
@@ -1387,32 +1399,44 @@
 @keyframes cyberGlitchViolet {
   0%, 81%, 100% {
     opacity: 0;
+    -webkit-transform: translate3d(0, 0, 0);
     transform: translate3d(0, 0, 0);
+    -webkit-clip-path: inset(100% 0 0 0);
     clip-path: inset(100% 0 0 0);
   }
   83% {
     opacity: 0.82;
+    -webkit-transform: translate3d(2.2px, 0.5px, 0);
     transform: translate3d(2.2px, 0.5px, 0);
+    -webkit-clip-path: inset(46% 0 18% 0);
     clip-path: inset(46% 0 18% 0);
   }
   86% {
     opacity: 0.68;
+    -webkit-transform: translate3d(-1.6px, -0.5px, 0);
     transform: translate3d(-1.6px, -0.5px, 0);
+    -webkit-clip-path: inset(10% 0 62% 0);
     clip-path: inset(10% 0 62% 0);
   }
   89% {
     opacity: 0;
+    -webkit-transform: translate3d(0, 0, 0);
     transform: translate3d(0, 0, 0);
+    -webkit-clip-path: inset(100% 0 0 0);
     clip-path: inset(100% 0 0 0);
   }
   93% {
     opacity: 0.8;
+    -webkit-transform: translate3d(1.8px, 0, 0);
     transform: translate3d(1.8px, 0, 0);
+    -webkit-clip-path: inset(32% 0 30% 0);
     clip-path: inset(32% 0 30% 0);
   }
   97% {
     opacity: 0;
+    -webkit-transform: translate3d(0, 0, 0);
     transform: translate3d(0, 0, 0);
+    -webkit-clip-path: inset(100% 0 0 0);
     clip-path: inset(100% 0 0 0);
   }
 }
@@ -1690,15 +1714,22 @@
   background-size: 260% 100%;
   -webkit-background-clip: text;
   background-clip: text;
+  -webkit-text-fill-color: transparent;
   color: transparent;
+  -webkit-animation:
+    cyberPlasmaFlow 4.2s linear infinite,
+    cyberKineticFloat 2.8s ease-in-out infinite;
   animation:
     cyberPlasmaFlow 4.2s linear infinite,
     cyberKineticFloat 2.8s ease-in-out infinite;
+  -webkit-transition: -webkit-filter 120ms ease, -webkit-transform 120ms ease;
   transition: filter 120ms ease, transform 120ms ease;
 }
 
 .cyber-sig-arabic-energized {
+  -webkit-filter: drop-shadow(0 0 8px var(--cyber-sig-energized-glow));
   filter: drop-shadow(0 0 8px var(--cyber-sig-energized-glow));
+  -webkit-transform: translate3d(0, -0.5px, 0) scale(1.03);
   transform: translate3d(0, -0.5px, 0) scale(1.03);
 }
 
@@ -1711,13 +1742,21 @@
   background-size: 260% 100%;
   -webkit-background-clip: text;
   background-clip: text;
+  -webkit-text-fill-color: transparent;
   color: transparent;
+  -webkit-animation:
+    cyberPlasmaFlow 4.2s linear infinite,
+    cyberKineticFloat 2.8s ease-in-out infinite;
   animation:
     cyberPlasmaFlow 4.2s linear infinite,
     cyberKineticFloat 2.8s ease-in-out infinite;
+  -webkit-animation-delay:
+    calc(var(--glyph-idx, 0) * -140ms),
+    calc(var(--glyph-idx, 0) * -170ms);
   animation-delay:
     calc(var(--glyph-idx, 0) * -140ms),
     calc(var(--glyph-idx, 0) * -170ms);
+  -webkit-transition: -webkit-transform 110ms ease, -webkit-filter 110ms ease;
   transition: transform 110ms ease, filter 110ms ease;
 }
 
@@ -1732,20 +1771,24 @@
   opacity: 0;
   -webkit-background-clip: border-box;
   background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
 }
 
 .cyber-sig-glyph::before {
   color: var(--cyber-sig-cyan);
+  -webkit-animation: cyberGlitchCyan 3.4s steps(1, end) infinite;
   animation: cyberGlitchCyan 3.4s steps(1, end) infinite;
 }
 
 .cyber-sig-glyph::after {
   color: var(--cyber-sig-violet);
+  -webkit-animation: cyberGlitchViolet 3.4s steps(1, end) infinite;
   animation: cyberGlitchViolet 3.4s steps(1, end) infinite;
 }
 
 .cyber-sig-overdrive .cyber-sig-glyph::before,
 .cyber-sig-overdrive .cyber-sig-glyph::after {
+  -webkit-animation-duration: 0.82s;
   animation-duration: 0.82s;
 }
 
@@ -1753,8 +1796,11 @@
   background-image: none;
   -webkit-background-clip: border-box;
   background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
   color: var(--cyber-sig-decode-ink);
+  -webkit-filter: drop-shadow(0 0 7px var(--cyber-sig-energized-glow));
   filter: drop-shadow(0 0 7px var(--cyber-sig-energized-glow));
+  -webkit-transform: translate3d(0, -1px, 0) scale(1.1);
   transform: translate3d(0, -1px, 0) scale(1.1);
 }
 
@@ -1762,8 +1808,11 @@
   background-image: none;
   -webkit-background-clip: border-box;
   background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
   color: var(--cyber-sig-energized-ink);
+  -webkit-filter: drop-shadow(0 0 9px var(--cyber-sig-energized-glow));
   filter: drop-shadow(0 0 9px var(--cyber-sig-energized-glow));
+  -webkit-transform: translate3d(0, -0.5px, 0) scale(1.06);
   transform: translate3d(0, -0.5px, 0) scale(1.06);
 }
 

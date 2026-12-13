@@ -1,71 +1,667 @@
 package com.nitro.hotspot
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import com.nitro.hotspot.alerts.NitroNotificationHelper
-import com.nitro.hotspot.navigation.NitroNavHost
-import com.nitro.hotspot.ui.theme.NitroTheme
-import com.nitro.hotspot.viewmodel.MainViewModel
+import com.nitro.hotspot.di.AppContainer
+import com.nitro.hotspot.utils.AndroidSystemBridge
+import com.nitro.hotspot.web.NitroWebAssetHandler
+import com.nitro.hotspot.web.NitroWebBridge
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
+/**
+ * Single-Source-of-Truth Android host activity.
+ *
+ * Renders the exact bundled Web frontend (`app/src/main/assets/`) inside a
+ * full-screen, hardware-accelerated WebView served from `https://appassets.androidplatform.net/`
+ * with full native bridge integration (`window.AndroidBridge`), camera permission
+ * forwarding (QR scanner), native file picker (avatars/ads), and deep-link routing.
+ */
 class MainActivity : ComponentActivity() {
 
-    private var deepLinkRouteState by mutableStateOf<String?>(null)
-    private var deepLinkPackageState by mutableStateOf<String?>(null)
+    private lateinit var appContainer: AppContainer
+    private lateinit var rootContainer: FrameLayout
+    private lateinit var webView: WebView
+    @Volatile
+    private var isWebLoaded: Boolean = false
 
+    private var pendingDeepLinkRoute: String? = null
+    private var pendingDeepLinkPackage: String? = null
+    @Volatile
+    private var pendingGoogleAuthState: String? = null
+    @Volatile
+    private var pendingGoogleAuthResultJson: String? = null
+
+    private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraPermissionRequest: PermissionRequest? = null
+
+    private var safeInsetTopCssPx: Int = 0
+    private var safeInsetBottomCssPx: Int = 0
+    private var safeInsetLeftCssPx: Int = 0
+    private var safeInsetRightCssPx: Int = 0
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = pendingFilePathCallback
+        pendingFilePathCallback = null
+        if (callback == null) return@registerForActivityResult
+
+        val uris = if (result.resultCode == Activity.RESULT_OK) {
+            extractFileChooserUris(result.data)
+        } else {
+            null
+        }
+        callback.onReceiveValue(uris)
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val request = pendingCameraPermissionRequest
+        pendingCameraPermissionRequest = null
+        if (request == null) return@registerForActivityResult
+        if (granted) {
+            request.grant(request.resources)
+        } else {
+            request.deny()
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Permission result is reflected immediately when UsageAlertWorker posts notifications.
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingGoogleAuthState = savedInstanceState?.getString(KEY_PENDING_GOOGLE_AUTH_STATE)
         handleNotificationIntent(intent)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.BLACK),
-            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#070B14"))
-        )
+        handleGoogleAuthCallbackIntent(intent)
+        applySystemBars(isLight = false)
 
-        val appContainer = (application as NitroApplication).container
+        appContainer = (application as NitroApplication).container
+        val assetLoader = NitroWebAssetHandler.createAssetLoader(this)
 
-        setContent {
-            val mainViewModel: MainViewModel = viewModel(
-                factory = MainViewModel.provideFactory(appContainer)
+        rootContainer = FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
             )
-            val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
+            setBackgroundColor(DARK_BG_COLOR)
+        }
 
-            NitroTheme(themeMode = themeMode) {
-                NitroNavHost(
-                    container = appContainer,
-                    deepLinkRoute = deepLinkRouteState,
-                    deepLinkAppPackage = deepLinkPackageState,
-                    onConsumeDeepLink = {
-                        deepLinkRouteState = null
-                        deepLinkPackageState = null
-                    }
-                )
+        webView = WebView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(DARK_BG_COLOR)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            overScrollMode = WebView.OVER_SCROLL_NEVER
+            isHorizontalScrollBarEnabled = false
+            isVerticalScrollBarEnabled = false
+        }
+
+        configureWebViewSettings(webView)
+
+        val nativeBridge = NitroWebBridge(
+            context = this,
+            container = appContainer,
+            onRequestNotificationsPermission = { requestNotificationsPermissionOnUi() },
+            onApplySystemBarTheme = { mode ->
+                runOnUiThread {
+                    val isLight = mode == "light"
+                    applySystemBars(isLight)
+                    val bg = if (isLight) LIGHT_BG_COLOR else DARK_BG_COLOR
+                    rootContainer.setBackgroundColor(bg)
+                    webView.setBackgroundColor(bg)
+                }
+            },
+            onStartGoogleSignIn = { state, authBaseUrl ->
+                startGoogleSignInInCustomTab(state, authBaseUrl)
+            },
+            onSyncGoogleCredential = { idToken, accessToken ->
+                syncNativeFirebaseGoogleCredential(idToken, accessToken)
+            }
+        )
+        webView.addJavascriptInterface(nativeBridge, NitroWebBridge.INTERFACE_NAME)
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
+                val uri = request.url ?: return false
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                val host = uri.host?.lowercase().orEmpty()
+
+                if (host == NitroWebAssetHandler.ASSET_HOST) {
+                    return false
+                }
+                if (isInlineAuthHost(host)) {
+                    return false
+                }
+                if (scheme == "http" || scheme == "https" ||
+                    scheme == "tel" || scheme == "sms" || scheme == "smsto" || scheme == "mailto"
+                ) {
+                    AndroidSystemBridge.openExternalUrl(this@MainActivity, uri.toString())
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                isWebLoaded = true
+                applySafeAreaInsetsToWeb()
+                dispatchPendingDeepLink()
+                dispatchPendingGoogleAuthResult()
+                dispatchNetworkStatusToWeb(appContainer.networkMonitorRepository.isCurrentlyConnected())
             }
         }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread {
+                    val requestedVideo = request.resources.any {
+                        it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                    }
+                    if (!requestedVideo) {
+                        request.deny()
+                        return@runOnUiThread
+                    }
+                    val hasCamera = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (hasCamera) {
+                        request.grant(request.resources)
+                    } else {
+                        pendingCameraPermissionRequest?.deny()
+                        pendingCameraPermissionRequest = request
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams
+            ): Boolean {
+                pendingFilePathCallback?.onReceiveValue(null)
+                pendingFilePathCallback = filePathCallback
+                return try {
+                    val intent = fileChooserParams.createIntent()
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: Exception) {
+                    pendingFilePathCallback = null
+                    filePathCallback.onReceiveValue(null)
+                    false
+                }
+            }
+        }
+
+        rootContainer.addView(webView)
+        setContentView(rootContainer)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val sysBars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+
+            safeInsetTopCssPx = kotlin.math.ceil(sysBars.top / density).toInt()
+            safeInsetBottomCssPx = kotlin.math.ceil(sysBars.bottom / density).toInt()
+            safeInsetLeftCssPx = kotlin.math.ceil(sysBars.left / density).toInt()
+            safeInsetRightCssPx = kotlin.math.ceil(sysBars.right / density).toInt()
+
+            // Keep full-bleed edge-to-edge canvas under system bars; pad natively only for soft keyboard (IME)
+            val imeExtraBottom = (imeInsets.bottom - sysBars.bottom).coerceAtLeast(0)
+            view.updatePadding(
+                left = 0,
+                top = 0,
+                right = 0,
+                bottom = imeExtraBottom
+            )
+
+            applySafeAreaInsetsToWeb()
+            windowInsets
+        }
+
+        registerHardwareBackHandler()
+        observeNetworkChanges()
+
+        if (savedInstanceState != null) {
+            webView.restoreState(savedInstanceState)
+        } else {
+            webView.loadUrl(NitroWebAssetHandler.ENTRY_URL)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
+    private fun configureWebViewSettings(target: WebView) {
+        val settings = target.settings
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.allowFileAccess = true
+        settings.allowContentAccess = true
+        settings.allowFileAccessFromFileURLs = true
+        settings.allowUniversalAccessFromFileURLs = true
+        settings.mediaPlaybackRequiresUserGesture = false
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+        settings.setSupportZoom(false)
+        settings.builtInZoomControls = false
+        settings.displayZoomControls = false
+        settings.textZoom = 100
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.javaScriptCanOpenWindowsAutomatically = true
+
+        // Prevent Android OS system dark/light theme from altering Web CSS colors, blur, or shadows
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(settings, WebSettingsCompat.FORCE_DARK_OFF)
+        }
+
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(target, true)
+    }
+
+    private fun registerHardwareBackHandler() {
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!isWebLoaded) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        return
+                    }
+                    // Respect mandatory full-screen ad modal and let Web handle Escape/Back first.
+                    val jsCheck = """
+                        (function() {
+                          if (document.querySelector('[data-testid="mandatory-fullscreen-ad-modal"]')) {
+                            return 'BLOCKED_MANDATORY_AD';
+                          }
+                          var ev = new CustomEvent('nitro:android-back', { cancelable: true });
+                          var notCanceled = window.dispatchEvent(ev);
+                          return notCanceled ? 'ALLOW_BACK' : 'CONSUMED';
+                        })();
+                    """.trimIndent()
+                    webView.evaluateJavascript(jsCheck) { rawResult ->
+                        val result = rawResult?.trim('"').orEmpty()
+                        when (result) {
+                            "BLOCKED_MANDATORY_AD", "CONSUMED" -> Unit
+                            else -> {
+                                if (webView.canGoBack()) {
+                                    webView.goBack()
+                                } else {
+                                    isEnabled = false
+                                    onBackPressedDispatcher.onBackPressed()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private fun requestNotificationsPermissionOnUi() {
+        runOnUiThread {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            } else {
+                AndroidSystemBridge.openAppNotificationSettings(this)
+            }
+        }
+    }
+
+    private fun applySafeAreaInsetsToWeb() {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val script = """
+            (function() {
+              var root = document.documentElement;
+              if (!root) return;
+              root.style.setProperty('--android-safe-top', '${safeInsetTopCssPx}px');
+              root.style.setProperty('--android-safe-bottom', '${safeInsetBottomCssPx}px');
+              root.style.setProperty('--android-safe-left', '${safeInsetLeftCssPx}px');
+              root.style.setProperty('--android-safe-right', '${safeInsetRightCssPx}px');
+              window.dispatchEvent(new CustomEvent('nitro:safe-area-change', {
+                detail: {
+                  top: $safeInsetTopCssPx,
+                  bottom: $safeInsetBottomCssPx,
+                  left: $safeInsetLeftCssPx,
+                  right: $safeInsetRightCssPx
+                }
+              }));
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
+    }
+
+    private fun applySystemBars(isLight: Boolean) {
+        if (isLight) {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            )
+        } else {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+    }
+
+    private fun isInlineAuthHost(host: String): Boolean {
+        if (host.isEmpty()) return false
+        return host.endsWith(".firebaseapp.com") ||
+            host.endsWith(".googleapis.com")
+    }
+
+    private fun startGoogleSignInInCustomTab(state: String, authBaseUrl: String): Boolean {
+        val cleanState = state.trim()
+        val resolvedBase = authBaseUrl
+            .trim()
+            .trimEnd('/')
+            .takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+            ?: BuildConfig.NITRO_API_BASE_URL.trim().trimEnd('/')
+
+        if (resolvedBase.isEmpty()) return false
+
+        val targetUri = Uri.parse(resolvedBase)
+            .buildUpon()
+            .appendQueryParameter("nitro_android_oauth", "1")
+            .appendQueryParameter("state", cleanState)
+            .build()
+
+        pendingGoogleAuthState = cleanState
+        pendingGoogleAuthResultJson = null
+
+        runOnUiThread {
+            try {
+                val customTabsIntent = CustomTabsIntent.Builder()
+                    .setShowTitle(true)
+                    .build()
+                customTabsIntent.launchUrl(this, targetUri)
+            } catch (_: Exception) {
+                runCatching {
+                    val fallbackIntent = Intent(Intent.ACTION_VIEW, targetUri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(fallbackIntent)
+                }.onFailure {
+                    pendingGoogleAuthState = null
+                    pendingGoogleAuthResultJson = JSONObject().apply {
+                        put("ok", false)
+                        put("state", cleanState)
+                        put("error", "تعذر فتح متصفح Chrome لتسجيل الدخول عبر Google.")
+                    }.toString()
+                    dispatchPendingGoogleAuthResult()
+                }
+            }
+        }
+        return true
+    }
+
+    private fun syncNativeFirebaseGoogleCredential(idToken: String, accessToken: String) {
+        val cleanIdToken = idToken.trim().ifEmpty { null }
+        val cleanAccessToken = accessToken.trim().ifEmpty { null }
+        if (cleanIdToken == null && cleanAccessToken == null) return
+
+        runCatching {
+            val credential = GoogleAuthProvider.getCredential(cleanIdToken, cleanAccessToken)
+            FirebaseAuth.getInstance().signInWithCredential(credential)
+        }
+    }
+
+    private fun handleGoogleAuthCallbackIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (!uri.scheme.equals(AUTH_CALLBACK_SCHEME, ignoreCase = true) ||
+            !uri.host.equals(AUTH_CALLBACK_HOST, ignoreCase = true)
+        ) {
+            return
+        }
+
+        val rawFragment = uri.encodedFragment.orEmpty()
+        val paramsUri = if (rawFragment.isNotBlank()) {
+            Uri.parse("https://callback.local/?$rawFragment")
+        } else {
+            uri
+        }
+
+        val state = paramsUri.getQueryParameter("state").orEmpty()
+        val cancelled = paramsUri.getQueryParameter("cancelled") == "1"
+        val errorMsg = paramsUri.getQueryParameter("error").orEmpty()
+        val idToken = paramsUri.getQueryParameter("id_token").orEmpty()
+        val accessToken = paramsUri.getQueryParameter("access_token").orEmpty()
+
+        pendingGoogleAuthState = null
+
+        val ok = !cancelled && errorMsg.isEmpty() && (idToken.isNotEmpty() || accessToken.isNotEmpty())
+        if (ok) {
+            syncNativeFirebaseGoogleCredential(idToken, accessToken)
+        }
+
+        pendingGoogleAuthResultJson = JSONObject().apply {
+            put("ok", ok)
+            put("cancelled", cancelled)
+            put("error", errorMsg)
+            put("state", state)
+            put("idToken", idToken)
+            put("accessToken", accessToken)
+        }.toString()
+
+        dispatchPendingGoogleAuthResult()
+    }
+
+    private fun dispatchPendingGoogleAuthResult() {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val detailJson = pendingGoogleAuthResultJson ?: return
+        pendingGoogleAuthResultJson = null
+        val script = "window.dispatchEvent(new CustomEvent('nitro:android-google-auth', { detail: $detailJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun observeNetworkChanges() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                appContainer.networkMonitorRepository.isOnlineFlow.collect { isOnline ->
+                    dispatchNetworkStatusToWeb(isOnline)
+                }
+            }
+        }
+    }
+
+    private fun dispatchNetworkStatusToWeb(isOnline: Boolean) {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val detailJson = JSONObject().apply {
+            put("online", isOnline)
+        }.toString()
+        val script = "window.dispatchEvent(new CustomEvent('nitro:network-change', { detail: $detailJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun extractFileChooserUris(data: Intent?): Array<Uri>? {
+        if (data == null) return null
+        val clipData = data.clipData
+        if (clipData != null && clipData.itemCount > 0) {
+            val result = ArrayList<Uri>(clipData.itemCount)
+            for (i in 0 until clipData.itemCount) {
+                clipData.getItemAt(i)?.uri?.let { result.add(it) }
+            }
+            if (result.isNotEmpty()) return result.toTypedArray()
+        }
+        val singleUri = data.data
+        return if (singleUri != null) arrayOf(singleUri) else null
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleNotificationIntent(intent)
+        handleGoogleAuthCallbackIntent(intent)
+        dispatchPendingDeepLink()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!pendingGoogleAuthState.isNullOrEmpty()) {
+            outState.putString(KEY_PENDING_GOOGLE_AUTH_STATE, pendingGoogleAuthState)
+        }
+        if (::webView.isInitialized) {
+            webView.saveState(outState)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+            val expectedState = pendingGoogleAuthState
+            if (!expectedState.isNullOrEmpty()) {
+                webView.postDelayed({
+                    if (pendingGoogleAuthState == expectedState && pendingGoogleAuthResultJson == null) {
+                        pendingGoogleAuthState = null
+                        pendingGoogleAuthResultJson = JSONObject().apply {
+                            put("ok", false)
+                            put("cancelled", true)
+                            put("state", expectedState)
+                        }.toString()
+                        dispatchPendingGoogleAuthResult()
+                    }
+                }, 450L)
+            }
+        }
+    }
+
+    override fun onPause() {
+        runCatching { CookieManager.getInstance().flush() }
+        if (::webView.isInitialized) {
+            webView.onPause()
+        }
+        super.onPause()
+    }
+
+    override fun onStop() {
+        runCatching { CookieManager.getInstance().flush() }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        pendingFilePathCallback?.onReceiveValue(null)
+        pendingFilePathCallback = null
+        pendingCameraPermissionRequest?.deny()
+        pendingCameraPermissionRequest = null
+        if (::webView.isInitialized) {
+            webView.removeJavascriptInterface(NitroWebBridge.INTERFACE_NAME)
+            rootContainer.removeView(webView)
+            webView.destroy()
+        }
+        super.onDestroy()
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
         val route = intent?.getStringExtra(NitroNotificationHelper.EXTRA_OPEN_ROUTE)
         val pkg = intent?.getStringExtra(NitroNotificationHelper.EXTRA_OPEN_APP_PACKAGE)
         if (!route.isNullOrBlank()) {
-            deepLinkRouteState = route
+            pendingDeepLinkRoute = route
         }
         if (!pkg.isNullOrBlank()) {
-            deepLinkPackageState = pkg
+            pendingDeepLinkPackage = pkg
         }
+    }
+
+    private fun dispatchPendingDeepLink() {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val route = pendingDeepLinkRoute ?: return
+        val pkg = pendingDeepLinkPackage.orEmpty()
+        pendingDeepLinkRoute = null
+        pendingDeepLinkPackage = null
+
+        val detailJson = JSONObject().apply {
+            put("route", route)
+            put("packageName", pkg)
+        }.toString()
+        val script = "window.dispatchEvent(new CustomEvent('nitro:deep-link', { detail: $detailJson }));"
+        webView.evaluateJavascript(script, null)
+    }
+
+    companion object {
+        private val DARK_BG_COLOR = Color.parseColor("#050712")
+        private val LIGHT_BG_COLOR = Color.parseColor("#F3F5FC")
+        private const val AUTH_CALLBACK_SCHEME = "nitrohotspot"
+        private const val AUTH_CALLBACK_HOST = "auth-callback"
+        private const val KEY_PENDING_GOOGLE_AUTH_STATE = "pending_google_auth_state"
     }
 }

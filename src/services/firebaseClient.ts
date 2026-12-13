@@ -1,16 +1,80 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  browserLocalPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  setPersistence,
+  type Auth,
+} from 'firebase/auth';
+import {
+  doc,
+  enableNetwork,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { resolvedFirebaseConfig } from './firebaseConfigResolver';
 
-const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+export const firebaseConfig = resolvedFirebaseConfig;
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+const app =
+  getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+
+function createPersistentFirestore(): Firestore {
+  const dbId = firebaseConfig.firestoreDatabaseId;
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      dbId
+    );
+  } catch {
+    return getFirestore(app, dbId);
+  }
+}
+
+function createPersistentAuth(): Auth {
+  let instance: Auth;
+  try {
+    instance = initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    });
+  } catch {
+    instance = getAuth(app);
+    void setPersistence(instance, indexedDBLocalPersistence).catch(() =>
+      setPersistence(instance, browserLocalPersistence).catch(() => undefined)
+    );
+  }
+  return instance;
+}
+
+export const db: Firestore = createPersistentFirestore();
+export const auth: Auth = createPersistentAuth();
 export const storage = getStorage(app, `gs://${firebaseConfig.storageBucket}`);
 storage.maxUploadRetryTime = 8000;
 storage.maxOperationRetryTime = 8000;
+
+if (typeof window !== 'undefined') {
+  const handleReconnect = () => {
+    void enableNetwork(db).catch(() => undefined);
+  };
+  window.addEventListener('online', handleReconnect);
+  window.addEventListener('nitro:network-change', (event: Event) => {
+    const online = (event as CustomEvent<{ online?: boolean }>)?.detail?.online;
+    if (online !== false) {
+      handleReconnect();
+    }
+  });
+}
 
 export enum OperationType {
   CREATE = 'create',

@@ -50,7 +50,10 @@ class AdRepository(
         }
     }
     private val storage: FirebaseStorage by lazy {
-        FirebaseStorage.getInstance(STORAGE_BUCKET_URL)
+        val bucket = appContext.getString(R.string.nitro_firebase_storage_bucket).trim()
+            .ifEmpty { "${appContext.getString(R.string.nitro_firebase_project_id).trim()}.firebasestorage.app" }
+        val bucketUrl = if (bucket.startsWith("gs://")) bucket else "gs://$bucket"
+        FirebaseStorage.getInstance(bucketUrl)
     }
 
     fun observeAdminAds(): Flow<List<AdCampaign>> = callbackFlow {
@@ -769,7 +772,4 @@ class AdRepository(
         )
     }
 
-    companion object {
-        private const val STORAGE_BUCKET_URL = "gs://gen-lang-client-0041538166.firebasestorage.app"
-    }
 }

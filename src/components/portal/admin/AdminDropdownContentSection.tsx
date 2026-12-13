@@ -355,18 +355,15 @@ export function AdminDropdownContentSection({
                 AndroidBridge.haptic('light');
                 setSubTab(id);
               }}
-              className={`min-h-[54px] sm:min-h-[48px] px-1.5 sm:px-2.5 py-2 rounded-2xl border text-[10.5px] sm:text-xs font-black flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 cursor-pointer transition-all ${
+              className={`min-h-[52px] sm:min-h-[48px] px-1.5 sm:px-2.5 py-2 rounded-2xl border text-[10.5px] sm:text-xs font-black flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 cursor-pointer transition-all ${
                 active
                   ? 'bg-gradient-to-l from-sky-500/18 to-violet-500/18 dark:from-[#00E5FF]/18 dark:to-[#8B5CF6]/22 border-sky-500/50 dark:border-[#00E5FF]/55 text-slate-900 dark:text-white shadow-sm'
                   : 'hud-subpanel text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <span className="inline-flex items-center gap-1 shrink-0">
-                <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span className="sm:hidden font-mono text-[10px] opacity-85 tabular-nums">({count})</span>
-              </span>
+              <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span className="whitespace-nowrap leading-tight">{label}</span>
-              <span className="hidden sm:inline font-mono text-[10px] opacity-80 tabular-nums">({count})</span>
+              <span className="font-mono text-[10px] opacity-85 tabular-nums">({count})</span>
             </button>
           );
         })}
@@ -881,7 +878,7 @@ export function AdminDropdownContentSection({
           role="dialog"
           aria-modal="true"
           aria-label="تأكيد استعادة البيانات الافتراضية"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-[#030510]/80 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-[#030510]/80 backdrop-blur-sm nitro-safe-modal"
           onClick={(e) => {
             if (e.target === e.currentTarget) setConfirmResetOpen(false);
           }}

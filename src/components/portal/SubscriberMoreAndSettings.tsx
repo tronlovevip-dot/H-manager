@@ -149,6 +149,13 @@ export function SubscriberMoreView({
                   href={app.apkFile}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={(e) => {
+                    AndroidBridge.haptic('light');
+                    if (AndroidBridge.hasNativeInterface()) {
+                      e.preventDefault();
+                      AndroidBridge.openExternalUrl(app.apkFile);
+                    }
+                  }}
                   className="rounded-2xl hud-action-tile p-3.5 flex items-center justify-between gap-3 border border-sky-500/35 dark:border-[#00E5FF]/35"
                 >
                   <div className="flex items-center gap-3 min-w-0">

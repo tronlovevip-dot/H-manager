@@ -28,7 +28,7 @@ export function HudToastStack({
       role="region"
       aria-label="تنبيهات النظام والرصيد"
       data-testid="hud-toast-stack"
-      className="fixed top-3 left-1/2 -translate-x-1/2 z-[70] w-[calc(100%-20px)] max-w-[440px] flex flex-col gap-2 pointer-events-none"
+      className="fixed nitro-safe-fixed-top left-1/2 -translate-x-1/2 z-[70] w-[calc(100%-20px)] max-w-[440px] flex flex-col gap-2 pointer-events-none"
     >
       <AnimatePresence initial={false}>
         {toasts.map((toast) => {

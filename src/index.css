@@ -1,9 +1,12 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+@import "./styles/localFonts.css";
 @import "./styles/hudTheme.css";
 
 @layer base {
-  :root {
+  :root,
+  html[data-theme="light"] {
+    color-scheme: only light;
     --font-display: 'Cairo', 'IBM Plex Sans Arabic', sans-serif;
     --font-body: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
     --font-mono: 'IBM Plex Mono', monospace;
@@ -20,9 +23,38 @@
     --accent-main: #6D28D9;
     --accent-blue: #0284C7;
     --accent-lavender: #7C3AED;
+    --accent-emerald: #059669;
+    --accent-danger: #E11D48;
+    /* Explicit Root Border Radii & Elevation Shadows (Web + Android WebView Parity) */
+    --nitro-radius-sm: 0.75rem;
+    --nitro-radius-md: 1rem;
+    --nitro-radius-lg: 1.25rem;
+    --nitro-radius-xl: 1.5rem;
+    --nitro-radius-pill: 9999px;
+    --nitro-shadow-card:
+      inset 0 1px 0 rgba(255, 255, 255, 0.88),
+      0 10px 24px -16px rgba(15, 23, 42, 0.12);
+    --nitro-shadow-elevated:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 20px 44px -20px rgba(15, 23, 42, 0.14);
+    --nitro-shadow-accent:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 12px 26px -10px rgba(79, 70, 229, 0.42);
+    /* Unified Mobile Safe-Area Insets (Web env() + Android WebView WindowInsets) */
+    --android-safe-top: 0px;
+    --android-safe-bottom: 0px;
+    --android-safe-left: 0px;
+    --android-safe-right: 0px;
+    --nitro-safe-top: max(env(safe-area-inset-top, 0px), var(--android-safe-top, 0px));
+    --nitro-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-safe-bottom, 0px));
+    --nitro-safe-left: max(env(safe-area-inset-left, 0px), var(--android-safe-left, 0px));
+    --nitro-safe-right: max(env(safe-area-inset-right, 0px), var(--android-safe-right, 0px));
   }
 
-  .dark {
+  .dark,
+  html.dark,
+  html[data-theme="dark"] {
+    color-scheme: only dark;
     --canvas-bg: #050712;
     --surface-primary: rgba(12, 16, 33, 0.80);
     --surface-secondary: rgba(15, 20, 41, 0.68);
@@ -35,43 +67,92 @@
     --accent-main: #A78BFA;
     --accent-blue: #00E5FF;
     --accent-lavender: #C4B5FD;
+    --accent-emerald: #34D399;
+    --accent-danger: #F43F5E;
+    --nitro-shadow-card:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      0 14px 32px -18px rgba(0, 0, 0, 0.78);
+    --nitro-shadow-elevated:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 24px 56px -20px rgba(0, 0, 0, 0.82),
+      0 0 42px -24px rgba(139, 92, 246, 0.28);
+    --nitro-shadow-accent:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 12px 28px -10px rgba(99, 102, 241, 0.44);
   }
 
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     background-color: var(--canvas-bg);
     color: var(--ink-primary);
+    accent-color: var(--accent-main);
+    border-radius: 0;
+    box-shadow: none;
     scroll-behavior: smooth;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
   }
 
-  html.dark {
-    color-scheme: dark;
+  html.dark,
+  html[data-theme="dark"] {
+    color-scheme: only dark;
+    background-color: #050712;
+    color: #F8FAFC;
   }
 
-  html:not(.dark) {
-    color-scheme: light;
+  html:not(.dark),
+  html[data-theme="light"] {
+    color-scheme: only light;
+    background-color: #F3F5FC;
+    color: #0F1326;
   }
 
   body {
     position: relative;
     font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     background-color: var(--canvas-bg);
     color: var(--ink-primary);
+    accent-color: var(--accent-main);
+    border-radius: 0;
+    box-shadow: none;
     background-image:
       radial-gradient(ellipse 76% 48% at 50% -4%, rgba(99, 102, 241, 0.14) 0%, transparent 70%),
       radial-gradient(ellipse 52% 44% at 14% 84%, rgba(139, 92, 246, 0.10) 0%, transparent 72%),
       radial-gradient(ellipse 52% 44% at 88% 82%, rgba(59, 130, 246, 0.09) 0%, transparent 72%);
     min-height: 100vh;
     min-height: 100dvh;
+    width: 100%;
+    max-width: 100%;
     overflow-x: hidden;
+    overflow-x: clip;
     margin: 0;
     line-height: 1.55;
+    -webkit-transition: background-color 0.22s ease, color 0.22s ease;
     transition: background-color 0.22s ease, color 0.22s ease;
   }
 
-  .dark body {
+  #root {
+    width: 100%;
+    max-width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  .dark body,
+  html.dark body,
+  html[data-theme="dark"] body {
+    background-color: #050712;
+    color: #F8FAFC;
     background-image:
       radial-gradient(ellipse 80% 52% at 50% -6%, rgba(79, 70, 229, 0.22) 0%, transparent 68%),
       radial-gradient(ellipse 58% 46% at 12% 84%, rgba(124, 58, 237, 0.14) 0%, transparent 72%),
@@ -99,12 +180,29 @@
     font-family: var(--font-mono);
   }
 
-  input, select, button {
+  input, select, textarea, button {
     font-family: inherit;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    -webkit-appearance: auto;
+    appearance: auto;
   }
 
   input, select, textarea {
     font-size: 16px;
+  }
+
+  @supports not (overflow-x: clip) {
+    html,
+    body,
+    #root,
+    .overflow-x-clip {
+      overflow-x: hidden;
+    }
   }
 }
 
@@ -167,11 +265,15 @@
   background-image: linear-gradient(125deg, #1E1B4B 0%, #6D28D9 52%, #2563EB 100%);
   -webkit-background-clip: text;
   background-clip: text;
+  -webkit-text-fill-color: transparent;
   color: transparent;
 }
 
 .dark .editorial-gradient-text {
   background-image: linear-gradient(125deg, #F8FAFC 0%, #C4B5FD 52%, #93C5FD 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .editorial-divider {
@@ -183,14 +285,71 @@
 }
 
 .safe-area-shell {
-  padding-top: max(env(safe-area-inset-top, 0px), 10px);
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), 18px);
-  padding-left: max(env(safe-area-inset-left, 0px), 0px);
-  padding-right: max(env(safe-area-inset-right, 0px), 0px);
+  padding-top: max(var(--nitro-safe-top), 10px);
+  padding-bottom: max(var(--nitro-safe-bottom), 18px);
+  padding-left: max(var(--nitro-safe-left), 0px);
+  padding-right: max(var(--nitro-safe-right), 0px);
 }
 
 .safe-area-bottom {
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px);
+  padding-bottom: max(var(--nitro-safe-bottom), 16px);
+}
+
+.nitro-safe-sticky-header {
+  top: calc(var(--nitro-safe-top) + 8px);
+}
+
+.nitro-safe-fixed-top {
+  top: calc(var(--nitro-safe-top) + 12px);
+}
+
+.nitro-safe-fixed-top-offset {
+  top: calc(var(--nitro-safe-top) + 76px);
+}
+
+.nitro-safe-bottom-nav {
+  padding-bottom: max(var(--nitro-safe-bottom), 10px);
+  padding-left: max(var(--nitro-safe-left), 10px);
+  padding-right: max(var(--nitro-safe-right), 10px);
+}
+
+.nitro-safe-main-pad-nav {
+  padding-top: max(calc(var(--nitro-safe-top) + 8px), 12px);
+  padding-bottom: calc(7rem + var(--nitro-safe-bottom));
+  padding-left: max(calc(var(--nitro-safe-left) + 12px), 12px);
+  padding-right: max(calc(var(--nitro-safe-right) + 12px), 12px);
+}
+
+.nitro-safe-main-pad-guest {
+  padding-top: max(calc(var(--nitro-safe-top) + 8px), 12px);
+  padding-bottom: calc(2.5rem + var(--nitro-safe-bottom));
+  padding-left: max(calc(var(--nitro-safe-left) + 12px), 12px);
+  padding-right: max(calc(var(--nitro-safe-right) + 12px), 12px);
+}
+
+@media (min-width: 640px) {
+  .nitro-safe-main-pad-nav,
+  .nitro-safe-main-pad-guest {
+    padding-left: max(calc(var(--nitro-safe-left) + 24px), 24px);
+    padding-right: max(calc(var(--nitro-safe-right) + 24px), 24px);
+  }
+}
+
+.nitro-safe-modal {
+  padding-top: max(calc(var(--nitro-safe-top) + 12px), 16px);
+  padding-bottom: max(calc(var(--nitro-safe-bottom) + 12px), 16px);
+  padding-left: max(calc(var(--nitro-safe-left) + 10px), 10px);
+  padding-right: max(calc(var(--nitro-safe-right) + 10px), 10px);
+}
+
+.nitro-safe-floating-ad {
+  bottom: calc(5rem + var(--nitro-safe-bottom));
+}
+
+@media (min-width: 640px) {
+  .nitro-safe-floating-ad {
+    bottom: calc(6rem + var(--nitro-safe-bottom));
+  }
 }
 
 .no-scrollbar {

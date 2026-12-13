@@ -143,6 +143,13 @@ export function UtilityActionGrid({
                   target="_blank"
                   rel="noreferrer"
                   data-testid={`cloud-app-download-${app.id}`}
+                  onClick={(e) => {
+                    AndroidBridge.haptic('light');
+                    if (AndroidBridge.hasNativeInterface()) {
+                      e.preventDefault();
+                      AndroidBridge.openExternalUrl(app.apkFile);
+                    }
+                  }}
                   className="rounded-xl hud-action-tile p-3 flex items-center justify-between gap-2.5 border border-sky-500/30 dark:border-[#00E5FF]/30"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -182,14 +189,14 @@ export function UtilityActionGrid({
       >
         <span
           aria-hidden="true"
-          className="hidden min-[380px]:block flex-1 max-w-[40px] h-px mt-signature-wing-left"
+          className="block min-w-[12px] flex-1 max-w-[40px] h-px mt-signature-wing-left"
         />
 
         <CyberEngineerSignature developerName={developerName} />
 
         <span
           aria-hidden="true"
-          className="hidden min-[380px]:block flex-1 max-w-[40px] h-px mt-signature-wing-right"
+          className="block min-w-[12px] flex-1 max-w-[40px] h-px mt-signature-wing-right"
         />
       </motion.footer>
     </div>

@@ -21,6 +21,10 @@ export interface NativeAndroidBridge {
   setDataSaverEnabled?: (enabled: boolean) => void;
   setLocalVpnDataSaver?: (enabled: boolean) => void;
   onLoginSuccess?: (username: string, speedValue: string) => void;
+  onLogout?: () => void;
+  triggerHybridSync?: () => boolean;
+  getNetworkStatusJson?: () => string;
+  getNativeAppInfoJson?: () => string;
   closeCaptivePortal?: () => void;
   openExternalUrl?: (url: string) => void;
   openQrScanner?: () => void;
@@ -40,6 +44,10 @@ export interface NativeAndroidBridge {
   openAppBackgroundDataSettings?: (packageName: string) => void;
   openUsageAccessSettings?: () => void;
   requestNotificationsPermission?: () => void;
+  getApiBaseUrl?: () => string;
+  setSystemBarTheme?: (themeMode: 'light' | 'dark') => void;
+  startGoogleSignIn?: (state: string, authBaseUrl: string) => boolean;
+  syncGoogleCredential?: (idToken: string, accessToken: string) => void;
 }
 
 declare global {
@@ -462,6 +470,61 @@ export const AndroidBridge = {
     }
   },
 
+  notifyLogout(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.AndroidBridge?.onLogout?.();
+    } catch {
+      return;
+    }
+  },
+
+  triggerHybridSync(): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.triggerHybridSync) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.triggerHybridSync());
+    } catch {
+      return false;
+    }
+  },
+
+  getNetworkStatus(): {
+    connected: boolean;
+    anotherVpnActive: boolean;
+    apiBaseUrl: string;
+    timestampMillis: number;
+  } | null {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.getNetworkStatusJson) {
+      return null;
+    }
+    try {
+      const raw = window.AndroidBridge.getNetworkStatusJson();
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  getNativeAppInfo(): {
+    applicationId: string;
+    versionName: string;
+    versionCode: number;
+    sdkInt: number;
+    apiBaseUrl: string;
+  } | null {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.getNativeAppInfoJson) {
+      return null;
+    }
+    try {
+      const raw = window.AndroidBridge.getNativeAppInfoJson();
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  },
+
   closeCaptivePortal(): boolean {
     if (typeof window === 'undefined') return false;
     try {
@@ -487,6 +550,28 @@ export const AndroidBridge = {
         return;
       }
       window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      return;
+    }
+  },
+
+  startGoogleSignIn(state: string, authBaseUrl = ''): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.startGoogleSignIn) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.startGoogleSignIn(state, authBaseUrl));
+    } catch {
+      return false;
+    }
+  },
+
+  syncGoogleCredential(idToken: string, accessToken: string): void {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.syncGoogleCredential) {
+      return;
+    }
+    try {
+      window.AndroidBridge.syncGoogleCredential(idToken, accessToken);
     } catch {
       return;
     }

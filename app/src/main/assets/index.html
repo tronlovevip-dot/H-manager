@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#050712" />
+    <meta name="color-scheme" content="only dark" />
+    <script>
+      try {
+        var savedTheme = localStorage.getItem('nitro_theme_mode_v1');
+        var resolvedTheme = savedTheme === 'light' ? 'light' : 'dark';
+        var rootEl = document.documentElement;
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        var schemeMeta = document.querySelector('meta[name="color-scheme"]');
+        if (resolvedTheme === 'light') {
+          rootEl.classList.remove('dark');
+          rootEl.setAttribute('data-theme', 'light');
+          rootEl.style.colorScheme = 'only light';
+          rootEl.style.backgroundColor = '#F3F5FC';
+          rootEl.style.color = '#0F1326';
+          if (themeMeta) themeMeta.setAttribute('content', '#F3F5FC');
+          if (schemeMeta) schemeMeta.setAttribute('content', 'only light');
+        } else {
+          rootEl.classList.add('dark');
+          rootEl.setAttribute('data-theme', 'dark');
+          rootEl.style.colorScheme = 'only dark';
+          rootEl.style.backgroundColor = '#050712';
+          rootEl.style.color = '#F8FAFC';
+          if (themeMeta) themeMeta.setAttribute('content', '#050712');
+          if (schemeMeta) schemeMeta.setAttribute('content', 'only dark');
+        }
+        if (
+          window.AndroidBridge &&
+          typeof window.AndroidBridge.setSystemBarTheme === 'function'
+        ) {
+          window.AndroidBridge.setSystemBarTheme(resolvedTheme);
+        }
+      } catch (e) {}
+    </script>
+    <title>𝗡𝗜𝗧𝗥𝗢</title>
+    <link rel="icon" type="image/png" href="./assets/aistudio/Picsart_26-12-13_06-58-03-906_4446bf00.png" />
+    <link rel="apple-touch-icon" href="./assets/aistudio/Picsart_26-12-13_06-58-03-906_4446bf00.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta
+      name="description"
+      content="استوديو متكامل لبناء وتعديل ومعاينة صفحات تسجيل دخول هوتسبوت ميكروتيك وتصدير حزمة الراوتر الجاهزة."
+    />
+    <meta property="og:title" content="𝗡𝗜𝗧𝗥𝗢" />
+    <meta
+      property="og:description"
+      content="استوديو متكامل لبناء وتعديل ومعاينة صفحات تسجيل دخول هوتسبوت ميكروتيك وتصدير حزمة الراوتر الجاهزة."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="module" crossorigin src="./assets/index-D2xsmJb7.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BCiCTKAo.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-icons-B4Irr52u.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-motion-gumC2YLs.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-firebase-CD2Y8MTV.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-FRJlFP9B.css">
+  </head>
+  <body class="antialiased selection:bg-violet-500/20 selection:text-slate-900 dark:selection:bg-[#00E5FF]/25 dark:selection:text-white">
+    <div id="root"></div>
+  </body>
+</html>

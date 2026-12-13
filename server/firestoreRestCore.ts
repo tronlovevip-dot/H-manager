@@ -210,6 +210,28 @@ export async function readJsonBody(
   }
 }
 
+const ANDROID_WEBVIEW_ORIGIN = 'https://appassets.androidplatform.net';
+
+export function applyNitroApiCors(
+  req: IncomingMessage,
+  res: ServerResponse
+): boolean {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (origin === ANDROID_WEBVIEW_ORIGIN) {
+    res.setHeader('Access-Control-Allow-Origin', ANDROID_WEBVIEW_ORIGIN);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+  if (req.method === 'OPTIONS' && (req.url || '').startsWith('/api/')) {
+    res.statusCode = 204;
+    res.end();
+    return true;
+  }
+  return false;
+}
+
 export function sendJson(
   res: ServerResponse,
   status: number,

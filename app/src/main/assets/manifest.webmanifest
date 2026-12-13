@@ -1,0 +1,16 @@
+{
+  "name": "𝗡𝗜𝗧𝗥𝗢",
+  "short_name": "𝗡𝗜𝗧𝗥𝗢",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#050712",
+  "theme_color": "#050712",
+  "icons": [
+    {
+      "src": "./assets/aistudio/Picsart_26-12-13_06-58-03-906_4446bf00.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

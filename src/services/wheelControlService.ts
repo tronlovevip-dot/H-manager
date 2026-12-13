@@ -17,6 +17,7 @@ import {
   clampRevealThresholdPercent,
   validateWheelGovernanceConfig,
 } from '../utils/wheelControlLogic';
+import { resolveNitroApiUrl } from '../utils/apiBaseUrl';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 
 const APP_SETTINGS_COLLECTION = 'app_settings';
@@ -189,7 +190,7 @@ export async function claimFirstLoginCardAttempts(params: {
 
   try {
     const idToken = await user.getIdToken();
-    const res = await fetch('/api/nitro-cards/claim-card-attempts', {
+    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/claim-card-attempts'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

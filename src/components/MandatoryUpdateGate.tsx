@@ -193,7 +193,7 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
           aria-labelledby="mandatory-ota-title"
           aria-describedby="mandatory-ota-description"
           data-testid="mandatory-update-gate"
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md"
+          className="fixed inset-0 z-[9999] flex items-center justify-center nitro-safe-modal bg-slate-950/85 backdrop-blur-md"
         >
           <div
             dir="rtl"

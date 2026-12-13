@@ -21,7 +21,7 @@ export function AdminSectionNotificationBanner({
     : BellRing;
 
   return (
-    <div className="fixed top-3 inset-x-0 z-[65] px-3 pointer-events-none flex justify-center">
+    <div className="fixed nitro-safe-fixed-top inset-x-0 z-[65] px-3 pointer-events-none flex justify-center">
       <AnimatePresence>
         {notification && (
           <motion.div

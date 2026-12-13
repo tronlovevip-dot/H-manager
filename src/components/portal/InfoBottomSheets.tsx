@@ -80,23 +80,22 @@ export function InfoBottomSheets({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 dark:bg-[#050712]/84 backdrop-blur-md p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-[#050712]/84 backdrop-blur-md nitro-safe-modal p-4"
           onClick={(ev) => {
             if (ev.target === ev.currentTarget) onClose();
           }}
         >
           <motion.div
-            initial={{ y: '100%', opacity: 0.7 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.5 }}
+            initial={{ scale: 0.96, y: 14, opacity: 0 }}
+            animate={{ scale: 1, y: 0, opacity: 1 }}
+            exit={{ scale: 0.96, y: 14, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 390, damping: 32 }}
-            className="w-full sm:max-w-lg rounded-t-[26px] sm:rounded-[26px] hud-glass-panel p-5 space-y-4 safe-area-bottom max-h-[88dvh] flex flex-col overflow-hidden"
+            className="relative w-full max-w-lg rounded-[26px] hud-glass-panel p-5 space-y-4 max-h-[88dvh] flex flex-col overflow-hidden"
           >
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline"
             />
-            <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-white/20 mx-auto shrink-0 sm:hidden" />
 
             <div className="pb-3 border-b border-indigo-500/15 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">

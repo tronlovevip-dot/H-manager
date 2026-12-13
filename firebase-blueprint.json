@@ -255,7 +255,7 @@
         },
         "game_type": {
           "type": "string",
-          "enum": ["WHEEL", "ARROW"]
+          "enum": ["WHEEL", "ARROW", "NITRO_CARDS"]
         },
         "won_at": {
           "type": "string",
@@ -362,7 +362,7 @@
         },
         "game_type": {
           "type": "string",
-          "enum": ["WHEEL", "ARROW"]
+          "enum": ["WHEEL", "ARROW", "NITRO_CARDS"]
         },
         "prize_profile": {
           "type": "string",

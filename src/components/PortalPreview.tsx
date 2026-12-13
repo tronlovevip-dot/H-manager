@@ -420,6 +420,26 @@ export function PortalPreview({
     openOnboardingGuide,
   ]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleDeepLink = (event: Event) => {
+      const detail = (event as CustomEvent<{ route?: string }>).detail;
+      const route = (detail?.route || '').trim();
+      if (!isVerifiedSession) return;
+      if (route === 'app_data_usage' || route === 'app-usage') {
+        setActiveRoute('app-usage');
+      } else if (route === 'usage_analytics' || route === 'usage-analytics') {
+        setActiveRoute('usage-analytics');
+      } else if (route === 'luck_games' || route === 'games') {
+        setActiveRoute('games');
+      } else if (route === 'support_chat' || route === 'chat') {
+        setActiveRoute('chat');
+      }
+    };
+    window.addEventListener('nitro:deep-link', handleDeepLink);
+    return () => window.removeEventListener('nitro:deep-link', handleDeepLink);
+  }, [isVerifiedSession]);
+
   const [sessionVoucherSnapshot, setSessionVoucherSnapshot] = useState('');
 
   // 2. Role-Scoped IndexedDB Hydration & Live Hybrid Relay Domain
@@ -1254,7 +1274,7 @@ export function PortalPreview({
           role="dialog"
           aria-modal="true"
           aria-label="تنبيه النظام"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-[#050712]/82 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-[#050712]/82 nitro-safe-modal backdrop-blur-md"
           onClick={(ev) => {
             if (ev.target === ev.currentTarget) {
               setPopup((p) => ({ ...p, open: false }));
@@ -1317,7 +1337,7 @@ export function PortalPreview({
           role="alert"
           aria-live="assertive"
           data-testid="foreground-push-notification-banner"
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-[75] max-w-md w-[calc(100%-24px)] rounded-2xl bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-sky-500/45 dark:border-[#00E5FF]/45 p-3.5 shadow-[0_18px_42px_-10px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-10px_rgba(0,0,0,0.92)] flex items-start justify-between gap-3"
+          className="fixed nitro-safe-fixed-top left-1/2 -translate-x-1/2 z-[75] max-w-md w-[calc(100%-24px)] rounded-2xl bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-sky-500/45 dark:border-[#00E5FF]/45 p-3.5 shadow-[0_18px_42px_-10px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-10px_rgba(0,0,0,0.92)] flex items-start justify-between gap-3"
         >
           <button
             type="button"
@@ -1372,8 +1392,8 @@ export function PortalPreview({
           data-testid="portal-brief-toast"
           className={`fixed left-1/2 -translate-x-1/2 z-[60] max-w-sm w-[calc(100%-24px)] rounded-2xl bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-emerald-500/45 dark:border-emerald-400/45 px-4 py-2.5 flex items-center gap-2 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.88)] transition-[top] duration-200 ${
             isCloudAdmin && isVerifiedSession && activeScreenNotification
-              ? 'top-[76px]'
-              : 'top-4'
+              ? 'nitro-safe-fixed-top-offset'
+              : 'nitro-safe-fixed-top'
           }`}
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -1382,8 +1402,10 @@ export function PortalPreview({
       )}
 
       <div
-        className={`relative z-10 w-full max-w-[740px] mx-auto px-3 min-[360px]:px-4 sm:px-6 pt-[max(env(safe-area-inset-top,0px),12px)] flex-1 flex flex-col ${
-          !isVerifiedSession && activeRoute === 'profile' ? 'pb-10' : 'pb-28'
+        className={`relative z-10 w-full max-w-[740px] mx-auto flex-1 flex flex-col min-w-0 ${
+          !isVerifiedSession && activeRoute === 'profile'
+            ? 'nitro-safe-main-pad-guest'
+            : 'nitro-safe-main-pad-nav'
         }`}
       >
         <UtilitySideDrawerTrigger

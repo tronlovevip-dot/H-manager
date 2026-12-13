@@ -39,6 +39,7 @@ import {
   MAX_AD_MEDIA_BYTES,
   resolveAdMediaMimeType,
 } from '../utils/adSystemLogic';
+import { resolveNitroApiUrl } from '../utils/apiBaseUrl';
 import { auth, db, handleFirestoreError, OperationType, storage } from './firebaseClient';
 
 const AD_MEDIA_CACHE_NAME = 'nitro-ad-media-v1';
@@ -723,7 +724,7 @@ export async function startServerAdWatchSession(params: {
     throw new Error('يجب تسجيل الدخول لحسابك أولاً لمشاهدة الإعلان.');
   }
   const idToken = await currentUser.getIdToken();
-  const res = await fetch('/api/ads/start-session', {
+  const res = await fetch(resolveNitroApiUrl('/api/ads/start-session'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -780,7 +781,7 @@ export async function verifyAndClaimServerAdReward(params: {
   }
 
   const idToken = await currentUser.getIdToken();
-  const res = await fetch('/api/ads/verify-reward', {
+  const res = await fetch(resolveNitroApiUrl('/api/ads/verify-reward'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

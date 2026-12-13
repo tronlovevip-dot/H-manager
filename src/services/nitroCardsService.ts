@@ -25,6 +25,7 @@ import {
   dedupeCustomerGifts,
   softDeleteCustomerGiftInList,
 } from '../utils/nitroGiftBoxLogic';
+import { resolveNitroApiUrl } from '../utils/apiBaseUrl';
 import { auth, db } from './firebaseClient';
 import {
   autoFulfillLocalBackordersAfterRestock,
@@ -124,7 +125,7 @@ export async function fetchActiveNitroCardRound(): Promise<ActiveRoundApiRespons
   }
 
   try {
-    const res = await fetch('/api/nitro-cards/active-round', {
+    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/active-round'), {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${caller.idToken}`,
@@ -172,7 +173,7 @@ export async function createNitroCardRound(): Promise<CreateRoundApiResponse> {
   }
 
   try {
-    const res = await fetch('/api/nitro-cards/create-round', {
+    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/create-round'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${caller.idToken}`,
@@ -233,7 +234,7 @@ export async function revealNitroCard(params: {
   }
 
   try {
-    const res = await fetch('/api/nitro-cards/reveal-card', {
+    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/reveal-card'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${caller.idToken}`,
@@ -465,7 +466,7 @@ export async function adminPublishFulfilledPrizeToCloud(
     };
   }
   try {
-    const res = await fetch('/api/nitro-cards/fulfill-backorder', {
+    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/fulfill-backorder'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${caller.idToken}`,

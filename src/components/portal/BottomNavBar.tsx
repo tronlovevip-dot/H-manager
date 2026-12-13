@@ -74,7 +74,7 @@ export function BottomNavBar({
     return (
       <nav
         aria-label="تسجيل الدخول للوصول الكامل"
-        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none pb-[max(env(safe-area-inset-bottom,0px),10px)] pt-2 px-2.5 sm:px-6"
+        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
         data-testid="bottom-nav-bar"
       >
         <div className="pointer-events-auto w-full max-w-[720px] mx-auto rounded-[24px] bg-white/92 dark:bg-[#0B101D]/92 backdrop-blur-2xl border border-indigo-500/18 dark:border-white/[0.08] shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] p-1.5">
@@ -134,7 +134,7 @@ export function BottomNavBar({
     return (
       <nav
         aria-label="التنقل الرئيسي للإدارة"
-        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none pb-[max(env(safe-area-inset-bottom,0px),10px)] pt-2 px-2.5 sm:px-6"
+        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
         data-testid="bottom-nav-bar"
         data-admin-nav="true"
         data-pinned-count={cleanPinned.length}
@@ -404,7 +404,7 @@ export function BottomNavBar({
   return (
     <nav
       aria-label="التنقل الرئيسي للتطبيق"
-      className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none pb-[max(env(safe-area-inset-bottom,0px),10px)] pt-2 px-2.5 sm:px-6"
+      className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
       data-testid="bottom-nav-bar"
     >
       <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] bg-white/92 dark:bg-[#0B101D]/90 backdrop-blur-2xl border border-indigo-500/18 dark:border-white/[0.08] shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] px-1.5 py-1.5 overflow-hidden">

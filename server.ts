@@ -2,6 +2,7 @@ import express from 'express';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { handleAdApiRequest } from './server/adRewardHandler';
+import { applyNitroApiCors } from './server/firestoreRestCore';
 import { handleNitroCardsApiRequest } from './server/nitroCardsHandler';
 
 const app = express();
@@ -10,6 +11,7 @@ const distDir = resolve(process.cwd(), 'dist');
 
 app.use(async (req, res, next) => {
   try {
+    if (applyNitroApiCors(req, res)) return;
     if (await handleAdApiRequest(req, res)) return;
     if (await handleNitroCardsApiRequest(req, res)) return;
     next();

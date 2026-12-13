@@ -377,21 +377,21 @@ export function SpeedSelectorGrid({
                   left: `${leftPct.toFixed(2)}%`,
                   top: `${topPct.toFixed(2)}%`,
                 }}
-                className={`group absolute -translate-x-1/2 -translate-y-1/2 z-20 min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                className={`group absolute -translate-x-1/2 -translate-y-1/2 z-20 min-h-[32px] sm:min-h-[36px] px-2 sm:px-3 py-1 rounded-full flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
                   active
                     ? 'bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#4F46E5] dark:from-[#7C3AED]/95 dark:via-[#9333EA]/95 dark:to-[#6366F1]/95 text-white border border-violet-300 dark:border-[#E9D5FF]/80 shadow-[0_6px_18px_rgba(109,40,217,0.42)] dark:shadow-[0_0_20px_rgba(168,85,247,0.75),inset_0_1px_0_rgba(255,255,255,0.35)] scale-[1.05]'
                     : 'bg-white/94 dark:bg-[#0B0E22]/88 backdrop-blur-md text-slate-700 dark:text-[#CBD5E1] border border-indigo-500/20 dark:border-white/[0.12] shadow-sm dark:shadow-none hover:border-violet-500/55 dark:hover:border-[#A855F7]/65 hover:text-slate-950 dark:hover:text-white hover:shadow-[0_6px_14px_rgba(109,40,217,0.18)] dark:hover:shadow-[0_0_14px_rgba(168,85,247,0.35)]'
                 }`}
               >
-                <span className="hidden sm:inline-flex shrink-0">
+                <span className="inline-flex shrink-0">
                   {renderTierIcon(opt.name, opt.value, active)}
                 </span>
                 <div className="flex items-center gap-1 whitespace-nowrap leading-none">
-                  <span className="text-[10px] sm:text-[11px] font-bold">
+                  <span className="text-[9.5px] sm:text-[11px] font-bold">
                     {profile.shortTitle}
                   </span>
                   <span
-                    className={`text-[9px] sm:text-[10px] font-mono font-bold tabular-nums ${
+                    className={`text-[8.5px] sm:text-[10px] font-mono font-bold tabular-nums ${
                       active ? 'text-violet-100 dark:text-[#E9D5FF]' : 'text-sky-700 dark:text-[#60A5FA]'
                     }`}
                   >
@@ -469,6 +469,7 @@ export function SpeedSelectorGrid({
                 strokeDasharray={`${activeArcLength} ${circumference}`}
                 transform="rotate(138 130 130)"
                 style={{
+                  WebkitTransition: 'stroke-dasharray 520ms cubic-bezier(0.22, 1, 0.36, 1)',
                   transition: 'stroke-dasharray 520ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               />
@@ -500,7 +501,10 @@ export function SpeedSelectorGrid({
                     strokeOpacity={isLit ? 1 : 0.45}
                     strokeWidth={tick.isMajor ? 2.4 : 1.3}
                     strokeLinecap="round"
-                    style={{ transition: 'stroke 320ms ease, stroke-opacity 320ms ease' }}
+                    style={{
+                      WebkitTransition: 'stroke 320ms ease, stroke-opacity 320ms ease',
+                      transition: 'stroke 320ms ease, stroke-opacity 320ms ease',
+                    }}
                   />
                 );
               })}
@@ -508,9 +512,12 @@ export function SpeedSelectorGrid({
               {/* Smooth Animated Purple Needle */}
               <g
                 style={{
+                  WebkitTransform: `rotate(${activeAngleDeg}deg)`,
                   transform: `rotate(${activeAngleDeg}deg)`,
+                  WebkitTransformOrigin: '130px 130px',
                   transformOrigin: '130px 130px',
                   transformBox: 'view-box',
+                  WebkitTransition: 'transform 540ms cubic-bezier(0.22, 1, 0.36, 1)',
                   transition: 'transform 540ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >

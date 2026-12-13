@@ -399,7 +399,7 @@ export function VoucherCommandDeck({
                   ) : (
                     <>
                       أدخل رقم الكرت
-                      <span className="hidden sm:inline"> هنا</span>
+                      <span> هنا</span>
                     </>
                   )}
                 </span>

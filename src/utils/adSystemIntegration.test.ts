@@ -322,14 +322,13 @@ test('Integration: Mandatory ads enforce full-screen modal takeover on both Web 
   assert.ok(webOverlaySrc.includes('createPortal('));
   assert.ok(webOverlaySrc.includes("document.body.style.overflow = 'hidden'"));
 
-  const androidPlayerSrc = readFileSync(
-    resolve(process.cwd(), 'app/src/main/java/com/nitro/hotspot/ui/components/DynamicAdPlayer.kt'),
+  // Android renders the exact Web AdDisplayOverlay and locks hardware back button while mandatory modal is open
+  const androidMainSrc = readFileSync(
+    resolve(process.cwd(), 'app/src/main/java/com/nitro/hotspot/MainActivity.kt'),
     'utf8'
   );
-  assert.ok(androidPlayerSrc.includes('usePlatformDefaultWidth = false'));
-  assert.ok(androidPlayerSrc.includes('dismissOnBackPress = false'));
-  assert.ok(androidPlayerSrc.includes('dismissOnClickOutside = false'));
-  assert.ok(androidPlayerSrc.includes('AdCardBody(isFullScreen = true)'));
+  assert.ok(androidMainSrc.includes('mandatory-fullscreen-ad-modal'));
+  assert.ok(androidMainSrc.includes('BLOCKED_MANDATORY_AD'));
 });
 
 test('Integration: Daily cap blocks infinite attempt farming with fresh sessionIds on the same UTC day', () => {

@@ -655,12 +655,12 @@ export function NitroScratchCardsView({
         {/* Ambient violet/cyan radial backlight */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-[340px] h-[180px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.28)_0%,rgba(0,229,255,0.14)_45%,transparent_75%)] blur-2xl"
+          className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-[min(340px,100%)] h-[180px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.28)_0%,rgba(0,229,255,0.14)_45%,transparent_75%)] blur-2xl"
         />
 
         {/* Top utility row: NITRO emblem + sound / light-effects / My Prizes */}
-        <div className="relative z-10 flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 shrink-0">
             <span
               dir="ltr"
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#2D1460] to-[#1A0D3D] border border-cyan-400/45 text-xs font-black tracking-[0.2em] text-cyan-200 shadow-[0_0_16px_-4px_rgba(0,229,255,0.55)]"
@@ -670,7 +670,7 @@ export function NitroScratchCardsView({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               data-testid="nitro-my-prizes-toggle-btn"
@@ -709,7 +709,7 @@ export function NitroScratchCardsView({
               }`}
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">
+              <span className="inline text-[10px] sm:text-[11px]">
                 {manualLightEffects ? 'مؤثرات خفيفة' : 'مؤثرات كاملة'}
               </span>
             </button>

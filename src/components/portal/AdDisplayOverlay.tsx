@@ -647,7 +647,7 @@ export function AdDisplayOverlay({
         aria-modal="true"
         aria-label={ad.title}
         dir="rtl"
-        className="fixed inset-0 z-[9999] bg-slate-100/95 dark:bg-[#040712]/95 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+        className="fixed inset-0 z-[9999] bg-slate-100/95 dark:bg-[#040712]/95 backdrop-blur-2xl flex items-center justify-center nitro-safe-modal sm:p-6 overflow-y-auto"
       >
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
@@ -683,7 +683,7 @@ export function AdDisplayOverlay({
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0, x: -90, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            className="fixed bottom-20 sm:bottom-24 left-3 right-3 sm:right-auto sm:left-4 sm:w-[390px] z-30 pointer-events-auto"
+            className="fixed nitro-safe-floating-ad left-3 sm:left-4 w-[min(390px,calc(100vw-24px))] z-30 pointer-events-auto"
           >
             {cardBody}
           </motion.aside>

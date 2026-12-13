@@ -162,6 +162,9 @@ interface SmartAlertDao {
     @Query("SELECT * FROM smart_alert_history ORDER BY created_at_millis DESC LIMIT :limit")
     fun observeHistory(limit: Int = 50): Flow<List<SmartAlertHistoryEntity>>
 
+    @Query("SELECT * FROM smart_alert_history ORDER BY created_at_millis DESC LIMIT :limit")
+    suspend fun getHistory(limit: Int = 50): List<SmartAlertHistoryEntity>
+
     @Query("SELECT * FROM smart_alert_history WHERE package_name = :packageName ORDER BY created_at_millis DESC LIMIT 1")
     suspend fun getLatestAlertForPackage(packageName: String): SmartAlertHistoryEntity?
 

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nitro_firebase_project_id" translatable="false">gen-lang-client-0041538166</string>
-    <string name="nitro_firestore_database_id" translatable="false">ai-studio-nitrohotspotstud-3881ef9c-901e-4d9a-b730-470772d97e70</string>
+    <string name="nitro_firebase_project_id" translatable="false">speedy-surf-98spf</string>
+    <string name="nitro_firestore_database_id" translatable="false">ai-studio-remixnitrohotspo-0e50078b-109d-4e8a-b9ad-ef4565324ab8</string>
+    <string name="nitro_firebase_app_id" translatable="false">1:1038224480835:web:8fd14c0ef2886b0da292f6</string>
+    <string name="nitro_firebase_api_key" translatable="false">AIzaSyCu4OXXGpcZ1un6-1-A4uJO_knyNY270jI</string>
+    <string name="nitro_firebase_auth_domain" translatable="false">speedy-surf-98spf.firebaseapp.com</string>
+    <string name="nitro_firebase_storage_bucket" translatable="false">speedy-surf-98spf.firebasestorage.app</string>
+    <string name="nitro_firebase_database_url" translatable="false"></string>
+    <string name="nitro_firebase_messaging_sender_id" translatable="false">1038224480835</string>
+    <string name="nitro_oauth_web_client_id" translatable="false">1038224480835-850brfqebv2seqi9dbgcr53s7heqs1io.apps.googleusercontent.com</string>
 </resources>

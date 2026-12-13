@@ -219,6 +219,20 @@ export function getNativeAndroidVersionCode(): number {
       // Fallback below
     }
   }
+  if (typeof window !== 'undefined' && window.AndroidBridge?.getNativeAppInfoJson) {
+    try {
+      const raw = window.AndroidBridge.getNativeAppInfoJson();
+      if (raw) {
+        const parsed = JSON.parse(raw) as { versionCode?: unknown };
+        const code = Number(parsed?.versionCode);
+        if (Number.isInteger(code) && code >= 1) {
+          return code;
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+  }
   return 1;
 }
 

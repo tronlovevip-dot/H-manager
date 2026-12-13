@@ -520,18 +520,13 @@ test('Studio Editor removed permanently, MT Admin card isolated, and guest UI re
   const androidRoutes = fs.readFileSync(path.join(androidRoot, 'navigation/NitroRoutes.kt'), 'utf8');
   assert.ok(!androidRoutes.includes('CONFIG_EDITOR'));
 
-  const androidNavGraph = fs.readFileSync(path.join(androidRoot, 'navigation/AppNavGraph.kt'), 'utf8');
-  assert.ok(!androidNavGraph.includes('ConfigEditorScreen'));
-  assert.ok(androidNavGraph.includes('NitroGuestLoginBottomBar'));
-  assert.ok(androidNavGraph.includes('قم بتسجيل الدخول'));
-
-  const androidProfile = fs.readFileSync(
-    path.join(androidRoot, 'ui/screens/profile/ProfileScreen.kt'),
-    'utf8'
-  );
-  assert.ok(!androidProfile.includes('تخصيص البوابة'));
-  assert.ok(!androidProfile.includes('onOpenConfigEditor'));
-  assert.ok(androidProfile.includes('الإدارة العليا MT'));
+  // Android renders the exact Web frontend as Single Source of Truth (no duplicate Compose UI screens)
+  const androidMainActivity = fs.readFileSync(path.join(androidRoot, 'MainActivity.kt'), 'utf8');
+  assert.ok(androidMainActivity.includes('NitroWebAssetHandler.ENTRY_URL'));
+  assert.ok(androidMainActivity.includes('NitroWebBridge.INTERFACE_NAME'));
+  assert.ok(!androidMainActivity.includes('NitroNavHost'));
+  assert.equal(fs.existsSync(path.join(androidRoot, 'navigation/AppNavGraph.kt')), false);
+  assert.equal(fs.existsSync(path.join(androidRoot, 'ui/screens/profile/ProfileScreen.kt')), false);
 });
 
 test('Admin bottom bar keeps ONLY الرئيسية + لوحة التحكم while all moved sections open inside Control Center Hub on Web & Android', () => {
@@ -591,45 +586,218 @@ test('Admin bottom bar keeps ONLY الرئيسية + لوحة التحكم while
   assert.ok(!bottomNavBar.includes('bottom-nav-admin-wheel-winners'));
   assert.ok(!bottomNavBar.includes('bottom-nav-admin-wheel-control'));
 
-  // Android parity checks
-  const androidDashboard = fs.readFileSync(
-    path.join(androidRoot, 'ui/screens/admin/AdminDashboardScreen.kt'),
+  // Android Single-Source-of-Truth WebView parity checks (zero separate Compose Admin UI)
+  const androidMainActivity = fs.readFileSync(path.join(androidRoot, 'MainActivity.kt'), 'utf8');
+  const androidAssetHandler = fs.readFileSync(
+    path.join(androidRoot, 'web/NitroWebAssetHandler.kt'),
     'utf8'
   );
-  const androidControlHub = fs.readFileSync(
-    path.join(androidRoot, 'ui/screens/admin/AdminControlHubSection.kt'),
+  const androidWebBridge = fs.readFileSync(
+    path.join(androidRoot, 'web/NitroWebBridge.kt'),
     'utf8'
   );
-  assert.ok(androidDashboard.includes('AdminControlHubGrid'));
-  assert.ok(androidControlHub.includes('AdminControlHubMath.orderedSections'));
-  assert.ok(androidControlHub.includes('PredictiveIntelligenceMath.computeAdminPriorityAlerts'));
-  assert.ok(androidDashboard.includes('state.isControlHubVisible'));
-  assert.ok(androidDashboard.includes('BackHandler('));
-
-  const androidNavGraph = fs.readFileSync(
-    path.join(androidRoot, 'navigation/AppNavGraph.kt'),
+  const androidManifest = fs.readFileSync(
+    path.resolve(process.cwd(), 'app/src/main/AndroidManifest.xml'),
     'utf8'
   );
-  const dropdownStart = androidNavGraph.indexOf('private fun NitroAdminDropdownMenu');
-  const barStart = androidNavGraph.indexOf('private fun NitroAdminBottomNavigationBar');
-  assert.ok(dropdownStart > 0 && barStart > dropdownStart);
-  const dropdownBlock = androidNavGraph.slice(dropdownStart, barStart);
-  assert.ok(dropdownBlock.includes('حسابي (MT)'));
-  assert.ok(dropdownBlock.includes('تسجيل الخروج'));
-  assert.ok(!dropdownBlock.includes('AdminDashboardTab.entries'));
-
-  const adminBarBlock = androidNavGraph.slice(barStart);
-  assert.ok(adminBarBlock.includes('Icons.Rounded.Home'));
-  assert.ok(adminBarBlock.includes('Icons.Rounded.Dashboard'));
-  assert.ok(adminBarBlock.includes('"لوحة التحكم"'));
-  assert.ok(!adminBarBlock.includes('LazyRow('));
-  assert.ok(!adminBarBlock.includes('AdminNavStripItem'));
-
-  const androidProfile = fs.readFileSync(
-    path.join(androidRoot, 'ui/screens/profile/ProfileScreen.kt'),
+  const androidThemesXml = fs.readFileSync(
+    path.resolve(process.cwd(), 'app/src/main/res/values/themes.xml'),
     'utf8'
   );
-  assert.ok(!androidProfile.includes('فتح مركز الإدارة MT'));
-  assert.ok(!androidProfile.includes('onOpenAdminDashboard'));
+  const viteConfig = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+  assert.ok(viteConfig.includes("base: './'"), 'Vite build must use relative asset base ./');
+  assert.ok(androidManifest.includes('android:hardwareAccelerated="true"'));
+  assert.ok(androidThemesXml.includes('android:forceDarkAllowed'));
+  assert.ok(androidMainActivity.includes('NitroWebAssetHandler.createAssetLoader'));
+  assert.ok(androidMainActivity.includes('View.LAYER_TYPE_HARDWARE'));
+  assert.ok(androidMainActivity.includes('settings.javaScriptEnabled = true'));
+  assert.ok(androidMainActivity.includes('settings.domStorageEnabled = true'));
+  assert.ok(androidMainActivity.includes('settings.allowFileAccess = true'));
+  assert.ok(androidMainActivity.includes('settings.allowFileAccessFromFileURLs = true'));
+  assert.ok(androidMainActivity.includes('MIXED_CONTENT_ALWAYS_ALLOW'));
+  assert.ok(androidMainActivity.includes('setAlgorithmicDarkeningAllowed(settings, false)'));
+  assert.ok(androidMainActivity.includes('FORCE_DARK_OFF'));
+  assert.ok(androidAssetHandler.includes('appassets.androidplatform.net'));
+  assert.ok(androidWebBridge.includes('@JavascriptInterface'));
+  assert.ok(androidWebBridge.includes('getAppIntelligenceJson'));
+  assert.ok(androidWebBridge.includes('onLogout'));
+  assert.ok(androidWebBridge.includes('triggerHybridSync'));
+  assert.ok(androidWebBridge.includes('getNetworkStatusJson'));
+  assert.ok(androidWebBridge.includes('getNativeAppInfoJson'));
+  assert.equal(fs.existsSync(path.join(androidRoot, 'ui/screens/admin/AdminDashboardScreen.kt')), false);
+  assert.equal(fs.existsSync(path.join(androidRoot, 'ui/screens/admin/AdminControlHubSection.kt')), false);
+  assert.equal(fs.existsSync(path.join(androidRoot, 'navigation/AppNavGraph.kt')), false);
+  const bundledAssetsRoot = path.resolve(process.cwd(), 'app/src/main/assets');
+  const bundledHtml = fs.readFileSync(path.join(bundledAssetsRoot, 'index.html'), 'utf8');
+  assert.ok(
+    bundledHtml.includes('width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'),
+    'Bundled index.html must enforce exact 1:1 viewport meta scaling'
+  );
+  assert.ok(bundledHtml.includes('./assets/'), 'Bundled index.html must use relative ./assets/ URLs');
+  assert.ok(!bundledHtml.includes('fonts.googleapis.com'), 'Bundled index.html must not rely on Google Fonts CDN');
+  assert.ok(bundledHtml.includes('name="color-scheme"'), 'Bundled index.html must lock color-scheme meta');
+  assert.equal(
+    fs.existsSync(path.join(bundledAssetsRoot, 'web')),
+    false,
+    'Legacy app/src/main/assets/web directory must not remain alongside root assets'
+  );
+  const bundledAssetFiles = fs.readdirSync(path.join(bundledAssetsRoot, 'assets'));
+  const cssFileName = bundledAssetFiles.find((f) => f.endsWith('.css'));
+  assert.ok(cssFileName, 'Bundled CSS stylesheet must exist in app/src/main/assets/assets/');
+  const bundledCss = fs.readFileSync(
+    path.join(bundledAssetsRoot, 'assets', cssFileName!),
+    'utf8'
+  );
+  assert.ok(bundledCss.includes('-webkit-backdrop-filter:'), 'Compiled CSS must preserve -webkit-backdrop-filter');
+  assert.ok(bundledCss.includes('-webkit-transform:'), 'Compiled CSS must emit -webkit-transform');
+  assert.ok(bundledCss.includes('-webkit-filter:'), 'Compiled CSS must emit -webkit-filter');
+  assert.ok(bundledCss.includes('-webkit-clip-path:'), 'Compiled CSS must emit -webkit-clip-path');
+  assert.ok(bundledCss.includes('-webkit-background-clip:text') || bundledCss.includes('-webkit-background-clip: text'), 'Compiled CSS must preserve -webkit-background-clip');
+  assert.ok(bundledCss.includes('-webkit-flex'), 'Compiled CSS must include -webkit-flex prefixes');
+  assert.ok(bundledCss.includes('@-webkit-keyframes'), 'Compiled CSS must include @-webkit-keyframes');
+  assert.ok(!/https?:\/\/(fonts\.googleapis|fonts\.gstatic|cdnjs|cdn\.jsdelivr|unpkg)/i.test(bundledCss), 'Compiled CSS must not reference external CDNs');
+  assert.ok(bundledAssetFiles.filter((f) => f.endsWith('.woff2')).length >= 14, 'All 14 local woff2 font files must be bundled');
 });
+
+test('Strict Web & Android structural parity: zero viewport-hidden elements, unified modals, and consistent native bridges', () => {
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const componentFiles: string[] = [];
+
+  function walkTsx(dir: string) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walkTsx(fullPath);
+      } else if (entry.name.endsWith('.tsx')) {
+        componentFiles.push(fullPath);
+      }
+    }
+  }
+  walkTsx(path.join(srcRoot, 'components'));
+  componentFiles.push(path.join(srcRoot, 'App.tsx'));
+
+  for (const filePath of componentFiles) {
+    const content = fs.readFileSync(filePath, 'utf8');
+    assert.ok(
+      !/\b(?:sm|md|lg|xl):(?:hidden|order-)|\border-[0-9]/.test(content),
+      `Structural hiding or reordering class found in ${path.relative(process.cwd(), filePath)}`
+    );
+  }
+
+  for (const rel of ['components/portal/InfoBottomSheets.tsx', 'components/portal/QRScannerModal.tsx']) {
+    const src = fs.readFileSync(path.join(srcRoot, rel), 'utf8');
+    assert.ok(!src.includes('items-end sm:items-center'), `${rel} must use unified centered modal alignment`);
+    assert.ok(!src.includes('rounded-t-[26px]'), `${rel} must use unified rounded-[26px] container`);
+    assert.ok(src.includes('nitro-safe-modal'), `${rel} must apply unified safe-area modal spacing`);
+  }
+
+  const adOverlay = fs.readFileSync(path.join(srcRoot, 'components/portal/AdDisplayOverlay.tsx'), 'utf8');
+  assert.ok(adOverlay.includes('w-[min(390px,calc(100vw-24px))]'), 'AdDisplayOverlay floating banner must use unified left-anchored proportional width');
+
+  const scratchModal = fs.readFileSync(path.join(srcRoot, 'components/portal/NitroScratchModal.tsx'), 'utf8');
+  assert.ok(scratchModal.includes('overflow-x-hidden'), 'NitroScratchModal must clip orbital SVG on narrow mobile screens');
+
+  for (const rel of ['components/portal/SubscriberMoreAndSettings.tsx', 'components/portal/UtilityActionGrid.tsx']) {
+    const src = fs.readFileSync(path.join(srcRoot, rel), 'utf8');
+    assert.ok(src.includes('AndroidBridge.openExternalUrl(app.apkFile)'), `${rel} must route cloudApps downloads via AndroidBridge.openExternalUrl`);
+  }
+
+  const otaUpdater = fs.readFileSync(path.join(srcRoot, 'services/otaUpdater.ts'), 'utf8');
+  assert.ok(otaUpdater.includes('window.AndroidBridge?.getNativeAppInfoJson'), 'otaUpdater must read native versionCode from AndroidBridge.getNativeAppInfoJson');
+});
+
+test('Deep visual and CSS parity: extended -webkit- prefixes, vh fallbacks, inline WebKit styles, and unified #050712 root theme', () => {
+  const root = process.cwd();
+  const bundledCssName = fs
+    .readdirSync(path.join(root, 'app/src/main/assets/assets'))
+    .find((f) => f.endsWith('.css'));
+  assert.ok(bundledCssName, 'Compiled Android bundle CSS must exist');
+  const bundledCss = fs.readFileSync(
+    path.join(root, 'app/src/main/assets/assets', bundledCssName!),
+    'utf8'
+  );
+
+  assert.ok(bundledCss.includes('position:-webkit-sticky'), 'Compiled CSS must emit position:-webkit-sticky before sticky');
+  assert.ok(bundledCss.includes('-webkit-transition-property:'), 'Compiled CSS must emit -webkit-transition-property');
+  assert.ok(bundledCss.includes('-webkit-transition-duration:'), 'Compiled CSS must emit -webkit-transition-duration');
+  assert.ok(bundledCss.includes('-webkit-transition-timing-function:'), 'Compiled CSS must emit -webkit-transition-timing-function');
+  assert.ok(bundledCss.includes('-webkit-font-feature-settings:'), 'Compiled CSS must emit -webkit-font-feature-settings');
+  assert.ok(bundledCss.includes('height:min(90vh,780px)'), 'Compiled CSS must emit vh fallback before 90dvh');
+  assert.ok(bundledCss.includes('max-height:88vh'), 'Compiled CSS must emit vh fallback before 88dvh');
+  assert.ok(bundledCss.includes('max-height:92vh'), 'Compiled CSS must emit vh fallback before 92dvh');
+  assert.ok(bundledCss.includes('max-height:94vh'), 'Compiled CSS must emit vh fallback before 94dvh');
+  assert.ok(bundledCss.includes('overflow-x:hidden;overflow-x:clip'), 'Root CSS must include overflow-x: hidden fallback before clip');
+
+  const indexHtml = fs.readFileSync(path.join(root, 'app/src/main/assets/index.html'), 'utf8');
+  assert.ok(indexHtml.includes('AndroidBridge.setSystemBarTheme'), 'index.html pre-paint script must sync AndroidBridge system bar theme immediately');
+  assert.ok(indexHtml.includes('<title>𝗡𝗜𝗧𝗥𝗢</title>'), 'Bundled index.html title must be 𝗡𝗜𝗧𝗥𝗢');
+  assert.ok(indexHtml.includes('./assets/aistudio/Picsart_26-12-13_06-58-03-906_4446bf00.png'), 'Bundled index.html must reference transparent NITRO icon');
+
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'app/src/main/assets/manifest.webmanifest'), 'utf8')
+  ) as { name: string; short_name: string; background_color: string; theme_color: string; icons: Array<{ src: string }> };
+  assert.equal(manifest.name, '𝗡𝗜𝗧𝗥𝗢');
+  assert.equal(manifest.short_name, '𝗡𝗜𝗧𝗥𝗢');
+  assert.equal(manifest.background_color, '#050712');
+  assert.equal(manifest.theme_color, '#050712');
+  assert.equal(manifest.icons[0]?.src, './assets/aistudio/Picsart_26-12-13_06-58-03-906_4446bf00.png');
+
+  assert.ok(
+    fs.existsSync(path.join(root, 'app/src/main/assets/assets/aistudio/Picsart_26-12-13_06-58-03-906_4446bf00.png')),
+    'Transparent app icon must be synced into app/src/main/assets/assets/aistudio/'
+  );
+  const stringsXml = fs.readFileSync(path.join(root, 'app/src/main/res/values/strings.xml'), 'utf8');
+  assert.ok(stringsXml.includes('<string name="app_name">𝗡𝗜𝗧𝗥𝗢</string>'), 'Android strings.xml app_name must be 𝗡𝗜𝗧𝗥𝗢');
+  assert.equal(fs.existsSync(path.join(root, 'app/src/main/res/mipmap-anydpi-v26')), false, 'Opaque adaptive-icon wrapper must not override transparent mipmap PNGs');
+  assert.equal(fs.existsSync(path.join(root, 'app/src/main/res/drawable/ic_launcher_background.xml')), false, 'Opaque black launcher background drawable must not exist');
+
+  const mainActivity = fs.readFileSync(
+    path.join(root, 'app/src/main/java/com/nitro/hotspot/MainActivity.kt'),
+    'utf8'
+  );
+  assert.ok(mainActivity.includes('isNavigationBarContrastEnforced = false'));
+  assert.ok(mainActivity.includes('isStatusBarContrastEnforced = false'));
+
+  const drawerTsx = fs.readFileSync(
+    path.join(root, 'src/components/portal/UtilitySideDrawer.tsx'),
+    'utf8'
+  );
+  assert.ok(drawerTsx.includes('WebkitPerspective'));
+  assert.ok(drawerTsx.includes('WebkitTransformStyle'));
+
+  const floatingBtnTsx = fs.readFileSync(
+    path.join(root, 'src/components/portal/FloatingSupportButton.tsx'),
+    'utf8'
+  );
+  assert.ok(floatingBtnTsx.includes('WebkitTransform'));
+
+  const speedGridTsx = fs.readFileSync(
+    path.join(root, 'src/components/portal/SpeedSelectorGrid.tsx'),
+    'utf8'
+  );
+  assert.ok(speedGridTsx.includes('WebkitTransform'));
+  assert.ok(speedGridTsx.includes('WebkitTransformOrigin'));
+  assert.ok(speedGridTsx.includes('WebkitTransition'));
+
+  const sessionDomainTs = fs.readFileSync(
+    path.join(root, 'src/state/useHotspotSessionDomain.ts'),
+    'utf8'
+  );
+  assert.equal(
+    sessionDomainTs.includes('تم مسح الكرت'),
+    false,
+    'QR scan success modal message must stay disabled'
+  );
+  const androidJsFiles = fs
+    .readdirSync(path.join(root, 'app/src/main/assets/assets'))
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => fs.readFileSync(path.join(root, 'app/src/main/assets/assets', f), 'utf8'))
+    .join('\n');
+  assert.equal(
+    androidJsFiles.includes('تم مسح الكرت'),
+    false,
+    'Synced Android JS bundle must not contain the suppressed QR scan success message'
+  );
+});
+
 

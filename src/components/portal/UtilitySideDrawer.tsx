@@ -84,31 +84,31 @@ export function UtilitySideDrawerTrigger({
   return (
     <header
       data-testid="clean-top-header"
-      className="sticky top-2 z-40 mb-3.5 relative overflow-hidden rounded-[22px] bg-white/90 dark:bg-[#0B0F1C]/88 backdrop-blur-xl border border-indigo-500/18 dark:border-white/[0.09] px-2.5 min-[380px]:px-3 sm:px-4 py-2.5 flex items-center justify-between gap-1.5 sm:gap-2 shadow-[0_14px_32px_-16px_rgba(15,23,42,0.16)] dark:shadow-[0_14px_34px_-16px_rgba(0,0,0,0.82)] transition-colors"
+      className="sticky nitro-safe-sticky-header z-40 mb-3.5 overflow-hidden rounded-[22px] bg-white/90 dark:bg-[#0B0F1C]/88 backdrop-blur-xl border border-indigo-500/18 dark:border-white/[0.09] px-2 min-[380px]:px-3 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2 shadow-[0_14px_32px_-16px_rgba(15,23,42,0.16)] dark:shadow-[0_14px_34px_-16px_rgba(0,0,0,0.82)] transition-colors"
     >
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-75"
       />
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
         <div
           aria-hidden="true"
-          className="hidden sm:flex w-9 h-9 rounded-[13px] bg-gradient-to-br from-sky-500/15 to-violet-500/18 dark:from-[#00E5FF]/16 dark:to-[#8B5CF6]/20 border border-indigo-500/20 dark:border-white/[0.08] items-center justify-center shrink-0"
+          className="flex w-7 h-7 min-[380px]:w-8 min-[380px]:h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[13px] bg-gradient-to-br from-sky-500/15 to-violet-500/18 dark:from-[#00E5FF]/16 dark:to-[#8B5CF6]/20 border border-indigo-500/20 dark:border-white/[0.08] items-center justify-center shrink-0"
         >
-          <Wifi className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+          <Wifi className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-600 dark:text-[#00E5FF]" />
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div
             dir="ltr"
             data-testid="header-brand-title"
-            className="text-right text-[12px] min-[380px]:text-[13px] sm:text-sm font-black tracking-tight text-slate-900 dark:text-white leading-none whitespace-nowrap"
+            className="text-right text-[11px] min-[380px]:text-[12.5px] sm:text-sm font-black tracking-tight text-slate-900 dark:text-white leading-none whitespace-nowrap"
           >
             NITRO{' '}
             <span className="text-sky-600 dark:text-[#00E5FF]">5G-NET</span>
           </div>
           <div
             data-testid="header-brand-subtitle"
-            className={`hidden min-[360px]:block text-[10.5px] sm:text-[11px] mt-1 leading-none truncate max-w-[115px] min-[400px]:max-w-[165px] sm:max-w-[250px] ${
+            className={`block text-[9.5px] min-[380px]:text-[10.5px] sm:text-[11px] mt-1 leading-none truncate max-w-full ${
               !isAdmin && trimmedCustomerName
                 ? 'font-extrabold text-violet-700 dark:text-[#E9D5FF]'
                 : 'font-medium text-slate-600 dark:text-[#94A3B8]'
@@ -154,7 +154,7 @@ export function UtilitySideDrawerTrigger({
           onClick={onStatusPillClick}
           data-testid="header-status-pill"
           title="حالة الاتصال النشط — اضغط للتبديل بين لوحة الرصيد وإدخال الكرت"
-          className="min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 rounded-[13px] sm:rounded-[14px] bg-slate-100/90 hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-indigo-500/18 dark:border-white/[0.09] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+          className="min-h-[36px] sm:min-h-[40px] px-2 sm:px-3 rounded-[12px] sm:rounded-[14px] bg-slate-100/90 hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-indigo-500/18 dark:border-white/[0.09] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
         >
           <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
             {isVoucherLoggedIn || isAdmin ? (
@@ -173,7 +173,7 @@ export function UtilitySideDrawerTrigger({
           >
             <span
               data-testid="header-account-masked"
-              className="text-[10.5px] sm:text-xs font-bold text-slate-900 dark:text-white max-w-[56px] min-[380px]:max-w-none truncate"
+              className="text-[10px] min-[380px]:text-[10.5px] sm:text-xs font-bold text-slate-900 dark:text-white max-w-[46px] min-[380px]:max-w-[68px] sm:max-w-none truncate"
             >
               {accountMasked}
             </span>
@@ -192,14 +192,14 @@ export function UtilitySideDrawerTrigger({
             aria-current={isProfileActive ? 'page' : undefined}
             title="حسابي"
             data-testid="header-profile-btn"
-            className={`min-h-[38px] sm:min-h-[40px] min-w-[38px] px-2 min-[420px]:px-2.5 rounded-[13px] sm:rounded-[14px] border inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+            className={`min-h-[36px] sm:min-h-[40px] px-1.5 min-[380px]:px-2 sm:px-2.5 rounded-[12px] sm:rounded-[14px] border inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
               isProfileActive
                 ? 'bg-gradient-to-l from-sky-500/18 to-violet-500/18 dark:from-[#00E5FF]/20 dark:to-[#8B5CF6]/20 border-sky-500/50 dark:border-[#00E5FF]/55 text-slate-900 dark:text-white shadow-[0_4px_14px_-6px_rgba(2,132,199,0.35)] dark:shadow-[0_0_16px_-6px_rgba(0,229,255,0.5)]'
                 : 'bg-slate-100/90 hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border-indigo-500/18 dark:border-white/[0.09] text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white'
             }`}
           >
             {profileAvatarData || trimmedCustomerName ? (
-              <span className="w-6 h-6 rounded-lg overflow-hidden shrink-0 flex items-center justify-center">
+              <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg overflow-hidden shrink-0 flex items-center justify-center">
                 <AccountAvatarBadge
                   avatarData={profileAvatarData}
                   fullName={trimmedCustomerName || (isAdmin ? 'MT' : 'نيترو')}
@@ -208,14 +208,14 @@ export function UtilitySideDrawerTrigger({
               </span>
             ) : (
               <User
-                className={`w-4 h-4 shrink-0 ${
+                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
                   isProfileActive
                     ? 'text-sky-700 dark:text-[#00E5FF]'
                     : 'text-violet-700 dark:text-[#C4B5FD]'
                 }`}
               />
             )}
-            <span className="hidden min-[420px]:inline text-[11px] font-extrabold whitespace-nowrap">
+            <span className="inline text-[10px] min-[380px]:text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap">
               حسابي
             </span>
           </motion.button>
@@ -436,7 +436,7 @@ export function UtilitySideDrawer({
             role="dialog"
             aria-modal="true"
             aria-label="قائمة الإدارة العليا MT"
-            className="fixed inset-0 z-50 flex items-start justify-end p-3 sm:p-5 pt-16 sm:pt-20"
+            className="fixed inset-0 z-50 flex items-start justify-end px-3 sm:px-5 pt-[calc(var(--nitro-safe-top)+4rem)] sm:pt-[calc(var(--nitro-safe-top)+5rem)] pb-[calc(var(--nitro-safe-bottom)+1rem)]"
             data-testid="admin-quick-dropdown"
           >
             <motion.div
@@ -567,7 +567,7 @@ export function UtilitySideDrawer({
           role="dialog"
           aria-modal="true"
           aria-label="معرض القائمة والخدمات ثلاثي الأبعاد"
-          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
+          className="fixed inset-0 z-50 flex items-center justify-center nitro-safe-modal sm:p-5"
           data-testid="utility-side-drawer"
         >
           <motion.div
@@ -584,7 +584,7 @@ export function UtilitySideDrawer({
             animate={{ opacity: 1, scale: 1, y: 0, rotateX: 0 }}
             exit={{ opacity: 0, scale: 0.93, y: 16 }}
             transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-            style={{ perspective: '1200px' }}
+            style={{ WebkitPerspective: '1200px', perspective: '1200px' }}
             className="relative z-10 w-full max-w-[650px] h-[min(90dvh,780px)] rounded-[28px] bg-white/95 dark:bg-[#070A1A]/94 backdrop-blur-2xl border border-violet-300/80 dark:border-[#A855F7]/35 shadow-[0_28px_80px_-16px_rgba(15,23,42,0.22),0_0_40px_-14px_rgba(124,58,237,0.16)] dark:shadow-[0_28px_80px_-16px_rgba(0,0,0,0.95),0_0_50px_-14px_rgba(168,85,247,0.45),inset_0_1px_0_rgba(255,255,255,0.16)] flex flex-col overflow-hidden"
           >
             <div
@@ -626,7 +626,7 @@ export function UtilitySideDrawer({
 
                 <span
                   data-testid="drawer-tab-services"
-                  className="hidden min-[380px]:flex h-8 px-2.5 rounded-xl text-[10.5px] font-extrabold border items-center gap-1 bg-violet-500/12 dark:bg-[#8B5CF6]/25 border-violet-400/50 dark:border-[#C084FC]/65 text-violet-800 dark:text-white shadow-[0_0_10px_-4px_rgba(124,58,237,0.25)] dark:shadow-[0_0_14px_-4px_rgba(168,85,247,0.65)]"
+                  className="flex h-8 px-2 sm:px-2.5 rounded-xl text-[10px] sm:text-[10.5px] font-extrabold border items-center gap-1 bg-violet-500/12 dark:bg-[#8B5CF6]/25 border-violet-400/50 dark:border-[#C084FC]/65 text-violet-800 dark:text-white shadow-[0_0_10px_-4px_rgba(124,58,237,0.25)] dark:shadow-[0_0_14px_-4px_rgba(168,85,247,0.65)] whitespace-nowrap shrink-0"
                 >
                   <Sparkles className="w-3 h-3 text-violet-600 dark:text-[#C084FC]" />
                   <span>الخدمات</span>
@@ -674,7 +674,11 @@ export function UtilitySideDrawer({
                 pointerStartXRef.current = null;
                 pointerDeltaXRef.current = 0;
               }}
-              style={{ perspective: '1100px', touchAction: 'pan-y' }}
+              style={{
+                WebkitPerspective: '1100px',
+                perspective: '1100px',
+                touchAction: 'pan-y',
+              }}
               className="relative z-20 pt-3 pb-2 px-3 select-none shrink-0"
             >
               <motion.button
@@ -701,8 +705,11 @@ export function UtilitySideDrawer({
 
               <div
                 dir="ltr"
-                style={{ transformStyle: 'preserve-3d' }}
-                className="relative h-[138px] sm:h-[148px] w-full flex items-center justify-center overflow-visible"
+                style={{
+                  WebkitTransformStyle: 'preserve-3d',
+                  transformStyle: 'preserve-3d',
+                }}
+                className="relative h-[138px] sm:h-[148px] w-full flex items-center justify-center overflow-x-clip overflow-y-visible"
               >
                 {slides.map((slide, idx) => {
                   const offset = getCircularOffset(idx, safeActiveIndex, slides.length);
@@ -758,6 +765,7 @@ export function UtilitySideDrawer({
                       }}
                       style={{
                         zIndex,
+                        WebkitTransformStyle: 'preserve-3d',
                         transformStyle: 'preserve-3d',
                         borderColor: isActive ? slide.borderAccent : undefined,
                       }}

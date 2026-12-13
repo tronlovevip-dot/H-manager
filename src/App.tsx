@@ -11,6 +11,7 @@ import {
 } from './utils/themeMode';
 import { PortalPreview } from './components/PortalPreview';
 import { MandatoryUpdateGate } from './components/MandatoryUpdateGate';
+import { MobileGoogleOAuthHandoff } from './components/portal/MobileGoogleOAuthHandoff';
 
 const STORAGE_KEY = 'nitro_hotspot_studio_config_v2';
 
@@ -46,6 +47,9 @@ function loadInitialConfig(): HotspotConfig {
 export default function App() {
   const [config, setConfig] = useState<HotspotConfig>(loadInitialConfig);
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadInitialThemeMode);
+  const isAndroidGoogleOAuthHandoff =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('nitro_android_oauth') === '1';
 
   useEffect(() => {
     applyThemeMode(themeMode);
@@ -63,6 +67,10 @@ export default function App() {
     } catch {
       // Ignore storage quota errors
     }
+  }
+
+  if (isAndroidGoogleOAuthHandoff) {
+    return <MobileGoogleOAuthHandoff themeMode={themeMode} />;
   }
 
   return (

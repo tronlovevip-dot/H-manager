@@ -168,7 +168,7 @@ export function GiftBoxModal({
       aria-modal="true"
       aria-label="صندوق الهدايا"
       data-testid="nitro-gift-box-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 dark:bg-[#050311]/88 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center nitro-safe-modal bg-slate-950/65 dark:bg-[#050311]/88 backdrop-blur-md"
       onClick={(ev) => {
         if (ev.target === ev.currentTarget && !confirmDeleteGift) {
           onClose();

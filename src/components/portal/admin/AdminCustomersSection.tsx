@@ -709,7 +709,7 @@ export function AdminCustomersSection({
                       ) : (
                         <ChevronDown className="w-3.5 h-3.5" />
                       )}
-                      <span className="hidden sm:inline">التفاصيل</span>
+                      <span>التفاصيل</span>
                     </button>
 
                     <button
@@ -1001,7 +1001,7 @@ export function AdminCustomersSection({
           aria-modal="true"
           aria-labelledby="customer-vouchers-modal-title"
           data-testid="customer-vouchers-modal"
-          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center nitro-safe-modal"
         >
           <div className="w-full max-w-lg rounded-[24px] hud-glass-panel p-5 space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-start justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-white/[0.08]">

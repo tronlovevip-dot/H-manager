@@ -1,0 +1,479 @@
+package com.nitro.hotspot.web
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Build
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import androidx.core.graphics.drawable.toBitmap
+import com.nitro.hotspot.BuildConfig
+import com.nitro.hotspot.alerts.UsageAlertWorker
+import com.nitro.hotspot.data.local.SmartAlertSettingsEntity
+import com.nitro.hotspot.data.model.AppUsagePeriod
+import com.nitro.hotspot.data.model.CustomDateRange
+import com.nitro.hotspot.data.model.HapticStyle
+import com.nitro.hotspot.di.AppContainer
+import com.nitro.hotspot.utils.AndroidSystemBridge
+import java.io.ByteArrayOutputStream
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Native JavaScript bridge exposed on `window.AndroidBridge` so the single-source-of-truth
+ * Web frontend accesses real Android OS capabilities (haptics, NetworkStatsManager Wi-Fi usage,
+ * Room session/alert persistence, native external URLs, notifications, and system bar theming)
+ * without altering any Web UI or business logic.
+ */
+class NitroWebBridge(
+    private val context: Context,
+    private val container: AppContainer,
+    private val onRequestNotificationsPermission: () -> Unit,
+    private val onApplySystemBarTheme: (String) -> Unit,
+    private val onStartGoogleSignIn: (String, String) -> Boolean = { _, _ -> false },
+    private val onSyncGoogleCredential: (String, String) -> Unit = { _, _ -> }
+) {
+
+    private val appContext = context.applicationContext
+    private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val iconBase64Cache = ConcurrentHashMap<String, String>()
+
+    @JavascriptInterface
+    fun getApiBaseUrl(): String {
+        return BuildConfig.NITRO_API_BASE_URL.trim().trimEnd('/')
+    }
+
+    @JavascriptInterface
+    fun setSystemBarTheme(themeMode: String) {
+        val normalized = if (themeMode.trim().lowercase(Locale.ROOT) == "light") "light" else "dark"
+        onApplySystemBarTheme(normalized)
+    }
+
+    @JavascriptInterface
+    fun vibrate(durationMs: Long) {
+        val style = when {
+            durationMs >= 50L -> HapticStyle.ERROR
+            durationMs >= 30L -> HapticStyle.SUCCESS
+            durationMs >= 18L -> HapticStyle.MEDIUM
+            else -> HapticStyle.LIGHT
+        }
+        AndroidSystemBridge.triggerHaptic(appContext, style)
+    }
+
+    @JavascriptInterface
+    fun hapticFeedback(style: String) {
+        val mapped = when (style.trim().lowercase(Locale.ROOT)) {
+            "error" -> HapticStyle.ERROR
+            "success" -> HapticStyle.SUCCESS
+            "heavy", "medium" -> HapticStyle.MEDIUM
+            else -> HapticStyle.LIGHT
+        }
+        AndroidSystemBridge.triggerHaptic(appContext, mapped)
+    }
+
+    @JavascriptInterface
+    fun setDataSaverEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DATA_SAVER, enabled).apply()
+    }
+
+    @JavascriptInterface
+    fun setLocalVpnDataSaver(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DATA_SAVER, enabled).apply()
+    }
+
+    @JavascriptInterface
+    fun onLoginSuccess(username: String, speedValue: String) {
+        val cleanCode = username.trim()
+        val cleanSpeed = speedValue.trim()
+        AndroidSystemBridge.reportCaptivePortalValidated(appContext)
+        if (cleanCode.isNotEmpty()) {
+            bridgeScope.launch {
+                runCatching {
+                    container.usageSessionRepository.startSession(cleanCode, cleanSpeed)
+                }
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun onLogout() {
+        bridgeScope.launch {
+            runCatching {
+                container.usageSessionRepository.endActiveSession()
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun triggerHybridSync(): Boolean {
+        bridgeScope.launch {
+            runCatching {
+                container.hybridSyncRepository.runManualSync()
+            }
+        }
+        return true
+    }
+
+    @JavascriptInterface
+    fun getNetworkStatusJson(): String {
+        return runCatching {
+            JSONObject().apply {
+                put("connected", container.networkMonitorRepository.isCurrentlyConnected())
+                put("anotherVpnActive", AndroidSystemBridge.isThirdPartyVpnActive(appContext, false))
+                put("apiBaseUrl", getApiBaseUrl())
+                put("timestampMillis", System.currentTimeMillis())
+            }.toString()
+        }.getOrElse {
+            JSONObject().apply {
+                put("connected", false)
+                put("anotherVpnActive", false)
+                put("apiBaseUrl", getApiBaseUrl())
+                put("timestampMillis", System.currentTimeMillis())
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun getNativeAppInfoJson(): String {
+        return JSONObject().apply {
+            put("applicationId", BuildConfig.APPLICATION_ID)
+            put("versionName", BuildConfig.VERSION_NAME)
+            put("versionCode", BuildConfig.VERSION_CODE)
+            put("sdkInt", Build.VERSION.SDK_INT)
+            put("apiBaseUrl", getApiBaseUrl())
+        }.toString()
+    }
+
+    @JavascriptInterface
+    fun closeCaptivePortal() {
+        AndroidSystemBridge.reportCaptivePortalValidated(appContext)
+    }
+
+    @JavascriptInterface
+    fun openExternalUrl(url: String) {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return
+        val lower = trimmed.lowercase(Locale.ROOT)
+        when {
+            lower.startsWith("tel:") -> {
+                AndroidSystemBridge.openDialer(appContext, trimmed.removePrefix("tel:"))
+            }
+            lower.startsWith("http://") ||
+                lower.startsWith("https://") ||
+                lower.startsWith("sms:") ||
+                lower.startsWith("smsto:") ||
+                lower.startsWith("mailto:") -> {
+                AndroidSystemBridge.openExternalUrl(appContext, trimmed)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun getAppIntelligenceJson(
+        period: String,
+        customStartMillis: Long,
+        customEndMillis: Long
+    ): String {
+        val resolvedPeriod = mapPeriod(period)
+        val customRange = if (
+            resolvedPeriod == AppUsagePeriod.CUSTOM &&
+            customStartMillis > 0L &&
+            customEndMillis >= customStartMillis
+        ) {
+            CustomDateRange(startMillis = customStartMillis, endMillis = customEndMillis)
+        } else {
+            null
+        }
+
+        return runCatching {
+            val result = runBlocking(Dispatchers.IO) {
+                container.appDataUsageRepository.loadWifiUsageByApp(resolvedPeriod, customRange)
+            }
+
+            val appsArray = JSONArray()
+            for (item in result.items) {
+                val iconData = encodeAppIconBase64(item.packageName)
+                val obj = JSONObject().apply {
+                    put("uid", item.uid)
+                    put("packageName", item.packageName)
+                    put("appName", item.appName)
+                    put("wifiRxBytes", item.wifiRxBytes)
+                    put("wifiTxBytes", item.wifiTxBytes)
+                    put("mobileRxBytes", item.mobileRxBytes)
+                    put("mobileTxBytes", item.mobileTxBytes)
+                    put("rxBytes", item.rxBytes)
+                    put("txBytes", item.txBytes)
+                    put("totalBytes", item.totalBytes)
+                    put("previousPeriodBytes", item.previousPeriodBytes)
+                    if (item.growthPercent != null) {
+                        put("growthPercent", item.growthPercent.toDouble())
+                    } else {
+                        put("growthPercent", JSONObject.NULL)
+                    }
+                    put("percentOfTotal", item.percentOfTotal.toDouble())
+                    put("isBlocked", item.isBlocked)
+                    put("isBackgroundRestricted", item.isBackgroundRestricted)
+                    put("isSystemApp", item.isSystemApp)
+                    put("lastUpdatedMillis", item.lastUpdatedMillis)
+                    if (iconData != null) {
+                        put("iconBase64", iconData)
+                    } else {
+                        put("iconBase64", JSONObject.NULL)
+                    }
+                }
+                appsArray.put(obj)
+            }
+
+            JSONObject().apply {
+                put("supported", true)
+                put("permissionGranted", result.permissionGranted)
+                put("period", period)
+                put("periodStartMillis", customRange?.startMillis ?: 0L)
+                put("periodEndMillis", customRange?.endMillis ?: result.lastUpdatedMillis)
+                put("lastUpdatedMillis", result.lastUpdatedMillis)
+                put("isSystemEstimate", result.isSystemEstimate)
+                put("estimateNoticeAr", result.estimateNotice)
+                put("totalWifiBytes", result.totalWifiBytes)
+                put("totalMobileBytes", result.totalMobileBytes)
+                put("totalBytes", result.totalBytes)
+                put("apps", appsArray)
+                if (result.errorMessage != null) {
+                    put("errorMessage", result.errorMessage)
+                } else {
+                    put("errorMessage", JSONObject.NULL)
+                }
+            }.toString()
+        }.getOrElse { err ->
+            JSONObject().apply {
+                put("supported", true)
+                put("permissionGranted", container.appDataUsageRepository.hasUsageAccess())
+                put("period", period)
+                put("lastUpdatedMillis", System.currentTimeMillis())
+                put("totalWifiBytes", 0L)
+                put("totalMobileBytes", 0L)
+                put("totalBytes", 0L)
+                put("apps", JSONArray())
+                put("errorMessage", err.message ?: "تعذر قراءة بيانات استهلاك التطبيقات حالياً.")
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun getUsageSessionsJson(): String {
+        return runCatching {
+            val sessions = runBlocking(Dispatchers.IO) {
+                container.usageSessionRepository.getRecentSessionsWithTopApp(25)
+            }
+            val arr = JSONArray()
+            for (s in sessions) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", s.id)
+                        put("voucherCode", s.voucherCode)
+                        put("speedProfile", s.speedProfile)
+                        put("startTimeMillis", s.startTimeMillis)
+                        if (s.endTimeMillis != null) {
+                            put("endTimeMillis", s.endTimeMillis)
+                        } else {
+                            put("endTimeMillis", JSONObject.NULL)
+                        }
+                        put("totalRxBytes", s.totalRxBytes)
+                        put("totalTxBytes", s.totalTxBytes)
+                        put("wifiBytes", s.wifiBytes)
+                        put("mobileBytes", s.mobileBytes)
+                        put("isActive", s.isActive)
+                        put("topAppName", s.topAppName)
+                    }
+                )
+            }
+            arr.toString()
+        }.getOrDefault("[]")
+    }
+
+    @JavascriptInterface
+    fun getSmartAlertSettingsJson(): String {
+        return runCatching {
+            val entity = runBlocking(Dispatchers.IO) {
+                container.database.smartAlertDao().getSettings() ?: SmartAlertSettingsEntity()
+            }
+            JSONObject().apply {
+                put("enabled", entity.enabled)
+                put("thresholdMb", entity.thresholdMb)
+                put("windowMinutes", entity.windowMinutes)
+                put("sensitivity", entity.sensitivity)
+                put("quotaWarningPercent", entity.quotaWarningPercent)
+                put("timeAlertEnabled", entity.timeAlertEnabled)
+                put("timeWarningMinutes", entity.timeWarningMinutes)
+                put("soundAlertsEnabled", entity.soundAlertsEnabled)
+                put("cooldownMinutes", entity.cooldownMinutes)
+                put("foregroundMonitorEnabled", entity.foregroundMonitorEnabled)
+                put("excludedPackages", csvToJsonArray(entity.excludedPackagesCsv))
+                put("monitoredPackages", csvToJsonArray(entity.monitoredPackagesCsv))
+                put("updatedAtMillis", entity.updatedAtMillis)
+            }.toString()
+        }.getOrDefault("{}")
+    }
+
+    @JavascriptInterface
+    fun saveSmartAlertSettingsJson(json: String): Boolean {
+        return runCatching {
+            val obj = JSONObject(json)
+            val entity = SmartAlertSettingsEntity(
+                id = 1,
+                enabled = obj.optBoolean("enabled", true),
+                thresholdMb = obj.optDouble("thresholdMb", 250.0).coerceIn(10.0, 50_000.0),
+                windowMinutes = obj.optInt("windowMinutes", 15).coerceIn(1, 1440),
+                sensitivity = obj.optString("sensitivity", "medium").ifBlank { "medium" },
+                quotaWarningPercent = obj.optInt("quotaWarningPercent", 20).coerceIn(5, 80),
+                timeAlertEnabled = obj.optBoolean("timeAlertEnabled", true),
+                timeWarningMinutes = obj.optInt("timeWarningMinutes", 15).coerceIn(5, 180),
+                soundAlertsEnabled = obj.optBoolean("soundAlertsEnabled", true),
+                cooldownMinutes = obj.optInt("cooldownMinutes", 15).coerceIn(1, 240),
+                foregroundMonitorEnabled = obj.optBoolean("foregroundMonitorEnabled", false),
+                excludedPackagesCsv = jsonArrayToCsv(obj.optJSONArray("excludedPackages")),
+                monitoredPackagesCsv = jsonArrayToCsv(obj.optJSONArray("monitoredPackages")),
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            runBlocking(Dispatchers.IO) {
+                container.database.smartAlertDao().upsertSettings(entity)
+            }
+            UsageAlertWorker.schedulePeriodic(appContext, enabled = entity.enabled)
+            true
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
+    fun getSmartAlertHistoryJson(): String {
+        return runCatching {
+            val history = runBlocking(Dispatchers.IO) {
+                container.database.smartAlertDao().getHistory(50)
+            }
+            val arr = JSONArray()
+            for (item in history) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", item.id)
+                        put("packageName", item.packageName)
+                        put("appName", item.appName)
+                        put("severity", item.severity)
+                        put("title", item.title)
+                        put("message", item.message)
+                        put("deltaMb", item.deltaMb)
+                        put("rateMbPerMin", item.rateMbPerMin)
+                        put("createdAtMillis", item.createdAtMillis)
+                    }
+                )
+            }
+            arr.toString()
+        }.getOrDefault("[]")
+    }
+
+    @JavascriptInterface
+    fun getFirewallStateJson(): String {
+        return JSONObject().apply {
+            put("supported", false)
+            put("vpnPermissionGranted", false)
+            put("vpnActive", false)
+            put("anotherVpnActive", AndroidSystemBridge.isThirdPartyVpnActive(appContext, false))
+            put("blockedPackages", JSONArray())
+            put("blockedCount", 0)
+            put("lastUpdatedMillis", System.currentTimeMillis())
+            put("osBackgroundRestrictionSupported", true)
+        }.toString()
+    }
+
+    @JavascriptInterface
+    fun setPackageInternetBlocked(packageName: String, blocked: Boolean): Boolean = false
+
+    @JavascriptInterface
+    fun requestFirewallVpnPermission() = Unit
+
+    @JavascriptInterface
+    fun stopFirewallVpnService(): Boolean = false
+
+    @JavascriptInterface
+    fun openAppBackgroundDataSettings(packageName: String) {
+        AndroidSystemBridge.openAppDetailsSettings(appContext, packageName)
+    }
+
+    @JavascriptInterface
+    fun openUsageAccessSettings() {
+        AndroidSystemBridge.openUsageAccessSettings(appContext)
+    }
+
+    @JavascriptInterface
+    fun requestNotificationsPermission() {
+        onRequestNotificationsPermission()
+    }
+
+    @JavascriptInterface
+    fun startGoogleSignIn(state: String, authBaseUrl: String): Boolean {
+        return onStartGoogleSignIn(state, authBaseUrl)
+    }
+
+    @JavascriptInterface
+    fun syncGoogleCredential(idToken: String, accessToken: String) {
+        onSyncGoogleCredential(idToken, accessToken)
+    }
+
+    private fun mapPeriod(raw: String): AppUsagePeriod {
+        return when (raw.trim().lowercase(Locale.ROOT)) {
+            "session", "current_session", "current-session" -> AppUsagePeriod.CURRENT_SESSION
+            "week", "7d" -> AppUsagePeriod.WEEK
+            "month", "30d" -> AppUsagePeriod.MONTH
+            "custom" -> AppUsagePeriod.CUSTOM
+            else -> AppUsagePeriod.TODAY
+        }
+    }
+
+    private fun encodeAppIconBase64(packageName: String): String? {
+        if (packageName.isBlank() || packageName.startsWith("uid.") || packageName.startsWith("android.")) {
+            return null
+        }
+        iconBase64Cache[packageName]?.let { return it }
+        return runCatching {
+            val drawable = appContext.packageManager.getApplicationIcon(packageName)
+            val bitmap = drawable.toBitmap(width = 64, height = 64, config = Bitmap.Config.ARGB_8888)
+            val stream = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 85, stream)
+            val encoded = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+            if (iconBase64Cache.size < 120) {
+                iconBase64Cache[packageName] = encoded
+            }
+            encoded
+        }.getOrNull()
+    }
+
+    private fun csvToJsonArray(csv: String): JSONArray {
+        val arr = JSONArray()
+        csv.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .forEach { arr.put(it) }
+        return arr
+    }
+
+    private fun jsonArrayToCsv(array: JSONArray?): String {
+        if (array == null) return ""
+        val items = mutableListOf<String>()
+        for (i in 0 until array.length()) {
+            val value = array.optString(i, "").trim()
+            if (value.isNotEmpty()) items += value
+        }
+        return items.joinToString(",")
+    }
+
+    companion object {
+        const val INTERFACE_NAME = "AndroidBridge"
+        private const val PREFS_NAME = "nitro_web_bridge_prefs"
+        private const val KEY_DATA_SAVER = "data_saver_enabled"
+    }
+}

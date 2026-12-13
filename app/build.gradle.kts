@@ -21,6 +21,13 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+
+        val nitroApiBaseUrl = (project.findProperty("NITRO_API_BASE_URL") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: System.getenv("NITRO_API_BASE_URL")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "https://ais-pre-ilsszvit3shxs7qj4m26sy-301171760720.europe-west3.run.app"
+        buildConfigField("String", "NITRO_API_BASE_URL", "\"$nitroApiBaseUrl\"")
     }
 
     buildTypes {
@@ -95,6 +102,8 @@ dependencies {
     implementation(libs.guava)
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.webkit)
+    implementation(libs.androidx.browser)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

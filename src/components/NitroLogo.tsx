@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 
 export const NITRO_LOGO_IMAGE_SRC =
-  '/assets/aistudio/file_00000000eda88208a53da0b849b17b5b_5365780e.png';
+  './assets/aistudio/file_00000000eda88208a53da0b849b17b5b_5365780e.png';
 
 let cachedTransparentLogoUrl: string | null = null;
 let transparentLogoPromise: Promise<string> | null = null;

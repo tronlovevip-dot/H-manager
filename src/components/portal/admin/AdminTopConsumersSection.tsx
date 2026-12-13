@@ -415,7 +415,7 @@ export function AdminTopConsumersSection({
               data-testid="top-consumers-week-select"
               value={activeArchiveRecord.weekId}
               onChange={(e) => handleOpenWeek(e.target.value)}
-              className="flex-1 min-w-[180px] max-w-sm min-h-[36px] rounded-xl bg-white dark:bg-[#0E162B] border border-indigo-500/20 dark:border-white/15 px-3 py-1 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="flex-1 min-w-0 w-full sm:w-auto max-w-sm min-h-[36px] rounded-xl bg-white dark:bg-[#0E162B] border border-indigo-500/20 dark:border-white/15 px-3 py-1 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
             >
               <option value={currentWindow.weekId}>
                 الأسبوع الجاري ({currentWindow.startYmd} ← {currentWindow.endYmd}) · مؤقت

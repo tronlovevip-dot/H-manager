@@ -6,6 +6,7 @@ import {
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -41,6 +42,7 @@ import {
 import { validateAvatarDataString } from '../utils/profileAvatarLogic';
 import { isVerifiedMtAdmin, SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
 import { verifyOrBindTrustedAdminDevice } from './localNitroDb';
+import { AndroidBridge } from '../utils/androidBridge';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 import {
   DEVICE_REGISTRY_COLLECTION,
@@ -48,6 +50,17 @@ import {
   claimAndDeliverWelcomeGiftViaSupportChat,
   getOrCreateStableDeviceHash,
 } from './welcomePrizeAndDeviceService';
+
+export const ANDROID_GOOGLE_AUTH_EVENT = 'nitro:android-google-auth';
+
+interface AndroidGoogleAuthEventDetail {
+  ok?: boolean;
+  cancelled?: boolean;
+  error?: string;
+  state?: string;
+  idToken?: string;
+  accessToken?: string;
+}
 
 const UNIQUENESS_COLLECTION = 'uniqueness_index';
 
@@ -399,13 +412,143 @@ export function isUserProfileComplete(data: {
   );
 }
 
+function createRandomOAuthState(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+}
+
+function resolveGoogleOAuthBridgeBaseUrl(): string {
+  const nativeApiUrl =
+    typeof window !== 'undefined'
+      ? window.AndroidBridge?.getApiBaseUrl?.()?.trim().replace(/\/+$/, '') ?? ''
+      : '';
+  if (nativeApiUrl && /^https?:\/\//i.test(nativeApiUrl)) {
+    return nativeApiUrl;
+  }
+  const envUrl =
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_API_BASE_URL?.trim()
+      .replace(/\/+$/, '') ?? '';
+  if (envUrl && /^https?:\/\//i.test(envUrl)) {
+    return envUrl;
+  }
+  return '';
+}
+
+function requestGoogleTokensViaAndroidBridge(): Promise<
+  | { ok: true; idToken: string; accessToken: string }
+  | { ok: false; error: string }
+> {
+  if (typeof window === 'undefined' || !window.AndroidBridge?.startGoogleSignIn) {
+    return Promise.resolve({
+      ok: false,
+      error: 'جسر تسجيل دخول Google غير متاح على هذا الجهاز.',
+    });
+  }
+
+  const state = createRandomOAuthState();
+  const baseUrl = resolveGoogleOAuthBridgeBaseUrl();
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      window.removeEventListener(ANDROID_GOOGLE_AUTH_EVENT, onAuthEvent);
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    const finish = (
+      result:
+        | { ok: true; idToken: string; accessToken: string }
+        | { ok: false; error: string }
+    ) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(result);
+    };
+
+    const onAuthEvent = (event: Event) => {
+      const detail = (event as CustomEvent<AndroidGoogleAuthEventDetail>)?.detail;
+      if (!detail) return;
+      if (detail.state && detail.state !== state) return;
+
+      if (detail.cancelled) {
+        finish({ ok: false, error: 'تم إلغاء تسجيل الدخول عبر Google.' });
+        return;
+      }
+      if (!detail.ok || (!detail.idToken && !detail.accessToken)) {
+        finish({
+          ok: false,
+          error: detail.error || 'تعذر إتمام تسجيل الدخول عبر Google على أندرويد.',
+        });
+        return;
+      }
+      finish({
+        ok: true,
+        idToken: String(detail.idToken ?? ''),
+        accessToken: String(detail.accessToken ?? ''),
+      });
+    };
+
+    window.addEventListener(ANDROID_GOOGLE_AUTH_EVENT, onAuthEvent);
+    timeoutId = setTimeout(() => {
+      finish({
+        ok: false,
+        error: 'انتهت مهلة انتظار تسجيل الدخول عبر Google. حاول مرة أخرى.',
+      });
+    }, 180_000);
+
+    const launched = AndroidBridge.startGoogleSignIn(state, baseUrl);
+    if (!launched) {
+      finish({
+        ok: false,
+        error: 'تعذر فتح متصفح تسجيل الدخول الآمن لتوثيق حساب Google.',
+      });
+    }
+  });
+}
+
 export async function loginWithGooglePopup(): Promise<
   { ok: true; needsProfileCompletion: boolean } | { ok: false; error: string }
 > {
   try {
-    const provider = new GoogleAuthProvider();
-    const res = await signInWithPopup(auth, provider);
-    const user = res.user;
+    let user: FirebaseUser;
+
+    if (
+      AndroidBridge.hasNativeInterface() &&
+      typeof window !== 'undefined' &&
+      Boolean(window.AndroidBridge?.startGoogleSignIn)
+    ) {
+      const bridgeResult = await requestGoogleTokensViaAndroidBridge();
+      if (!bridgeResult.ok) {
+        return { ok: false, error: bridgeResult.error };
+      }
+      const credential = GoogleAuthProvider.credential(
+        bridgeResult.idToken || null,
+        bridgeResult.accessToken || null
+      );
+      const res = await signInWithCredential(auth, credential);
+      user = res.user;
+      AndroidBridge.syncGoogleCredential(
+        bridgeResult.idToken,
+        bridgeResult.accessToken
+      );
+    } else {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const res = await signInWithPopup(auth, provider);
+      user = res.user;
+    }
+
     const existing = await getDoc(doc(db, 'users', user.uid));
     if (!existing.exists()) {
       return { ok: true, needsProfileCompletion: true };

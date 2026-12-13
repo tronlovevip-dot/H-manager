@@ -381,6 +381,7 @@ export function useHotspotSessionDomain({
 
   function handleVoucherLogout() {
     void logoutFromMikrotikGateway(config.loginEndpoint);
+    AndroidBridge.notifyLogout();
     setSession((prev) => createClearedVoucherSession(prev));
     setActiveCardVoucherHash('');
     setTriggeredAlertKeys([]);
@@ -683,11 +684,9 @@ export function useHotspotSessionDomain({
   function handleQrVoucherDetected(voucherCode: string) {
     setCardInput(voucherCode);
     setCardTouched(true);
-    setPopup({
-      open: true,
-      message: `تم مسح الكرت (${voucherCode}) بنجاح — اضغط لتسجيل الدخول`,
-      isError: false,
-    });
+    setPopup((prev) =>
+      prev.open ? { open: false, message: '', isError: false } : prev
+    );
   }
 
   async function handleRefreshUsageAnalytics() {

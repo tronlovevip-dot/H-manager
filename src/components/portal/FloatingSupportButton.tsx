@@ -12,7 +12,25 @@ import {
   getDefaultFloatingSupportPosition,
   isDragMovementBeyondThreshold,
   type FloatingPosition,
+  type SafeAreaInsets,
 } from '../../utils/floatingSupportLogic';
+
+function readSafeAreaInsets(): SafeAreaInsets {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return {};
+  }
+  const style = window.getComputedStyle(document.documentElement);
+  const parsePx = (prop: string) => {
+    const val = parseFloat(style.getPropertyValue(prop));
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  };
+  return {
+    top: parsePx('--android-safe-top'),
+    bottom: parsePx('--android-safe-bottom'),
+    left: parsePx('--android-safe-left'),
+    right: parsePx('--android-safe-right'),
+  };
+}
 
 const STORAGE_KEY = 'nitro_floating_support_pos_v1';
 
@@ -40,7 +58,9 @@ function loadSavedPosition(): FloatingPosition {
           return clampFloatingSupportPosition(
             { x: parsed.x, y: parsed.y },
             w,
-            h
+            h,
+            FLOATING_SUPPORT_BUTTON_SIZE,
+            readSafeAreaInsets()
           );
         }
       }
@@ -48,7 +68,13 @@ function loadSavedPosition(): FloatingPosition {
       // Ignore corrupt storage
     }
   }
-  return getDefaultFloatingSupportPosition(w, h);
+  return clampFloatingSupportPosition(
+    getDefaultFloatingSupportPosition(w, h),
+    w,
+    h,
+    FLOATING_SUPPORT_BUTTON_SIZE,
+    readSafeAreaInsets()
+  );
 }
 
 function savePosition(pos: FloatingPosition): void {
@@ -81,19 +107,25 @@ export function FloatingSupportButton({
   const suppressNextClickRef = useRef(false);
 
   useEffect(() => {
-    const handleResize = () => {
+    const handleClamp = () => {
       setPosition((prev) => {
         const next = clampFloatingSupportPosition(
           prev,
           window.innerWidth,
-          window.innerHeight
+          window.innerHeight,
+          FLOATING_SUPPORT_BUTTON_SIZE,
+          readSafeAreaInsets()
         );
         savePosition(next);
         return next;
       });
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener('resize', handleClamp);
+    window.addEventListener('nitro:safe-area-change', handleClamp);
+    return () => {
+      window.removeEventListener('resize', handleClamp);
+      window.removeEventListener('nitro:safe-area-change', handleClamp);
+    };
   }, []);
 
   function handlePointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
@@ -141,7 +173,9 @@ export function FloatingSupportButton({
         y: drag.originY + dy,
       },
       window.innerWidth,
-      window.innerHeight
+      window.innerHeight,
+      FLOATING_SUPPORT_BUTTON_SIZE,
+      readSafeAreaInsets()
     );
     setPosition(clamped);
   }
@@ -171,7 +205,9 @@ export function FloatingSupportButton({
           y: drag.originY + dy,
         },
         window.innerWidth,
-        window.innerHeight
+        window.innerHeight,
+        FLOATING_SUPPORT_BUTTON_SIZE,
+        readSafeAreaInsets()
       );
       setPosition(finalPos);
       savePosition(finalPos);
@@ -202,6 +238,7 @@ export function FloatingSupportButton({
       style={{
         width: `${FLOATING_SUPPORT_BUTTON_SIZE}px`,
         height: `${FLOATING_SUPPORT_BUTTON_SIZE}px`,
+        WebkitTransform: `translate3d(${position.x}px, ${position.y}px, 0)`,
         transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
         touchAction: 'none',
       }}
