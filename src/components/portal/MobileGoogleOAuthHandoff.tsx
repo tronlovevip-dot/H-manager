@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  getRedirectResult,
+  signInWithPopup,
+  signInWithRedirect,
+} from 'firebase/auth';
 import { AlertCircle, CheckCircle2, Loader2, LogIn, ShieldCheck } from 'lucide-react';
 import { auth } from '../../services/firebaseClient';
 import type { ThemeMode } from '../../utils/themeMode';
@@ -9,10 +14,31 @@ interface MobileGoogleOAuthHandoffProps {
 }
 
 const ANDROID_AUTH_CALLBACK_BASE = 'nitrohotspot://auth-callback';
+const OAUTH_STATE_STORAGE_KEY = 'nitro_android_oauth_state_v1';
 
 function readOAuthSearchParam(name: string): string {
   if (typeof window === 'undefined') return '';
   return new URLSearchParams(window.location.search).get(name)?.trim() || '';
+}
+
+function resolveInitialOAuthState(): string {
+  const fromQuery = readOAuthSearchParam('state');
+  if (fromQuery) {
+    try {
+      window.sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, fromQuery);
+    } catch {
+      // Ignore storage restrictions
+    }
+    return fromQuery;
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      return window.sessionStorage.getItem(OAUTH_STATE_STORAGE_KEY)?.trim() || '';
+    } catch {
+      return '';
+    }
+  }
+  return '';
 }
 
 function buildCallbackUrl(params: Record<string, string>): string {
@@ -28,7 +54,7 @@ function buildCallbackUrl(params: Record<string, string>): string {
 export function MobileGoogleOAuthHandoff({
   themeMode = 'dark',
 }: MobileGoogleOAuthHandoffProps) {
-  const [state] = useState<string>(() => readOAuthSearchParam('state'));
+  const [state] = useState<string>(resolveInitialOAuthState);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [callbackHref, setCallbackHref] = useState<string | null>(null);
@@ -37,8 +63,52 @@ export function MobileGoogleOAuthHandoff({
 
   useEffect(() => {
     if (!callbackHref) return;
+    try {
+      window.sessionStorage.removeItem(OAUTH_STATE_STORAGE_KEY);
+    } catch {
+      // Ignore storage cleanup error
+    }
     window.location.replace(callbackHref);
   }, [callbackHref]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const redirectResult = await getRedirectResult(auth);
+        if (!active || !redirectResult) return;
+        const credential = GoogleAuthProvider.credentialFromResult(redirectResult);
+        const idToken = credential?.idToken ?? '';
+        const accessToken = credential?.accessToken ?? '';
+        if (!idToken && !accessToken) {
+          setError('تعذر استلام رمز المصادقة من Google. يرجى المحاولة مرة أخرى.');
+          setLoading(false);
+          return;
+        }
+        setCallbackHref(
+          buildCallbackUrl({
+            state,
+            id_token: idToken,
+            access_token: accessToken,
+          })
+        );
+      } catch (err: unknown) {
+        if (!active) return;
+        const code = (err as { code?: string })?.code ?? '';
+        if (code && code !== 'auth/no-auth-event') {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'تعذر إتمام تسجيل الدخول عبر Google حالياً.'
+          );
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [state]);
 
   async function handleStartGooglePopup() {
     setError(null);
@@ -65,14 +135,30 @@ export function MobileGoogleOAuthHandoff({
       setCallbackHref(nextUrl);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          if (state) {
+            window.sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, state);
+          }
+          const redirectProvider = new GoogleAuthProvider();
+          redirectProvider.setCustomParameters({ prompt: 'select_account' });
+          await signInWithRedirect(auth, redirectProvider);
+          return;
+        } catch {
+          setError('قام المتصفح بحظر النافذة المنبثقة. اضغط على الزر مجدداً للسماح بها.');
+        }
+      } else if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
         setError('تم إغلاق نافذة تسجيل الدخول قبل إتمام التحقق.');
       } else if (code === 'auth/unauthorized-domain') {
         setError(
           'النطاق الحالي غير مضاف في Authorized Domains ضمن إعدادات Firebase Auth. أضف النطاق ثم أعد المحاولة.'
         );
-      } else if (code === 'auth/popup-blocked') {
-        setError('قام المتصفح بحظر النافذة المنبثقة. اضغط على الزر مجدداً للسماح بها.');
       } else {
         setError(
           err instanceof Error

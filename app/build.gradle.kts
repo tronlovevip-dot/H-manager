@@ -22,12 +22,23 @@ android {
             useSupportLibrary = true
         }
 
-        val nitroApiBaseUrl = (project.findProperty("NITRO_API_BASE_URL") as? String)
+        val defaultPublicAppUrl = "https://nitronet.tronlovevip.workers.dev"
+        val rawApiBaseUrl = (project.findProperty("NITRO_API_BASE_URL") as? String)
             ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: System.getenv("NITRO_API_BASE_URL")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: "https://ais-pre-ilsszvit3shxs7qj4m26sy-301171760720.europe-west3.run.app"
-        buildConfigField("String", "NITRO_API_BASE_URL", "\"$nitroApiBaseUrl\"")
+            ?.takeIf { it.isNotEmpty() && !it.contains(".run.app", ignoreCase = true) }
+            ?: System.getenv("NITRO_API_BASE_URL")?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.contains(".run.app", ignoreCase = true) }
+            ?: defaultPublicAppUrl
+        val rawPublicAppUrl = (project.findProperty("NITRO_PUBLIC_APP_URL") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.contains(".run.app", ignoreCase = true) }
+            ?: System.getenv("VITE_PUBLIC_APP_URL")?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.contains(".run.app", ignoreCase = true) }
+            ?: System.getenv("NITRO_PUBLIC_APP_URL")?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.contains(".run.app", ignoreCase = true) }
+            ?: rawApiBaseUrl
+        buildConfigField("String", "NITRO_API_BASE_URL", "\"$rawApiBaseUrl\"")
+        buildConfigField("String", "NITRO_PUBLIC_APP_URL", "\"$rawPublicAppUrl\"")
     }
 
     buildTypes {

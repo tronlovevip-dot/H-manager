@@ -30,7 +30,9 @@ import { AndroidBridge } from '../../utils/androidBridge';
 import { getSyncLifecycleMeta } from '../../utils/hybridSyncLogic';
 import { countVisibleCustomerGifts } from '../../utils/nitroGiftBoxLogic';
 import {
+  buildPasswordResetSuccessMessage,
   normalizeYemenMobile,
+  validateEmail,
   validateYemenMobile,
 } from '../../utils/nitroFeaturesLogic';
 import {
@@ -228,18 +230,27 @@ export function ProfileAuthView({
 
   async function handleForgotSubmit(e: FormEvent) {
     e.preventDefault();
+    const trimmedEmail = email.trim();
+    const emailCheck = validateEmail(trimmedEmail);
+    if (!emailCheck.valid) {
+      setFeedback({
+        type: 'error',
+        text: emailCheck.error ?? 'صيغة البريد الإلكتروني غير صحيحة',
+      });
+      return;
+    }
     setBusy(true);
     setFeedback(null);
     try {
-      await onSendPasswordReset(email);
+      await onSendPasswordReset(trimmedEmail);
       setFeedback({
         type: 'success',
-        text: 'تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني.',
+        text: buildPasswordResetSuccessMessage(trimmedEmail),
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر إرسال رابط الاستعادة',
+        text: err instanceof Error ? err.message : 'تعذر إرسال رابط استعادة كلمة المرور',
       });
     } finally {
       setBusy(false);
@@ -1013,6 +1024,10 @@ export function ProfileAuthView({
                 <KeyRound className="w-4 h-4" />
                 <span>{busy ? 'جاري الإرسال...' : 'إرسال رابط استعادة كلمة المرور'}</span>
               </button>
+
+              <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+                سيتم إرسال رابط إعادة التعيين مباشرة إلى بريدك الإلكتروني عبر Firebase؛ تأكد من فحص مجلد الرسائل غير المرغوب فيها (Spam / Junk) إذا لم يظهر في صندوق الوارد.
+              </p>
             </form>
           )}
 

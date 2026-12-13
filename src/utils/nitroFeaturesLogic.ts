@@ -439,4 +439,47 @@ export function computeBlockedAppsSummary(
   };
 }
 
+export function mapPasswordResetFirebaseErrorToArabic(err: unknown): string {
+  const rawCode =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '').trim()
+      : '';
+  const code = rawCode.toLowerCase();
 
+  if (code === 'auth/user-not-found') {
+    return 'هذا البريد الإلكتروني غير مسجل لدينا';
+  }
+  if (code === 'auth/invalid-email' || code === 'auth/missing-email') {
+    return 'صيغة البريد الإلكتروني غير صحيحة';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'تم إرسال محاولات كثيرة، يرجى الانتظار قليلاً';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'تعذر الاتصال بالإنترنت لإرسال الرابط';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'تم تعطيل هذا الحساب، يرجى التواصل مع الدعم الفني';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'خدمة استعادة كلمة المرور عبر البريد غير مفعّلة في إعدادات Firebase';
+  }
+  if (
+    code === 'auth/unauthorized-continue-uri' ||
+    code === 'auth/invalid-continue-uri'
+  ) {
+    return 'رابط إعادة التوجيه غير مصرح به في إعدادات Firebase';
+  }
+  if (rawCode) {
+    return `تعذر إرسال رابط إعادة تعيين كلمة المرور (${rawCode})`;
+  }
+  if (err instanceof Error && err.message.trim()) {
+    return err.message.trim();
+  }
+  return 'تعذر إرسال رابط إعادة تعيين كلمة المرور، يرجى المحاولة لاحقاً';
+}
+
+export function buildPasswordResetSuccessMessage(email: string): string {
+  const cleanEmail = email.trim();
+  return `تم إرسال رابط إعادة تعيين كلمة المرور إلى (${cleanEmail}). إذا لم تجد الرسالة في صندوق الوارد خلال دقيقة، يرجى فحص مجلد الرسائل غير المرغوب فيها (Spam / Junk).`;
+}

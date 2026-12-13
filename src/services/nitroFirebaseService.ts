@@ -34,6 +34,7 @@ import type {
   UserProfile,
 } from '../types/nitroFeatures';
 import {
+  mapPasswordResetFirebaseErrorToArabic,
   validateEmail,
   validateFullName,
   validatePassword,
@@ -421,22 +422,54 @@ function createRandomOAuthState(): string {
   return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
 }
 
-function resolveGoogleOAuthBridgeBaseUrl(): string {
+export const PERMANENT_CLOUDFLARE_APP_URL =
+  'https://nitronet.tronlovevip.workers.dev';
+
+function isValidPublicOAuthOrigin(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (!/^https:\/\//i.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === 'appassets.androidplatform.net' ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.endsWith('.run.app')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveGoogleOAuthBridgeBaseUrl(): string {
+  const env =
+    (import.meta as unknown as { env?: Record<string, string | undefined> })
+      .env ?? {};
+
+  const publicAppUrl = env.VITE_PUBLIC_APP_URL?.trim().replace(/\/+$/, '') ?? '';
+  if (publicAppUrl && isValidPublicOAuthOrigin(publicAppUrl)) {
+    return publicAppUrl;
+  }
+
   const nativeApiUrl =
     typeof window !== 'undefined'
       ? window.AndroidBridge?.getApiBaseUrl?.()?.trim().replace(/\/+$/, '') ?? ''
       : '';
-  if (nativeApiUrl && /^https?:\/\//i.test(nativeApiUrl)) {
+  if (nativeApiUrl && isValidPublicOAuthOrigin(nativeApiUrl)) {
     return nativeApiUrl;
   }
-  const envUrl =
-    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-      ?.VITE_API_BASE_URL?.trim()
-      .replace(/\/+$/, '') ?? '';
-  if (envUrl && /^https?:\/\//i.test(envUrl)) {
-    return envUrl;
+
+  const envApiUrl = env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') ?? '';
+  if (envApiUrl && isValidPublicOAuthOrigin(envApiUrl)) {
+    return envApiUrl;
   }
-  return '';
+
+  return PERMANENT_CLOUDFLARE_APP_URL;
 }
 
 function requestGoogleTokensViaAndroidBridge(): Promise<
@@ -773,15 +806,22 @@ export async function checkCurrentEmailVerification(): Promise<boolean> {
 export async function resendCurrentVerificationEmail(): Promise<void> {
   const user = auth.currentUser;
   if (!user) throw new Error('لا يوجد مستخدم مسجل حالياً');
+  auth.languageCode = 'ar';
   await sendEmailVerification(user);
 }
 
 export async function sendPasswordReset(emailRaw: string): Promise<void> {
-  const emailCheck = validateEmail(emailRaw);
+  const trimmedEmail = emailRaw.trim();
+  const emailCheck = validateEmail(trimmedEmail);
   if (!emailCheck.valid) {
-    throw new Error(emailCheck.error ?? 'صيغة البريد غير صحيحة');
+    throw new Error(emailCheck.error ?? 'صيغة البريد الإلكتروني غير صحيحة');
   }
-  await sendPasswordResetEmail(auth, emailCheck.normalized);
+  auth.languageCode = 'ar';
+  try {
+    await sendPasswordResetEmail(auth, trimmedEmail);
+  } catch (err: unknown) {
+    throw new Error(mapPasswordResetFirebaseErrorToArabic(err));
+  }
 }
 
 export async function logoutAccount(): Promise<void> {

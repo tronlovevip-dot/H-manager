@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import appletConfig from '../../firebase-applet-config.json';
 import { resolveFirebaseConfigFromSources } from './firebaseConfigResolver';
+import {
+  buildPasswordResetSuccessMessage,
+  mapPasswordResetFirebaseErrorToArabic,
+} from '../utils/nitroFeaturesLogic';
 
 const ROOT = process.cwd();
 
@@ -163,6 +167,19 @@ test('Web & Android wire Firebase offline persistence, network permissions, Cook
   );
   assert.ok(handoffTsx.includes('nitrohotspot://auth-callback'));
   assert.ok(handoffTsx.includes('GoogleAuthProvider.credentialFromResult'));
+  assert.ok(handoffTsx.includes('signInWithRedirect'));
+
+  const buildGradleKts = fs.readFileSync(
+    path.join(ROOT, 'app/build.gradle.kts'),
+    'utf8'
+  );
+  assert.ok(buildGradleKts.includes('https://nitronet.tronlovevip.workers.dev'));
+  assert.ok(!buildGradleKts.includes('ais-pre-'));
+  assert.ok(mainActivityKt.includes('https://nitronet.tronlovevip.workers.dev'));
+  assert.ok(mainActivityKt.includes('host.endsWith(".run.app")'));
+  assert.ok(nitroFirebaseServiceTs.includes('https://nitronet.tronlovevip.workers.dev'));
+  assert.ok(nitroFirebaseServiceTs.includes('VITE_PUBLIC_APP_URL'));
+  assert.ok(nitroFirebaseServiceTs.includes("host.endsWith('.run.app')"));
 });
 
 test('End-to-end dist/ and app/src/main/assets/ share identical relative-path Web bundle & compiled Firebase config', () => {
@@ -214,5 +231,63 @@ test('End-to-end dist/ and app/src/main/assets/ share identical relative-path We
   assert.ok(combinedBundleJs.includes(appletConfig.appId));
   assert.ok(combinedBundleJs.includes(appletConfig.firestoreDatabaseId));
   assert.ok(combinedBundleJs.includes(appletConfig.storageBucket));
+});
+
+test('Forgot Password uses real Firebase sendPasswordResetEmail with Arabic languageCode, honest error codes, and Spam/Junk guidance', () => {
+  assert.equal(
+    mapPasswordResetFirebaseErrorToArabic({ code: 'auth/user-not-found' }),
+    'هذا البريد الإلكتروني غير مسجل لدينا'
+  );
+  assert.equal(
+    mapPasswordResetFirebaseErrorToArabic({ code: 'auth/invalid-email' }),
+    'صيغة البريد الإلكتروني غير صحيحة'
+  );
+  assert.equal(
+    mapPasswordResetFirebaseErrorToArabic({ code: 'auth/too-many-requests' }),
+    'تم إرسال محاولات كثيرة، يرجى الانتظار قليلاً'
+  );
+  assert.equal(
+    mapPasswordResetFirebaseErrorToArabic({ code: 'auth/network-request-failed' }),
+    'تعذر الاتصال بالإنترنت لإرسال الرابط'
+  );
+  assert.ok(
+    mapPasswordResetFirebaseErrorToArabic({ code: 'auth/internal-error' }).includes(
+      'auth/internal-error'
+    )
+  );
+
+  const successMsg = buildPasswordResetSuccessMessage('user@example.com');
+  assert.ok(successMsg.includes('user@example.com'));
+  assert.ok(successMsg.includes('Spam / Junk'));
+
+  const firebaseClientTs = fs.readFileSync(
+    path.join(ROOT, 'src/services/firebaseClient.ts'),
+    'utf8'
+  );
+  assert.ok(firebaseClientTs.includes("instance.languageCode = 'ar'"));
+
+  const nitroFirebaseServiceTs = fs.readFileSync(
+    path.join(ROOT, 'src/services/nitroFirebaseService.ts'),
+    'utf8'
+  );
+  assert.ok(nitroFirebaseServiceTs.includes("auth.languageCode = 'ar'"));
+  assert.ok(nitroFirebaseServiceTs.includes('sendPasswordResetEmail(auth, trimmedEmail)'));
+  assert.ok(nitroFirebaseServiceTs.includes('mapPasswordResetFirebaseErrorToArabic'));
+
+  const profileAuthTsx = fs.readFileSync(
+    path.join(ROOT, 'src/components/portal/ProfileAuthView.tsx'),
+    'utf8'
+  );
+  assert.ok(profileAuthTsx.includes('buildPasswordResetSuccessMessage'));
+  assert.ok(profileAuthTsx.includes('Spam / Junk'));
+
+  const authRepoKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/data/repository/AuthRepository.kt'),
+    'utf8'
+  );
+  assert.ok(authRepoKt.includes('firebaseAuth.setLanguageCode("ar")'));
+  assert.ok(authRepoKt.includes('firebaseAuth.sendPasswordResetEmail(trimmedEmail)'));
+  assert.ok(authRepoKt.includes('mapPasswordResetExceptionToArabic'));
+  assert.ok(authRepoKt.includes('Spam / Junk'));
 });
 

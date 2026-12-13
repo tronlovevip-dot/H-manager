@@ -50,15 +50,43 @@ export interface NativeAndroidBridge {
   syncGoogleCredential?: (idToken: string, accessToken: string) => void;
 }
 
+export interface NativeMikrotikResponse {
+  ok: boolean;
+  wifiConnected: boolean;
+  statusCode: number;
+  body: string;
+  finalUrl?: string;
+  redirectedExternal?: boolean;
+  errorCode?: string;
+  errorMessage?: string;
+  requestId?: string;
+}
+
+export interface NativeMikrotikBridge {
+  isWifiConnected?: () => boolean;
+  login?: (
+    loginUrl: string,
+    username: string,
+    password: string,
+    domain: string,
+    timeoutMs: number
+  ) => string;
+  status?: (statusUrl: string, timeoutMs: number) => string;
+  logout?: (logoutUrl: string, timeoutMs: number) => string;
+  executeAsync?: (requestId: string, action: string, payloadJson: string) => void;
+}
+
 declare global {
   interface Window {
     AndroidBridge?: NativeAndroidBridge;
+    MikrotikBridge?: NativeMikrotikBridge;
     Capacitor?: {
       isNativePlatform?: () => boolean;
       Plugins?: {
         Haptics?: {
           impact?: (opts: { style: string }) => void;
         };
+        MikrotikBridge?: NativeMikrotikBridge;
       };
     };
   }

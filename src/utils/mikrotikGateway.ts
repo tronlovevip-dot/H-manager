@@ -1,4 +1,11 @@
 import { toArabicError } from './hotspotLogic';
+import {
+  hasNativeMikrotikBridge,
+  MSG_CONNECT_WIFI_FIRST,
+  nativeMikrotikLogin,
+  nativeMikrotikLogout,
+  nativeMikrotikStatus,
+} from './mikrotikBridge';
 
 export const DEFAULT_HOTSPOT_GATEWAY_HOST = '10.0.0.1';
 export const DEFAULT_HOTSPOT_BASE_URL = `http://${DEFAULT_HOTSPOT_GATEWAY_HOST}`;
@@ -151,6 +158,61 @@ export async function authenticateWithMikrotikGateway(params: {
   timeoutMs?: number;
 }): Promise<GatewayAuthResult> {
   const urls = resolveHotspotGatewayUrls(params.loginEndpoint);
+
+  if (hasNativeMikrotikBridge()) {
+    const nativeRes = await nativeMikrotikLogin({
+      loginUrl: urls.loginUrl,
+      username: params.username,
+      password: params.password,
+      domain: params.speedValue,
+      timeoutMs: params.timeoutMs ?? 6000,
+    });
+
+    if (nativeRes) {
+      if (!nativeRes.wifiConnected || nativeRes.errorCode === 'NO_WIFI') {
+        return {
+          ok: false,
+          liveRouterConnected: false,
+          rejectedByRouter: false,
+          errorMessage: MSG_CONNECT_WIFI_FIRST,
+        };
+      }
+
+      const routerErr = extractMikrotikRouterError(nativeRes.body);
+      if (routerErr) {
+        return {
+          ok: false,
+          liveRouterConnected: true,
+          rejectedByRouter: true,
+          errorMessage: routerErr,
+        };
+      }
+
+      if (nativeRes.ok || nativeRes.redirectedExternal) {
+        return { ok: true, liveRouterConnected: true };
+      }
+
+      if (nativeRes.statusCode >= 400) {
+        return {
+          ok: false,
+          liveRouterConnected: true,
+          rejectedByRouter: true,
+          errorMessage:
+            'رفضت بوابة الهوتسبوت (10.0.0.1) إتمام تسجيل الدخول. تأكد من صلاحية الكرت.',
+        };
+      }
+
+      return {
+        ok: false,
+        liveRouterConnected: false,
+        rejectedByRouter: false,
+        errorMessage:
+          nativeRes.errorMessage ||
+          `تعذر الوصول إلى بوابة الشبكة (${urls.host}) عبر الواي فاي. تأكد من اتصالك بشبكة نيترو.`,
+      };
+    }
+  }
+
   if (!canAttemptGatewayHttpFetch(urls.loginUrl)) {
     return {
       ok: false,
@@ -220,6 +282,13 @@ export async function authenticateWithMikrotikGateway(params: {
 
 export async function logoutFromMikrotikGateway(loginEndpoint?: string): Promise<boolean> {
   const urls = resolveHotspotGatewayUrls(loginEndpoint);
+  if (hasNativeMikrotikBridge()) {
+    const nativeRes = await nativeMikrotikLogout(urls.logoutUrl);
+    if (nativeRes !== null) {
+      return Boolean(nativeRes.ok);
+    }
+  }
+
   if (!canAttemptGatewayHttpFetch(urls.logoutUrl)) {
     return false;
   }
@@ -244,6 +313,23 @@ export async function pollMikrotikGatewayStatus(
   loginEndpoint?: string
 ): Promise<MikrotikStatusSnapshot | null> {
   const urls = resolveHotspotGatewayUrls(loginEndpoint);
+  if (hasNativeMikrotikBridge()) {
+    const nativeRes = await nativeMikrotikStatus(`${urls.statusApiUrl}?t=${Date.now()}`);
+    if (nativeRes !== null) {
+      if (nativeRes.ok) {
+        const parsed = parseMikrotikApiStatusPayload(nativeRes.body);
+        if (parsed) return parsed;
+      }
+      if (nativeRes.wifiConnected && nativeRes.statusCode === 404) {
+        const fallbackRes = await nativeMikrotikStatus(`${urls.baseUrl}/status?t=${Date.now()}`);
+        if (fallbackRes?.ok) {
+          return parseMikrotikApiStatusPayload(fallbackRes.body);
+        }
+      }
+      return null;
+    }
+  }
+
   if (!canAttemptGatewayHttpFetch(urls.statusApiUrl)) {
     return null;
   }

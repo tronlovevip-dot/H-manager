@@ -8,6 +8,7 @@ import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -111,6 +112,7 @@ class AuthRepository(
     }
 
     init {
+        firebaseAuth.setLanguageCode("ar")
         firebaseAuth.addAuthStateListener(authStateListener)
         onFirebaseAuthChanged(firebaseAuth.currentUser)
     }
@@ -853,7 +855,8 @@ class AuthRepository(
     }
 
     suspend fun sendPasswordResetEmail(emailRaw: String): AuthActionResult {
-        val emailCheck = AuthValidator.validateEmail(emailRaw)
+        val trimmedEmail = emailRaw.trim()
+        val emailCheck = AuthValidator.validateEmail(trimmedEmail)
         if (!emailCheck.valid) {
             return AuthActionResult.Failure(
                 message = emailCheck.error.orEmpty(),
@@ -862,13 +865,14 @@ class AuthRepository(
         }
 
         return try {
-            firebaseAuth.sendPasswordResetEmail(emailCheck.normalized).await()
+            firebaseAuth.setLanguageCode("ar")
+            firebaseAuth.sendPasswordResetEmail(trimmedEmail).await()
             AuthActionResult.Success(
-                "تم إرسال رابط إعادة تعيين كلمة المرور إلى ${emailCheck.normalized}"
+                "تم إرسال رابط إعادة تعيين كلمة المرور إلى ($trimmedEmail). إذا لم تجد الرسالة في صندوق الوارد خلال دقيقة، يرجى فحص مجلد الرسائل غير المرغوب فيها (Spam / Junk)."
             )
         } catch (e: Exception) {
             AuthActionResult.Failure(
-                message = mapAuthExceptionToArabic(e),
+                message = mapPasswordResetExceptionToArabic(e),
                 field = AuthErrorField.EMAIL
             )
         }
@@ -1120,6 +1124,36 @@ class AuthRepository(
             updatedAtMillis = updatedTs?.toDate()?.time ?: 0L,
             deviceHash = snapshot.getString("device_hash").orEmpty()
         )
+    }
+
+    private fun mapPasswordResetExceptionToArabic(error: Exception): String {
+        if (error is FirebaseAuthException) {
+            when (error.errorCode) {
+                "ERROR_USER_NOT_FOUND" ->
+                    return "هذا البريد الإلكتروني غير مسجل لدينا"
+                "ERROR_INVALID_EMAIL", "ERROR_MISSING_EMAIL" ->
+                    return "صيغة البريد الإلكتروني غير صحيحة"
+                "ERROR_TOO_MANY_REQUESTS" ->
+                    return "تم إرسال محاولات كثيرة، يرجى الانتظار قليلاً"
+                "ERROR_USER_DISABLED" ->
+                    return "تم تعطيل هذا الحساب، يرجى التواصل مع الدعم الفني"
+                "ERROR_OPERATION_NOT_ALLOWED" ->
+                    return "خدمة استعادة كلمة المرور عبر البريد غير مفعّلة في إعدادات Firebase"
+            }
+        }
+        return when (error) {
+            is FirebaseAuthInvalidUserException ->
+                "هذا البريد الإلكتروني غير مسجل لدينا"
+            is FirebaseAuthInvalidCredentialsException ->
+                "صيغة البريد الإلكتروني غير صحيحة"
+            is FirebaseTooManyRequestsException ->
+                "تم إرسال محاولات كثيرة، يرجى الانتظار قليلاً"
+            is FirebaseNetworkException ->
+                "تعذر الاتصال بالإنترنت لإرسال الرابط"
+            else -> error.localizedMessage?.takeIf { it.isNotBlank() }
+                ?.let { "تعذر إرسال رابط استعادة كلمة المرور: $it" }
+                ?: "تعذر إرسال رابط استعادة كلمة المرور، يرجى المحاولة لاحقاً"
+        }
     }
 
     private fun mapAuthExceptionToArabic(error: Exception): String {

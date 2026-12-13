@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var appContainer: AppContainer
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
+    private lateinit var mikrotikBridgePlugin: MikrotikBridgePlugin
     @Volatile
     private var isWebLoaded: Boolean = false
 
@@ -165,6 +166,11 @@ class MainActivity : ComponentActivity() {
             }
         )
         webView.addJavascriptInterface(nativeBridge, NitroWebBridge.INTERFACE_NAME)
+        mikrotikBridgePlugin = MikrotikBridgePlugin(
+            context = this,
+            webViewProvider = { if (::webView.isInitialized) webView else null }
+        )
+        webView.addJavascriptInterface(mikrotikBridgePlugin, MikrotikBridgePlugin.INTERFACE_NAME)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
@@ -425,15 +431,32 @@ class MainActivity : ComponentActivity() {
             host.endsWith(".googleapis.com")
     }
 
+    private fun isAllowedPublicOAuthOrigin(url: String): Boolean {
+        val candidate = url.trim().trimEnd('/')
+        if (!candidate.startsWith("https://", ignoreCase = true)) return false
+        val host = runCatching { Uri.parse(candidate).host?.lowercase().orEmpty() }.getOrDefault("")
+        if (host.isEmpty()) return false
+        if (host == NitroWebAssetHandler.ASSET_HOST ||
+            host == "localhost" ||
+            host == "127.0.0.1" ||
+            host.endsWith(".run.app")
+        ) {
+            return false
+        }
+        return true
+    }
+
     private fun startGoogleSignInInCustomTab(state: String, authBaseUrl: String): Boolean {
         val cleanState = state.trim()
-        val resolvedBase = authBaseUrl
-            .trim()
-            .trimEnd('/')
-            .takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
-            ?: BuildConfig.NITRO_API_BASE_URL.trim().trimEnd('/')
-
-        if (resolvedBase.isEmpty()) return false
+        val resolvedBase = listOf(
+            authBaseUrl,
+            BuildConfig.NITRO_PUBLIC_APP_URL,
+            BuildConfig.NITRO_API_BASE_URL,
+            PERMANENT_PUBLIC_APP_URL
+        ).firstOrNull { isAllowedPublicOAuthOrigin(it) }
+            ?.trim()
+            ?.trimEnd('/')
+            ?: PERMANENT_PUBLIC_APP_URL
 
         val targetUri = Uri.parse(resolvedBase)
             .buildUpon()
@@ -623,8 +646,12 @@ class MainActivity : ComponentActivity() {
         pendingFilePathCallback = null
         pendingCameraPermissionRequest?.deny()
         pendingCameraPermissionRequest = null
+        if (::mikrotikBridgePlugin.isInitialized) {
+            mikrotikBridgePlugin.destroy()
+        }
         if (::webView.isInitialized) {
             webView.removeJavascriptInterface(NitroWebBridge.INTERFACE_NAME)
+            webView.removeJavascriptInterface(MikrotikBridgePlugin.INTERFACE_NAME)
             rootContainer.removeView(webView)
             webView.destroy()
         }
@@ -660,6 +687,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private val DARK_BG_COLOR = Color.parseColor("#050712")
         private val LIGHT_BG_COLOR = Color.parseColor("#F3F5FC")
+        private const val PERMANENT_PUBLIC_APP_URL = "https://nitronet.tronlovevip.workers.dev"
         private const val AUTH_CALLBACK_SCHEME = "nitrohotspot"
         private const val AUTH_CALLBACK_HOST = "auth-callback"
         private const val KEY_PENDING_GOOGLE_AUTH_STATE = "pending_google_auth_state"

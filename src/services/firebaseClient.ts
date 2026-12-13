@@ -54,6 +54,7 @@ function createPersistentAuth(): Auth {
       setPersistence(instance, browserLocalPersistence).catch(() => undefined)
     );
   }
+  instance.languageCode = 'ar';
   return instance;
 }
 
