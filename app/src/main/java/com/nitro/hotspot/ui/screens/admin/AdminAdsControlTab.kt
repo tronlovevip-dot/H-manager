@@ -372,7 +372,7 @@ internal fun AdminAdsControlTab(
 }
 
 @Composable
-private fun AdEditorDialog(
+internal fun AdEditorDialog(
     existingAd: AdCampaign?,
     isBusy: Boolean,
     uploadProgress: Int?,
@@ -759,7 +759,7 @@ private fun AdEditorDialog(
 }
 
 @Composable
-private fun AdminAdDataUsageSection(
+internal fun AdminAdDataUsageSection(
     state: AdminDashboardUiState,
     dateFmt: SimpleDateFormat,
     onRefresh: () -> Unit,

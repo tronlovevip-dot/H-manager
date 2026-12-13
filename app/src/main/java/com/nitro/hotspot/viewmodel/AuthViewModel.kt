@@ -412,7 +412,7 @@ class AuthViewModel(
             _uiState.update { it.copy(isSubmitting = true, generalError = null, infoMessage = null) }
             when (val res = authRepository.updateUserProfileDetails(fullNameRaw, phoneRaw, avatarData)) {
                 is AuthActionResult.Success -> {
-                    val msg = res.message.ifBlank { "تم حفظ بيانات الحساب بنجاح" }
+                    val msg = res.message?.takeIf { it.isNotBlank() } ?: "تم حفظ بيانات الحساب بنجاح"
                     _uiState.update { it.copy(isSubmitting = false, infoMessage = msg) }
                     onResult(true, msg)
                 }
@@ -433,7 +433,7 @@ class AuthViewModel(
             _uiState.update { it.copy(isSubmitting = true, generalError = null, infoMessage = null) }
             when (val res = authRepository.changePassword(currentPassword, newPassword)) {
                 is AuthActionResult.Success -> {
-                    val msg = res.message.ifBlank { "تم تحديث كلمة المرور بنجاح" }
+                    val msg = res.message?.takeIf { it.isNotBlank() } ?: "تم تحديث كلمة المرور بنجاح"
                     _uiState.update { it.copy(isSubmitting = false, infoMessage = msg) }
                     onResult(true, msg)
                 }

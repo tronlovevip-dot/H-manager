@@ -73,6 +73,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.common.util.concurrent.ListenableFuture
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -401,10 +402,10 @@ fun QRScannerDialog(
                     }
                 }
 
-                if (!errorText.isNullOrBlank()) {
+                errorText?.takeIf { it.isNotBlank() }?.let { message ->
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = errorText!!,
+                        text = message,
                         color = colors.danger,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -460,11 +461,15 @@ private fun CameraXBarcodePreview(
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
     onQrRawDetected: (String) -> Unit
 ) {
-    val context = LocalContext.current
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    var boundCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var isDisposed by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
+            isDisposed = true
+            runCatching { boundCameraProvider?.unbindAll() }
+            boundCameraProvider = null
             cameraExecutor.shutdown()
         }
     }
@@ -480,14 +485,18 @@ private fun CameraXBarcodePreview(
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }
 
-            val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+            val cameraProviderFuture: ListenableFuture<ProcessCameraProvider> =
+                ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener(
-                {
-                    val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull()
-                        ?: return@addListener
+                Runnable {
+                    if (isDisposed || cameraExecutor.isShutdown) return@Runnable
+                    val cameraProvider: ProcessCameraProvider =
+                        runCatching { cameraProviderFuture.get() }.getOrNull()
+                            ?: return@Runnable
+                    boundCameraProvider = cameraProvider
 
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = previewView.surfaceProvider
+                    val preview = Preview.Builder().build().also { useCase ->
+                        useCase.setSurfaceProvider(previewView.surfaceProvider)
                     }
 
                     val imageAnalysis = ImageAnalysis.Builder()
