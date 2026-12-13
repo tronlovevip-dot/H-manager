@@ -212,11 +212,32 @@ function syncAndroidFirebaseResources(cfg) {
 
 const OBSOLETE_LEGACY_PATHS = [
   'app/src/main/java/com/nitro/hotspot/navigation/AppNavGraph.kt',
+  'app/src/main/java/com/nitro/hotspot/navigation/NitroNavHost.kt',
   'app/src/main/java/com/nitro/hotspot/ui',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/AdminViewModel.kt',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/AppDataUsageViewModel.kt',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/AppsViewModel.kt',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/AuthViewModel.kt',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/LuckGameViewModel.kt',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/PortalViewModel.kt',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/SupportChatViewModel.kt',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/UsageAnalyticsViewModel.kt',
+  'app/src/main/java/com/nitro/hotspot/viewmodel/VoucherVaultViewModel.kt',
   'app/src/main/res/mipmap-anydpi-v26',
   'app/src/main/res/drawable/ic_launcher_background.xml',
   'app/src/main/res/drawable/ic_launcher_foreground.xml',
   'server/wheelControlHandler.ts',
+];
+
+const DIRECTORY_ALLOWLISTS = [
+  {
+    dir: 'app/src/main/java/com/nitro/hotspot/navigation',
+    keep: new Set(['NitroRoutes.kt']),
+  },
+  {
+    dir: 'app/src/main/java/com/nitro/hotspot/viewmodel',
+    keep: new Set(['AdminDashboardTab.kt']),
+  },
 ];
 
 function pruneLegacyObsoleteArtifacts() {
@@ -227,6 +248,18 @@ function pruneLegacyObsoleteArtifacts() {
       fs.rmSync(targetPath, { recursive: true, force: true });
       removedCount += 1;
       console.log(`[sync-web-to-android] Pruned obsolete legacy artifact: ${relPath}`);
+    }
+  }
+  for (const { dir, keep } of DIRECTORY_ALLOWLISTS) {
+    const dirPath = path.resolve(ROOT_DIR, dir);
+    if (!fs.existsSync(dirPath)) continue;
+    for (const entry of fs.readdirSync(dirPath)) {
+      if (!keep.has(entry)) {
+        const targetPath = path.join(dirPath, entry);
+        fs.rmSync(targetPath, { recursive: true, force: true });
+        removedCount += 1;
+        console.log(`[sync-web-to-android] Pruned unreferenced legacy file: ${dir}/${entry}`);
+      }
     }
   }
   return removedCount;
