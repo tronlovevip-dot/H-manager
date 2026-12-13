@@ -11,7 +11,8 @@
     "sync:android": "node scripts/sync-web-to-android.mjs",
     "build:android-web": "npm run build",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/utils/*.test.ts src/services/*.test.ts"
   },
   "dependencies": {
     "@capacitor/core": "^9.2.0",

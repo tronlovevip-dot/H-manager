@@ -210,7 +210,31 @@ function syncAndroidFirebaseResources(cfg) {
   );
 }
 
+const OBSOLETE_LEGACY_PATHS = [
+  'app/src/main/java/com/nitro/hotspot/navigation/AppNavGraph.kt',
+  'app/src/main/java/com/nitro/hotspot/ui',
+  'app/src/main/res/mipmap-anydpi-v26',
+  'app/src/main/res/drawable/ic_launcher_background.xml',
+  'app/src/main/res/drawable/ic_launcher_foreground.xml',
+  'server/wheelControlHandler.ts',
+];
+
+function pruneLegacyObsoleteArtifacts() {
+  let removedCount = 0;
+  for (const relPath of OBSOLETE_LEGACY_PATHS) {
+    const targetPath = path.resolve(ROOT_DIR, relPath);
+    if (fs.existsSync(targetPath)) {
+      fs.rmSync(targetPath, { recursive: true, force: true });
+      removedCount += 1;
+      console.log(`[sync-web-to-android] Pruned obsolete legacy artifact: ${relPath}`);
+    }
+  }
+  return removedCount;
+}
+
 function main() {
+  pruneLegacyObsoleteArtifacts();
+
   const indexHtmlPath = path.join(DIST_DIR, 'index.html');
   if (!fs.existsSync(indexHtmlPath)) {
     console.error('[sync-web-to-android] Missing dist/index.html. Run `npm run build` first.');
