@@ -8,6 +8,8 @@ import android.util.Base64
 import android.webkit.JavascriptInterface
 import androidx.core.graphics.drawable.toBitmap
 import com.nitro.hotspot.BuildConfig
+import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
+import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.alerts.UsageAlertWorker
 import com.nitro.hotspot.data.local.SmartAlertSettingsEntity
 import com.nitro.hotspot.data.model.AppUsagePeriod
@@ -38,7 +40,12 @@ class NitroWebBridge(
     private val onRequestNotificationsPermission: () -> Unit,
     private val onApplySystemBarTheme: (String) -> Unit,
     private val onStartGoogleSignIn: (String, String) -> Boolean = { _, _ -> false },
-    private val onSyncGoogleCredential: (String, String) -> Unit = { _, _ -> }
+    private val onSyncGoogleCredential: (String, String) -> Unit = { _, _ -> },
+    private val onRequestCameraPermission: () -> Unit = {},
+    private val onRequestFcmTokenRefresh: () -> Unit = {},
+    private val onRequestWifiLocationPermission: () -> Unit = {},
+    private val onRequestFirewallVpnConsent: (String?) -> Unit = {},
+    private val onFirewallStateChanged: () -> Unit = {}
 ) {
 
     private val appContext = context.applicationContext
@@ -127,7 +134,7 @@ class NitroWebBridge(
         return runCatching {
             JSONObject().apply {
                 put("connected", container.networkMonitorRepository.isCurrentlyConnected())
-                put("anotherVpnActive", AndroidSystemBridge.isThirdPartyVpnActive(appContext, false))
+                put("anotherVpnActive", AndroidSystemBridge.isThirdPartyVpnActive(appContext, com.nitro.hotspot.firewall.NitroAppFirewallVpnService.isRunning))
                 put("apiBaseUrl", getApiBaseUrl())
                 put("timestampMillis", System.currentTimeMillis())
             }.toString()
@@ -150,6 +157,28 @@ class NitroWebBridge(
             put("sdkInt", Build.VERSION.SDK_INT)
             put("apiBaseUrl", getApiBaseUrl())
         }.toString()
+    }
+
+    @JavascriptInterface
+    fun getConnectedWifiInfoJson(): String {
+        return runCatching {
+            container.networkMonitorRepository.getCurrentWifiSnapshotJson()
+        }.getOrElse {
+            JSONObject().apply {
+                put("supported", true)
+                put("wifiConnected", false)
+                put("ssid", JSONObject.NULL)
+                put("bssid", JSONObject.NULL)
+                put("permissionGranted", AndroidSystemBridge.hasWifiLocationPermission(appContext))
+                put("timestampMillis", System.currentTimeMillis())
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun requestWifiLocationPermission(): Boolean {
+        onRequestWifiLocationPermission()
+        return true
     }
 
     @JavascriptInterface
@@ -378,26 +407,51 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun getFirewallStateJson(): String {
-        return JSONObject().apply {
-            put("supported", false)
-            put("vpnPermissionGranted", false)
-            put("vpnActive", false)
-            put("anotherVpnActive", AndroidSystemBridge.isThirdPartyVpnActive(appContext, false))
-            put("blockedPackages", JSONArray())
-            put("blockedCount", 0)
-            put("lastUpdatedMillis", System.currentTimeMillis())
-            put("osBackgroundRestrictionSupported", true)
-        }.toString()
+        return runCatching {
+            container.firewallRepository.buildStateJson()
+        }.getOrElse {
+            JSONObject().apply {
+                put("supported", false)
+                put("vpnPermissionGranted", false)
+                put("vpnActive", false)
+                put("anotherVpnActive", AndroidSystemBridge.isThirdPartyVpnActive(appContext, false))
+                put("blockedPackages", JSONArray())
+                put("blockedCount", 0)
+                put("lastUpdatedMillis", System.currentTimeMillis())
+                put("osBackgroundRestrictionSupported", true)
+            }.toString()
+        }
     }
 
     @JavascriptInterface
-    fun setPackageInternetBlocked(packageName: String, blocked: Boolean): Boolean = false
+    fun setPackageInternetBlocked(packageName: String, blocked: Boolean): Boolean {
+        val cleanPkg = packageName.trim()
+        if (cleanPkg.isEmpty()) return false
+        return when (container.firewallRepository.setPackageBlocked(cleanPkg, blocked)) {
+            com.nitro.hotspot.data.repository.FirewallRepository.ToggleOutcome.BLOCKED,
+            com.nitro.hotspot.data.repository.FirewallRepository.ToggleOutcome.UNBLOCKED -> {
+                onFirewallStateChanged()
+                true
+            }
+            com.nitro.hotspot.data.repository.FirewallRepository.ToggleOutcome.NEEDS_VPN_CONSENT -> {
+                onRequestFirewallVpnConsent(cleanPkg)
+                false
+            }
+            com.nitro.hotspot.data.repository.FirewallRepository.ToggleOutcome.INVALID_PACKAGE -> false
+        }
+    }
 
     @JavascriptInterface
-    fun requestFirewallVpnPermission() = Unit
+    fun requestFirewallVpnPermission() {
+        onRequestFirewallVpnConsent(null)
+    }
 
     @JavascriptInterface
-    fun stopFirewallVpnService(): Boolean = false
+    fun stopFirewallVpnService(): Boolean {
+        val stopped = container.firewallRepository.stopFirewallAndClearAll()
+        onFirewallStateChanged()
+        return stopped
+    }
 
     @JavascriptInterface
     fun openAppBackgroundDataSettings(packageName: String) {
@@ -412,6 +466,60 @@ class NitroWebBridge(
     @JavascriptInterface
     fun requestNotificationsPermission() {
         onRequestNotificationsPermission()
+    }
+
+    @JavascriptInterface
+    fun openAppNotificationSettings() {
+        AndroidSystemBridge.openAppNotificationSettings(appContext)
+    }
+
+    @JavascriptInterface
+    fun getPermissionsStatusJson(): String {
+        return AndroidSystemBridge.buildPermissionsSnapshotJson(appContext)
+    }
+
+    @JavascriptInterface
+    fun requestBatteryOptimizationExemption(): Boolean {
+        return AndroidSystemBridge.openBatteryOptimizationSettings(appContext)
+    }
+
+    @JavascriptInterface
+    fun requestCameraPermission(): Boolean {
+        onRequestCameraPermission()
+        return true
+    }
+
+    @JavascriptInterface
+    fun openAppSystemSettings(): Boolean {
+        AndroidSystemBridge.openAppDetailsSettings(appContext, appContext.packageName)
+        return true
+    }
+
+    @JavascriptInterface
+    fun getFcmToken(): String {
+        return NitroFirebaseMessagingService.getCachedFcmToken(appContext)
+    }
+
+    @JavascriptInterface
+    fun requestFcmTokenRefresh(): Boolean {
+        onRequestFcmTokenRefresh()
+        return true
+    }
+
+    @JavascriptInterface
+    fun showBroadcastNotification(
+        broadcastId: String,
+        title: String,
+        body: String,
+        targetRoute: String
+    ): Boolean {
+        return NitroNotificationHelper.notifyBroadcastAlert(
+            context = appContext,
+            broadcastId = broadcastId,
+            title = title,
+            body = body,
+            targetRoute = targetRoute
+        )
     }
 
     @JavascriptInterface

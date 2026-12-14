@@ -11,6 +11,21 @@ export const NOTIFICATIONS_COLLECTION = 'notifications';
 export const MAX_PUSH_TITLE_LENGTH = 120;
 export const MAX_PUSH_BODY_LENGTH = 600;
 export const FCM_MULTICAST_BATCH_SIZE = 500;
+export const MIN_BROADCAST_DURATION_MINUTES = 1;
+export const MAX_BROADCAST_DURATION_MINUTES = 10080; // 7 days
+export const DEFAULT_BROADCAST_DURATION_MINUTES = 60;
+
+export const BROADCAST_DURATION_PRESETS: ReadonlyArray<{
+  minutes: number;
+  label: string;
+}> = [
+  { minutes: 15, label: '15 دقيقة' },
+  { minutes: 30, label: '30 دقيقة' },
+  { minutes: 60, label: 'ساعة واحدة' },
+  { minutes: 180, label: '3 ساعات' },
+  { minutes: 720, label: '12 ساعة' },
+  { minutes: 1440, label: '24 ساعة' },
+];
 
 export type PushDeviceRole = 'admin' | 'client';
 export type PushTargetAudience = 'all' | 'client' | 'admin';
@@ -40,6 +55,7 @@ export interface BroadcastNotificationInput {
   body: string;
   targetAudience: PushTargetAudience;
   targetRoute?: PortalSubRoute;
+  durationMinutes?: number;
 }
 
 export interface BroadcastNotificationRecord {
@@ -52,10 +68,24 @@ export interface BroadcastNotificationRecord {
   deliveryStatus: PushDeliveryStatus;
   sentCount: number;
   failureCount: number;
+  durationMinutes: number;
+  expiresAtMillis: number;
   createdByUid?: string;
   createdAtMillis: number;
   processedAtMillis?: number;
   lastError?: string;
+}
+
+export interface ActiveBroadcastBannerRecord {
+  id: string;
+  isActive: boolean;
+  title: string;
+  body: string;
+  targetAudience: 'all' | 'client';
+  targetRoute: PortalSubRoute;
+  durationMinutes: number;
+  createdAtMillis: number;
+  expiresAtMillis: number;
 }
 
 export interface PushRegistrationSnapshot {
@@ -121,6 +151,7 @@ export function validateBroadcastNotificationInput(input: {
   body: string;
   targetAudience?: string;
   targetRoute?: string;
+  durationMinutes?: number;
 }): {
   valid: boolean;
   errors: string[];
@@ -129,6 +160,7 @@ export function validateBroadcastNotificationInput(input: {
     body: string;
     targetAudience: PushTargetAudience;
     targetRoute: PortalSubRoute;
+    durationMinutes: number;
   };
 } {
   const errors: string[] = [];
@@ -159,6 +191,21 @@ export function validateBroadcastNotificationInput(input: {
       ? rawRoute
       : 'home';
 
+  const rawDuration =
+    input.durationMinutes === undefined
+      ? DEFAULT_BROADCAST_DURATION_MINUTES
+      : Number(input.durationMinutes);
+  const roundedDuration = Number.isFinite(rawDuration) ? Math.round(rawDuration) : NaN;
+  if (
+    !Number.isInteger(roundedDuration) ||
+    roundedDuration < MIN_BROADCAST_DURATION_MINUTES ||
+    roundedDuration > MAX_BROADCAST_DURATION_MINUTES
+  ) {
+    errors.push(
+      `مدة عرض التنبيه يجب أن تكون بين ${MIN_BROADCAST_DURATION_MINUTES} دقيقة و ${MAX_BROADCAST_DURATION_MINUTES} دقيقة (7 أيام).`
+    );
+  }
+
   if (errors.length > 0) {
     return { valid: false, errors };
   }
@@ -171,8 +218,110 @@ export function validateBroadcastNotificationInput(input: {
       body,
       targetAudience,
       targetRoute,
+      durationMinutes: roundedDuration,
     },
   };
+}
+
+export function computeBroadcastExpiresAtMillis(
+  createdAtMillis: number,
+  durationMinutes: number
+): number {
+  const safeStart = Number.isFinite(createdAtMillis) && createdAtMillis > 0
+    ? Math.floor(createdAtMillis)
+    : Date.now();
+  const safeMinutes = Math.max(
+    MIN_BROADCAST_DURATION_MINUTES,
+    Math.min(MAX_BROADCAST_DURATION_MINUTES, Math.round(durationMinutes || DEFAULT_BROADCAST_DURATION_MINUTES))
+  );
+  return safeStart + safeMinutes * 60_000;
+}
+
+export function isBroadcastAlertActive(
+  alert: {
+    isActive?: boolean;
+    expiresAtMillis?: number;
+    createdAtMillis?: number;
+    durationMinutes?: number;
+    title?: string;
+    body?: string;
+  } | null | undefined,
+  nowMillis: number = Date.now()
+): boolean {
+  if (!alert) return false;
+  if (alert.isActive === false) return false;
+  if (!alert.title?.trim() || !alert.body?.trim()) return false;
+  const expiresAt =
+    typeof alert.expiresAtMillis === 'number' && alert.expiresAtMillis > 0
+      ? alert.expiresAtMillis
+      : typeof alert.createdAtMillis === 'number' && alert.createdAtMillis > 0
+        ? computeBroadcastExpiresAtMillis(
+            alert.createdAtMillis,
+            alert.durationMinutes ?? DEFAULT_BROADCAST_DURATION_MINUTES
+          )
+        : 0;
+  return expiresAt > nowMillis;
+}
+
+export function shouldShowBroadcastToViewer(
+  alert: {
+    isActive?: boolean;
+    targetAudience?: PushTargetAudience;
+    expiresAtMillis?: number;
+    createdAtMillis?: number;
+    durationMinutes?: number;
+    title?: string;
+    body?: string;
+  } | null | undefined,
+  isAdmin: boolean,
+  nowMillis: number = Date.now()
+): boolean {
+  if (!isBroadcastAlertActive(alert, nowMillis)) return false;
+  const audience = alert?.targetAudience ?? 'all';
+  if (audience === 'all') return true;
+  if (audience === 'admin') return isAdmin;
+  return true; // 'client' is visible to clients (and admins previewing the portal)
+}
+
+export function formatBroadcastDurationAr(durationMinutes: number): string {
+  const safe = Math.max(1, Math.round(durationMinutes || DEFAULT_BROADCAST_DURATION_MINUTES));
+  if (safe < 60) {
+    return `${safe} دقيقة`;
+  }
+  const days = Math.floor(safe / 1440);
+  const remAfterDays = safe % 1440;
+  const hours = Math.floor(remAfterDays / 60);
+  const mins = remAfterDays % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(days === 1 ? 'يوم' : `${days} أيام`);
+  if (hours > 0) parts.push(hours === 1 ? 'ساعة' : `${hours} ساعات`);
+  if (mins > 0) parts.push(`${mins} د`);
+  return parts.join(' و ');
+}
+
+export function formatBroadcastRemainingTimeAr(
+  expiresAtMillis: number,
+  nowMillis: number = Date.now()
+): string {
+  const remainingMs = expiresAtMillis - nowMillis;
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return 'منتهي';
+  }
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  if (totalSeconds < 60) {
+    return `متبقي ${totalSeconds} ث`;
+  }
+  const totalMinutes = Math.ceil(remainingMs / 60_000);
+  if (totalMinutes < 60) {
+    return `متبقي ${totalMinutes} د`;
+  }
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const mins = totalMinutes % 60;
+  if (days > 0) {
+    return hours > 0 ? `متبقي ${days} ي ${hours} س` : `متبقي ${days} ي`;
+  }
+  return mins > 0 ? `متبقي ${hours} س ${mins} د` : `متبقي ${hours} س`;
 }
 
 /**

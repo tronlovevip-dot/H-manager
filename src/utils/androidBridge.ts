@@ -4,6 +4,7 @@ import type {
   AppUsagePeriod,
   CustomDateRange,
   FirewallStateSnapshot,
+  NativeWifiConnectionSnapshot,
   SmartAlertEvent,
   SmartAlertSettings,
   UsageSessionRecord,
@@ -11,7 +12,13 @@ import type {
 import { APP_STATS_ESTIMATE_NOTICE_AR } from './appIntelligenceLogic';
 import { DEFAULT_SMART_ALERT_SETTINGS } from './smartAlertsEngine';
 import { normalizeCardInput, validateCardCode } from './hotspotLogic';
+import type { HudToastItem } from './hudThemeLogic';
 import { HudAudio } from './hudAudioEngine';
+import {
+  buildSessionSystemNotificationPayload,
+  resolveNotificationChannelDiagnostics,
+  type NotificationChannelDiagnostics,
+} from './sessionAlertsLogic';
 
 export type HapticStyle = 'light' | 'medium' | 'heavy' | 'success' | 'error';
 
@@ -25,6 +32,8 @@ export interface NativeAndroidBridge {
   triggerHybridSync?: () => boolean;
   getNetworkStatusJson?: () => string;
   getNativeAppInfoJson?: () => string;
+  getConnectedWifiInfoJson?: () => string;
+  requestWifiLocationPermission?: () => boolean;
   closeCaptivePortal?: () => void;
   openExternalUrl?: (url: string) => void;
   openQrScanner?: () => void;
@@ -44,10 +53,42 @@ export interface NativeAndroidBridge {
   openAppBackgroundDataSettings?: (packageName: string) => void;
   openUsageAccessSettings?: () => void;
   requestNotificationsPermission?: () => void;
+  openAppNotificationSettings?: () => void;
+  getPermissionsStatusJson?: () => string;
+  requestBatteryOptimizationExemption?: () => boolean;
+  requestCameraPermission?: () => boolean;
+  openAppSystemSettings?: () => boolean;
+  getFcmToken?: () => string;
+  requestFcmTokenRefresh?: () => boolean;
+  showBroadcastNotification?: (
+    broadcastId: string,
+    title: string,
+    body: string,
+    targetRoute: string
+  ) => boolean;
+  showSessionAlertNotification?: (
+    alertType: string,
+    title: string,
+    message: string,
+    severity: string,
+    soundEnabled: boolean
+  ) => boolean;
+  syncLiveHotspotTelemetryJson?: (json: string) => boolean;
   getApiBaseUrl?: () => string;
   setSystemBarTheme?: (themeMode: 'light' | 'dark') => void;
   startGoogleSignIn?: (state: string, authBaseUrl: string) => boolean;
   syncGoogleCredential?: (idToken: string, accessToken: string) => void;
+}
+
+export interface NativePermissionsStatus {
+  supported: boolean;
+  sdkInt: number;
+  notificationsGranted: boolean;
+  batteryOptimizationDisabled: boolean;
+  usageAccessGranted: boolean;
+  cameraGranted: boolean;
+  allCriticalGranted: boolean;
+  allGranted: boolean;
 }
 
 export interface NativeMikrotikResponse {
@@ -266,6 +307,64 @@ export const AndroidBridge = {
     return Boolean(window.AndroidBridge?.getAppIntelligenceJson);
   },
 
+  hasWifiConnectionInfoSupport(): boolean {
+    if (typeof window === 'undefined') return false;
+    return Boolean(window.AndroidBridge?.getConnectedWifiInfoJson);
+  },
+
+  getConnectedWifiInfo(): NativeWifiConnectionSnapshot {
+    const fallback: NativeWifiConnectionSnapshot = {
+      supported: false,
+      wifiConnected: false,
+      ssid: null,
+      bssid: null,
+      permissionGranted: false,
+      timestampMillis: Date.now(),
+    };
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.getConnectedWifiInfoJson
+    ) {
+      return fallback;
+    }
+    try {
+      const raw = window.AndroidBridge.getConnectedWifiInfoJson();
+      if (!raw) return { ...fallback, supported: true };
+      const parsed = JSON.parse(raw) as Partial<NativeWifiConnectionSnapshot>;
+      return {
+        supported: Boolean(parsed.supported ?? true),
+        wifiConnected: Boolean(parsed.wifiConnected),
+        ssid: typeof parsed.ssid === 'string' && parsed.ssid.trim() ? parsed.ssid : null,
+        bssid:
+          typeof parsed.bssid === 'string' && parsed.bssid.trim()
+            ? parsed.bssid
+            : null,
+        permissionGranted: Boolean(parsed.permissionGranted),
+        timestampMillis:
+          typeof parsed.timestampMillis === 'number' &&
+          Number.isFinite(parsed.timestampMillis)
+            ? parsed.timestampMillis
+            : Date.now(),
+      };
+    } catch {
+      return { ...fallback, supported: true };
+    }
+  },
+
+  requestWifiLocationPermission(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.requestWifiLocationPermission
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.requestWifiLocationPermission());
+    } catch {
+      return false;
+    }
+  },
+
   getAppIntelligenceSnapshot(
     period: AppUsagePeriod,
     customRange?: CustomDateRange | null
@@ -349,6 +448,7 @@ export const AndroidBridge = {
       blockedCount: 0,
       lastUpdatedMillis: Date.now(),
       osBackgroundRestrictionSupported: false,
+      consentCancelled: false,
     };
     if (typeof window === 'undefined' || !window.AndroidBridge?.getFirewallStateJson) {
       return fallback;
@@ -357,13 +457,19 @@ export const AndroidBridge = {
       const raw = window.AndroidBridge.getFirewallStateJson();
       if (!raw) return fallback;
       const parsed = JSON.parse(raw) as Partial<FirewallStateSnapshot>;
+      const blocked = Array.isArray(parsed.blockedPackages)
+        ? parsed.blockedPackages.filter((pkg): pkg is string => typeof pkg === 'string' && pkg.trim().length > 0)
+        : [];
       return {
         ...fallback,
         ...parsed,
-        supported: Boolean(parsed.supported ?? true),
-        blockedPackages: Array.isArray(parsed.blockedPackages)
-          ? parsed.blockedPackages
-          : [],
+        supported: Boolean(parsed.supported ?? false),
+        vpnPermissionGranted: Boolean(parsed.vpnPermissionGranted),
+        vpnActive: Boolean(parsed.vpnActive),
+        anotherVpnActive: Boolean(parsed.anotherVpnActive),
+        blockedPackages: blocked,
+        blockedCount: typeof parsed.blockedCount === 'number' ? parsed.blockedCount : blocked.length,
+        consentCancelled: Boolean(parsed.consentCancelled),
       };
     } catch {
       return fallback;
@@ -438,6 +544,264 @@ export const AndroidBridge = {
     } catch {
       return false;
     }
+  },
+
+  openAppNotificationSettings(): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.openAppNotificationSettings) {
+      return false;
+    }
+    try {
+      window.AndroidBridge.openAppNotificationSettings();
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  getPermissionsStatus(): NativePermissionsStatus {
+    const fallback: NativePermissionsStatus = {
+      supported: false,
+      sdkInt: 0,
+      notificationsGranted: false,
+      batteryOptimizationDisabled: false,
+      usageAccessGranted: false,
+      cameraGranted: false,
+      allCriticalGranted: false,
+      allGranted: false,
+    };
+    if (typeof window === 'undefined' || !window.AndroidBridge?.getPermissionsStatusJson) {
+      return fallback;
+    }
+    try {
+      const raw = window.AndroidBridge.getPermissionsStatusJson();
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw) as Partial<NativePermissionsStatus>;
+      const notificationsGranted = Boolean(parsed.notificationsGranted);
+      const batteryOptimizationDisabled = Boolean(parsed.batteryOptimizationDisabled);
+      const usageAccessGranted = Boolean(parsed.usageAccessGranted);
+      const cameraGranted = Boolean(parsed.cameraGranted);
+      return {
+        supported: Boolean(parsed.supported ?? true),
+        sdkInt: typeof parsed.sdkInt === 'number' ? parsed.sdkInt : 0,
+        notificationsGranted,
+        batteryOptimizationDisabled,
+        usageAccessGranted,
+        cameraGranted,
+        allCriticalGranted:
+          notificationsGranted && batteryOptimizationDisabled && usageAccessGranted,
+        allGranted:
+          notificationsGranted &&
+          batteryOptimizationDisabled &&
+          usageAccessGranted &&
+          cameraGranted,
+      };
+    } catch {
+      return fallback;
+    }
+  },
+
+  requestBatteryOptimizationExemption(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.requestBatteryOptimizationExemption
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.requestBatteryOptimizationExemption());
+    } catch {
+      return false;
+    }
+  },
+
+  requestCameraPermission(): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.requestCameraPermission) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.requestCameraPermission());
+    } catch {
+      return false;
+    }
+  },
+
+  openAppSystemSettings(): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.openAppSystemSettings) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.openAppSystemSettings());
+    } catch {
+      return false;
+    }
+  },
+
+  getFcmToken(): string {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.getFcmToken) {
+      return '';
+    }
+    try {
+      return String(window.AndroidBridge.getFcmToken() || '').trim();
+    } catch {
+      return '';
+    }
+  },
+
+  requestFcmTokenRefresh(): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.requestFcmTokenRefresh) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.requestFcmTokenRefresh());
+    } catch {
+      return false;
+    }
+  },
+
+  showBroadcastNotification(
+    broadcastId: string,
+    title: string,
+    body: string,
+    targetRoute: string = 'home'
+  ): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.showBroadcastNotification) {
+      return false;
+    }
+    try {
+      return Boolean(
+        window.AndroidBridge.showBroadcastNotification(
+          broadcastId,
+          title,
+          body,
+          targetRoute
+        )
+      );
+    } catch {
+      return false;
+    }
+  },
+
+  syncLiveHotspotTelemetry(telemetry: {
+    loggedIn: boolean;
+    username: string;
+    bytesIn: number;
+    bytesOut: number;
+    remainBytes: number;
+    uptime: string;
+    timeLeft: string;
+  }): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.syncLiveHotspotTelemetryJson
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(
+        window.AndroidBridge.syncLiveHotspotTelemetryJson(JSON.stringify(telemetry))
+      );
+    } catch {
+      return false;
+    }
+  },
+
+  getNotificationChannelDiagnostics(): NotificationChannelDiagnostics {
+    if (typeof window === 'undefined') {
+      return resolveNotificationChannelDiagnostics({
+        hasNativeAndroidBridge: false,
+        hasBrowserNotificationApi: false,
+      });
+    }
+    const hasNative = Boolean(window.AndroidBridge);
+    const permSnap = hasNative ? this.getPermissionsStatus() : null;
+    const hasBrowserApi = typeof window.Notification === 'function';
+    const browserPerm = hasBrowserApi ? window.Notification.permission : undefined;
+    return resolveNotificationChannelDiagnostics({
+      hasNativeAndroidBridge: hasNative,
+      androidNotificationsGranted: permSnap?.supported
+        ? permSnap.notificationsGranted
+        : true,
+      hasBrowserNotificationApi: hasBrowserApi,
+      browserPermission: browserPerm,
+    });
+  },
+
+  async requestOsNotificationPermission(): Promise<NotificationChannelDiagnostics> {
+    if (typeof window !== 'undefined' && window.AndroidBridge) {
+      const current = this.getPermissionsStatus();
+      if (current.supported && !current.notificationsGranted) {
+        if (!this.requestNotificationsPermission()) {
+          this.openAppNotificationSettings();
+        }
+      }
+      return this.getNotificationChannelDiagnostics();
+    }
+    if (typeof window !== 'undefined' && typeof window.Notification === 'function') {
+      try {
+        if (window.Notification.permission === 'default') {
+          await window.Notification.requestPermission();
+        }
+      } catch {
+        // Ignore browser permission prompt error
+      }
+    }
+    return this.getNotificationChannelDiagnostics();
+  },
+
+  async dispatchSessionOsNotification(
+    toast: HudToastItem,
+    soundEnabled = true
+  ): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
+    const payload = buildSessionSystemNotificationPayload(toast);
+
+    if (window.AndroidBridge?.showSessionAlertNotification) {
+      try {
+        return Boolean(
+          window.AndroidBridge.showSessionAlertNotification(
+            payload.alertType,
+            payload.title,
+            payload.body,
+            payload.severity,
+            soundEnabled
+          )
+        );
+      } catch {
+        return false;
+      }
+    }
+
+    if (
+      typeof window.Notification === 'function' &&
+      window.Notification.permission === 'granted'
+    ) {
+      const options: NotificationOptions = {
+        body: payload.body,
+        tag: payload.tag,
+        requireInteraction: payload.requireInteraction,
+        silent: !soundEnabled,
+        icon: './assets/aistudio/Picsart_26-12-13_08-52-25-789_8c3758ef.png',
+      };
+      try {
+        if (
+          typeof navigator !== 'undefined' &&
+          'serviceWorker' in navigator &&
+          navigator.serviceWorker.controller
+        ) {
+          const reg = await navigator.serviceWorker.ready;
+          if (reg && typeof reg.showNotification === 'function') {
+            await reg.showNotification(payload.title, options);
+            return true;
+          }
+        }
+        new window.Notification(payload.title, options);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
   },
 
   haptic(style: HapticStyle = 'light'): void {

@@ -2018,6 +2018,14 @@
         "lastError": {
           "type": "string",
           "maxLength": 300
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "description": "Duration in minutes that the broadcast marquee ticker stays visible (1..10080)."
+        },
+        "expiresAtMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds timestamp after which the broadcast ticker automatically hides."
         }
       },
       "required": [
@@ -2031,6 +2039,111 @@
         "failureCount",
         "createdByUid",
         "createdAt"
+      ]
+    },
+    "ActiveBroadcastConfig": {
+      "title": "ActiveBroadcastConfig",
+      "description": "Non-PII live public broadcast marquee ticker pointer synced to customers and Android background worker.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 600 },
+        "targetAudience": { "type": "string", "enum": ["all", "client"] },
+        "targetRoute": {
+          "type": "string",
+          "enum": [
+            "home",
+            "app-usage",
+            "games",
+            "chat",
+            "more",
+            "settings",
+            "profile",
+            "usage-analytics",
+            "voucher-vault"
+          ]
+        },
+        "durationMinutes": { "type": "integer" },
+        "createdAtMillis": { "type": "integer" },
+        "expiresAtMillis": { "type": "integer" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "isActive",
+        "title",
+        "body",
+        "targetAudience",
+        "targetRoute",
+        "durationMinutes",
+        "createdAtMillis",
+        "expiresAtMillis",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "CustomerWifiDevice": {
+      "title": "CustomerWifiDevice",
+      "description": "Per-customer Wi-Fi connection history record tracking SSID, BSSID, first/last connected timestamps, and connection count.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "network_key": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 256
+        },
+        "ssid": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "bssid": {
+          "type": ["string", "null"],
+          "maxLength": 17
+        },
+        "first_connected_at_millis": {
+          "type": "integer"
+        },
+        "last_connected_at_millis": {
+          "type": "integer"
+        },
+        "connection_count": {
+          "type": "integer"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "network_key",
+        "ssid",
+        "bssid",
+        "first_connected_at_millis",
+        "last_connected_at_millis",
+        "connection_count",
+        "created_at",
+        "updated_at"
       ]
     }
   },
@@ -2052,6 +2165,12 @@
         "$ref": "#/entities/VaultVoucherRecord"
       },
       "description": "Legacy subscriber voucher vault (kept for safe read migration)."
+    },
+    "/users/{userId}/wifi_devices/{deviceId}": {
+      "schema": {
+        "$ref": "#/entities/CustomerWifiDevice"
+      },
+      "description": "Per-customer Wi-Fi SSID/BSSID connection history isolated strictly to the owning subscriber UID and Admin."
     },
     "/game_winners/{winnerId}": {
       "schema": {
@@ -2238,6 +2357,12 @@
         "$ref": "#/entities/ActiveOtaUpdateConfig"
       },
       "description": "Live public OTA release pointer checked by clients for mandatory web-bundle or native APK updates."
+    },
+    "/config/active_broadcast": {
+      "schema": {
+        "$ref": "#/entities/ActiveBroadcastConfig"
+      },
+      "description": "Live public broadcast marquee ticker document with expiration timer readable by all clients and background workers."
     },
     "/device_tokens/{tokenId}": {
       "schema": {

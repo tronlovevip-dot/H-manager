@@ -7,6 +7,8 @@ import {
   buildPrizeSignatureList,
   DEFAULT_SCRATCH_REVEAL_THRESHOLD,
   interpolateScratchPoints,
+  resolveAirborneCardTiming,
+  resolveNextAirborneCardPhase,
   resolveNitroEffectsPerformanceProfile,
   ScratchCoverageTracker,
   shouldShowScratchGridSpinner,
@@ -138,7 +140,8 @@ test('buildLossShatterShards generates bounded luminous shards and 0 when count 
 test('NitroScratchSoundEngine respects mute state and never plays before user gesture', () => {
   const engine = new NitroScratchSoundEngine(false);
   assert.equal(engine.isMuted(), false);
-  // Before user gesture, scratch/loss/win do not play
+  // Before user gesture, spin/scratch/loss/win do not play
+  assert.equal(engine.playCardSpin(), false);
   assert.equal(engine.playScratch(16), false);
   assert.equal(engine.playLossReveal(), false);
   assert.equal(engine.playWinCelebration(), false);
@@ -148,8 +151,112 @@ test('NitroScratchSoundEngine respects mute state and never plays before user ge
   assert.equal(nowMuted, true);
   assert.equal(engine.isMuted(), true);
   assert.equal(engine.playCardSelect(), false);
+  assert.equal(engine.playCardSpin(), false);
   assert.equal(engine.playCopyCode(), false);
   engine.dispose();
+});
+
+test('resolveAirborneCardTiming adapts spin, settle flip, and dissolve fade durations across performance profiles', () => {
+  const reduced = resolveAirborneCardTiming({
+    reducedMotion: true,
+    lowPowerMode: true,
+  });
+  assert.equal(reduced.spinCycleMs, 0);
+  assert.ok(reduced.minSpinMs <= 200);
+  assert.ok(reduced.settleFlipMs <= 200);
+  assert.ok(reduced.dissolveFadeMs >= 200);
+
+  const lowPower = resolveAirborneCardTiming({
+    reducedMotion: false,
+    lowPowerMode: true,
+  });
+  assert.ok(lowPower.minSpinMs >= 700 && lowPower.minSpinMs < 1000);
+  assert.ok(lowPower.settleFlipMs >= 400);
+  assert.ok(lowPower.spinCycleMs > 0);
+  assert.ok(lowPower.dissolveFadeMs >= 600);
+
+  const full = resolveAirborneCardTiming({
+    reducedMotion: false,
+    lowPowerMode: false,
+  });
+  assert.ok(full.minSpinMs > lowPower.minSpinMs);
+  assert.ok(full.settleFlipMs > lowPower.settleFlipMs);
+  assert.ok(full.spinCycleMs > 0 && full.spinCycleMs < lowPower.spinCycleMs);
+  assert.ok(full.dissolveFadeMs >= lowPower.dissolveFadeMs);
+});
+
+test('resolveNextAirborneCardPhase enforces authoritative server confirmation + min spin before settling & revealing', () => {
+  // Already revealed card opens immediately in REVEALED without re-spinning
+  assert.equal(
+    resolveNextAirborneCardPhase({
+      alreadyRevealedInitial: true,
+      hasConfirmedRecord: false,
+      hasServerError: false,
+      minSpinElapsed: false,
+      settleCompleted: false,
+    }),
+    'REVEALED'
+  );
+
+  // Server confirmed early, but minimum airborne spin has not elapsed -> keep spinning
+  assert.equal(
+    resolveNextAirborneCardPhase({
+      alreadyRevealedInitial: false,
+      hasConfirmedRecord: true,
+      hasServerError: false,
+      minSpinElapsed: false,
+      settleCompleted: false,
+    }),
+    'AIRBORNE_SPIN'
+  );
+
+  // Minimum spin elapsed, but server has not responded yet -> keep spinning
+  assert.equal(
+    resolveNextAirborneCardPhase({
+      alreadyRevealedInitial: false,
+      hasConfirmedRecord: false,
+      hasServerError: false,
+      minSpinElapsed: true,
+      settleCompleted: false,
+    }),
+    'AIRBORNE_SPIN'
+  );
+
+  // Both server confirmed AND min spin elapsed -> transition to SETTLING_REVEAL flip
+  assert.equal(
+    resolveNextAirborneCardPhase({
+      alreadyRevealedInitial: false,
+      hasConfirmedRecord: true,
+      hasServerError: false,
+      minSpinElapsed: true,
+      settleCompleted: false,
+    }),
+    'SETTLING_REVEAL'
+  );
+
+  // Settle flip completed -> REVEALED
+  assert.equal(
+    resolveNextAirborneCardPhase({
+      alreadyRevealedInitial: false,
+      hasConfirmedRecord: true,
+      hasServerError: false,
+      minSpinElapsed: true,
+      settleCompleted: true,
+    }),
+    'REVEALED'
+  );
+
+  // Server error takes precedence over spinning
+  assert.equal(
+    resolveNextAirborneCardPhase({
+      alreadyRevealedInitial: false,
+      hasConfirmedRecord: false,
+      hasServerError: true,
+      minSpinElapsed: false,
+      settleCompleted: false,
+    }),
+    'ERROR'
+  );
 });
 
 test('Integration guard: Nitro Scratch Cards UI replaces Luck Wheel cleanly with all mandatory Arabic copy', () => {
@@ -192,22 +299,38 @@ test('Integration guard: Nitro Scratch Cards UI replaces Luck Wheel cleanly with
   assert.ok(profileSrc.includes('الهدايا'));
   assert.ok(portalSrc.includes('GiftBoxModal'));
 
-  // Mandatory Arabic UX strings across screen & modal
+  const tileSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroScratchCardTile.tsx'),
+    'utf8'
+  );
+  const cssSrc = fs.readFileSync(path.join(srcRoot, 'index.css'), 'utf8');
+
+  // Mandatory Arabic UX strings across screen, redesigned collector card, and 3D airborne flip modal
   assert.ok(scratchViewSrc.includes('بطائق نيترو'));
   assert.ok(scratchViewSrc.includes('اختر بطاقتك واكتشف حظك'));
   assert.ok(scratchViewSrc.includes('جوائز نيترو بانتظار اكتشافها'));
-  assert.ok(scratchViewSrc.includes('اضغط على البطاقة واسحب بإصبعك لكشف النتيجة'));
+  assert.ok(scratchViewSrc.includes('اختر بطاقة لتلتف في الهواء وتكشف نتيجتك'));
   assert.ok(scratchViewSrc.includes('انتهت هذه المجموعة'));
   assert.ok(scratchViewSrc.includes('عرض المزيد'));
   assert.ok(scratchViewSrc.includes('صندوق الهدايا'));
   assert.ok(scratchViewSrc.includes('grid-cols-3'));
 
-  assert.ok(modalSrc.includes('اسحب بإصبعك للكشط'));
-  assert.ok(modalSrc.includes('destination-out'));
+  // 3D airborne spin & flip reveal stage
+  assert.ok(modalSrc.includes('nitro-airborne-card-rotor'));
+  assert.ok(modalSrc.includes('nitro-airborne-scene'));
+  assert.ok(modalSrc.includes('البطاقة تلتف في الهواء...'));
   assert.ok(modalSrc.includes('حظ أوفر في المرة القادمة'));
   assert.ok(modalSrc.includes('نسخ الكود'));
   assert.ok(modalSrc.includes('تم نسخ الكود بنجاح'));
   assert.ok(modalSrc.includes('إغلاق'));
+
+  // Redesigned collector card + preserved fade-out/dissolve animation («انميشن التلاشي»)
+  assert.ok(tileSrc.includes('اختر البطاقة'));
+  assert.ok(tileSrc.includes('nitro-card-dissolve-fade'));
+  assert.ok(tileSrc.includes('nitro-loss-shard'));
+  assert.ok(cssSrc.includes('@keyframes nitro-airborne-spin-flight'));
+  assert.ok(cssSrc.includes('@keyframes nitro-airborne-settle-reveal'));
+  assert.ok(cssSrc.includes('@keyframes nitro-card-dissolve-fade'));
 });
 
 test('Anti-flicker guard: grid spinner stays hidden once an active round exists & gift signatures deduplicate state updates', () => {
@@ -280,5 +403,53 @@ test('Anti-flicker regression lock: NitroScratchCardsView bootstrap effect never
     portalSrc.includes('onRemainingAttemptsChange={stableOnRemainingAttemptsChange}'),
     'PortalPreview must pass a stable memoized attempts handler to LuckGamesView'
   );
+});
+
+test('Stacking guard: NitroScratchModal and GiftBoxModal portal to document.body above FloatingSupportButton', () => {
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const scratchModalSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroScratchModal.tsx'),
+    'utf8'
+  );
+  const giftModalSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/GiftBoxModal.tsx'),
+    'utf8'
+  );
+  const supportBtnSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/FloatingSupportButton.tsx'),
+    'utf8'
+  );
+
+  assert.ok(scratchModalSrc.includes("createPortal("));
+  assert.ok(scratchModalSrc.includes('z-[90]'));
+  assert.ok(giftModalSrc.includes("createPortal("));
+  assert.ok(giftModalSrc.includes('z-[90]'));
+  assert.ok(supportBtnSrc.includes('z-40'));
+});
+
+test('Infinite-spin regression lock: NitroScratchModal reveal lifecycle isolates parent callback updates via refs and single-flight promise', () => {
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const scratchModalSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroScratchModal.tsx'),
+    'utf8'
+  );
+  const scratchViewSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroScratchCardsView.tsx'),
+    'utf8'
+  );
+
+  // Modal reveal effect must never re-run & cancel when onCommitServerReveal / soundEngine / timing change
+  assert.ok(scratchModalSrc.includes('onCommitServerRevealRef.current = onCommitServerReveal'));
+  assert.ok(scratchModalSrc.includes('inFlightRevealRef.current'));
+  assert.ok(scratchModalSrc.includes('}, [alreadyRevealedInitial, card.cardId]);'));
+  assert.ok(
+    !scratchModalSrc.includes('}, [alreadyRevealedInitial, card.cardId, onCommitServerReveal, soundEngine, timing.minSpinMs]);'),
+    'legacy unstable effect deps that cancel in-flight reveals must never return'
+  );
+  assert.ok(scratchModalSrc.includes('.catch(() => {'));
+
+  // Parent handler must read activeRoundRef.current so setActiveRound never mutates callback identity mid-flight
+  assert.ok(scratchViewSrc.includes('const currentRound = activeRoundRef.current;'));
+  assert.ok(scratchViewSrc.includes('[notifyRemainingAttempts, userUid]'));
 });
 

@@ -6,6 +6,10 @@ import {
   type InternalNitroCardRound,
 } from '../src/utils/nitroCardsEngine';
 import {
+  buildCreateRoundWrites,
+  buildFulfillBackorderWrites,
+  buildRevealCardWrites,
+  classifyNitroCommitFailure,
   runWithUserMutex,
   sealCardOutcomesPayload,
   unsealCardOutcomesPayload,
@@ -118,3 +122,264 @@ test('Server per-user mutex prevents concurrent double-deduction and exceeding a
   assert.equal(sharedAttempts, 0, 'لا يجوز أن ينخفض الرصيد تحت الصفر');
   assert.ok(rejected.every((r) => r.errorCode === 'NO_ATTEMPTS_REMAINING'));
 });
+
+test('buildCreateRoundWrites uses Firestore REQUEST_TIME server transforms to satisfy users updated_at == request.time rule', () => {
+  const writes = buildCreateRoundWrites({
+    uid: 'uid_taha_123',
+    roundId: 'rnd_abc_12345678',
+    roundDocId: 'uid_taha_123_rnd_abc_12345678',
+    cardIdsJson: JSON.stringify(['c1', 'c2', 'c3', 'c4', 'c5', 'c6']),
+    sealedCipher: 'v1.aaaa.bbbb.cccc',
+    nowMillis: 1_700_000_000_000,
+    userUpdateTime: '2026-12-14T00:00:00.000000Z',
+  });
+
+  assert.equal(writes.length, 2);
+
+  const roundWrite = writes[0] as {
+    update: { name: string; fields: Record<string, unknown> };
+    updateTransforms: Array<{ fieldPath: string; setToServerValue: string }>;
+    currentDocument: { exists?: boolean };
+  };
+  assert.ok(roundWrite.update.name.endsWith('/nitro_card_rounds/uid_taha_123_rnd_abc_12345678'));
+  assert.equal('created_at' in roundWrite.update.fields, false);
+  assert.equal('updated_at' in roundWrite.update.fields, false);
+  assert.deepEqual(roundWrite.updateTransforms, [
+    { fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' },
+    { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+  assert.deepEqual(roundWrite.currentDocument, { exists: false });
+
+  const userWrite = writes[1] as {
+    update: { name: string; fields: Record<string, unknown> };
+    updateMask: { fieldPaths: string[] };
+    updateTransforms: Array<{ fieldPath: string; setToServerValue: string }>;
+    currentDocument: { updateTime?: string };
+  };
+  assert.ok(userWrite.update.name.endsWith('/users/uid_taha_123'));
+  assert.equal('updated_at' in userWrite.update.fields, false);
+  assert.deepEqual(userWrite.updateMask.fieldPaths, ['active_nitro_round_id']);
+  assert.deepEqual(userWrite.updateTransforms, [
+    { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+  assert.deepEqual(userWrite.currentDocument, {
+    updateTime: '2026-12-14T00:00:00.000000Z',
+  });
+});
+
+test('buildRevealCardWrites uses REQUEST_TIME transforms for users, rounds, records, backorders, and alerts', () => {
+  const winWrites = buildRevealCardWrites({
+    uid: 'uid_taha_123',
+    roundId: 'rnd_abc_12345678',
+    roundDocId: 'uid_taha_123_rnd_abc_12345678',
+    roundUpdateTime: '2026-12-14T00:00:01.000000Z',
+    userUpdateTime: '2026-12-14T00:00:01.000000Z',
+    cardId: 'nc_rnd_abc_0_deadbeef',
+    cardIndex: 0,
+    createdAtMillis: 1_700_000_000_000,
+    nowMillis: 1_700_000_005_000,
+    outcome: 'PENDING_STOCK',
+    isWinner: true,
+    prizeProfile: 'كرت 250 ريال',
+    requestId: 'req_nc_rnd_abc_0_deadbeef',
+    statusMessageAr: 'مبروك الفوز!',
+    isNowCompleted: false,
+    nextRevealedCount: 1,
+    nextRevealedIds: ['nc_rnd_abc_0_deadbeef'],
+    nextRemainingAttempts: 49,
+    userName: 'Taha',
+    userPhone: '771234567',
+  });
+
+  assert.equal(winWrites.length, 5);
+
+  const recWrite = winWrites[0] as {
+    update: { fields: Record<string, unknown> };
+    updateTransforms: Array<{ fieldPath: string; setToServerValue: string }>;
+  };
+  assert.equal('revealed_at' in recWrite.update.fields, false);
+  assert.deepEqual(recWrite.updateTransforms, [
+    { fieldPath: 'revealed_at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+
+  const roundWrite = winWrites[1] as {
+    update: { fields: Record<string, unknown> };
+    updateMask: { fieldPaths: string[] };
+    updateTransforms: Array<{ fieldPath: string; setToServerValue: string }>;
+  };
+  assert.equal('updated_at' in roundWrite.update.fields, false);
+  assert.equal(roundWrite.updateMask.fieldPaths.includes('updated_at'), false);
+  assert.deepEqual(roundWrite.updateTransforms, [
+    { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+
+  const userWrite = winWrites[2] as {
+    update: { fields: Record<string, unknown> };
+    updateMask: { fieldPaths: string[] };
+    updateTransforms: Array<{ fieldPath: string; setToServerValue: string }>;
+  };
+  assert.equal('updated_at' in userWrite.update.fields, false);
+  assert.deepEqual(userWrite.updateMask.fieldPaths, [
+    'remaining_game_attempts',
+    'last_nitro_card_id',
+  ]);
+  assert.deepEqual(userWrite.updateTransforms, [
+    { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+
+  const backorderWrite = winWrites[3] as {
+    update: { fields: Record<string, unknown> };
+    updateTransforms: Array<{ fieldPath: string; setToServerValue: string }>;
+  };
+  assert.equal('created_at' in backorderWrite.update.fields, false);
+  assert.deepEqual(backorderWrite.updateTransforms, [
+    { fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+
+  const alertWrite = winWrites[4] as {
+    update: { fields: Record<string, unknown> };
+    updateTransforms: Array<{ fieldPath: string; setToServerValue: string }>;
+  };
+  assert.equal('created_at' in alertWrite.update.fields, false);
+  assert.deepEqual(alertWrite.updateTransforms, [
+    { fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+});
+
+test('buildFulfillBackorderWrites uses REQUEST_TIME transform for delivered_at and classifyNitroCommitFailure separates 403/409/500', () => {
+  const writes = buildFulfillBackorderWrites({
+    cardId: 'nc_win_01',
+    winnerUid: 'uid_taha_123',
+    roundId: 'rnd_abc_12345678',
+    prizeId: 'pz_01',
+    prizeProfile: 'كرت 250 ريال',
+    prizeCode: '1234567890',
+    maskedCode: '1234••••90',
+    fulfilledFromBackorder: true,
+    awardedAtMillis: 1_700_000_000_000,
+    nowMillis: 1_700_000_010_000,
+    cardDoc: { exists: true, updateTime: '2026-12-14T00:00:01.000000Z' },
+    backorderDoc: { exists: true, updateTime: '2026-12-14T00:00:01.000000Z' },
+    alertDoc: { exists: true, updateTime: '2026-12-14T00:00:01.000000Z' },
+  });
+
+  assert.equal(writes.length, 4);
+  const prizeWrite = writes[0] as {
+    update: { fields: Record<string, unknown> };
+    updateTransforms: Array<{ fieldPath: string; setToServerValue: string }>;
+  };
+  assert.equal('delivered_at' in prizeWrite.update.fields, false);
+  assert.deepEqual(prizeWrite.updateTransforms, [
+    { fieldPath: 'delivered_at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+
+  const conflict = classifyNitroCommitFailure({ status: 412, operation: 'create-round' });
+  assert.equal(conflict.httpStatus, 409);
+  assert.equal(conflict.errorCode, 'CONCURRENT_CONFLICT');
+  assert.equal(conflict.isConflict, true);
+
+  const denied = classifyNitroCommitFailure({ status: 403, operation: 'create-round' });
+  assert.equal(denied.httpStatus, 403);
+  assert.equal(denied.errorCode, 'PERMISSION_DENIED');
+  assert.equal(denied.isConflict, false);
+  assert.equal(denied.messageAr.includes('تزامن'), false);
+
+  const serverErr = classifyNitroCommitFailure({ status: 503, operation: 'create-round' });
+  assert.equal(serverErr.httpStatus, 500);
+  assert.equal(serverErr.errorCode, 'COMMIT_FAILED');
+  assert.equal(serverErr.isConflict, false);
+});
+
+test('Server unsealCardOutcomesPayload cleanly decrypts direct-mode WebCrypto rounds when env secret is unset', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { sealCardOutcomesWebCrypto } = await import('../src/utils/nitroCardsCrypto');
+
+  const cfg = JSON.parse(
+    readFileSync(resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8')
+  ) as { projectId: string };
+
+  const batch = createSixCardBatch({
+    uid: 'uid_webcrypto_sync',
+    roundId: 'rnd_webcrypto_01',
+    nowMillis: 1_700_000_000_000,
+    nextRandomBasisPoints: () => 9500,
+    createCardId: (r, i) => `nc_${r}_${i}`,
+  });
+
+  const webCryptoCipher = await sealCardOutcomesWebCrypto({
+    uid: 'uid_webcrypto_sync',
+    roundId: 'rnd_webcrypto_01',
+    projectId: cfg.projectId,
+    sealedCards: batch.sealedCards,
+  });
+
+  const prevSecret = process.env.NITRO_GAME_SIGNING_SECRET;
+  delete process.env.NITRO_GAME_SIGNING_SECRET;
+  try {
+    const unsealed = unsealCardOutcomesPayload({
+      uid: 'uid_webcrypto_sync',
+      roundId: 'rnd_webcrypto_01',
+      sealedCipher: webCryptoCipher,
+    });
+    assert.equal(unsealed.length, 6);
+    assert.equal(unsealed[4].cardId, 'nc_rnd_webcrypto_01_4');
+  } finally {
+    if (prevSecret !== undefined) {
+      process.env.NITRO_GAME_SIGNING_SECRET = prevSecret;
+    }
+  }
+});
+
+test('Out-of-stock WIN reveal produces PENDING_STOCK backorder + admin stock alert and firestore.rules allows get on unrevealed nitro_card_records', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+
+  const round = createSixCardBatch({
+    uid: 'uid_out_of_stock',
+    roundId: 'rnd_oos_01',
+    nowMillis: 1_700_000_000_000,
+    nextRandomBasisPoints: () => 100, // guaranteed WIN against default 25% table
+    createCardId: (r, i) => `nc_${r}_${i}`,
+  });
+
+  const transition = evaluateCardRevealTransition({
+    round,
+    uid: 'uid_out_of_stock',
+    userName: 'Taha',
+    userPhone: '771234567',
+    cardId: 'nc_rnd_oos_01_4',
+    revealRequestId: 'rev_nc_rnd_oos_01_4',
+    remainingAttempts: 50,
+    stock: [], // No prize cards in stock
+    nowMillis: 1_700_000_005_000,
+  });
+
+  assert.equal(transition.ok, true);
+  assert.equal(transition.nextRemainingAttempts, 49);
+  assert.equal(transition.cardRecord?.outcome, 'PENDING_STOCK');
+  assert.equal(transition.cardRecord?.isWinner, true);
+  assert.equal(transition.cardRecord?.prizeCode, null);
+  assert.ok(transition.backorderCreated);
+  assert.equal(transition.backorderCreated?.status, 'PENDING_STOCK');
+  assert.ok(transition.adminStockOutAlert);
+
+  const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8');
+  for (const collectionName of [
+    'nitro_card_records',
+    'nitro_card_rounds',
+    'nitro_prize_backorders',
+    'user_my_prizes',
+  ]) {
+    const blockStart = rules.indexOf(`match /${collectionName}/`);
+    assert.ok(blockStart !== -1, `Missing rules block for ${collectionName}`);
+    const allowListPos = rules.indexOf('allow list:', blockStart);
+    const getSection = rules.slice(blockStart, allowListPos);
+    assert.ok(
+      getSection.includes('resource == null'),
+      `${collectionName} allow get must guard against resource == null so non-existent docs return 404 instead of 403`
+    );
+  }
+});
+
+

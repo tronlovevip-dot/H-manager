@@ -25,7 +25,14 @@ import {
   dedupeCustomerGifts,
   softDeleteCustomerGiftInList,
 } from '../utils/nitroGiftBoxLogic';
-import { resolveNitroApiUrl } from '../utils/apiBaseUrl';
+import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
+import {
+  adminPublishFulfilledPrizeToCloudDirect,
+  createNitroCardRoundDirect,
+  fetchActiveNitroCardRoundDirect,
+  isFirestoreConnectivityError,
+  revealNitroCardDirect,
+} from './nitroCardsDirectFirestore';
 import { auth, db } from './firebaseClient';
 import {
   autoFulfillLocalBackordersAfterRestock,
@@ -124,18 +131,29 @@ export async function fetchActiveNitroCardRound(): Promise<ActiveRoundApiRespons
     };
   }
 
-  try {
-    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/active-round'), {
+  const apiResult = await tryFetchNitroJsonApi<ActiveRoundApiResponse>(
+    '/api/nitro-cards/active-round',
+    {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${caller.idToken}`,
       },
-    });
-    const data = (await res.json()) as ActiveRoundApiResponse;
+    }
+  );
+  if (apiResult.available) {
+    const data = apiResult.data;
     if (data.ok && data.round) {
       await saveLocalNitroCardRound(data.round);
     }
     return data;
+  }
+
+  try {
+    const directData = await fetchActiveNitroCardRoundDirect();
+    if (directData.ok && directData.round) {
+      await saveLocalNitroCardRound(directData.round);
+    }
+    return directData;
   } catch {
     const cached = await loadLatestLocalNitroCardRoundForUser(caller.uid);
     return {
@@ -152,7 +170,8 @@ export async function fetchActiveNitroCardRound(): Promise<ActiveRoundApiRespons
 }
 
 /**
- * Requests a new immutable 6-card round from the trusted server.
+ * Requests a new immutable 6-card round from the trusted server (or direct Firestore when
+ * running on a static host such as Cloudflare Workers / Android WebView).
  * Refuses to fabricate rounds offline.
  */
 export async function createNitroCardRound(): Promise<CreateRoundApiResponse> {
@@ -172,27 +191,30 @@ export async function createNitroCardRound(): Promise<CreateRoundApiResponse> {
     };
   }
 
-  try {
-    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/create-round'), {
+  const apiResult = await tryFetchNitroJsonApi<CreateRoundApiResponse>(
+    '/api/nitro-cards/create-round',
+    {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${caller.idToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({}),
-    });
-    const data = (await res.json()) as CreateRoundApiResponse;
+    }
+  );
+  if (apiResult.available) {
+    const data = apiResult.data;
     if (data.ok && data.round) {
       await saveLocalNitroCardRound(data.round);
     }
     return data;
-  } catch {
-    return {
-      ok: false,
-      errorCode: 'NETWORK_ERROR',
-      messageAr: 'تعذر إنشاء مجموعة بطائق نيترو بسبب انقطاع الاتصال بالخادم.',
-    };
   }
+
+  const directData = await createNitroCardRoundDirect();
+  if (directData.ok && directData.round) {
+    await saveLocalNitroCardRound(directData.round);
+  }
+  return directData;
 }
 
 /**
@@ -205,7 +227,15 @@ export async function revealNitroCard(params: {
   cardId: string;
   requestId?: string;
 }): Promise<RevealCardApiResponse> {
-  const caller = await getCallerIdToken();
+  let caller: { uid: string; idToken: string } | null = null;
+  try {
+    caller = await getCallerIdToken();
+  } catch {
+    return {
+      ok: false,
+      messageAr: 'تعذر التحقق من جلسة الدخول حالياً. يرجى المحاولة مجدداً.',
+    };
+  }
   if (!caller) {
     return {
       ok: false,
@@ -233,8 +263,30 @@ export async function revealNitroCard(params: {
     };
   }
 
-  try {
-    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/reveal-card'), {
+  const persistConfirmedReveal = async (
+    data: RevealCardApiResponse
+  ): Promise<RevealCardApiResponse> => {
+    try {
+      if (data.cardRecord) {
+        await saveLocalNitroCardRecord(data.cardRecord);
+      }
+      if (data.round) {
+        await saveLocalNitroCardRound(data.round);
+      }
+      // Notify MT Admin via hybrid sync relay when a card wins so Admin allocates a real encrypted code
+      // immediately if stock is available, or retains the PENDING_STOCK backorder until restock!
+      if (data.ok && data.cardRecord?.isWinner && data.backorderCreated) {
+        await enqueueSyncEvent('NITRO_CARD_WIN', data.backorderCreated);
+      }
+    } catch {
+      // Never suppress a confirmed server reveal if local IndexedDB caching fails
+    }
+    return data;
+  };
+
+  const apiResult = await tryFetchNitroJsonApi<RevealCardApiResponse>(
+    '/api/nitro-cards/reveal-card',
+    {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${caller.idToken}`,
@@ -245,24 +297,32 @@ export async function revealNitroCard(params: {
         cardId: params.cardId,
         requestId,
       }),
+    }
+  );
+  if (apiResult.available) {
+    return persistConfirmedReveal(apiResult.data);
+  }
+
+  try {
+    const directData = await revealNitroCardDirect({
+      roundId: params.roundId,
+      cardId: params.cardId,
+      requestId,
     });
-    const data = (await res.json()) as RevealCardApiResponse;
-
-    if (data.cardRecord) {
-      await saveLocalNitroCardRecord(data.cardRecord);
+    return persistConfirmedReveal(directData);
+  } catch (err) {
+    if (!isFirestoreConnectivityError(err)) {
+      return {
+        ok: false,
+        offlineQueued: false,
+        attemptDeducted: false,
+        errorCode: 'FIRESTORE_ERROR',
+        messageAr:
+          err instanceof Error && /[\u0600-\u06FF]/.test(err.message)
+            ? err.message
+            : 'تعذر حفظ نتيجة كشف البطاقة حالياً. يرجى إعادة المحاولة.',
+      };
     }
-    if (data.round) {
-      await saveLocalNitroCardRound(data.round);
-    }
-
-    // Notify MT Admin via hybrid sync relay when a card wins so Admin allocates a real encrypted code
-    // immediately if stock is available, or retains the PENDING_STOCK backorder until restock!
-    if (data.ok && data.cardRecord?.isWinner && data.backorderCreated) {
-      await enqueueSyncEvent('NITRO_CARD_WIN', data.backorderCreated);
-    }
-
-    return data;
-  } catch {
     // Network dropped mid-flight: persist idempotent op so reconnect recovers result without double-deducting!
     const queued = buildOfflineRevealPendingOp({
       uid: caller.uid,
@@ -465,8 +525,9 @@ export async function adminPublishFulfilledPrizeToCloud(
       messageAr: 'تم الحفظ محلياً وسيتم التسليم السحابي عند توفر الاتصال.',
     };
   }
-  try {
-    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/fulfill-backorder'), {
+  const apiResult = await tryFetchNitroJsonApi<{ ok: boolean; messageAr: string }>(
+    '/api/nitro-cards/fulfill-backorder',
+    {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${caller.idToken}`,
@@ -482,15 +543,12 @@ export async function adminPublishFulfilledPrizeToCloud(
         maskedCode: delivery.maskedCode,
         fulfilledFromBackorder: delivery.fulfilledFromBackorder,
       }),
-    });
-    const data = (await res.json()) as { ok: boolean; messageAr: string };
-    return data;
-  } catch {
-    return {
-      ok: false,
-      messageAr: 'تعذر مزامنة تسليم الجائزة مع السحابة حالياً.',
-    };
+    }
+  );
+  if (apiResult.available) {
+    return apiResult.data;
   }
+  return adminPublishFulfilledPrizeToCloudDirect(delivery);
 }
 
 /**

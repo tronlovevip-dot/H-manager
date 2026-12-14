@@ -2,10 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeVpnTogglePlan,
+  isPackageBlockableForVpn,
   normalizeBlockedPackages,
   resolveAppControlStatus,
   shouldAutoStopVpn,
 } from './firewallLogic.ts';
+
+test('isPackageBlockableForVpn allows user packages and rejects system, virtual, and self packages', () => {
+  assert.equal(isPackageBlockableForVpn('com.whatsapp'), true);
+  assert.equal(isPackageBlockableForVpn('com.google.android.youtube'), true);
+  assert.equal(isPackageBlockableForVpn('android'), false);
+  assert.equal(isPackageBlockableForVpn('android.tethering'), false);
+  assert.equal(isPackageBlockableForVpn('android.removed'), false);
+  assert.equal(isPackageBlockableForVpn('unknown.package'), false);
+  assert.equal(isPackageBlockableForVpn('uid.1000'), false);
+  assert.equal(isPackageBlockableForVpn('com.nitro.hotspot'), false);
+  assert.equal(isPackageBlockableForVpn('com.nitro.hotspot.dnaoop'), false);
+  assert.equal(isPackageBlockableForVpn(''), false);
+  assert.equal(isPackageBlockableForVpn('invalid package'), false);
+});
 
 test('normalizeBlockedPackages deduplicates, trims, and sorts package names', () => {
   assert.deepEqual(

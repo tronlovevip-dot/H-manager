@@ -599,7 +599,7 @@ object HotspotLogic {
         val hasFormTag = Regex("<form\\b", RegexOption.IGNORE_CASE).containsMatchIn(body)
         if (!hasFormTag) return false
         val hasAuthInputs = Regex(
-            "(?:name\\s*=\\s*[\"']?(?:username|password|login)\\b|action\\s*=\\s*[\"']?[^\"'\\s>]*\\/login\\b)",
+            "(?:name\\s*=\\s*[\"']?(?:username|password|login)\\b|action\\s*=\\s*[\"']?[^\"'\\s>]*(?:\\/|\\b)login\\b)",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(body)
         return hasAuthInputs
@@ -642,7 +642,7 @@ object HotspotLogic {
         } ?: false
 
         val hasLogoutIndicator = Regex(
-            "(?:\\blink-logout\\b|href\\s*=\\s*[\"'][^\"']*\\/logout\\b|action\\s*=\\s*[\"'][^\"']*\\/logout\\b|name\\s*=\\s*[\"']?logout\\b)",
+            "(?:\\blink-logout\\b|(?:href|action)\\s*=\\s*(?:[\"'][^\"']*(?:\\/|\\b)logout(?:\\b|\\?)|[^\\s\"'>]*(?:\\/|\\b)logout(?:\\b|\\?))|name\\s*=\\s*[\"']?logout\\b|on(?:click|submit)\\s*=\\s*[\"']?[^\"'>]*\\bopenLogout\\s*\\()",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(body)
 

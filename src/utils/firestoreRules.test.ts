@@ -99,6 +99,14 @@ test('firestore.rules enforces Gift Box (/user_my_prizes) uid isolation, non-des
   assert.ok(rulesContent.includes('existing().uid == request.auth.uid'));
 });
 
+test('firestore.rules enforces Customer Wi-Fi Devices (/users/{userId}/wifi_devices/{deviceId}) strict owner & admin isolation', () => {
+  assert.ok(rulesContent.includes('isValidCustomerWifiDevice(data, userId, deviceId)'));
+  assert.ok(rulesContent.includes('match /wifi_devices/{deviceId}'));
+  assert.ok(rulesContent.includes('incoming().network_key == existing().network_key'));
+  assert.ok(rulesContent.includes('incoming().connection_count >= existing().connection_count'));
+  assert.ok(rulesContent.includes('isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin())'));
+});
+
 test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRESTORE_EMULATOR_HOST is configured', async (t) => {
   if (!process.env.FIRESTORE_EMULATOR_HOST) {
     t.skip('FIRESTORE_EMULATOR_HOST not running in sandbox; structural security assertions executed.');

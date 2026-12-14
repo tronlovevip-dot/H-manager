@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Ban,
   BarChart3,
   Clock,
   ExternalLink,
@@ -11,11 +12,21 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Wifi,
 } from 'lucide-react';
-import type { AppUsagePeriod } from '../../types/nitroFeatures';
+import type {
+  AppUsagePeriod,
+  FirewallStateSnapshot,
+} from '../../types/nitroFeatures';
 import { AndroidBridge } from '../../utils/androidBridge';
+import {
+  computeVpnTogglePlan,
+  getAppControlBadgeAr,
+  isPackageBlockableForVpn,
+  resolveAppControlStatus,
+} from '../../utils/firewallLogic';
 import {
   WIFI_USAGE_FILTER_OPTIONS,
   WIFI_USAGE_WEB_ONLY_MESSAGE_AR,
@@ -37,6 +48,7 @@ interface AppDataUsageViewProps {
   onRefresh: () => void;
   onOpenUsageAnalytics?: () => void;
   sessionStartMillis?: number | null;
+  embedded?: boolean;
 }
 
 export function AppDataUsageView({
@@ -45,6 +57,7 @@ export function AppDataUsageView({
   onRefresh,
   onOpenUsageAnalytics,
   sessionStartMillis = null,
+  embedded = false,
 }: AppDataUsageViewProps) {
   const activeFilter: WifiUsageTimeFilter = useMemo(
     () => fromAppUsagePeriod(period),
@@ -55,6 +68,12 @@ export function AppDataUsageView({
   const [isLoading, setIsLoading] = useState(true);
   const [isOpeningSettings, setIsOpeningSettings] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [firewallState, setFirewallState] = useState<FirewallStateSnapshot>(() =>
+    AndroidBridge.getFirewallState()
+  );
+  const [pendingPkg, setPendingPkg] = useState<string | null>(null);
+  const [isStoppingAll, setIsStoppingAll] = useState(false);
+  const [firewallNotice, setFirewallNotice] = useState<string | null>(null);
   const [usageResult, setUsageResult] = useState<WifiUsageServiceResult>(() => ({
     isNativePlatform: false,
     hasPermission: false,
@@ -69,6 +88,16 @@ export function AppDataUsageView({
     webOnlyNoticeAr: WIFI_USAGE_WEB_ONLY_MESSAGE_AR,
     errorMessage: null,
   }));
+
+  const refreshFirewallState = useCallback(() => {
+    const latest = AndroidBridge.getFirewallState();
+    setFirewallState(latest);
+    if (latest.consentCancelled) {
+      setFirewallNotice(
+        'تم إلغاء إذن الـ VPN المحلي من النظام — لم يتم إيقاف بيانات أي تطبيق.'
+      );
+    }
+  }, []);
 
   const loadWifiStats = useCallback(
     async (filterToLoad: WifiUsageTimeFilter) => {
@@ -87,27 +116,60 @@ export function AppDataUsageView({
             : 'تعذر قراءة إحصائيات الواي فاي من النظام.'
         );
       } finally {
+        refreshFirewallState();
         setIsLoading(false);
       }
     },
-    [sessionStartMillis]
+    [refreshFirewallState, sessionStartMillis]
   );
 
   useEffect(() => {
     void loadWifiStats(activeFilter);
   }, [activeFilter, loadWifiStats]);
 
-  // Auto-refresh permission & Wi-Fi stats when user returns from Android Settings
+  // Auto-refresh permission, Wi-Fi stats, and native VPN firewall state on return or native event
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         void loadWifiStats(activeFilter);
       }
     };
+    const handleFirewallChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<Partial<FirewallStateSnapshot> | undefined>)
+        .detail;
+      const latest = AndroidBridge.getFirewallState();
+      const merged: FirewallStateSnapshot =
+        detail && typeof detail === 'object'
+          ? {
+              ...latest,
+              ...detail,
+              blockedPackages: Array.isArray(detail.blockedPackages)
+                ? detail.blockedPackages.filter(
+                    (pkg): pkg is string =>
+                      typeof pkg === 'string' && pkg.trim().length > 0
+                  )
+                : latest.blockedPackages,
+            }
+          : latest;
+      setFirewallState(merged);
+      setPendingPkg(null);
+      if (merged.consentCancelled) {
+        setFirewallNotice(
+          'تم إلغاء إذن الـ VPN المحلي من النظام — لم يتم إيقاف بيانات أي تطبيق.'
+        );
+      } else {
+        setFirewallNotice((prev) =>
+          prev && prev.includes('VPN') ? null : prev
+        );
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('nitro:firewall-changed', handleFirewallChanged);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('nitro:firewall-changed', handleFirewallChanged);
     };
   }, [activeFilter, loadWifiStats]);
 
@@ -137,6 +199,61 @@ export function AppDataUsageView({
     }
   }
 
+  function handleToggleAppFirewall(packageName: string, currentlyBlocked: boolean) {
+    if (pendingPkg || isStoppingAll) return;
+    if (!firewallState.supported || !isPackageBlockableForVpn(packageName)) return;
+
+    const nextBlock = !currentlyBlocked;
+    const plan = computeVpnTogglePlan({
+      snapshot: firewallState,
+      packageName,
+      block: nextBlock,
+    });
+
+    AndroidBridge.haptic(nextBlock ? 'medium' : 'light');
+    setFirewallNotice(null);
+    setPendingPkg(packageName);
+
+    try {
+      const applied = AndroidBridge.setPackageInternetBlocked(packageName, nextBlock);
+      const latest = AndroidBridge.getFirewallState();
+      setFirewallState(latest);
+
+      if (!applied) {
+        if (plan.requiresVpnConsent || !latest.vpnPermissionGranted) {
+          setFirewallNotice(
+            'يرجى الموافقة على إنشاء اتصال الـ VPN المحلي في نافذة أندرويد لتفعيل إيقاف بيانات التطبيق.'
+          );
+        } else {
+          setFirewallNotice('تعذر تطبيق تغيير إيقاف البيانات على هذا التطبيق.');
+        }
+      } else if (latest.consentCancelled) {
+        setFirewallNotice(
+          'تم إلغاء إذن الـ VPN المحلي من النظام — لم يتم إيقاف بيانات أي تطبيق.'
+        );
+      }
+    } finally {
+      setPendingPkg(null);
+    }
+  }
+
+  function handleStopAllFirewall() {
+    if (isStoppingAll || pendingPkg || !firewallState.supported) return;
+    AndroidBridge.haptic('light');
+    setIsStoppingAll(true);
+    setFirewallNotice(null);
+    try {
+      const stopped = AndroidBridge.stopFirewallVpnService();
+      const latest = AndroidBridge.getFirewallState();
+      setFirewallState(latest);
+      if (!stopped) {
+        setFirewallNotice('تعذر إيقاف الجدار الناري المحلي حالياً.');
+      }
+    } finally {
+      setIsStoppingAll(false);
+    }
+  }
+
   const effectiveError = actionError || usageResult.errorMessage;
 
   return (
@@ -148,7 +265,7 @@ export function AppDataUsageView({
             استهلاك التطبيقات للواي فاي
           </h2>
           <p className="text-xs text-slate-600 dark:text-[#9CA8C7]">
-            قراءة الاستهلاك الفعلي لشبكة Wi-Fi مباشرة من نظام الأندرويد
+            قراءة الاستهلاك الفعلي لشبكة Wi-Fi مباشرة من نظام الأندرويد والتحكم ببياناتها
           </p>
         </div>
 
@@ -212,10 +329,10 @@ export function AppDataUsageView({
               {WIFI_USAGE_WEB_ONLY_MESSAGE_AR}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-[#9CA8C7] leading-relaxed max-w-md mx-auto">
-              لأسباب أمنية في متصفحات الويب، لا يمكن قراءة استهلاك التطبيقات الأخرى إلا عبر إضافة أندرويد الأصلية (NetworkStatsManager) بعد تثبيت التطبيق ومنح إذن الوصول للاستخدام.
+              لأسباب أمنية في متصفحات الويب، لا يمكن قراءة استهلاك التطبيقات أو إيقاف بياناتها عبر الجدار الناري المحلي إلا داخل تطبيق أندرويد الأصلي (NetworkStatsManager + VpnService).
             </p>
           </div>
-          {onOpenUsageAnalytics && (
+          {!embedded && onOpenUsageAnalytics && (
             <button
               type="button"
               onClick={onOpenUsageAnalytics}
@@ -277,7 +394,7 @@ export function AppDataUsageView({
           </div>
         </section>
       ) : (
-        /* 3. Native Android WITH Usage Access permission -> 100% Real Wi-Fi Data */
+        /* 3. Native Android WITH Usage Access permission -> 100% Real Wi-Fi Data + Real VpnService Firewall */
         <section className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4">
           {/* Top Wi-Fi Summary */}
           <div className="rounded-2xl hud-subpanel p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -306,6 +423,65 @@ export function AppDataUsageView({
               </span>
             </div>
           </div>
+
+          {/* Active Local VPN Firewall Banner */}
+          {firewallState.supported &&
+            firewallState.vpnActive &&
+            firewallState.blockedCount > 0 && (
+              <div
+                data-testid="firewall-active-banner"
+                className="rounded-2xl bg-emerald-500/12 dark:bg-emerald-500/14 border border-emerald-500/40 dark:border-emerald-400/40 p-3.5 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 dark:text-white">
+                      الجدار الناري المحلي نشط ({firewallState.blockedCount} موقوف)
+                    </div>
+                    <div className="text-[11px] text-slate-700 dark:text-emerald-100/80">
+                      يتم حجب بيانات التطبيقات المحددة عبر VPN محلي على الجهاز دون التأثير على بقية التطبيقات
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="firewall-stop-all-btn"
+                  disabled={isStoppingAll}
+                  onClick={handleStopAllFirewall}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-black whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                >
+                  {isStoppingAll ? 'جاري الإيقاف...' : 'إيقاف الحظر للكل'}
+                </button>
+              </div>
+            )}
+
+          {/* Another VPN Active Honest Warning */}
+          {firewallState.supported &&
+            firewallState.anotherVpnActive &&
+            !firewallState.vpnActive && (
+              <div
+                data-testid="firewall-another-vpn-warning"
+                className="rounded-xl bg-amber-500/12 border border-amber-500/40 px-3 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-start gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  يوجد تطبيق VPN آخر نشط على الجهاز. تفعيل إيقاف البيانات سيستبدل اتصال VPN الحالي بجدار نيترو المحلي.
+                </span>
+              </div>
+            )}
+
+          {firewallNotice && (
+            <div
+              data-testid="firewall-notice-banner"
+              className="rounded-xl bg-sky-500/12 border border-sky-500/35 px-3 py-2.5 text-xs font-bold text-sky-800 dark:text-sky-200 flex items-start gap-2"
+            >
+              <Info className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{firewallNotice}</span>
+            </div>
+          )}
 
           {effectiveError && (
             <div className="rounded-xl bg-rose-500/12 border border-rose-500/35 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-200 flex items-center gap-2">
@@ -360,11 +536,25 @@ export function AppDataUsageView({
             <div className="space-y-2.5" data-testid="apps-usage-rows">
               {filteredApps.map((app) => {
                 const barWidth = Math.max(2, Math.min(100, Math.round(app.percentOfTotal)));
+                const isBlockable = isPackageBlockableForVpn(app.packageName);
+                const controlStatus = resolveAppControlStatus({
+                  packageName: app.packageName,
+                  blockedPackages: firewallState.blockedPackages,
+                  isBackgroundRestrictedSystem: false,
+                });
+                const isBlocked = controlStatus === 'vpn-blocked';
+                const statusBadge = getAppControlBadgeAr(controlStatus);
+                const isRowBusy = pendingPkg === app.packageName;
+
                 return (
                   <div
                     key={`${app.uid}-${app.packageName}`}
                     data-testid={`app-usage-row-${app.packageName}`}
-                    className="rounded-2xl hud-subpanel p-3 space-y-2"
+                    className={`rounded-2xl hud-subpanel p-3 space-y-2 border transition-colors ${
+                      isBlocked
+                        ? 'border-rose-500/40 dark:border-rose-400/40'
+                        : 'border-transparent'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -381,8 +571,18 @@ export function AppDataUsageView({
                           </div>
                         )}
                         <div className="min-w-0">
-                          <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
-                            {app.appName}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                              {app.appName}
+                            </span>
+                            {isBlocked && (
+                              <span
+                                data-testid={`app-firewall-status-${app.packageName}`}
+                                className="text-[10px] font-black text-rose-700 dark:text-rose-300 whitespace-nowrap shrink-0"
+                              >
+                                • {statusBadge.labelAr}
+                              </span>
+                            )}
                           </div>
                           <div
                             dir="ltr"
@@ -405,7 +605,11 @@ export function AppDataUsageView({
 
                     <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.06] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-l from-[#0284C7] to-[#7C3AED] dark:from-[#00E5FF] dark:to-[#8B5CF6]"
+                        className={`h-full rounded-full ${
+                          isBlocked
+                            ? 'bg-rose-500 dark:bg-rose-400'
+                            : 'bg-gradient-to-l from-[#0284C7] to-[#7C3AED] dark:from-[#00E5FF] dark:to-[#8B5CF6]'
+                        }`}
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>
@@ -421,9 +625,41 @@ export function AppDataUsageView({
                           <span>الرفع: {formatWifiUsageBytes(app.txBytes)}</span>
                         </span>
                       </div>
-                      <span className="text-[10px] font-bold text-slate-500 dark:text-[#7E8BB0]">
-                        {app.percentOfTotal}% من الإجمالي
-                      </span>
+
+                      {!isBlockable ? (
+                        <span
+                          data-testid={`app-firewall-system-${app.packageName}`}
+                          className="text-[10.5px] font-bold text-slate-500 dark:text-[#7E8BB0] whitespace-nowrap"
+                        >
+                          حزمة نظام أساسية
+                        </span>
+                      ) : firewallState.supported ? (
+                        <button
+                          type="button"
+                          data-testid={`app-firewall-toggle-${app.packageName}`}
+                          disabled={isRowBusy || isStoppingAll}
+                          aria-pressed={isBlocked}
+                          onClick={() =>
+                            handleToggleAppFirewall(app.packageName, isBlocked)
+                          }
+                          className={`min-h-[40px] px-3 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors cursor-pointer disabled:opacity-60 ${
+                            isBlocked
+                              ? 'bg-emerald-500/14 hover:bg-emerald-500/22 dark:bg-emerald-500/18 dark:hover:bg-emerald-500/28 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-500/12 hover:bg-rose-500/20 dark:bg-rose-500/16 dark:hover:bg-rose-500/26 border-rose-500/40 text-rose-700 dark:text-rose-200'
+                          }`}
+                        >
+                          {isRowBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          ) : isBlocked ? (
+                            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Ban className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {isBlocked ? 'تشغيل البيانات' : 'إيقاف البيانات'}
+                          </span>
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 );
@@ -435,3 +671,4 @@ export function AppDataUsageView({
     </div>
   );
 }
+

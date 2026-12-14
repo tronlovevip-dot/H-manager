@@ -2,21 +2,23 @@ const SOUND_MUTE_STORAGE_KEY = 'nitro_scratch_sound_muted_v1';
 
 export type NitroScratchSfxName =
   | 'card_select'
+  | 'card_spin'
   | 'scratch'
   | 'loss'
   | 'win'
   | 'copy_code';
 
 /**
- * Independent, autoplay-safe Web Audio API sound engine for NITRO SCRATCH CARDS.
+ * Independent, autoplay-safe Web Audio API sound engine for NITRO CARDS.
  * - Never initializes/plays audio before first user interaction.
  * - Respects persistent mute setting.
- * - Provides 5 distinct synthesized effects:
+ * - Provides 6 distinct synthesized effects:
  *   1. card_select (تحديد البطاقة)
- *   2. scratch (الكشط المعدني)
- *   3. loss (ظهور «حظ أوفر»)
- *   4. win (احتفالية الفوز)
- *   5. copy_code (نسخ الكود)
+ *   2. card_spin (التفاف البطاقة في الهواء)
+ *   3. scratch (الكشط المعدني)
+ *   4. loss (ظهور «حظ أوفر»)
+ *   5. win (احتفالية الفوز)
+ *   6. copy_code (نسخ الكود)
  */
 export class NitroScratchSoundEngine {
   private ctx: AudioContext | null = null;
@@ -118,6 +120,64 @@ export class NitroScratchSoundEngine {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.14);
+    return true;
+  }
+
+  /**
+   * Smooth airborne card lift + 3D spin whoosh sound effect.
+   * Respects mute preference and user-gesture unlock policy.
+   */
+  playCardSpin(): boolean {
+    if (this.muted || !this.unlocked) return false;
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+
+    const now = ctx.currentTime;
+
+    // 1. Soft airborne whoosh sweep using filtered noise
+    const src = ctx.createBufferSource();
+    src.buffer = this.getNoiseBuffer(ctx);
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(2.2, now);
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(1450, now + 0.34);
+    filter.frequency.exponentialRampToValueAtTime(680, now + 0.72);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.048, now + 0.14);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.78);
+
+    src.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 0.8);
+
+    // 2. Subtle crystalline rising harmonic shimmer as card spins mid-air
+    const shimmerNotes = [440, 659.25, 880];
+    shimmerNotes.forEach((freq, idx) => {
+      const start = now + idx * 0.16;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.06, start + 0.18);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.035, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    });
+
     return true;
   }
 

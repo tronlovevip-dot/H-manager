@@ -133,14 +133,20 @@ import {
 import { AndroidBridge } from '../utils/androidBridge';
 import {
   initializePushNotifications,
+  subscribeActiveBroadcastBanner,
   subscribeForegroundPushMessages,
   subscribePushActionNavigation,
   syncRegisteredDeviceTokenRole,
 } from '../services/pushNotifications';
 import {
+  isBroadcastAlertActive,
   resolvePushActionDestination,
+  type ActiveBroadcastBannerRecord,
   type ForegroundPushMessage,
 } from '../utils/pushNotificationsLogic';
+import { shouldAutoShowFirstLaunchPermissions } from '../utils/permissionsOnboardingLogic';
+import { BroadcastTickerBar } from './portal/BroadcastTickerBar';
+import { FirstLaunchPermissionsModal } from './portal/FirstLaunchPermissionsModal';
 import {
   formatCountdown,
   parseDurationToSeconds,
@@ -155,6 +161,7 @@ import {
 } from '../utils/adminManagementLogic';
 import { useAuthDomain } from '../state/useAuthDomain';
 import { useRoleScopedDataDomain } from '../state/useRoleScopedDataDomain';
+import { useCustomerWifiCapture } from '../hooks/useCustomerWifiCapture';
 import { useAdsAndRewardsDomain } from '../state/useAdsAndRewardsDomain';
 import { useHotspotSessionDomain } from '../state/useHotspotSessionDomain';
 import { useWeeklyRewardsDomain } from '../state/useWeeklyRewardsDomain';
@@ -195,14 +202,11 @@ const AdminSectionNotificationBanner = lazy(() =>
     default: m.AdminSectionNotificationBanner,
   }))
 );
-const AppDataUsageView = lazy(() =>
-  import('./portal/AppDataUsageView').then((m) => ({
-    default: m.AppDataUsageView,
-  }))
-);
-const UsageAnalyticsView = lazy(() =>
-  import('./portal/UsageAnalyticsView').then((m) => ({
-    default: m.UsageAnalyticsView,
+import type { ConsumptionHubSubTab } from './portal/ConsumptionHubView';
+
+const ConsumptionHubView = lazy(() =>
+  import('./portal/ConsumptionHubView').then((m) => ({
+    default: m.ConsumptionHubView,
   }))
 );
 const LuckGamesView = lazy(() =>
@@ -319,6 +323,9 @@ export function PortalPreview({
   const [sliderHidden, setSliderHidden] = useState(false);
   const [usagePeriod, setUsagePeriod] = useState<UsagePeriodFilter>('daily');
   const [appUsagePeriod, setAppUsagePeriod] = useState<AppUsagePeriod>('today');
+  const [consumptionSubTab, setConsumptionSubTab] =
+    useState<ConsumptionHubSubTab>('all');
+  const [consumptionSubTabSignal, setConsumptionSubTabSignal] = useState(0);
   const [fallbackSessionStartMillis, setFallbackSessionStartMillis] = useState<number | null>(null);
   const [adminChatTarget, setAdminChatTarget] = useState<{
     uid: string;
@@ -427,8 +434,12 @@ export function PortalPreview({
       const route = (detail?.route || '').trim();
       if (!isVerifiedSession) return;
       if (route === 'app_data_usage' || route === 'app-usage') {
-        setActiveRoute('app-usage');
+        setConsumptionSubTab('apps');
+        setConsumptionSubTabSignal((n) => n + 1);
+        setActiveRoute('usage-analytics');
       } else if (route === 'usage_analytics' || route === 'usage-analytics') {
+        setConsumptionSubTab('all');
+        setConsumptionSubTabSignal((n) => n + 1);
         setActiveRoute('usage-analytics');
       } else if (route === 'luck_games' || route === 'games') {
         setActiveRoute('games');
@@ -488,6 +499,12 @@ export function PortalPreview({
     adminCheckResolvedUid,
     activeVoucherCode: sessionVoucherSnapshot,
     onBriefNotice: showBriefNotice,
+  });
+
+  useCustomerWifiCapture({
+    authState,
+    uid: firebaseUser?.uid,
+    isCloudAdmin,
   });
 
   // 3. Ads, Nitro Cards Governance & Customer Gift Box Domain
@@ -554,6 +571,7 @@ export function PortalPreview({
     setPopup,
     blockRemainingMs,
     isConnecting,
+    isRefreshingTelemetry,
     alertSettings,
     hudToasts,
     sessionSpeedObj,
@@ -598,6 +616,10 @@ export function PortalPreview({
   useEffect(() => {
     setSessionVoucherSnapshot(session.username || '');
   }, [session.username]);
+
+  const handleSilentAutoRefreshUsage = useCallback(() => {
+    void handleRefreshUsageAnalytics({ silent: true });
+  }, [handleRefreshUsageAnalytics]);
 
   useEffect(() => {
     if (session.loggedIn) {
@@ -714,12 +736,45 @@ export function PortalPreview({
   // foreground alert banner, and background/killed tap routing (safe no-op on Web).
   const [foregroundPushNotice, setForegroundPushNotice] =
     useState<ForegroundPushMessage | null>(null);
+  const [activeBroadcastTicker, setActiveBroadcastTicker] =
+    useState<ActiveBroadcastBannerRecord | null>(null);
+  const [dismissedBroadcastId, setDismissedBroadcastId] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('nitro_dismissed_broadcast_id_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(() =>
+    shouldAutoShowFirstLaunchPermissions({
+      status: AndroidBridge.getPermissionsStatus(),
+      isNativeAndroid: AndroidBridge.isNativeAndroid(),
+    })
+  );
 
   useEffect(() => {
     void initializePushNotifications({
       isAdmin: isCloudAdmin,
       uid: firebaseUser?.uid ?? null,
     });
+  }, []);
+
+  useEffect(() => {
+    const unsubBroadcast = subscribeActiveBroadcastBanner((banner) => {
+      setActiveBroadcastTicker(banner);
+      if (banner && isBroadcastAlertActive(banner)) {
+        // Trigger native Android system notification (deduplicated natively by broadcast ID)
+        AndroidBridge.showBroadcastNotification(
+          banner.id,
+          banner.title,
+          banner.body,
+          banner.targetRoute
+        );
+      }
+    });
+    return () => {
+      unsubBroadcast();
+    };
   }, []);
 
   useEffect(() => {
@@ -813,6 +868,10 @@ export function PortalPreview({
   }, [activeRoute, subscriberChatMessages, localActorUid]);
 
   function handleSelectBottomTab(tab: PortalBottomTab) {
+    if (tab === 'usage-analytics') {
+      setConsumptionSubTab('all');
+      setConsumptionSubTabSignal((n) => n + 1);
+    }
     setActiveRoute(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -1322,6 +1381,11 @@ export function PortalPreview({
         onActionClick={handleHudToastAction}
       />
 
+      <FirstLaunchPermissionsModal
+        open={showPermissionsModal}
+        onClose={() => setShowPermissionsModal(false)}
+      />
+
       {isCloudAdmin && isVerifiedSession && activeScreenNotification && (
         <Suspense fallback={null}>
           <AdminSectionNotificationBanner
@@ -1451,6 +1515,34 @@ export function PortalPreview({
           }}
         />
 
+        {activeBroadcastTicker &&
+          activeBroadcastTicker.id !== dismissedBroadcastId && (
+            <div className="mb-3">
+              <BroadcastTickerBar
+                alert={activeBroadcastTicker}
+                onNavigateRoute={(route) => {
+                  const authorized = resolveAuthorizedPortalRoute(
+                    route,
+                    isCloudAdmin,
+                    isVerifiedSession
+                  );
+                  setActiveRoute(authorized);
+                }}
+                onDismiss={(broadcastId) => {
+                  setDismissedBroadcastId(broadcastId);
+                  try {
+                    window.localStorage.setItem(
+                      'nitro_dismissed_broadcast_id_v1',
+                      broadcastId
+                    );
+                  } catch {
+                    // Ignore storage quota errors
+                  }
+                }}
+              />
+            </div>
+          )}
+
         {activeRoute === 'home' && (
           <ErrorBoundary scopeLabel="بوابة الاتصال" compact resetKey={screen}>
             {screen === 'login' && (
@@ -1554,10 +1646,16 @@ export function PortalPreview({
                 onToggleSessionDataSaver={handleToggleSessionDataSaver}
                 onOpenUsageAnalytics={
                   isVerifiedSession
-                    ? () => setActiveRoute('usage-analytics')
+                    ? () => {
+                        setConsumptionSubTab('all');
+                        setConsumptionSubTabSignal((n) => n + 1);
+                        setActiveRoute('usage-analytics');
+                      }
                     : undefined
                 }
                 onVoucherLogout={handleVoucherLogout}
+                onRefreshTelemetry={() => void handleRefreshUsageAnalytics()}
+                isRefreshing={isRefreshingTelemetry}
               />
             )}
 
@@ -1608,58 +1706,49 @@ export function PortalPreview({
           </ErrorBoundary>
         )}
 
-        {isVerifiedSession && activeRoute === 'app-usage' && (
-          <ErrorBoundary
-            scopeLabel="استهلاك التطبيقات"
-            compact
-            resetKey={activeRoute}
-          >
-            <Suspense
-              fallback={<SectionLoadingFallback label="جاري تحميل استهلاك التطبيقات..." />}
+        {isVerifiedSession &&
+          (activeRoute === 'usage-analytics' || activeRoute === 'app-usage') && (
+            <ErrorBoundary
+              scopeLabel="الاستهلاك"
+              compact
+              resetKey={activeRoute}
             >
-              <AppDataUsageView
-                period={appUsagePeriod}
-                onSelectPeriod={setAppUsagePeriod}
-                onRefresh={() => void handleRefreshUsageAnalytics()}
-                onOpenUsageAnalytics={() => setActiveRoute('usage-analytics')}
-                sessionStartMillis={
-                  voucherSessions.find((s) => s.endedAtMillis === null)?.loginAtMillis ??
-                  fallbackSessionStartMillis
+              <Suspense
+                fallback={
+                  <SectionLoadingFallback label="جاري تحميل قسم الاستهلاك..." />
                 }
-              />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-
-        {isVerifiedSession && activeRoute === 'usage-analytics' && (
-          <ErrorBoundary
-            scopeLabel="تحليلات الاستهلاك"
-            compact
-            resetKey={activeRoute}
-          >
-            <Suspense
-              fallback={<SectionLoadingFallback label="جاري تحميل تحليلات الاستهلاك..." />}
-            >
-              <UsageAnalyticsView
-                records={dailyUsageRecords}
-                usedVouchers={usedVouchers}
-                voucherSessions={voucherSessions}
-                packages={config.packages}
-                selectedPeriod={usagePeriod}
-                onSelectPeriod={setUsagePeriod}
-                activeVoucherCode={session.loggedIn ? session.username || '' : ''}
-                remainingBytes={session.loggedIn ? session.remainBytesTotal : 0}
-                remainingTimeSeconds={
-                  session.loggedIn
-                    ? parseDurationToSeconds(session.sessionTimeLeft)
-                    : 0
-                }
-                onBack={() => setActiveRoute('settings')}
-                onRefresh={() => void handleRefreshUsageAnalytics()}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        )}
+              >
+                <ConsumptionHubView
+                  appUsagePeriod={appUsagePeriod}
+                  onSelectAppUsagePeriod={setAppUsagePeriod}
+                  sessionStartMillis={
+                    voucherSessions.find((s) => s.endedAtMillis === null)
+                      ?.loginAtMillis ?? fallbackSessionStartMillis
+                  }
+                  records={dailyUsageRecords}
+                  usedVouchers={usedVouchers}
+                  voucherSessions={voucherSessions}
+                  packages={config.packages}
+                  selectedUsagePeriod={usagePeriod}
+                  onSelectUsagePeriod={setUsagePeriod}
+                  activeVoucherCode={session.loggedIn ? session.username || '' : ''}
+                  remainingBytes={session.loggedIn ? session.remainBytesTotal : 0}
+                  remainingTimeSeconds={
+                    session.loggedIn
+                      ? parseDurationToSeconds(session.sessionTimeLeft)
+                      : 0
+                  }
+                  onRefresh={() => void handleRefreshUsageAnalytics()}
+                  onAutoRefresh={handleSilentAutoRefreshUsage}
+                  isRefreshing={isRefreshingTelemetry}
+                  initialSubTab={
+                    activeRoute === 'app-usage' ? 'apps' : consumptionSubTab
+                  }
+                  subTabSignal={consumptionSubTabSignal}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
 
         {isVerifiedSession && activeRoute === 'games' && (
           <ErrorBoundary
@@ -1742,22 +1831,7 @@ export function PortalPreview({
               <SubscriberSettingsView
                 alertSettings={alertSettings}
                 onUpdateAlertSettings={handleUpdateAlertSettings}
-                onNavigateRoute={(route) =>
-                  setActiveRoute(
-                    resolveAuthorizedPortalRoute(
-                      route,
-                      isCloudAdmin,
-                      isVerifiedSession
-                    )
-                  )
-                }
-                appUsagePeriod={appUsagePeriod}
-                onSelectAppUsagePeriod={setAppUsagePeriod}
-                onRefreshAppUsage={() => void handleRefreshUsageAnalytics()}
-                sessionStartMillis={
-                  voucherSessions.find((s) => s.endedAtMillis === null)?.loginAtMillis ??
-                  fallbackSessionStartMillis
-                }
+                onOpenPermissionsModal={() => setShowPermissionsModal(true)}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2249,6 +2323,8 @@ export function PortalPreview({
           developerName={config.developerName}
           onOpenSheet={setActiveSheet}
           onOpenUsageRoute={() => {
+            setConsumptionSubTab('all');
+            setConsumptionSubTabSignal((n) => n + 1);
             setActiveRoute('usage-analytics');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}

@@ -314,3 +314,75 @@ export function buildPrizeSignatureList(
     .join('|');
 }
 
+export type AirborneCardPhase =
+  | 'AIRBORNE_SPIN'
+  | 'SETTLING_REVEAL'
+  | 'REVEALED'
+  | 'ERROR';
+
+export interface AirborneCardTimingProfile {
+  /** Minimum mid-air spin duration before flipping to the confirmed result face. */
+  minSpinMs: number;
+  /** Duration of the smooth deceleration + landing flip onto the result face. */
+  settleFlipMs: number;
+  /** Single full 360deg Y-axis spin cycle duration while airborne. */
+  spinCycleMs: number;
+  /** Loss card fade-out & luminous shatter duration on the grid after closing. */
+  dissolveFadeMs: number;
+}
+
+/**
+ * Computes responsive 3D airborne card flip timings tailored to reduced-motion,
+ * light-effects mode, and full flagship hardware.
+ */
+export function resolveAirborneCardTiming(
+  perf: Pick<NitroEffectsPerformanceProfile, 'reducedMotion' | 'lowPowerMode'>
+): AirborneCardTimingProfile {
+  if (perf.reducedMotion) {
+    return {
+      minSpinMs: 140,
+      settleFlipMs: 160,
+      spinCycleMs: 0,
+      dissolveFadeMs: 260,
+    };
+  }
+  if (perf.lowPowerMode) {
+    return {
+      minSpinMs: 820,
+      settleFlipMs: 520,
+      spinCycleMs: 620,
+      dissolveFadeMs: 680,
+    };
+  }
+  return {
+    minSpinMs: 1120,
+    settleFlipMs: 640,
+    spinCycleMs: 560,
+    dissolveFadeMs: 720,
+  };
+}
+
+/**
+ * Pure state-transition resolver for the 3D airborne card reveal modal.
+ * Guarantees an unconfirmed card NEVER reveals prematurely before BOTH the server
+ * commits the outcome AND the minimum airborne spin window finishes.
+ */
+export function resolveNextAirborneCardPhase(params: {
+  alreadyRevealedInitial: boolean;
+  hasConfirmedRecord: boolean;
+  hasServerError: boolean;
+  minSpinElapsed: boolean;
+  settleCompleted: boolean;
+}): AirborneCardPhase {
+  if (params.alreadyRevealedInitial) return 'REVEALED';
+  if (params.hasServerError) return 'ERROR';
+  if (!params.hasConfirmedRecord || !params.minSpinElapsed) {
+    return 'AIRBORNE_SPIN';
+  }
+  if (!params.settleCompleted) {
+    return 'SETTLING_REVEAL';
+  }
+  return 'REVEALED';
+}
+
+

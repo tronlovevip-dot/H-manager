@@ -11,6 +11,7 @@ import android.os.Process
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import com.nitro.hotspot.data.local.BlockedAppDao
 import com.nitro.hotspot.data.local.UsageSessionDao
 import com.nitro.hotspot.data.model.AppUsagePeriod
 import com.nitro.hotspot.data.model.AppWifiUsageItem
@@ -49,7 +50,8 @@ private data class UidNetworkBreakdown(
 
 class AppDataUsageRepository(
     context: Context,
-    private val usageSessionDao: UsageSessionDao? = null
+    private val usageSessionDao: UsageSessionDao? = null,
+    private val blockedAppDao: BlockedAppDao? = null
 ) {
 
     private val appContext = context.applicationContext
@@ -106,6 +108,9 @@ class AppDataUsageRepository(
 
         val backgroundDataSaverEnabled = AndroidSystemBridge.getRestrictBackgroundStatusCompat(appContext) ==
             ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        val blockedPackages = runCatching {
+            blockedAppDao?.getBlockedPackageNames()?.toSet().orEmpty()
+        }.getOrDefault(emptySet())
 
         val installedByUid = buildInstalledAppsByUid()
         val rawRows = currentTraffic.mapNotNull { (uid, traffic) ->
@@ -129,7 +134,7 @@ class AppDataUsageRepository(
                 mobileTxBytes = traffic.mobileTx,
                 previousPeriodBytes = prevTotal,
                 growthPercent = growth,
-                isBlocked = false,
+                isBlocked = blockedPackages.contains(resolved.packageName),
                 isBackgroundRestricted = backgroundDataSaverEnabled,
                 isSystemApp = resolved.isSystemApp,
                 lastUpdatedMillis = nowMillis

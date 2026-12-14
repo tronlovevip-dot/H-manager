@@ -867,6 +867,11 @@ const STORE_LABELS: Array<{
     cleanupEligible: false,
   },
   {
+    name: 'customer_wifi_devices',
+    labelAr: 'سجل أجهزة وشبكات Wi-Fi للعملاء',
+    cleanupEligible: false,
+  },
+  {
     name: 'used_vouchers',
     labelAr: 'سجلات الكروت المستخدمة',
     cleanupEligible: true,
@@ -1423,6 +1428,7 @@ export async function executeMasterDatabaseReset(): Promise<{
     'aggregated_usage_summaries',
     'admin_customers',
     'admin_tombstones',
+    'customer_wifi_devices',
     'prize_vouchers_encrypted',
     'wheel_winners',
     'weekly_top_consumers',

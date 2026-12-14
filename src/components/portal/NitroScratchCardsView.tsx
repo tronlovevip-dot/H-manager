@@ -43,6 +43,7 @@ import { filterVisibleCustomerGifts } from '../../utils/nitroGiftBoxLogic';
 import {
   buildPrizeSignatureList,
   DEFAULT_SCRATCH_REVEAL_THRESHOLD,
+  resolveAirborneCardTiming,
   resolveNitroEffectsPerformanceProfile,
   shouldShowScratchGridSpinner,
 } from '../../utils/nitroScratchCanvasLogic';
@@ -427,12 +428,12 @@ export function NitroScratchCardsView({
         return;
       }
       if (!isOnline) {
-        setStatusNotice('يرجى الاتصال بالإنترنت لكشط البطاقة وتأكيد النتيجة.');
+        setStatusNotice('يرجى الاتصال بالإنترنت لفتح البطاقة وتأكيد النتيجة.');
         return;
       }
       if (remainingAttempts <= 0) {
         setStatusNotice(
-          'نفذت محاولاتك حالياً ولا يمكن كشط بطاقة جديدة قبل توفر محاولة واحدة على الأقل.'
+          'نفذت محاولاتك حالياً ولا يمكن فتح بطاقة جديدة قبل توفر محاولة واحدة على الأقل.'
         );
         return;
       }
@@ -466,7 +467,8 @@ export function NitroScratchCardsView({
       cardId: string,
       requestId: string
     ): Promise<NitroScratchRevealCallbackResult> => {
-      if (!activeRound) {
+      const currentRound = activeRoundRef.current;
+      if (!currentRound) {
         return {
           ok: false,
           messageAr: 'لا توجد جولة نشطة حالياً.',
@@ -474,7 +476,7 @@ export function NitroScratchCardsView({
       }
 
       const res = await revealNitroCard({
-        roundId: activeRound.roundId,
+        roundId: currentRound.roundId,
         cardId,
         requestId,
       });
@@ -486,31 +488,47 @@ export function NitroScratchCardsView({
         notifyRemainingAttempts(res.remainingAttempts);
       }
 
-      if (res.ok && res.cardRecord) {
-        if (
-          res.cardRecord.outcome === 'WIN' &&
-          res.cardRecord.prizeCode &&
-          userUid
-        ) {
-          const delivery: UserMyPrizeRecord = {
-            prizeDeliveryId: `del_${res.cardRecord.cardId}`,
-            uid: userUid,
-            cardId: res.cardRecord.cardId,
-            roundId: activeRound.roundId,
-            prizeId: res.cardRecord.prizeId ?? '',
-            prizeProfile: res.cardRecord.prizeProfile ?? 'هدية نيترو',
-            prizeCode: res.cardRecord.prizeCode,
-            maskedCode: res.cardRecord.maskedPrizeCode ?? '••••',
-            sourceGame: 'NITRO_CARDS',
-            status: 'DELIVERED',
-            awardedAtMillis: res.cardRecord.revealedAtMillis || Date.now(),
-            deliveredAtMillis: Date.now(),
-            acknowledgedAtMillis: null,
-            fulfilledFromBackorder: false,
-          };
-          await saveLocalUserMyPrize(delivery);
+      if (!res.ok && res.errorCode === 'ROUND_EXPIRED_RELOAD') {
+        setStatusNotice(res.messageAr);
+        const refreshed = await fetchActiveNitroCardRound();
+        if (refreshed.ok) {
+          setActiveRound(refreshed.round);
+          notifyRemainingAttempts(refreshed.remainingAttempts);
+        } else {
+          setActiveRound(null);
         }
-        await refreshMyPrizesAndHistory();
+        setSelectedCardId(null);
+      }
+
+      if (res.ok && res.cardRecord) {
+        try {
+          if (
+            res.cardRecord.outcome === 'WIN' &&
+            res.cardRecord.prizeCode &&
+            userUid
+          ) {
+            const delivery: UserMyPrizeRecord = {
+              prizeDeliveryId: `del_${res.cardRecord.cardId}`,
+              uid: userUid,
+              cardId: res.cardRecord.cardId,
+              roundId: currentRound.roundId,
+              prizeId: res.cardRecord.prizeId ?? '',
+              prizeProfile: res.cardRecord.prizeProfile ?? 'هدية نيترو',
+              prizeCode: res.cardRecord.prizeCode,
+              maskedCode: res.cardRecord.maskedPrizeCode ?? '••••',
+              sourceGame: 'NITRO_CARDS',
+              status: 'DELIVERED',
+              awardedAtMillis: res.cardRecord.revealedAtMillis || Date.now(),
+              deliveredAtMillis: Date.now(),
+              acknowledgedAtMillis: null,
+              fulfilledFromBackorder: false,
+            };
+            await saveLocalUserMyPrize(delivery);
+          }
+          await refreshMyPrizesAndHistoryRef.current();
+        } catch {
+          // Local cache sync failure must never hide an already-confirmed reveal result
+        }
       }
 
       return {
@@ -520,14 +538,14 @@ export function NitroScratchCardsView({
         messageAr: res.messageAr,
       };
     },
-    [activeRound, notifyRemainingAttempts, refreshMyPrizesAndHistory, userUid]
+    [notifyRemainingAttempts, userUid]
   );
 
   const handleCloseScratchModal = useCallback(
     (params: { cardId: string; revealedRecord: NitroScratchCardRecord | null }) => {
       setSelectedCardId(null);
 
-      // If this card was a LOSS, trigger the luminous glowing shard shatter on the grid tile
+      // If this card was a LOSS, trigger the preserved dissolve fade-out + luminous shard shatter on the grid tile
       if (
         params.revealedRecord &&
         params.revealedRecord.outcome === 'LOSS' &&
@@ -536,6 +554,7 @@ export function NitroScratchCardsView({
         if (perf.reducedMotion) {
           setDisintegratedCardIds((prev) => ({ ...prev, [params.cardId]: true }));
         } else {
+          const { dissolveFadeMs } = resolveAirborneCardTiming(perf);
           setShatteringCardIds((prev) => ({ ...prev, [params.cardId]: true }));
           const timerId = window.setTimeout(() => {
             setShatteringCardIds((prev) => {
@@ -547,12 +566,12 @@ export function NitroScratchCardsView({
               ...prev,
               [params.cardId]: true,
             }));
-          }, 680);
+          }, dissolveFadeMs);
           shatterTimersRef.current.push(timerId);
         }
       }
     },
-    [disintegratedCardIds, perf.reducedMotion]
+    [disintegratedCardIds, perf]
   );
 
   const handleLoadMoreBatch = async () => {
@@ -771,7 +790,7 @@ export function NitroScratchCardsView({
         {/* Instruction cue & progress summary */}
         <div className="relative z-10 mt-3 pt-3 border-t border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-bold text-slate-700 dark:text-slate-200">
-            اضغط على البطاقة واسحب بإصبعك لكشف النتيجة
+            اختر بطاقة لتلتف في الهواء وتكشف نتيجتك
           </span>
           {activeRound && (
             <span className="text-[11px] font-mono font-bold text-violet-700 dark:text-cyan-200/90 tabular-nums whitespace-nowrap shrink-0">
@@ -878,7 +897,7 @@ export function NitroScratchCardsView({
                     نفذت محاولاتك المتاحة حالياً
                   </div>
                   <p className="text-[11.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                    للمتابعة وكشط بطائق جديدة، احصل على محاولات إضافية عبر الإعلانات أو تواصل مع الإدارة.
+                    للمتابعة وفتح بطائق جديدة، احصل على محاولات إضافية عبر الإعلانات أو تواصل مع الإدارة.
                   </p>
                 </div>
               )}

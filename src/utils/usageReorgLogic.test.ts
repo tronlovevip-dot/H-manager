@@ -7,7 +7,9 @@ import {
   filterAndSortUsedVouchers,
   filterVoucherUsageBreakdown,
   maskUsedVoucherCode,
+  mergeLiveSessionTelemetry,
   recordVerifiedLoginVoucher,
+  resolveGatewaySessionTransition,
 } from './usageReorgLogic.ts';
 
 const NOW = new Date('2026-11-20T12:00:00Z').getTime();
@@ -208,4 +210,264 @@ test('filterAndSortUsedVouchers and filterVoucherUsageBreakdown filter & sort ac
   });
   assert.equal(breakdown.summary.totalBytes, 800_000_000);
   assert.equal(breakdown.sessions.length, 1);
+});
+
+test('mergeLiveSessionTelemetry advances live session, daily usage summary, used vouchers, and preserves same-day reconnect totals', () => {
+  const todayKey = '2026-11-20';
+  const initialLogin = recordVerifiedLoginVoucher({
+    existingVouchers: [],
+    existingSessions: [],
+    voucherCode: '2018689993',
+    speedProfile: '4M/8M',
+    sessionId: 'sess_1',
+    bytesIn: 2048,
+    bytesOut: 60,
+    remainBytes: 734_003_200,
+    nowMillis: NOW,
+  });
+
+  const initialSession = {
+    loggedIn: true,
+    username: '2018689993',
+    ip: '10.0.14.14',
+    speedValue: '4M/8M',
+    blockGoogleUpdates: false,
+    bytesIn: 2048,
+    bytesOut: 60,
+    remainBytesTotal: 734_003_200,
+    sessionTimeLeft: '2d0h0m0s',
+    uptime: '0h0m1s',
+  };
+
+  const initialDaily: DailyUsagePoint[] = [
+    {
+      date: todayKey,
+      voucherCode: '2018689993',
+      bytesUsed: 2108,
+      rxBytes: 60,
+      txBytes: 2048,
+      secondsUsed: 1,
+    },
+  ];
+
+  // Poll 1: User downloads 42 MB and uploads 3 MB, remaining drops by 45 MB
+  const poll1 = mergeLiveSessionTelemetry({
+    currentSession: initialSession,
+    snapshot: {
+      username: '2018689993',
+      ip: '10.0.14.14',
+      bytesOut: 44_040_192,
+      bytesIn: 3_145_728,
+      remainBytesTotal: 686_817_280,
+      uptime: '0h8m30s',
+      sessionTimeLeft: '1d23h51m30s',
+    },
+    todayKey,
+    activeSessionId: 'sess_1',
+    lastWatermark: {
+      sessionId: 'sess_1',
+      voucherCode: '2018689993',
+      rxBytes: 60,
+      txBytes: 2048,
+      secondsUsed: 1,
+    },
+    existingDailyRecords: initialDaily,
+    existingVouchers: initialLogin.vouchers,
+    existingSessions: initialLogin.sessions,
+    uptimeSeconds: 510,
+    nowMillis: NOW + 510_000,
+  });
+
+  assert.equal(poll1.hasUsageChanged, true);
+  assert.equal(poll1.nextSession.bytesOut, 44_040_192);
+  assert.equal(poll1.nextSession.bytesIn, 3_145_728);
+  assert.equal(poll1.nextSession.remainBytesTotal, 686_817_280);
+  assert.equal(poll1.nextDailyPoint.bytesUsed, 44_040_192 + 3_145_728);
+  assert.equal(poll1.nextDailyPoint.secondsUsed, 510);
+  assert.equal(poll1.nextVouchers[0].totalBytesUsed, 44_040_192 + 3_145_728);
+  assert.equal(poll1.nextVouchers[0].remainBytes, 686_817_280);
+  assert.equal(poll1.nextSessions[0].bytesUsed, 44_040_192 + 3_145_728);
+  assert.equal(poll1.nextSessions[0].durationSeconds, 510);
+
+  // Verify Usage Summary reflects the exact updated total instead of freezing at 1 MB
+  const summaryAfterPoll1 = computeUsageSummaryStats({
+    records: [poll1.nextDailyPoint],
+    period: 'daily',
+    nowMs: NOW + 510_000,
+    usedVouchers: poll1.nextVouchers,
+  });
+  assert.equal(summaryAfterPoll1.totalBytes, 44_040_192 + 3_145_728);
+  assert.equal(summaryAfterPoll1.downloadBytes, 44_040_192);
+  assert.equal(summaryAfterPoll1.uploadBytes, 3_145_728);
+
+  // Same-day reconnect (sess_2) where router resets session counters to 10 MB download / 1 MB upload:
+  // Today's cumulative daily total must NOT regress backward!
+  const poll2Reconnect = mergeLiveSessionTelemetry({
+    currentSession: {
+      ...poll1.nextSession,
+      bytesOut: 0,
+      bytesIn: 0,
+      uptime: '0h0m0s',
+    },
+    snapshot: {
+      username: '2018689993',
+      ip: '10.0.14.14',
+      bytesOut: 10_485_760,
+      bytesIn: 1_048_576,
+      remainBytesTotal: 675_282_944,
+      uptime: '0h3m0s',
+    },
+    todayKey,
+    activeSessionId: 'sess_2',
+    lastWatermark: {
+      sessionId: 'sess_2',
+      voucherCode: '2018689993',
+      rxBytes: 0,
+      txBytes: 0,
+      secondsUsed: 0,
+    },
+    existingDailyRecords: [poll1.nextDailyPoint],
+    existingVouchers: poll1.nextVouchers,
+    existingSessions: poll1.nextSessions,
+    uptimeSeconds: 180,
+    nowMillis: NOW + 900_000,
+  });
+
+  assert.equal(
+    poll2Reconnect.nextDailyPoint.bytesUsed,
+    44_040_192 + 3_145_728 + 10_485_760 + 1_048_576
+  );
+  assert.equal(poll2Reconnect.nextDailyPoint.secondsUsed, 510 + 180);
+  assert.equal(poll2Reconnect.nextSession.remainBytesTotal, 675_282_944);
+});
+
+test('resolveGatewaySessionTransition transitions external isolated logins to status (with or without username), preserves peek, and handles voucher switch', () => {
+  const loggedOutSession = {
+    loggedIn: false,
+    username: '',
+    ip: '10.0.0.1',
+    speedValue: '4M/8M',
+    blockGoogleUpdates: false,
+    bytesIn: 0,
+    bytesOut: 0,
+    remainBytesTotal: 0,
+    sessionTimeLeft: '',
+    uptime: '0h0m0s',
+  };
+
+  // 1) Isolated web login with voucher code (including Arabic-Indic numerals)
+  const withCode = resolveGatewaySessionTransition({
+    currentSession: loggedOutSession,
+    snapshot: {
+      loggedIn: true,
+      username: '٢٠١٨٦٨٩٩٩٣',
+      ip: '10.0.14.25',
+      bytesIn: 1024,
+      bytesOut: 4096,
+      remainBytesTotal: 500_000_000,
+    },
+    existingVouchers: [],
+    existingSessions: [],
+    activeSessionId: '',
+    nowMillis: NOW,
+  });
+  assert.equal(withCode.resolvedVoucher, '2018689993');
+  assert.equal(withCode.becameLoggedIn, true);
+  assert.equal(withCode.shouldTransitionToStatus, true);
+  assert.equal(withCode.shouldSaveRecentVoucher, true);
+  assert.equal(withCode.nextVouchers.length, 1);
+  assert.equal(withCode.nextVouchers[0].voucherCode, '2018689993');
+  assert.equal(withCode.nextVouchers[0].status, 'ACTIVE');
+
+  // 2) Isolated web login where router omits username (e.g., standard template/trial/minimal JSON)
+  const withoutCode = resolveGatewaySessionTransition({
+    currentSession: loggedOutSession,
+    snapshot: {
+      loggedIn: true,
+      ip: '10.0.14.30',
+      bytesIn: 512,
+      bytesOut: 2048,
+      uptime: '0h2m10s',
+    },
+    existingVouchers: [],
+    existingSessions: [],
+    activeSessionId: '',
+    nowMillis: NOW,
+  });
+  assert.equal(withoutCode.resolvedVoucher, '');
+  assert.equal(withoutCode.becameLoggedIn, true);
+  assert.equal(withoutCode.shouldTransitionToStatus, true);
+  assert.equal(withoutCode.shouldSaveRecentVoucher, false);
+  assert.ok(withoutCode.nextSessionId.startsWith('sess_gateway_'));
+
+  const mergedNoUser = mergeLiveSessionTelemetry({
+    currentSession: loggedOutSession,
+    snapshot: {
+      ip: '10.0.14.30',
+      bytesIn: 512,
+      bytesOut: 2048,
+      uptime: '0h2m10s',
+    },
+    todayKey: '2026-11-20',
+    activeSessionId: withoutCode.nextSessionId,
+    lastWatermark: null,
+    existingDailyRecords: [],
+    existingVouchers: withoutCode.nextVouchers,
+    existingSessions: withoutCode.nextSessions,
+    uptimeSeconds: 130,
+    nowMillis: NOW,
+  });
+  assert.equal(mergedNoUser.nextSession.loggedIn, true);
+  assert.equal(mergedNoUser.nextSession.ip, '10.0.14.30');
+
+  // 3) Already logged in on same voucher (user clicked header pill to peek at login) -> do NOT snap back
+  const activeSession = {
+    ...loggedOutSession,
+    loggedIn: true,
+    username: '2018689993',
+    ip: '10.0.14.25',
+  };
+  const peekPoll = resolveGatewaySessionTransition({
+    currentSession: activeSession,
+    snapshot: {
+      loggedIn: true,
+      username: '2018689993',
+      ip: '10.0.14.25',
+    },
+    existingVouchers: withCode.nextVouchers,
+    existingSessions: withCode.nextSessions,
+    activeSessionId: withCode.nextSessionId,
+    nowMillis: NOW + 5000,
+  });
+  assert.equal(peekPoll.becameLoggedIn, false);
+  assert.equal(peekPoll.voucherChanged, false);
+  assert.equal(peekPoll.shouldTransitionToStatus, false);
+  assert.equal(peekPoll.nextSessionId, withCode.nextSessionId);
+
+  // 4) Already logged in on A, externally switched to B -> transition & open new session for B
+  const switchedVoucher = resolveGatewaySessionTransition({
+    currentSession: activeSession,
+    snapshot: {
+      loggedIn: true,
+      username: '99887766',
+      ip: '10.0.14.25',
+      remainBytesTotal: 900_000_000,
+    },
+    existingVouchers: withCode.nextVouchers,
+    existingSessions: withCode.nextSessions,
+    activeSessionId: withCode.nextSessionId,
+    nowMillis: NOW + 10_000,
+  });
+  assert.equal(switchedVoucher.voucherChanged, true);
+  assert.equal(switchedVoucher.shouldTransitionToStatus, true);
+  assert.equal(switchedVoucher.shouldSaveRecentVoucher, true);
+  assert.notEqual(switchedVoucher.nextSessionId, withCode.nextSessionId);
+  assert.equal(
+    switchedVoucher.nextVouchers.find((v) => v.voucherCode === '99887766')?.status,
+    'ACTIVE'
+  );
+  assert.equal(
+    switchedVoucher.nextVouchers.find((v) => v.voucherCode === '2018689993')?.status,
+    'ENDED'
+  );
 });

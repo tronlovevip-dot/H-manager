@@ -21,7 +21,8 @@ const FCM_BATCH_SIZE = 500;
  * to a standard Firebase project. Override via `FIREBASE_DATABASE_ID` env var.
  */
 const TARGET_DATABASE_ID =
-  process.env.FIREBASE_DATABASE_ID?.trim() || '(default)';
+  process.env.FIREBASE_DATABASE_ID?.trim() ||
+  'ai-studio-remixnitrohotspo-0e50078b-109d-4e8a-b9ad-ef4565324ab8';
 
 const INVALID_TOKEN_ERROR_CODES = new Set<string>([
   'messaging/registration-token-not-registered',
@@ -191,6 +192,12 @@ export const onNotificationCreated = onDocumentCreated(
           type: 'broadcast',
           route: targetRoute,
           notificationId: snapshot.id,
+          ...(typeof payload.durationMinutes === 'number'
+            ? { durationMinutes: String(payload.durationMinutes) }
+            : {}),
+          ...(typeof payload.expiresAtMillis === 'number'
+            ? { expiresAtMillis: String(payload.expiresAtMillis) }
+            : {}),
         },
       });
 

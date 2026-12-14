@@ -17,7 +17,8 @@ import {
   clampRevealThresholdPercent,
   validateWheelGovernanceConfig,
 } from '../utils/wheelControlLogic';
-import { resolveNitroApiUrl } from '../utils/apiBaseUrl';
+import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
+import { claimFirstLoginCardAttemptsDirect } from './nitroCardsDirectFirestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 
 const APP_SETTINGS_COLLECTION = 'app_settings';
@@ -190,39 +191,39 @@ export async function claimFirstLoginCardAttempts(params: {
 
   try {
     const idToken = await user.getIdToken();
-    const res = await fetch(resolveNitroApiUrl('/api/nitro-cards/claim-card-attempts'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({
-        cardCode: params.cardCode,
-        totalCardBytes: params.totalCardBytes,
-        totalCardSeconds: params.totalCardSeconds ?? 0,
-        speedProfile: params.speedProfile ?? '',
-      }),
-    });
-    const json = (await res.json()) as CardFirstLoginGrantResult;
-    return {
-      ok: Boolean(json.ok),
-      alreadyGranted: Boolean(json.alreadyGranted),
-      grantedAttempts:
-        typeof json.grantedAttempts === 'number' ? json.grantedAttempts : 0,
-      nextRemainingAttempts:
-        typeof json.nextRemainingAttempts === 'number'
-          ? json.nextRemainingAttempts
-          : 0,
-      matchedTierLabel: json.matchedTierLabel,
-      messageAr: json.messageAr || '',
-    };
+    const apiResult = await tryFetchNitroJsonApi<CardFirstLoginGrantResult>(
+      '/api/nitro-cards/claim-card-attempts',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          cardCode: params.cardCode,
+          totalCardBytes: params.totalCardBytes,
+          totalCardSeconds: params.totalCardSeconds ?? 0,
+          speedProfile: params.speedProfile ?? '',
+        }),
+      }
+    );
+    if (apiResult.available) {
+      const json = apiResult.data;
+      return {
+        ok: Boolean(json.ok),
+        alreadyGranted: Boolean(json.alreadyGranted),
+        grantedAttempts:
+          typeof json.grantedAttempts === 'number' ? json.grantedAttempts : 0,
+        nextRemainingAttempts:
+          typeof json.nextRemainingAttempts === 'number'
+            ? json.nextRemainingAttempts
+            : 0,
+        matchedTierLabel: json.matchedTierLabel,
+        messageAr: json.messageAr || '',
+      };
+    }
+    return claimFirstLoginCardAttemptsDirect(params);
   } catch {
-    return {
-      ok: false,
-      alreadyGranted: false,
-      grantedAttempts: 0,
-      nextRemainingAttempts: 0,
-      messageAr: 'تعذر احتساب محاولات الكرت من الخادم حالياً.',
-    };
+    return claimFirstLoginCardAttemptsDirect(params);
   }
 }

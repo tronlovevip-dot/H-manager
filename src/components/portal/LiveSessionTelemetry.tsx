@@ -6,9 +6,9 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
-  Clock,
   CreditCard,
   LogOut,
+  RefreshCw,
   RefreshCwOff,
   ShieldCheck,
   Timer,
@@ -26,6 +26,7 @@ import {
   toArabicTime,
 } from '../../utils/hotspotLogic';
 import { computeSessionRunwayIntelligence } from '../../utils/predictiveIntelligenceLogic';
+import { calculateRemainingTimeGaugeStats } from '../../utils/telemetryVisualsLogic';
 
 interface LiveSessionTelemetryProps {
   session: SimulatedSession;
@@ -35,6 +36,8 @@ interface LiveSessionTelemetryProps {
   onToggleSessionDataSaver: () => void;
   onOpenUsageAnalytics?: () => void;
   onVoucherLogout?: () => void;
+  onRefreshTelemetry?: () => void;
+  isRefreshing?: boolean;
 }
 
 const ZERO_SERIES = [0, 0, 0, 0, 0, 0, 0];
@@ -47,6 +50,8 @@ export function LiveSessionTelemetry({
   onToggleSessionDataSaver,
   onOpenUsageAnalytics,
   onVoucherLogout,
+  onRefreshTelemetry,
+  isRefreshing = false,
 }: LiveSessionTelemetryProps) {
   const [activeDayIndex, setActiveDayIndex] = useState<number | null>(null);
 
@@ -63,7 +68,30 @@ export function LiveSessionTelemetry({
 
   const remainParts = splitArabicBytesParts(session.remainBytesTotal);
   const totalBytesFormatted = toArabicBytes(balanceBreakdown.totalBytes);
-  const arcGauge = describeSemiCircularBalanceArc(usageStats.percentage, 150, 128, 102);
+  const arcGauge = describeSemiCircularBalanceArc(usageStats.percentage, 110, 98, 76);
+
+  const timeGaugeStats = useMemo(
+    () => calculateRemainingTimeGaugeStats(session.sessionTimeLeft, session.uptime),
+    [session.sessionTimeLeft, session.uptime]
+  );
+  const timeArcGauge = describeSemiCircularBalanceArc(
+    timeGaugeStats.percentage,
+    110,
+    98,
+    76
+  );
+  const timeTipColor =
+    timeGaugeStats.tone === 'critical'
+      ? '#FB7185'
+      : timeGaugeStats.tone === 'watch'
+        ? '#F59E0B'
+        : '#34D399';
+  const timeAccentTextClass =
+    timeGaugeStats.tone === 'critical'
+      ? 'text-rose-600 dark:text-rose-300'
+      : timeGaugeStats.tone === 'watch'
+        ? 'text-amber-600 dark:text-amber-300'
+        : 'text-emerald-700 dark:text-emerald-300';
 
   const shouldShowDailyChart = Boolean(showDailyUsage && onOpenUsageAnalytics);
   const normalizedSeries =
@@ -160,110 +188,304 @@ export function LiveSessionTelemetry({
 
           <div className="relative z-10 flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-              الرصيد المتبقي والاستهلاك
+              الرصيد والوقت المتبقي
             </span>
 
-            <div
-              data-testid="hero-balance-status-badge"
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 dark:bg-emerald-500/[0.10] border border-emerald-500/35 dark:border-emerald-400/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_#34D399]" />
-              <span>
-                {usageStats.percentage}% • {balanceBreakdown.tierLabel}
-              </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onRefreshTelemetry && (
+                <button
+                  type="button"
+                  disabled={isRefreshing}
+                  onClick={() => {
+                    AndroidBridge.haptic('light');
+                    onRefreshTelemetry();
+                  }}
+                  aria-label="تحديث الرصيد والوقت والاستهلاك"
+                  className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-center text-sky-700 dark:text-[#00E5FF] cursor-pointer disabled:opacity-65 transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+              <div
+                data-testid="hero-balance-status-badge"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 dark:bg-emerald-500/[0.10] border border-emerald-500/35 dark:border-emerald-400/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_#34D399]" />
+                <span>
+                  {usageStats.percentage}% • {balanceBreakdown.tierLabel}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="relative z-10 flex flex-col items-center justify-center pt-1 pb-2">
-            <div className="relative w-full max-w-[250px] h-[142px] flex items-center justify-center">
-              <svg
-                viewBox="0 0 300 175"
-                className="w-full h-full overflow-visible"
-                role="img"
-                aria-label={`مقياس الرصيد المتبقي ${remainParts.full}`}
-              >
-                <defs>
-                  <linearGradient id="nitroCyanVioletArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#0284C7" />
-                    <stop offset="52%" stopColor="#38BDF8" />
-                    <stop offset="100%" stopColor="#8B5CF6" />
-                  </linearGradient>
-                  <filter id="nitroArcGlow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="3.2" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                </defs>
+          {/* Twin Side-by-Side Gauges: Remaining Balance & Remaining Time */}
+          <div
+            data-testid="dual-balance-time-gauges"
+            className="relative z-10 grid grid-cols-2 gap-2.5 sm:gap-3.5 pt-0.5"
+          >
+            {/* Gauge 1: Remaining Balance */}
+            <div
+              data-testid="balance-gauge-bay"
+              className="rounded-2xl bg-slate-50/85 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.07] px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
+            >
+              <div className="w-full flex items-center justify-between gap-1 px-1">
+                <span className="text-[10.5px] sm:text-[11px] font-extrabold text-slate-700 dark:text-slate-200 truncate">
+                  الرصيد المتبقي
+                </span>
+                <span className="text-[10px] font-mono font-black text-sky-700 dark:text-[#00E5FF] tabular-nums shrink-0">
+                  {usageStats.percentage}%
+                </span>
+              </div>
 
-                {arcGauge.ticks.map((tick, idx) => (
-                  <line
-                    key={idx}
-                    x1={tick.x1}
-                    y1={tick.y1}
-                    x2={tick.x2}
-                    y2={tick.y2}
-                    stroke={
-                      tick.isLit
-                        ? 'rgba(2, 132, 199, 0.58)'
-                        : 'var(--hud-gauge-track)'
-                    }
-                    strokeWidth={tick.isMajor ? '1.75' : '1'}
+              <div className="relative w-full max-w-[164px] h-[106px] sm:h-[116px] flex items-center justify-center mt-0.5">
+                <svg
+                  viewBox="0 0 220 136"
+                  className="w-full h-full overflow-visible"
+                  role="img"
+                  aria-label={`مقياس الرصيد المتبقي ${remainParts.full}`}
+                >
+                  <defs>
+                    <linearGradient id="nitroCyanVioletArc" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#0284C7" />
+                      <stop offset="52%" stopColor="#38BDF8" />
+                      <stop offset="100%" stopColor="#8B5CF6" />
+                    </linearGradient>
+                    <filter id="nitroArcGlow" x="-20%" y="-20%" width="140%" height="140%">
+                      <feGaussianBlur stdDeviation="2.8" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+
+                  {arcGauge.ticks.map((tick, idx) => (
+                    <line
+                      key={idx}
+                      x1={tick.x1}
+                      y1={tick.y1}
+                      x2={tick.x2}
+                      y2={tick.y2}
+                      stroke={
+                        tick.isLit
+                          ? 'rgba(2, 132, 199, 0.58)'
+                          : 'var(--hud-gauge-track)'
+                      }
+                      strokeWidth={tick.isMajor ? '1.6' : '0.95'}
+                      strokeLinecap="round"
+                    />
+                  ))}
+
+                  <path
+                    d={arcGauge.trackPath}
+                    fill="none"
+                    stroke="var(--hud-gauge-track)"
+                    strokeWidth="10"
                     strokeLinecap="round"
                   />
-                ))}
 
-                <path
-                  d={arcGauge.trackPath}
-                  fill="none"
-                  stroke="var(--hud-gauge-track)"
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                />
+                  <path
+                    d={arcGauge.trackPath}
+                    fill="none"
+                    stroke="url(#nitroCyanVioletArc)"
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    filter="url(#nitroArcGlow)"
+                    strokeDasharray={arcGauge.arcLength}
+                    strokeDashoffset={arcGauge.dashOffset}
+                    className="transition-[stroke-dashoffset] duration-700 ease-out"
+                  />
 
-                <path
-                  d={arcGauge.trackPath}
-                  fill="none"
-                  stroke="url(#nitroCyanVioletArc)"
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  filter="url(#nitroArcGlow)"
-                  strokeDasharray={arcGauge.arcLength}
-                  strokeDashoffset={arcGauge.dashOffset}
-                  className="transition-[stroke-dashoffset] duration-700 ease-out"
-                />
+                  <circle
+                    cx={arcGauge.tipX}
+                    cy={arcGauge.tipY}
+                    r="4.5"
+                    fill="#00E5FF"
+                    stroke="var(--hud-dot-stroke)"
+                    strokeWidth="1.8"
+                    filter="url(#nitroArcGlow)"
+                  />
+                </svg>
 
-                <circle
-                  cx={arcGauge.tipX}
-                  cy={arcGauge.tipY}
-                  r="5.5"
-                  fill="#00E5FF"
-                  stroke="var(--hud-dot-stroke)"
-                  strokeWidth="2"
-                  filter="url(#nitroArcGlow)"
-                />
-              </svg>
-
-              <div className="absolute inset-x-0 bottom-1 flex flex-col items-center justify-center text-center">
-                <div
-                  className="flex items-baseline justify-center gap-1"
-                  data-testid="hero-balance-center-value"
-                >
-                  <span className="text-3xl sm:text-[34px] font-black tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
-                    {remainParts.value}
-                  </span>
-                  <span className="text-sm font-bold text-sky-700 dark:text-[#00E5FF]">
-                    {remainParts.unit}
-                  </span>
+                <div className="absolute inset-x-2 bottom-1.5 flex flex-col items-center justify-center text-center">
+                  <div
+                    className="flex items-baseline justify-center gap-1"
+                    data-testid="hero-balance-center-value"
+                  >
+                    <span className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
+                      {remainParts.value}
+                    </span>
+                    <span className="text-[9.5px] sm:text-[10.5px] font-bold text-sky-700 dark:text-[#00E5FF] whitespace-nowrap">
+                      {remainParts.unit}
+                    </span>
+                  </div>
                 </div>
-                <p
-                  className="mt-1 text-[11px] font-medium text-slate-600 dark:text-slate-400 tabular-nums"
-                  data-testid="hero-balance-subtitle"
-                >
-                  متبقي من أصل {totalBytesFormatted}
-                </p>
               </div>
+
+              <p
+                className="mt-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-400 tabular-nums text-center truncate max-w-full px-1"
+                data-testid="hero-balance-subtitle"
+              >
+                من أصل {totalBytesFormatted}
+              </p>
+            </div>
+
+            {/* Gauge 2: Remaining Time (Matched Instrument Style) */}
+            <div
+              data-testid="bento-remaining-time-card"
+              className="rounded-2xl bg-slate-50/85 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.07] px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
+            >
+              <div className="w-full flex items-center justify-between gap-1 px-1">
+                <span className="text-[10.5px] sm:text-[11px] font-extrabold text-slate-700 dark:text-slate-200 truncate">
+                  الوقت المتبقي
+                </span>
+                <span
+                  className={`text-[10px] font-mono font-black tabular-nums shrink-0 ${timeAccentTextClass}`}
+                >
+                  {timeGaugeStats.isOpenUnlimited ? '∞' : `${timeGaugeStats.percentage}%`}
+                </span>
+              </div>
+
+              <div className="relative w-full max-w-[164px] h-[106px] sm:h-[116px] flex items-center justify-center mt-0.5">
+                <svg
+                  viewBox="0 0 220 136"
+                  className="w-full h-full overflow-visible"
+                  role="img"
+                  aria-label={`مقياس الوقت المتبقي ${timeGaugeStats.fullFormattedAr}`}
+                >
+                  <defs>
+                    <linearGradient id="nitroTimeArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      {timeGaugeStats.tone === 'critical' ? (
+                        <>
+                          <stop offset="0%" stopColor="#E11D48" />
+                          <stop offset="100%" stopColor="#FB7185" />
+                        </>
+                      ) : timeGaugeStats.tone === 'watch' ? (
+                        <>
+                          <stop offset="0%" stopColor="#D97706" />
+                          <stop offset="100%" stopColor="#FBBF24" />
+                        </>
+                      ) : (
+                        <>
+                          <stop offset="0%" stopColor="#8B5CF6" />
+                          <stop offset="52%" stopColor="#38BDF8" />
+                          <stop offset="100%" stopColor="#10B981" />
+                        </>
+                      )}
+                    </linearGradient>
+                    <filter id="nitroTimeArcGlow" x="-20%" y="-20%" width="140%" height="140%">
+                      <feGaussianBlur stdDeviation="2.8" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+
+                  {timeArcGauge.ticks.map((tick, idx) => (
+                    <line
+                      key={idx}
+                      x1={tick.x1}
+                      y1={tick.y1}
+                      x2={tick.x2}
+                      y2={tick.y2}
+                      stroke={
+                        tick.isLit
+                          ? 'rgba(139, 92, 246, 0.55)'
+                          : 'var(--hud-gauge-track)'
+                      }
+                      strokeWidth={tick.isMajor ? '1.6' : '0.95'}
+                      strokeLinecap="round"
+                    />
+                  ))}
+
+                  <path
+                    d={timeArcGauge.trackPath}
+                    fill="none"
+                    stroke="var(--hud-gauge-track)"
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                  />
+
+                  <path
+                    d={timeArcGauge.trackPath}
+                    fill="none"
+                    stroke="url(#nitroTimeArcGrad)"
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    filter="url(#nitroTimeArcGlow)"
+                    strokeDasharray={timeArcGauge.arcLength}
+                    strokeDashoffset={timeArcGauge.dashOffset}
+                    className="transition-[stroke-dashoffset] duration-700 ease-out"
+                  />
+
+                  <circle
+                    cx={timeArcGauge.tipX}
+                    cy={timeArcGauge.tipY}
+                    r="4.5"
+                    fill={timeTipColor}
+                    stroke="var(--hud-dot-stroke)"
+                    strokeWidth="1.8"
+                    filter="url(#nitroTimeArcGlow)"
+                  />
+                </svg>
+
+                <div className="absolute inset-x-2 bottom-1.5 flex flex-col items-center justify-center text-center">
+                  <div
+                    className="flex items-baseline justify-center gap-1"
+                    data-testid="hero-time-center-value"
+                  >
+                    <span
+                      className={`${
+                        timeGaugeStats.isOpenUnlimited
+                          ? 'text-base sm:text-xl'
+                          : 'text-lg sm:text-2xl'
+                      } font-black tracking-tight text-slate-900 dark:text-white tabular-nums leading-none`}
+                    >
+                      {timeGaugeStats.primaryValue}
+                    </span>
+                    {timeGaugeStats.primaryUnit && (
+                      <span
+                        className={`text-[9.5px] sm:text-[10.5px] font-bold whitespace-nowrap ${timeAccentTextClass}`}
+                      >
+                        {timeGaugeStats.primaryUnit}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <p
+                className="mt-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-400 tabular-nums text-center truncate max-w-full px-1"
+                data-testid="hero-time-subtitle"
+                title={timeGaugeStats.fullFormattedAr}
+              >
+                {timeGaugeStats.compactDetailAr}
+              </p>
+            </div>
+          </div>
+
+          {/* Connection Time (وقت الاتصال) Clearly Positioned Directly Under Both Gauges */}
+          <div
+            data-testid="bento-uptime-card"
+            aria-label="وقت الاتصال"
+            className="relative z-10 rounded-2xl bg-slate-50/95 dark:bg-white/[0.035] border border-slate-200/85 dark:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-8 h-8 rounded-xl bg-violet-500/12 dark:bg-[#8B5CF6]/15 border border-violet-500/30 dark:border-[#8B5CF6]/35 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
+                <Timer className="w-4 h-4" strokeWidth={2} />
+              </span>
+              <span className="text-xs sm:text-[13px] font-extrabold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                وقت الاتصال
+              </span>
+            </div>
+
+            <div
+              data-testid="connection-time-value"
+              className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums tracking-tight whitespace-nowrap"
+              style={{ fontVariantNumeric: 'tabular-nums' }}
+            >
+              {toArabicTime(session.uptime) || '0 ثانية'}
             </div>
           </div>
 
@@ -472,54 +694,7 @@ export function LiveSessionTelemetry({
         </section>
       </div>
 
-      {/* 3. Two Side-by-Side Cards Below: Remaining Time & Connection Time */}
-      <section
-        aria-label="الوقت المتبقي ووقت الاتصال"
-        className="grid grid-cols-2 gap-3"
-        data-testid="bento-time-session-grid"
-      >
-        <div
-          className="rounded-[22px] bg-white/90 dark:bg-white/[0.04] backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[0_12px_28px_-16px_rgba(15,23,42,0.12)] dark:shadow-none p-4 flex flex-col justify-between gap-2.5"
-          data-testid="bento-remaining-time-card"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-              الوقت المتبقي
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/10 border border-sky-500/25 dark:border-[#00E5FF]/25 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
-              <Clock className="w-4 h-4" strokeWidth={1.9} />
-            </span>
-          </div>
-          <div
-            className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums tracking-tight leading-snug"
-            style={{ fontVariantNumeric: 'tabular-nums' }}
-          >
-            {toArabicTime(session.sessionTimeLeft) || 'مفتوح'}
-          </div>
-        </div>
-
-        <div
-          className="rounded-[22px] bg-white/90 dark:bg-white/[0.04] backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[0_12px_28px_-16px_rgba(15,23,42,0.12)] dark:shadow-none p-4 flex flex-col justify-between gap-2.5"
-          data-testid="bento-uptime-card"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-              وقت الاتصال
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-violet-500/12 dark:bg-[#8B5CF6]/12 border border-violet-500/30 dark:border-[#8B5CF6]/30 flex items-center justify-center text-violet-700 dark:text-[#A78BFA] shrink-0">
-              <Timer className="w-4 h-4" strokeWidth={1.9} />
-            </span>
-          </div>
-          <div
-            className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums tracking-tight leading-snug"
-            style={{ fontVariantNumeric: 'tabular-nums' }}
-          >
-            {toArabicTime(session.uptime)}
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Session Google Updates Control & Local Break Link */}
+      {/* 3. Session Google Updates Control & Local Break Link */}
       <motion.button
         type="button"
         role="switch"

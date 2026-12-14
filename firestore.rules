@@ -365,6 +365,58 @@ service cloud.firestore {
         data.updated_at is timestamp;
     }
 
+    function isValidCustomerWifiDevice(data, userId, deviceId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'network_key',
+          'ssid',
+          'bssid',
+          'first_connected_at_millis',
+          'last_connected_at_millis',
+          'connection_count',
+          'created_at',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'uid',
+          'network_key',
+          'ssid',
+          'bssid',
+          'first_connected_at_millis',
+          'last_connected_at_millis',
+          'connection_count',
+          'created_at',
+          'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == deviceId &&
+        data.id.size() >= 4 &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.network_key is string &&
+        data.network_key.size() >= 3 &&
+        data.network_key.size() <= 256 &&
+        (data.ssid == null || (data.ssid is string && data.ssid.size() >= 1 && data.ssid.size() <= 128)) &&
+        (data.bssid == null || (
+          data.bssid is string &&
+          data.bssid.size() == 17 &&
+          data.bssid.matches('^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
+        )) &&
+        data.first_connected_at_millis is int &&
+        data.first_connected_at_millis >= 0 &&
+        data.first_connected_at_millis <= 4102444800000 &&
+        data.last_connected_at_millis is int &&
+        data.last_connected_at_millis >= data.first_connected_at_millis &&
+        data.last_connected_at_millis <= 4102444800000 &&
+        data.connection_count is int &&
+        data.connection_count >= 1 &&
+        data.connection_count <= 1000000 &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
     function isValidGameWinner(data) {
       return data.keys().hasAll([
           'uid',
@@ -1050,6 +1102,40 @@ service cloud.firestore {
 
         allow delete: if isValidId(userId) && isValidId(voucherId) && (isOwner(userId) || isAdmin());
       }
+
+      match /wifi_devices/{deviceId} {
+        allow get: if isValidId(userId) && isValidId(deviceId) && isSignedIn() && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) &&
+          isValidId(deviceId) &&
+          isOwner(userId) &&
+          isEmailVerified() &&
+          isActiveUserDoc(userId) &&
+          isValidCustomerWifiDevice(incoming(), userId, deviceId) &&
+          incoming().connection_count >= 1 &&
+          incoming().connection_count <= 500 &&
+          incoming().created_at == request.time &&
+          incoming().updated_at == request.time;
+
+        allow update: if isValidId(userId) &&
+          isValidId(deviceId) &&
+          isOwner(userId) &&
+          isEmailVerified() &&
+          isActiveUserDoc(userId) &&
+          isValidCustomerWifiDevice(incoming(), userId, deviceId) &&
+          incoming().id == existing().id &&
+          incoming().uid == existing().uid &&
+          incoming().network_key == existing().network_key &&
+          incoming().created_at == existing().created_at &&
+          incoming().first_connected_at_millis <= existing().first_connected_at_millis &&
+          incoming().last_connected_at_millis >= existing().last_connected_at_millis &&
+          incoming().connection_count >= existing().connection_count &&
+          incoming().connection_count <= existing().connection_count + 500 &&
+          incoming().updated_at == request.time;
+
+        allow delete: if isValidId(userId) && isValidId(deviceId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      }
     }
 
     match /uniqueness_index/{indexId} {
@@ -1082,6 +1168,7 @@ service cloud.firestore {
     match /game_winners/{winnerId} {
       allow get: if isValidId(winnerId) && isSignedIn() && (
         isAdmin() ||
+        resource == null ||
         existing().uid == request.auth.uid
       );
       allow list: if isSignedIn() && (
@@ -1883,6 +1970,7 @@ service cloud.firestore {
     match /sync_relay/{eventId} {
       allow get: if isValidId(eventId) && isEmailVerified() && (
         isAdmin() ||
+        resource == null ||
         existing().senderUid == request.auth.uid ||
         existing().recipientUid == request.auth.uid
       );
@@ -2219,7 +2307,7 @@ service cloud.firestore {
     match /weekly_winner_deliveries/{deliveryId} {
       allow get: if isValidId(deliveryId) && (
         isAdmin() ||
-        (isEmailVerified() && existing().winner_uid == request.auth.uid)
+        (isEmailVerified() && (resource == null || existing().winner_uid == request.auth.uid))
       );
       allow list: if isAdmin() || (
         isEmailVerified() &&
@@ -2306,7 +2394,14 @@ service cloud.firestore {
     match /nitro_card_rounds/{roundDocId} {
       allow get: if isValidId(roundDocId) && (
         isAdmin() ||
-        (isEmailVerified() && existing().uid == request.auth.uid)
+        (
+          isEmailVerified() &&
+          (
+            resource == null
+              ? roundDocId.matches('^' + request.auth.uid + '_.+$')
+              : existing().uid == request.auth.uid
+          )
+        )
       );
       allow list: if isAdmin() || (
         isEmailVerified() &&
@@ -2412,7 +2507,7 @@ service cloud.firestore {
     match /nitro_card_records/{cardId} {
       allow get: if isValidId(cardId) && (
         isAdmin() ||
-        (isEmailVerified() && existing().uid == request.auth.uid)
+        (isEmailVerified() && (resource == null || existing().uid == request.auth.uid))
       );
       allow list: if isAdmin() || (
         isEmailVerified() &&
@@ -2509,7 +2604,7 @@ service cloud.firestore {
     match /nitro_prize_backorders/{cardId} {
       allow get: if isValidId(cardId) && (
         isAdmin() ||
-        (isEmailVerified() && existing().uid == request.auth.uid)
+        (isEmailVerified() && (resource == null || existing().uid == request.auth.uid))
       );
       allow list: if isAdmin() || (
         isEmailVerified() &&
@@ -2612,7 +2707,7 @@ service cloud.firestore {
     match /user_my_prizes/{prizeDeliveryId} {
       allow get: if isValidId(prizeDeliveryId) && (
         isAdmin() ||
-        (isEmailVerified() && existing().uid == request.auth.uid)
+        (isEmailVerified() && (resource == null || existing().uid == request.auth.uid))
       );
       allow list: if isAdmin() || (
         isEmailVerified() &&
@@ -2864,6 +2959,7 @@ service cloud.firestore {
         isAdmin() ||
         (
           isSignedIn() &&
+          resource != null &&
           existing().status == 'AVAILABLE' &&
           !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(request.auth.uid))
         )
@@ -3266,7 +3362,9 @@ service cloud.firestore {
           'createdByUid',
           'createdAt',
           'processedAt',
-          'lastError'
+          'lastError',
+          'durationMinutes',
+          'expiresAtMillis'
         ]) &&
         data.title is string &&
         data.title.size() >= 2 &&
@@ -3295,8 +3393,100 @@ service cloud.firestore {
         data.failureCount is int &&
         data.failureCount >= 0 &&
         data.failureCount <= 1000000 &&
+        (!('durationMinutes' in data) || (data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 10080)) &&
+        (!('expiresAtMillis' in data) || (data.expiresAtMillis is int && data.expiresAtMillis >= 0 && data.expiresAtMillis <= 4102444800000)) &&
         isValidId(data.createdByUid) &&
         data.createdAt is timestamp;
+    }
+
+    function isValidActiveBroadcastDoc(data) {
+      return data.keys().hasAll([
+          'id',
+          'isActive',
+          'title',
+          'body',
+          'targetAudience',
+          'targetRoute',
+          'durationMinutes',
+          'createdAtMillis',
+          'expiresAtMillis',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'isActive',
+          'title',
+          'body',
+          'targetAudience',
+          'targetRoute',
+          'durationMinutes',
+          'createdAtMillis',
+          'expiresAtMillis',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id.size() <= 128 &&
+        data.isActive is bool &&
+        data.title is string &&
+        data.title.size() <= 120 &&
+        data.body is string &&
+        data.body.size() <= 600 &&
+        data.targetAudience in ['all', 'client'] &&
+        data.targetRoute in [
+          'home',
+          'app-usage',
+          'games',
+          'chat',
+          'more',
+          'settings',
+          'profile',
+          'usage-analytics',
+          'voucher-vault'
+        ] &&
+        data.durationMinutes is int &&
+        data.durationMinutes >= 1 &&
+        data.durationMinutes <= 10080 &&
+        data.createdAtMillis is int &&
+        data.createdAtMillis >= 0 &&
+        data.createdAtMillis <= 4102444800000 &&
+        data.expiresAtMillis is int &&
+        data.expiresAtMillis >= 0 &&
+        data.expiresAtMillis <= 4102444800000 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    match /config/active_broadcast {
+      // Non-PII public live broadcast marquee ticker readable by all clients
+      allow get: if true;
+      allow list: if isOtaAdminClaim();
+
+      allow create: if isOtaAdminClaim() &&
+        isValidActiveBroadcastDoc(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOtaAdminClaim() &&
+        isValidActiveBroadcastDoc(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'id',
+          'isActive',
+          'title',
+          'body',
+          'targetAudience',
+          'targetRoute',
+          'durationMinutes',
+          'createdAtMillis',
+          'expiresAtMillis',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isOtaAdminClaim();
     }
 
     match /device_tokens/{tokenId} {

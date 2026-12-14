@@ -5,6 +5,9 @@ import {
   randomBytes,
   randomInt,
 } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   CardTierAttemptsRule,
@@ -40,6 +43,7 @@ import {
   enforceApiRateLimit,
   extractClientIpKey,
   getDocRest,
+  getFirebaseConfig,
   getFirestoreDocPath,
   readJsonBody,
   sanitizeArabicServerError,
@@ -50,11 +54,38 @@ import {
 
 // ====================== SERVER-ONLY CRYPTOGRAPHIC SEALING ======================
 
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32);
+let cachedLocalFallbackKey: Buffer | null = null;
 let warnedEphemeralSecret = false;
+const LOCAL_SEALING_KEY_PATH = join(tmpdir(), '.nitro_cards_server_sealing_key_v1');
 
 export function isPersistentSigningSecretConfigured(): boolean {
   return Boolean(process.env.NITRO_GAME_SIGNING_SECRET?.trim());
+}
+
+function resolveLocalPersistentFallbackKey(): Buffer {
+  if (cachedLocalFallbackKey) return cachedLocalFallbackKey;
+  if (process.env.NODE_ENV !== 'test') {
+    try {
+      if (existsSync(LOCAL_SEALING_KEY_PATH)) {
+        const hex = readFileSync(LOCAL_SEALING_KEY_PATH, 'utf8').trim();
+        if (/^[0-9a-f]{64}$/i.test(hex)) {
+          cachedLocalFallbackKey = Buffer.from(hex, 'hex');
+          return cachedLocalFallbackKey;
+        }
+      }
+      const generated = randomBytes(32);
+      writeFileSync(LOCAL_SEALING_KEY_PATH, generated.toString('hex'), {
+        encoding: 'utf8',
+        mode: 0o600,
+      });
+      cachedLocalFallbackKey = generated;
+      return cachedLocalFallbackKey;
+    } catch {
+      // Fallback to in-memory random key if tmpdir is read-only
+    }
+  }
+  cachedLocalFallbackKey = randomBytes(32);
+  return cachedLocalFallbackKey;
 }
 
 function resolveSealingKey(overrideSecret?: string): Buffer {
@@ -69,10 +100,42 @@ function resolveSealingKey(overrideSecret?: string): Buffer {
   if (!warnedEphemeralSecret && process.env.NODE_ENV !== 'test') {
     warnedEphemeralSecret = true;
     console.warn(
-      '[NITRO] NITRO_GAME_SIGNING_SECRET is not set; using an ephemeral in-memory signing key for this process.'
+      '[NITRO] NITRO_GAME_SIGNING_SECRET is not set; using persistent local container sealing key.'
     );
   }
-  return EPHEMERAL_FALLBACK_KEY;
+  return resolveLocalPersistentFallbackKey();
+}
+
+function resolveDirectCompatKey(params: { uid: string; roundId: string }): Buffer | null {
+  try {
+    const projectId = getFirebaseConfig().projectId;
+    if (!projectId) return null;
+    const seed = `${projectId}:${params.uid}:${params.roundId}:nitro_cards_direct_v1`;
+    return createHash('sha256').update(seed, 'utf8').digest();
+  } catch {
+    return null;
+  }
+}
+
+function decryptWithKey(params: {
+  key: Buffer;
+  aad: Buffer;
+  iv: Buffer;
+  authTag: Buffer;
+  ciphertext: Buffer;
+}): NitroSealedCardOutcome[] {
+  const decipher = createDecipheriv('aes-256-gcm', params.key, params.iv);
+  decipher.setAAD(params.aad);
+  decipher.setAuthTag(params.authTag);
+  const plain = Buffer.concat([
+    decipher.update(params.ciphertext),
+    decipher.final(),
+  ]).toString('utf8');
+  const parsed = JSON.parse(plain) as NitroSealedCardOutcome[];
+  if (!Array.isArray(parsed) || parsed.length !== NITRO_CARDS_PER_ROUND) {
+    throw new Error('عدد البطاقات المختومة في الجولة غير مطابق.');
+  }
+  return parsed;
 }
 
 /**
@@ -125,22 +188,34 @@ export function unsealCardOutcomesPayload(params: {
 
   const key = resolveSealingKey(params.secretOverride);
   const aad = Buffer.from(`${params.uid}:${params.roundId}:nitro_cards_v1`, 'utf8');
-  const decipher = createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAAD(aad);
-  decipher.setAuthTag(authTag);
 
   try {
-    const plain = Buffer.concat([
-      decipher.update(ciphertext),
-      decipher.final(),
-    ]).toString('utf8');
-    const parsed = JSON.parse(plain) as NitroSealedCardOutcome[];
-    if (!Array.isArray(parsed) || parsed.length !== NITRO_CARDS_PER_ROUND) {
-      throw new Error('عدد البطاقات المختومة في الجولة غير مطابق.');
+    return decryptWithKey({ key, aad, iv, authTag, ciphertext });
+  } catch (primaryErr) {
+    // When persistent NITRO_GAME_SIGNING_SECRET is not configured, seamlessly allow rounds sealed
+    // via direct Firestore WebCrypto (e.g., created on Android WebView / static SPA) for the same uid/roundId.
+    if (!params.secretOverride && !isPersistentSigningSecretConfigured()) {
+      const compatKey = resolveDirectCompatKey({
+        uid: params.uid,
+        roundId: params.roundId,
+      });
+      if (compatKey) {
+        try {
+          return decryptWithKey({ key: compatKey, aad, iv, authTag, ciphertext });
+        } catch {
+          // Fall through to explicit verification error
+        }
+      }
     }
-    return parsed;
-  } catch {
-    throw new Error('فشل التحقق التشفيري من نتائج المجموعة (احتمال تلاعب أو تغير مفتاح التوقيع).');
+    throw Object.assign(
+      new Error(
+        primaryErr instanceof Error &&
+        primaryErr.message === 'عدد البطاقات المختومة في الجولة غير مطابق.'
+          ? primaryErr.message
+          : 'فشل التحقق التشفيري من نتائج المجموعة (احتمال تلاعب أو تغير مفتاح التوقيع).'
+      ),
+      { code: 'CIPHER_KEY_MISMATCH' }
+    );
   }
 }
 
@@ -427,6 +502,382 @@ async function handleGetActiveRound(
   }
 }
 
+export interface NitroCommitFailureClassification {
+  httpStatus: number;
+  errorCode: 'CONCURRENT_CONFLICT' | 'PERMISSION_DENIED' | 'COMMIT_FAILED';
+  isConflict: boolean;
+  messageAr: string;
+}
+
+export function classifyNitroCommitFailure(params: {
+  status: number;
+  operation: 'create-round' | 'reveal-card' | 'fulfill-backorder';
+}): NitroCommitFailureClassification {
+  const isConflict = params.status === 409 || params.status === 412;
+  if (isConflict) {
+    return {
+      httpStatus: 409,
+      errorCode: 'CONCURRENT_CONFLICT',
+      isConflict: true,
+      messageAr:
+        params.operation === 'create-round'
+          ? 'تعذر حفظ مجموعة بطائق نيترو الجديدة بسبب تزامن طلب آخر. يرجى إعادة المحاولة.'
+          : params.operation === 'reveal-card'
+          ? 'تم تنفيذ طلب متزامن على هذه البطاقة أو على رصيد محاولاتك. أعد التحديث لمعرفة الحالة المؤكدة.'
+          : 'تزامن طلب آخر أثناء تسليم الجائزة المعلقة. يرجى إعادة المحاولة.',
+    };
+  }
+  if (params.status === 403) {
+    return {
+      httpStatus: 403,
+      errorCode: 'PERMISSION_DENIED',
+      isConflict: false,
+      messageAr:
+        params.operation === 'fulfill-backorder'
+          ? 'تعذر تسليم الجائزة المعلقة بسبب صلاحيات الحساب في قاعدة البيانات.'
+          : 'تعذر حفظ العملية بسبب صلاحيات الحساب في قاعدة البيانات. أعد تسجيل الدخول وحاول مجدداً.',
+    };
+  }
+  return {
+    httpStatus: 500,
+    errorCode: 'COMMIT_FAILED',
+    isConflict: false,
+    messageAr:
+      params.operation === 'create-round'
+        ? 'تعذر حفظ مجموعة بطائق نيترو الجديدة على الخادم حالياً. يرجى المحاولة مرة أخرى.'
+        : params.operation === 'reveal-card'
+        ? 'تعذر حفظ نتيجة كشف البطاقة على الخادم حالياً.'
+        : 'تعذر تسليم الجائزة المعلقة إلى السحابة حالياً.',
+  };
+}
+
+export function buildCreateRoundWrites(params: {
+  uid: string;
+  roundId: string;
+  roundDocId: string;
+  cardIdsJson: string;
+  sealedCipher: string;
+  nowMillis: number;
+  userUpdateTime?: string;
+}): Array<Record<string, unknown>> {
+  return [
+    {
+      update: {
+        name: getFirestoreDocPath('nitro_card_rounds', params.roundDocId),
+        fields: toFirestoreFields({
+          round_id: params.roundId,
+          uid: params.uid,
+          status: 'ACTIVE',
+          total_cards: NITRO_CARDS_PER_ROUND,
+          revealed_count: 0,
+          card_ids_json: params.cardIdsJson,
+          revealed_card_ids_json: '[]',
+          sealed_outcomes_cipher: params.sealedCipher,
+          created_at_millis: params.nowMillis,
+          completed_at_millis: null,
+        }),
+      },
+      updateTransforms: [
+        { fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' },
+        { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+      currentDocument: { exists: false },
+    },
+    {
+      update: {
+        name: getFirestoreDocPath('users', params.uid),
+        fields: toFirestoreFields({
+          active_nitro_round_id: params.roundId,
+        }),
+      },
+      updateMask: {
+        fieldPaths: ['active_nitro_round_id'],
+      },
+      updateTransforms: [
+        { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+      currentDocument: params.userUpdateTime
+        ? { updateTime: params.userUpdateTime }
+        : { exists: true },
+    },
+  ];
+}
+
+export function buildRevealCardWrites(params: {
+  uid: string;
+  roundId: string;
+  roundDocId: string;
+  roundUpdateTime?: string;
+  userUpdateTime?: string;
+  cardId: string;
+  cardIndex: number;
+  createdAtMillis: number;
+  nowMillis: number;
+  outcome: NitroScratchCardOutcome;
+  isWinner: boolean;
+  prizeProfile: string | null;
+  requestId: string;
+  statusMessageAr: string;
+  isNowCompleted: boolean;
+  nextRevealedCount: number;
+  nextRevealedIds: string[];
+  nextRemainingAttempts: number;
+  userName: string;
+  userPhone: string;
+}): Array<Record<string, unknown>> {
+  const writes: Array<Record<string, unknown>> = [
+    // 1. Auditable per-card record (strictly once via exists: false)
+    {
+      update: {
+        name: getFirestoreDocPath('nitro_card_records', params.cardId),
+        fields: toFirestoreFields({
+          card_id: params.cardId,
+          card_index: params.cardIndex,
+          round_id: params.roundId,
+          uid: params.uid,
+          created_at_millis: params.createdAtMillis,
+          revealed_at_millis: params.nowMillis,
+          outcome: params.outcome,
+          is_winner: params.isWinner,
+          prize_id: null,
+          prize_profile: params.prizeProfile,
+          prize_code: null,
+          masked_prize_code: null,
+          attempt_consumed: true,
+          reveal_request_id: params.requestId,
+          status_message_ar: params.statusMessageAr,
+        }),
+      },
+      updateTransforms: [
+        { fieldPath: 'revealed_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+      currentDocument: { exists: false },
+    },
+    // 2. Round progress update (guarded by updateTime)
+    {
+      update: {
+        name: getFirestoreDocPath('nitro_card_rounds', params.roundDocId),
+        fields: toFirestoreFields({
+          status: params.isNowCompleted ? 'COMPLETED' : 'ACTIVE',
+          revealed_count: params.nextRevealedCount,
+          revealed_card_ids_json: JSON.stringify(params.nextRevealedIds),
+          completed_at_millis: params.isNowCompleted ? params.nowMillis : null,
+        }),
+      },
+      updateMask: {
+        fieldPaths: [
+          'status',
+          'revealed_count',
+          'revealed_card_ids_json',
+          'completed_at_millis',
+        ],
+      },
+      updateTransforms: [
+        { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+      currentDocument: params.roundUpdateTime
+        ? { updateTime: params.roundUpdateTime }
+        : { exists: true },
+    },
+    // 3. Atomic single-attempt deduction (guarded by updateTime + paired with last_nitro_card_id)
+    {
+      update: {
+        name: getFirestoreDocPath('users', params.uid),
+        fields: toFirestoreFields({
+          remaining_game_attempts: params.nextRemainingAttempts,
+          last_nitro_card_id: params.cardId,
+        }),
+      },
+      updateMask: {
+        fieldPaths: ['remaining_game_attempts', 'last_nitro_card_id'],
+      },
+      updateTransforms: [
+        { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+      currentDocument: params.userUpdateTime
+        ? { updateTime: params.userUpdateTime }
+        : { exists: true },
+    },
+  ];
+
+  if (params.isWinner && params.prizeProfile) {
+    writes.push(
+      {
+        update: {
+          name: getFirestoreDocPath('nitro_prize_backorders', params.cardId),
+          fields: toFirestoreFields({
+            backorder_id: params.cardId,
+            card_id: params.cardId,
+            round_id: params.roundId,
+            uid: params.uid,
+            user_name: params.userName,
+            user_phone: params.userPhone,
+            prize_profile: params.prizeProfile,
+            status: 'PENDING_STOCK',
+            created_at_millis: params.nowMillis,
+            fulfilled_at_millis: null,
+            fulfilled_prize_id: null,
+            fulfilled_masked_code: null,
+            customer_notified_at_millis: null,
+          }),
+        },
+        updateTransforms: [
+          { fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' },
+        ],
+        currentDocument: { exists: false },
+      },
+      {
+        update: {
+          name: getFirestoreDocPath('admin_alerts', `stockout_${params.cardId}`),
+          fields: toFirestoreFields({
+            alert_id: `stockout_${params.cardId}`,
+            type: 'PRIZE_STOCK_DEPLETED',
+            severity: 'HIGH',
+            triggered_by_uid: params.uid,
+            triggered_by_card_id: params.cardId,
+            triggered_by_round_id: params.roundId,
+            pending_backorders_count: 1,
+            message_ar: buildAdminStockOutAlertMessageAr({
+              userName: params.userName,
+              prizeProfile: params.prizeProfile,
+              pendingCount: 1,
+            }).slice(0, 400),
+            created_at_millis: params.nowMillis,
+            resolved_at_millis: null,
+            resolved: false,
+          }),
+        },
+        updateTransforms: [
+          { fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' },
+        ],
+        currentDocument: { exists: false },
+      }
+    );
+  }
+
+  return writes;
+}
+
+export function buildFulfillBackorderWrites(params: {
+  cardId: string;
+  winnerUid: string;
+  roundId: string;
+  prizeId: string;
+  prizeProfile: string;
+  prizeCode: string;
+  maskedCode: string;
+  fulfilledFromBackorder: boolean;
+  awardedAtMillis: number;
+  nowMillis: number;
+  cardDoc: { exists: boolean; updateTime?: string };
+  backorderDoc: { exists: boolean; updateTime?: string };
+  alertDoc: { exists: boolean; updateTime?: string };
+}): Array<Record<string, unknown>> {
+  const writes: Array<Record<string, unknown>> = [
+    {
+      update: {
+        name: getFirestoreDocPath('user_my_prizes', params.cardId),
+        fields: toFirestoreFields({
+          prize_delivery_id: params.cardId,
+          uid: params.winnerUid,
+          card_id: params.cardId,
+          round_id: params.roundId,
+          prize_id: params.prizeId,
+          prize_profile: params.prizeProfile,
+          prize_code: params.prizeCode,
+          masked_code: params.maskedCode,
+          source_game: 'NITRO_CARDS',
+          status: 'DELIVERED',
+          awarded_at_millis: params.awardedAtMillis,
+          delivered_at_millis: params.nowMillis,
+          acknowledged_at_millis: null,
+          fulfilled_from_backorder: params.fulfilledFromBackorder,
+        }),
+      },
+      updateTransforms: [
+        { fieldPath: 'delivered_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+      currentDocument: { exists: false },
+    },
+  ];
+
+  if (params.cardDoc.exists) {
+    writes.push({
+      update: {
+        name: getFirestoreDocPath('nitro_card_records', params.cardId),
+        fields: toFirestoreFields({
+          outcome: 'WIN',
+          prize_id: params.prizeId,
+          prize_profile: params.prizeProfile,
+          prize_code: params.prizeCode,
+          masked_prize_code: params.maskedCode,
+          status_message_ar: NITRO_CARDS_WIN_MESSAGE_AR,
+        }),
+      },
+      updateMask: {
+        fieldPaths: [
+          'outcome',
+          'prize_id',
+          'prize_profile',
+          'prize_code',
+          'masked_prize_code',
+          'status_message_ar',
+        ],
+      },
+      currentDocument: params.cardDoc.updateTime
+        ? { updateTime: params.cardDoc.updateTime }
+        : { exists: true },
+    });
+  }
+
+  if (params.backorderDoc.exists) {
+    writes.push({
+      update: {
+        name: getFirestoreDocPath('nitro_prize_backorders', params.cardId),
+        fields: toFirestoreFields({
+          status: 'FULFILLED',
+          fulfilled_at_millis: params.nowMillis,
+          fulfilled_prize_id: params.prizeId,
+          fulfilled_masked_code: params.maskedCode,
+          customer_notified_at_millis: params.nowMillis,
+        }),
+      },
+      updateMask: {
+        fieldPaths: [
+          'status',
+          'fulfilled_at_millis',
+          'fulfilled_prize_id',
+          'fulfilled_masked_code',
+          'customer_notified_at_millis',
+        ],
+      },
+      currentDocument: params.backorderDoc.updateTime
+        ? { updateTime: params.backorderDoc.updateTime }
+        : { exists: true },
+    });
+  }
+
+  if (params.alertDoc.exists) {
+    writes.push({
+      update: {
+        name: getFirestoreDocPath('admin_alerts', `stockout_${params.cardId}`),
+        fields: toFirestoreFields({
+          resolved: true,
+          resolved_at_millis: params.nowMillis,
+        }),
+      },
+      updateMask: {
+        fieldPaths: ['resolved', 'resolved_at_millis'],
+      },
+      currentDocument: params.alertDoc.updateTime
+        ? { updateTime: params.alertDoc.updateTime }
+        : { exists: true },
+    });
+  }
+
+  return writes;
+}
+
 async function handleCreateRound(
   req: IncomingMessage,
   res: ServerResponse
@@ -435,171 +886,164 @@ async function handleCreateRound(
   await readJsonBody(req); // validate JSON payload if any
 
   await runWithUserMutex(uid, async () => {
-    const userDoc = await getDocRest('users', uid, idToken);
-    if (!userDoc.exists) {
-      sendJson(res, 404, {
-        ok: false,
-        messageAr: 'حساب المشترك غير مسجل بعد.',
-      });
-      return;
-    }
-
-    const remainingAttempts = Math.max(
-      0,
-      Math.floor(Number(userDoc.data.remaining_game_attempts ?? 0))
-    );
-    const activeRoundId =
-      typeof userDoc.data.active_nitro_round_id === 'string'
-        ? userDoc.data.active_nitro_round_id.trim()
-        : '';
-
-    // Prevent skipping/rerolling an unfinished 6-card batch!
-    if (activeRoundId && isSafeDocId(activeRoundId)) {
-      try {
-        const existing = await hydrateInternalRoundFromFirestore({
-          uid,
-          roundId: activeRoundId,
-          idToken,
-        });
-        if (existing && existing.round.status !== 'COMPLETED') {
-          const publicState = buildPublicRoundState({
-            round: existing.round,
-            remainingAttempts,
-          });
-          sendJson(res, 200, {
-            ok: true,
-            reusedActiveRound: true,
-            round: publicState,
-            remainingAttempts,
-            messageAr: 'تمت استعادة مجموعتك النشطة الحالية من 6 بطائق نيترو.',
-          });
-          return;
-        }
-      } catch {
-        // Previous round had expired ephemeral key or missing doc -> proceed to create fresh round if eligible
-      }
-    }
-
     const governance = await loadServerGovernance(idToken);
     const gameEnabled = governance ? governance.gameEnabled !== false : true;
     const revealThresholdPercent = clampRevealThresholdPercent(
       governance?.revealThresholdPercent
     );
 
-    if (!gameEnabled) {
-      sendJson(res, 403, {
-        ok: false,
-        errorCode: 'GAME_DISABLED',
-        gameEnabled: false,
-        revealThresholdPercent,
-        remainingAttempts,
-        messageAr: 'لعبة بطائق نيترو متوقفة مؤقتاً من قبل الإدارة العليا.',
-      });
-      return;
-    }
+    // Retry once transparently if another background operation touched users/{uid} updateTime mid-flight.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const userDoc = await getDocRest('users', uid, idToken);
+      if (!userDoc.exists) {
+        sendJson(res, 404, {
+          ok: false,
+          messageAr: 'حساب المشترك غير مسجل بعد.',
+        });
+        return;
+      }
 
-    if (remainingAttempts < 1) {
-      sendJson(res, 409, {
-        ok: false,
-        errorCode: 'NO_ATTEMPTS',
-        remainingAttempts: 0,
-        outOfAttempts: true,
+      const remainingAttempts = Math.max(
+        0,
+        Math.floor(Number(userDoc.data.remaining_game_attempts ?? 0))
+      );
+      const activeRoundId =
+        typeof userDoc.data.active_nitro_round_id === 'string'
+          ? userDoc.data.active_nitro_round_id.trim()
+          : '';
+
+      // Prevent skipping/rerolling an unfinished 6-card batch!
+      if (activeRoundId && isSafeDocId(activeRoundId)) {
+        try {
+          const existing = await hydrateInternalRoundFromFirestore({
+            uid,
+            roundId: activeRoundId,
+            idToken,
+          });
+          if (existing && existing.round.status !== 'COMPLETED') {
+            const publicState = {
+              ...buildPublicRoundState({
+                round: existing.round,
+                remainingAttempts,
+              }),
+              gameEnabled,
+              revealThresholdPercent,
+            };
+            sendJson(res, 200, {
+              ok: true,
+              reusedActiveRound: true,
+              round: publicState,
+              remainingAttempts,
+              gameEnabled,
+              revealThresholdPercent,
+              messageAr: 'تمت استعادة مجموعتك النشطة الحالية من 6 بطائق نيترو.',
+            });
+            return;
+          }
+        } catch {
+          // Previous round had expired ephemeral key or missing doc -> proceed to create fresh round if eligible
+        }
+      }
+
+      if (!gameEnabled) {
+        sendJson(res, 403, {
+          ok: false,
+          errorCode: 'GAME_DISABLED',
+          gameEnabled: false,
+          revealThresholdPercent,
+          remainingAttempts,
+          messageAr: 'لعبة بطائق نيترو متوقفة مؤقتاً من قبل الإدارة العليا.',
+        });
+        return;
+      }
+
+      if (remainingAttempts < 1) {
+        sendJson(res, 409, {
+          ok: false,
+          errorCode: 'NO_ATTEMPTS',
+          remainingAttempts: 0,
+          outOfAttempts: true,
+          gameEnabled,
+          revealThresholdPercent,
+          messageAr: NITRO_CARDS_OUT_OF_ATTEMPTS_MESSAGE_AR,
+        });
+        return;
+      }
+
+      const nowMillis = Date.now();
+      const roundId = `rnd_${nowMillis.toString(36)}_${randomBytes(4).toString('hex')}`;
+      const roundDocId = `${uid}_${roundId}`;
+
+      // Pre-determine all 6 card outcomes on the trusted server using CSPRNG
+      const batch = createSixCardBatch({
+        uid,
+        roundId,
+        governance,
+        nowMillis,
+        nextRandomBasisPoints: () => randomInt(0, 10_000),
+        createCardId: (rId, idx) =>
+          `nc_${rId}_${idx}_${randomBytes(4).toString('hex')}`,
+      });
+
+      const sealedCipher = sealCardOutcomesPayload({
+        uid,
+        roundId,
+        sealedCards: batch.sealedCards,
+      });
+      const cardIdsJson = JSON.stringify(batch.sealedCards.map((c) => c.cardId));
+
+      const writes = buildCreateRoundWrites({
+        uid,
+        roundId,
+        roundDocId,
+        cardIdsJson,
+        sealedCipher,
+        nowMillis,
+        userUpdateTime: userDoc.updateTime,
+      });
+
+      const commitRes = await commitRest(writes, idToken);
+      if (!commitRes.ok) {
+        const failure = classifyNitroCommitFailure({
+          status: commitRes.status,
+          operation: 'create-round',
+        });
+        if (failure.isConflict && attempt === 0) {
+          continue;
+        }
+        console.error(
+          '[NITRO] create-round commit failed:',
+          commitRes.status,
+          (commitRes.errorText || '').slice(0, 500)
+        );
+        sendJson(res, failure.httpStatus, {
+          ok: false,
+          errorCode: failure.errorCode,
+          messageAr: failure.messageAr,
+        });
+        return;
+      }
+
+      // Zero-leak response: ONLY 6 HIDDEN card shells returned!
+      const publicState = {
+        ...buildPublicRoundState({
+          round: batch,
+          remainingAttempts,
+        }),
         gameEnabled,
         revealThresholdPercent,
-        messageAr: NITRO_CARDS_OUT_OF_ATTEMPTS_MESSAGE_AR,
-      });
-      return;
-    }
-
-    const nowMillis = Date.now();
-    const nowIso = new Date(nowMillis).toISOString();
-    const roundId = `rnd_${nowMillis.toString(36)}_${randomBytes(4).toString('hex')}`;
-    const roundDocId = `${uid}_${roundId}`;
-
-    // Pre-determine all 6 card outcomes on the trusted server using CSPRNG
-    const batch = createSixCardBatch({
-      uid,
-      roundId,
-      governance,
-      nowMillis,
-      nextRandomBasisPoints: () => randomInt(0, 10_000),
-      createCardId: (rId, idx) =>
-        `nc_${rId}_${idx}_${randomBytes(4).toString('hex')}`,
-    });
-
-    const sealedCipher = sealCardOutcomesPayload({
-      uid,
-      roundId,
-      sealedCards: batch.sealedCards,
-    });
-    const cardIdsJson = JSON.stringify(batch.sealedCards.map((c) => c.cardId));
-
-    const writes: Array<Record<string, unknown>> = [
-      {
-        update: {
-          name: getFirestoreDocPath('nitro_card_rounds', roundDocId),
-          fields: toFirestoreFields({
-            round_id: roundId,
-            uid,
-            status: 'ACTIVE',
-            total_cards: NITRO_CARDS_PER_ROUND,
-            revealed_count: 0,
-            card_ids_json: cardIdsJson,
-            revealed_card_ids_json: '[]',
-            sealed_outcomes_cipher: sealedCipher,
-            created_at_millis: nowMillis,
-            completed_at_millis: null,
-            created_at: new Date(nowIso),
-            updated_at: new Date(nowIso),
-          }),
-        },
-        currentDocument: { exists: false },
-      },
-      {
-        update: {
-          name: getFirestoreDocPath('users', uid),
-          fields: toFirestoreFields({
-            active_nitro_round_id: roundId,
-            updated_at: new Date(nowIso),
-          }),
-        },
-        updateMask: {
-          fieldPaths: ['active_nitro_round_id', 'updated_at'],
-        },
-        currentDocument: userDoc.updateTime
-          ? { updateTime: userDoc.updateTime }
-          : { exists: true },
-      },
-    ];
-
-    const commitRes = await commitRest(writes, idToken);
-    if (!commitRes.ok) {
-      sendJson(res, commitRes.status === 412 || commitRes.status === 409 ? 409 : 500, {
-        ok: false,
-        messageAr:
-          'تعذر حفظ مجموعة بطائق نيترو الجديدة بسبب تزامن طلب آخر. يرجى إعادة المحاولة.',
-      });
-      return;
-    }
-
-    // Zero-leak response: ONLY 6 HIDDEN card shells returned!
-    const publicState = {
-      ...buildPublicRoundState({
-        round: batch,
+      };
+      sendJson(res, 200, {
+        ok: true,
+        reusedActiveRound: false,
+        round: publicState,
         remainingAttempts,
-      }),
-      gameEnabled,
-      revealThresholdPercent,
-    };
-    sendJson(res, 200, {
-      ok: true,
-      reusedActiveRound: false,
-      round: publicState,
-      remainingAttempts,
-      gameEnabled,
-      revealThresholdPercent,
-      messageAr: 'تم تجهيز مجموعة جديدة من 6 بطائق نيترو بنجاح.',
-    });
+        gameEnabled,
+        revealThresholdPercent,
+        messageAr: 'تم تجهيز مجموعة جديدة من 6 بطائق نيترو بنجاح.',
+      });
+      return;
+    }
   });
 }
 
@@ -627,7 +1071,21 @@ async function handleRevealCard(
 
   await runWithUserMutex(uid, async () => {
     // 1. Check idempotency / duplicate reveal FIRST before touching attempts!
-    const existingRecDoc = await getDocRest('nitro_card_records', cardId, idToken);
+    const existingRecDoc = await getDocRest('nitro_card_records', cardId, idToken).catch(
+      (err) => {
+        console.error('[NITRO] reveal-card existing record check failed:', err);
+        throw Object.assign(
+          new Error('تعذر التحقق من سجل البطاقة على الخادم حالياً. يرجى المحاولة مجدداً.'),
+          {
+            status:
+              err instanceof Error && /403|PERMISSION_DENIED/i.test(err.message)
+                ? 403
+                : 503,
+            cause: err,
+          }
+        );
+      }
+    );
     if (existingRecDoc.exists) {
       const existingRec = decodeCardRecordDoc(existingRecDoc.data);
       if (existingRec.uid !== uid) {
@@ -681,11 +1139,27 @@ async function handleRevealCard(
     }
 
     // 2. Read user attempts, authoritative sealed round & game governance
-    const [userDoc, hydrated, governance] = await Promise.all([
-      getDocRest('users', uid, idToken),
-      hydrateInternalRoundFromFirestore({ uid, roundId, idToken }),
-      loadServerGovernance(idToken),
-    ]);
+    let userDoc: Awaited<ReturnType<typeof getDocRest>>;
+    let hydrated: Awaited<ReturnType<typeof hydrateInternalRoundFromFirestore>>;
+    let governance: Awaited<ReturnType<typeof loadServerGovernance>>;
+    try {
+      [userDoc, hydrated, governance] = await Promise.all([
+        getDocRest('users', uid, idToken),
+        hydrateInternalRoundFromFirestore({ uid, roundId, idToken }),
+        loadServerGovernance(idToken),
+      ]);
+    } catch (err) {
+      if ((err as { code?: string })?.code === 'CIPHER_KEY_MISMATCH') {
+        sendJson(res, 409, {
+          ok: false,
+          errorCode: 'ROUND_EXPIRED_RELOAD',
+          attemptDeducted: false,
+          messageAr: 'انتهت صلاحية جلسة هذه المجموعة، يرجى إغلاق النافذة لتحديث البطاقات تلقائياً.',
+        });
+        return;
+      }
+      throw err;
+    }
 
     const gameEnabled = governance ? governance.gameEnabled !== false : true;
     const revealThresholdPercent = clampRevealThresholdPercent(
@@ -760,14 +1234,15 @@ async function handleRevealCard(
     }
 
     const nowMillis = Date.now();
-    const nowIso = new Date(nowMillis).toISOString();
     const nextRemainingAttempts = currentAttempts - 1;
     const nextRevealedIds = [...hydrated.revealedCardIds, cardId];
     const nextRevealedCount = nextRevealedIds.length;
     const isNowCompleted = nextRevealedCount >= NITRO_CARDS_PER_ROUND;
 
-    const userName = String(userDoc.data.full_name ?? 'مشترك نيترو').trim() || 'مشترك نيترو';
-    const userPhone = String(userDoc.data.phone ?? '').trim();
+    const userName = (
+      String(userDoc.data.full_name ?? 'مشترك نيترو').trim() || 'مشترك نيترو'
+    ).slice(0, 120);
+    const userPhone = String(userDoc.data.phone ?? '').trim().slice(0, 32);
 
     // Determine outcome:
     // On Starter Tier, customer Bearer token intentionally has NO read access to Admin's encrypted voucher vault,
@@ -776,11 +1251,13 @@ async function handleRevealCard(
     const isWinner = sealedCard.isWinner;
     const outcome: NitroScratchCardOutcome = isWinner ? 'PENDING_STOCK' : 'LOSS';
     const prizeProfile = isWinner
-      ? sealedCard.prizeProfile || DEFAULT_PRIZE_PROFILE_LABEL
+      ? (sealedCard.prizeProfile || DEFAULT_PRIZE_PROFILE_LABEL).slice(0, 120)
       : null;
-    const statusMessageAr = isWinner
-      ? NITRO_CARDS_OUT_OF_STOCK_CUSTOMER_MESSAGE_AR
-      : NITRO_CARDS_LOSS_MESSAGE_AR;
+    const statusMessageAr = (
+      isWinner
+        ? NITRO_CARDS_OUT_OF_STOCK_CUSTOMER_MESSAGE_AR
+        : NITRO_CARDS_LOSS_MESSAGE_AR
+    ).slice(0, 300);
 
     const cardRecord: NitroScratchCardRecord = {
       cardId,
@@ -800,158 +1277,64 @@ async function handleRevealCard(
       statusMessageAr,
     };
 
-    const writes: Array<Record<string, unknown>> = [
-      // 1. Auditable per-card record (strictly once via exists: false)
-      {
-        update: {
-          name: getFirestoreDocPath('nitro_card_records', cardId),
-          fields: toFirestoreFields({
-            card_id: cardId,
-            card_index: sealedCard.cardIndex,
-            round_id: roundId,
+    const backorderCreated: NitroPrizeBackorderRecord | null =
+      isWinner && prizeProfile
+        ? {
+            backorderId: cardId,
+            cardId,
+            roundId,
             uid,
-            created_at_millis: sealedCard.createdAtMillis,
-            revealed_at_millis: nowMillis,
-            outcome,
-            is_winner: isWinner,
-            prize_id: null,
-            prize_profile: prizeProfile,
-            prize_code: null,
-            masked_prize_code: null,
-            attempt_consumed: true,
-            reveal_request_id: requestId,
-            status_message_ar: statusMessageAr,
-            revealed_at: new Date(nowIso),
-          }),
-        },
-        currentDocument: { exists: false },
-      },
-      // 2. Round progress update (guarded by updateTime)
-      {
-        update: {
-          name: getFirestoreDocPath('nitro_card_rounds', hydrated.roundDocId),
-          fields: toFirestoreFields({
-            status: isNowCompleted ? 'COMPLETED' : 'ACTIVE',
-            revealed_count: nextRevealedCount,
-            revealed_card_ids_json: JSON.stringify(nextRevealedIds),
-            completed_at_millis: isNowCompleted ? nowMillis : null,
-            updated_at: new Date(nowIso),
-          }),
-        },
-        updateMask: {
-          fieldPaths: [
-            'status',
-            'revealed_count',
-            'revealed_card_ids_json',
-            'completed_at_millis',
-            'updated_at',
-          ],
-        },
-        currentDocument: hydrated.roundUpdateTime
-          ? { updateTime: hydrated.roundUpdateTime }
-          : { exists: true },
-      },
-      // 3. Atomic single-attempt deduction (guarded by updateTime + paired with last_nitro_card_id)
-      {
-        update: {
-          name: getFirestoreDocPath('users', uid),
-          fields: toFirestoreFields({
-            remaining_game_attempts: nextRemainingAttempts,
-            last_nitro_card_id: cardId,
-            updated_at: new Date(nowIso),
-          }),
-        },
-        updateMask: {
-          fieldPaths: [
-            'remaining_game_attempts',
-            'last_nitro_card_id',
-            'updated_at',
-          ],
-        },
-        currentDocument: userDoc.updateTime
-          ? { updateTime: userDoc.updateTime }
-          : { exists: true },
-      },
-    ];
+            userName,
+            userPhone,
+            prizeProfile,
+            status: 'PENDING_STOCK',
+            createdAtMillis: nowMillis,
+            fulfilledAtMillis: null,
+            fulfilledPrizeId: null,
+            fulfilledMaskedCode: null,
+            customerNotifiedAtMillis: null,
+          }
+        : null;
 
-    let backorderCreated: NitroPrizeBackorderRecord | null = null;
-    if (isWinner && prizeProfile) {
-      backorderCreated = {
-        backorderId: cardId,
-        cardId,
-        roundId,
-        uid,
-        userName,
-        userPhone,
-        prizeProfile,
-        status: 'PENDING_STOCK',
-        createdAtMillis: nowMillis,
-        fulfilledAtMillis: null,
-        fulfilledPrizeId: null,
-        fulfilledMaskedCode: null,
-        customerNotifiedAtMillis: null,
-      };
-
-      writes.push(
-        {
-          update: {
-            name: getFirestoreDocPath('nitro_prize_backorders', cardId),
-            fields: toFirestoreFields({
-              backorder_id: cardId,
-              card_id: cardId,
-              round_id: roundId,
-              uid,
-              user_name: userName,
-              user_phone: userPhone,
-              prize_profile: prizeProfile,
-              status: 'PENDING_STOCK',
-              created_at_millis: nowMillis,
-              fulfilled_at_millis: null,
-              fulfilled_prize_id: null,
-              fulfilled_masked_code: null,
-              customer_notified_at_millis: null,
-              created_at: new Date(nowIso),
-            }),
-          },
-          currentDocument: { exists: false },
-        },
-        {
-          update: {
-            name: getFirestoreDocPath('admin_alerts', `stockout_${cardId}`),
-            fields: toFirestoreFields({
-              alert_id: `stockout_${cardId}`,
-              type: 'PRIZE_STOCK_DEPLETED',
-              severity: 'HIGH',
-              triggered_by_uid: uid,
-              triggered_by_card_id: cardId,
-              triggered_by_round_id: roundId,
-              pending_backorders_count: 1,
-              message_ar: buildAdminStockOutAlertMessageAr({
-                userName,
-                prizeProfile,
-                pendingCount: 1,
-              }),
-              created_at_millis: nowMillis,
-              resolved_at_millis: null,
-              resolved: false,
-              created_at: new Date(nowIso),
-            }),
-          },
-          currentDocument: { exists: false },
-        }
-      );
-    }
+    const writes = buildRevealCardWrites({
+      uid,
+      roundId,
+      roundDocId: hydrated.roundDocId,
+      roundUpdateTime: hydrated.roundUpdateTime,
+      userUpdateTime: userDoc.updateTime,
+      cardId,
+      cardIndex: sealedCard.cardIndex,
+      createdAtMillis: sealedCard.createdAtMillis,
+      nowMillis,
+      outcome,
+      isWinner,
+      prizeProfile,
+      requestId,
+      statusMessageAr,
+      isNowCompleted,
+      nextRevealedCount,
+      nextRevealedIds,
+      nextRemainingAttempts,
+      userName,
+      userPhone,
+    });
 
     const commitRes = await commitRest(writes, idToken);
     if (!commitRes.ok) {
-      const isConflict = commitRes.status === 409 || commitRes.status === 412;
-      sendJson(res, isConflict ? 409 : 500, {
+      const failure = classifyNitroCommitFailure({
+        status: commitRes.status,
+        operation: 'reveal-card',
+      });
+      console.error(
+        '[NITRO] reveal-card commit failed:',
+        commitRes.status,
+        (commitRes.errorText || '').slice(0, 500)
+      );
+      sendJson(res, failure.httpStatus, {
         ok: false,
-        errorCode: isConflict ? 'CONCURRENT_CONFLICT' : 'COMMIT_FAILED',
+        errorCode: failure.errorCode,
         attemptDeducted: false,
-        messageAr: isConflict
-          ? 'تم تنفيذ طلب متزامن على هذه البطاقة أو على رصيد محاولاتك. أعد التحديث لمعرفة الحالة المؤكدة.'
-          : 'تعذر حفظ نتيجة كشف البطاقة على الخادم حالياً.',
+        messageAr: failure.messageAr,
       });
       return;
     }
@@ -1043,7 +1426,6 @@ async function handleAdminFulfillBackorder(
   }
 
   const nowMillis = Date.now();
-  const nowIso = new Date(nowMillis).toISOString();
 
   // Check if already delivered to avoid duplicate assignment
   const existingDelivery = await getDocRest('user_my_prizes', cardId, idToken);
@@ -1062,111 +1444,37 @@ async function handleAdminFulfillBackorder(
     getDocRest('admin_alerts', `stockout_${cardId}`, idToken),
   ]);
 
-  const writes: Array<Record<string, unknown>> = [
-    {
-      update: {
-        name: getFirestoreDocPath('user_my_prizes', cardId),
-        fields: toFirestoreFields({
-          prize_delivery_id: cardId,
-          uid: winnerUid,
-          card_id: cardId,
-          round_id: roundId,
-          prize_id: prizeId,
-          prize_profile: prizeProfile,
-          prize_code: prizeCode,
-          masked_code: maskedCode,
-          source_game: 'NITRO_CARDS',
-          status: 'DELIVERED',
-          awarded_at_millis: Number(cardDoc.data.revealed_at_millis ?? nowMillis),
-          delivered_at_millis: nowMillis,
-          acknowledged_at_millis: null,
-          fulfilled_from_backorder: fulfilledFromBackorder,
-          delivered_at: new Date(nowIso),
-        }),
-      },
-      currentDocument: { exists: false },
-    },
-  ];
-
-  if (cardDoc.exists) {
-    writes.push({
-      update: {
-        name: getFirestoreDocPath('nitro_card_records', cardId),
-        fields: toFirestoreFields({
-          outcome: 'WIN',
-          prize_id: prizeId,
-          prize_profile: prizeProfile,
-          prize_code: prizeCode,
-          masked_prize_code: maskedCode,
-          status_message_ar: NITRO_CARDS_WIN_MESSAGE_AR,
-        }),
-      },
-      updateMask: {
-        fieldPaths: [
-          'outcome',
-          'prize_id',
-          'prize_profile',
-          'prize_code',
-          'masked_prize_code',
-          'status_message_ar',
-        ],
-      },
-      currentDocument: cardDoc.updateTime
-        ? { updateTime: cardDoc.updateTime }
-        : { exists: true },
-    });
-  }
-
-  if (backorderDoc.exists) {
-    writes.push({
-      update: {
-        name: getFirestoreDocPath('nitro_prize_backorders', cardId),
-        fields: toFirestoreFields({
-          status: 'FULFILLED',
-          fulfilled_at_millis: nowMillis,
-          fulfilled_prize_id: prizeId,
-          fulfilled_masked_code: maskedCode,
-          customer_notified_at_millis: nowMillis,
-        }),
-      },
-      updateMask: {
-        fieldPaths: [
-          'status',
-          'fulfilled_at_millis',
-          'fulfilled_prize_id',
-          'fulfilled_masked_code',
-          'customer_notified_at_millis',
-        ],
-      },
-      currentDocument: backorderDoc.updateTime
-        ? { updateTime: backorderDoc.updateTime }
-        : { exists: true },
-    });
-  }
-
-  if (alertDoc.exists) {
-    writes.push({
-      update: {
-        name: getFirestoreDocPath('admin_alerts', `stockout_${cardId}`),
-        fields: toFirestoreFields({
-          resolved: true,
-          resolved_at_millis: nowMillis,
-        }),
-      },
-      updateMask: {
-        fieldPaths: ['resolved', 'resolved_at_millis'],
-      },
-      currentDocument: alertDoc.updateTime
-        ? { updateTime: alertDoc.updateTime }
-        : { exists: true },
-    });
-  }
+  const writes = buildFulfillBackorderWrites({
+    cardId,
+    winnerUid,
+    roundId,
+    prizeId,
+    prizeProfile,
+    prizeCode,
+    maskedCode,
+    fulfilledFromBackorder,
+    awardedAtMillis: Number(cardDoc.data.revealed_at_millis ?? nowMillis),
+    nowMillis,
+    cardDoc,
+    backorderDoc,
+    alertDoc,
+  });
 
   const commitRes = await commitRest(writes, idToken);
   if (!commitRes.ok) {
-    sendJson(res, commitRes.status === 409 || commitRes.status === 412 ? 409 : 500, {
+    const failure = classifyNitroCommitFailure({
+      status: commitRes.status,
+      operation: 'fulfill-backorder',
+    });
+    console.error(
+      '[NITRO] fulfill-backorder commit failed:',
+      commitRes.status,
+      (commitRes.errorText || '').slice(0, 500)
+    );
+    sendJson(res, failure.httpStatus, {
       ok: false,
-      messageAr: 'تعذر تسليم الجائزة المعلقة إلى السحابة حالياً.',
+      errorCode: failure.errorCode,
+      messageAr: failure.messageAr,
     });
     return;
   }
@@ -1472,6 +1780,9 @@ export async function handleNitroCardsApiRequest(
       typeof (err as { status?: number })?.status === 'number'
         ? (err as { status: number }).status
         : 500;
+    if (status >= 500 || status === 403) {
+      console.error(`[NITRO] API error (${status}) ${method} ${pathname}:`, err);
+    }
     sendJson(res, status, {
       ok: false,
       messageAr: sanitizeArabicServerError(

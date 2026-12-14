@@ -8,6 +8,7 @@ import com.nitro.hotspot.data.repository.AdminRepository
 import com.nitro.hotspot.data.repository.AppDataUsageRepository
 import com.nitro.hotspot.data.repository.AuthRepository
 import com.nitro.hotspot.data.repository.DatabaseControlRepository
+import com.nitro.hotspot.data.repository.FirewallRepository
 import com.nitro.hotspot.data.repository.HotspotRepository
 import com.nitro.hotspot.data.repository.HybridSyncRepository
 import com.nitro.hotspot.data.repository.LuckGameRepository
@@ -61,9 +62,15 @@ class AppContainer(context: Context) {
         mikrotikUsageRepository.attachHybridSync(hybridSyncRepository)
     }
 
+    val firewallRepository: FirewallRepository = FirewallRepository(
+        appContext,
+        database.blockedAppDao()
+    )
+
     val appDataUsageRepository: AppDataUsageRepository = AppDataUsageRepository(
         appContext,
-        database.usageSessionDao()
+        database.usageSessionDao(),
+        database.blockedAppDao()
     )
 
     val usageSessionRepository: UsageSessionRepository = UsageSessionRepository(

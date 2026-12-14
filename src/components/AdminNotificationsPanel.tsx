@@ -12,19 +12,30 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  clearActiveBroadcastBanner,
   deleteBroadcastNotificationRecord,
   getPushRegistrationSnapshot,
   initializePushNotifications,
   queueBroadcastPushNotification,
+  subscribeActiveBroadcastBanner,
   subscribeBroadcastNotifications,
   subscribePushRegistrationSnapshot,
   subscribeRegisteredDeviceTokensCount,
 } from '../services/pushNotifications';
 import {
+  BROADCAST_DURATION_PRESETS,
+  DEFAULT_BROADCAST_DURATION_MINUTES,
+  MAX_BROADCAST_DURATION_MINUTES,
   MAX_PUSH_BODY_LENGTH,
   MAX_PUSH_TITLE_LENGTH,
+  MIN_BROADCAST_DURATION_MINUTES,
   PUSH_HIGH_IMPORTANCE_CHANNEL_ID,
+  computeBroadcastExpiresAtMillis,
+  formatBroadcastDurationAr,
+  formatBroadcastRemainingTimeAr,
+  isBroadcastAlertActive,
   maskFcmToken,
+  type ActiveBroadcastBannerRecord,
   type BroadcastNotificationRecord,
   type PushDeliveryStatus,
   type PushRegistrationSnapshot,
@@ -32,6 +43,7 @@ import {
 } from '../utils/pushNotificationsLogic';
 import type { PortalSubRoute } from '../types/nitroFeatures';
 import { AndroidBridge } from '../utils/androidBridge';
+import { BroadcastTickerBar } from './portal/BroadcastTickerBar';
 
 function formatArabicTime(millis: number): string {
   if (!millis || !Number.isFinite(millis)) return 'الآن';
@@ -134,14 +146,19 @@ export function AdminNotificationsPanel() {
     admins: 0,
   });
   const [history, setHistory] = useState<BroadcastNotificationRecord[]>([]);
+  const [activeTicker, setActiveTicker] = useState<ActiveBroadcastBannerRecord | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [targetAudience, setTargetAudience] = useState<PushTargetAudience>('all');
   const [targetRoute, setTargetRoute] = useState<PortalSubRoute>('home');
+  const [durationMinutes, setDurationMinutes] = useState<number>(
+    DEFAULT_BROADCAST_DURATION_MINUTES
+  );
 
   const [isSending, setIsSending] = useState(false);
+  const [isStoppingTicker, setIsStoppingTicker] = useState(false);
   const [isReRegistering, setIsReRegistering] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -173,9 +190,19 @@ export function AdminNotificationsPanel() {
       }
     );
 
+    const unsubActiveTicker = subscribeActiveBroadcastBanner(
+      (banner) => {
+        setActiveTicker(banner);
+      },
+      () => {
+        // Ignore transient banner read errors
+      }
+    );
+
     return () => {
       unsubHistory();
       unsubCounts();
+      unsubActiveTicker();
     };
   }, []);
 
@@ -213,12 +240,15 @@ export function AdminNotificationsPanel() {
         body,
         targetAudience,
         targetRoute,
+        durationMinutes,
       });
       AndroidBridge.haptic('medium');
       setTitle('');
       setBody('');
       setFeedback(
-        `تم تسجيل الإشعار «${queued.title}» في مجموعة notifications لإرساله فوراً عبر الدالة السحابية إلى ${getAudienceLabel(
+        `تم نشر التنبيه الجماعي «${queued.title}» لمدة ${formatBroadcastDurationAr(
+          queued.durationMinutes
+        )} في الشريط المتحرك للعملاء وإرساله إلى إشعارات أندرويد لـ ${getAudienceLabel(
           queued.targetAudience
         )}.`
       );
@@ -226,6 +256,21 @@ export function AdminNotificationsPanel() {
       setErrorMessage(formatPushErrorMessage(err, 'تعذر إرسال الإشعار العام.'));
     } finally {
       setIsSending(false);
+    }
+  }
+
+  async function handleStopActiveTicker() {
+    if (isStoppingTicker) return;
+    setIsStoppingTicker(true);
+    setErrorMessage(null);
+    try {
+      await clearActiveBroadcastBanner();
+      AndroidBridge.haptic('light');
+      setFeedback('تم إيقاف الشريط المتحرك الحالي وإخفاؤه من شاشات العملاء.');
+    } catch (err) {
+      setErrorMessage(formatPushErrorMessage(err, 'تعذر إيقاف الشريط المتحرك حالياً.'));
+    } finally {
+      setIsStoppingTicker(false);
     }
   }
 
@@ -488,6 +533,96 @@ export function AdminNotificationsPanel() {
           </div>
         </div>
 
+        {/* Broadcast Marquee Duration Selector */}
+        <div className="space-y-2 rounded-2xl bg-slate-50/90 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="push-broadcast-duration"
+              className="text-xs font-black text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5"
+            >
+              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-[#00E5FF]" />
+              <span>مدة عرض التنبيه في الشريط المتحرك:</span>
+            </label>
+            <span className="text-[11px] font-extrabold text-amber-700 dark:text-[#00E5FF] tabular-nums">
+              {formatBroadcastDurationAr(durationMinutes)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            {BROADCAST_DURATION_PRESETS.map((preset) => (
+              <button
+                key={preset.minutes}
+                type="button"
+                data-testid={`push-duration-preset-${preset.minutes}`}
+                aria-pressed={durationMinutes === preset.minutes}
+                onClick={() => setDurationMinutes(preset.minutes)}
+                className={`min-h-[34px] px-2 py-1 rounded-xl border text-[10.5px] font-extrabold cursor-pointer transition-colors ${
+                  durationMinutes === preset.minutes
+                    ? 'bg-amber-500/18 dark:bg-[#00E5FF]/18 border-amber-500/55 dark:border-[#00E5FF]/55 text-amber-800 dark:text-[#00E5FF]'
+                    : 'bg-white/80 dark:bg-white/[0.04] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <span className="text-[11px] font-bold text-slate-600 dark:text-[#9CA8C7] shrink-0">
+              أو مدة مخصصة (بالدقائق):
+            </span>
+            <input
+              id="push-broadcast-duration"
+              data-testid="push-broadcast-duration-input"
+              type="number"
+              min={MIN_BROADCAST_DURATION_MINUTES}
+              max={MAX_BROADCAST_DURATION_MINUTES}
+              value={durationMinutes}
+              onChange={(e) => {
+                const parsed = Number(e.target.value);
+                if (Number.isFinite(parsed)) {
+                  setDurationMinutes(
+                    Math.max(
+                      MIN_BROADCAST_DURATION_MINUTES,
+                      Math.min(MAX_BROADCAST_DURATION_MINUTES, Math.round(parsed))
+                    )
+                  );
+                }
+              }}
+              className="w-28 min-h-[34px] rounded-xl bg-white dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-2.5 py-1 text-xs font-mono font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500 dark:focus:ring-[#00E5FF]"
+            />
+            <span className="text-[10.5px] text-slate-500 dark:text-[#9CA8C7]">
+              دقيقة (حتى 7 أيام)
+            </span>
+          </div>
+        </div>
+
+        {/* Live Marquee Ticker Preview */}
+        {(title.trim().length > 0 || body.trim().length > 0) && (
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-bold text-slate-500 dark:text-[#9CA8C7]">
+              معاينة الشريط المتحرك كما سيظهر للعملاء:
+            </span>
+            <BroadcastTickerBar
+              previewMode
+              alert={{
+                id: 'preview',
+                isActive: true,
+                title: title.trim() || 'عنوان التنبيه الجماعي',
+                body: body.trim() || 'نص التنبيه الذي سيتحرك على شاشة العميل...',
+                targetAudience: targetAudience === 'client' ? 'client' : 'all',
+                targetRoute: targetRoute === 'admin' ? 'home' : targetRoute,
+                durationMinutes,
+                createdAtMillis: Date.now(),
+                expiresAtMillis: computeBroadcastExpiresAtMillis(
+                  Date.now(),
+                  durationMinutes
+                ),
+              }}
+            />
+          </div>
+        )}
+
         <button
           type="submit"
           data-testid="push-broadcast-submit-btn"
@@ -499,9 +634,33 @@ export function AdminNotificationsPanel() {
           ) : (
             <Send className="w-4 h-4" />
           )}
-          <span>إرسال إشعار فوري للعملاء</span>
+          <span>إرسال تنبيه جماعي + إشعار فوري للعملاء</span>
         </button>
       </form>
+
+      {/* Currently Active Marquee Banner Control */}
+      {activeTicker && isBroadcastAlertActive(activeTicker) && (
+        <div
+          data-testid="admin-active-ticker-status"
+          className="rounded-2xl hud-glass-panel border border-amber-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-black text-amber-800 dark:text-[#00E5FF]">
+              الشريط المتحرك النشط حالياً لدى العملاء:
+            </span>
+            <button
+              type="button"
+              data-testid="admin-stop-active-ticker-btn"
+              disabled={isStoppingTicker}
+              onClick={() => void handleStopActiveTicker()}
+              className="min-h-[32px] px-3 py-1 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+            >
+              {isStoppingTicker ? 'جاري الإيقاف...' : 'إيقاف الشريط الآن'}
+            </button>
+          </div>
+          <BroadcastTickerBar previewMode alert={activeTicker} />
+        </div>
+      )}
 
       {/* 3. Sent Broadcasts History */}
       <div
@@ -556,6 +715,20 @@ export function AdminNotificationsPanel() {
                     </p>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500 dark:text-[#9CA8C7] tabular-nums">
                       <span>{getAudienceLabel(item.targetAudience)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>المدة: {formatBroadcastDurationAr(item.durationMinutes)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={
+                          isBroadcastAlertActive(item)
+                            ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }
+                      >
+                        {isBroadcastAlertActive(item)
+                          ? `نشط (${formatBroadcastRemainingTimeAr(item.expiresAtMillis)})`
+                          : 'منتهي الوقت'}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span>{formatArabicTime(item.createdAtMillis)}</span>
                       {(item.sentCount > 0 || item.failureCount > 0) && (

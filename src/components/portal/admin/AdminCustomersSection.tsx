@@ -20,8 +20,10 @@ import {
   Upload,
   User,
   Users,
+  Wifi,
   X,
 } from 'lucide-react';
+import { CustomerWifiDevicesModal } from './CustomerWifiDevicesModal';
 import type {
   AdminCustomerFilter,
   AdminCustomerRecord,
@@ -127,6 +129,8 @@ export function AdminCustomersSection({
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
   const [editingUid, setEditingUid] = useState<string | null>(null);
   const [vouchersModalCustomer, setVouchersModalCustomer] =
+    useState<AdminCustomerRecord | null>(null);
+  const [devicesModalCustomer, setDevicesModalCustomer] =
     useState<AdminCustomerRecord | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     uid: string;
@@ -697,6 +701,17 @@ export function AdminCustomersSection({
 
                     <button
                       type="button"
+                      onClick={() => setDevicesModalCustomer(cust)}
+                      aria-label={`الأجهزة وشبكات Wi-Fi للعميل ${cust.fullName}`}
+                      data-testid={`view-devices-customer-${cust.uid}`}
+                      className="min-h-[36px] px-2.5 rounded-xl hud-action-tile text-indigo-700 dark:text-[#C4B5FD] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Wifi className="w-3.5 h-3.5" />
+                      <span>الأجهزة</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() =>
                         setExpandedUid(isExpanded ? null : cust.uid)
                       }
@@ -1103,6 +1118,11 @@ export function AdminCustomersSection({
           </div>
         </div>
       )}
+
+      <CustomerWifiDevicesModal
+        customer={devicesModalCustomer}
+        onClose={() => setDevicesModalCustomer(null)}
+      />
     </div>
   );
 }

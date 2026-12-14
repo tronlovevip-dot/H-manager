@@ -356,5 +356,49 @@ test('Firebase Auth prevents auth/argument-error with browserPopupRedirectResolv
   assert.ok(appTsx.includes('parseFirebaseActionUrl'));
 });
 
+test('Android Native Wi-Fi reader exposes SSID/BSSID bridge safely without affecting Web behavior', () => {
+  const manifestXml = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/AndroidManifest.xml'),
+    'utf8'
+  );
+  assert.ok(manifestXml.includes('android.permission.ACCESS_WIFI_STATE'));
+  assert.ok(manifestXml.includes('android.permission.ACCESS_FINE_LOCATION'));
+
+  const systemBridgeKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/utils/AndroidSystemBridge.kt'),
+    'utf8'
+  );
+  assert.ok(systemBridgeKt.includes('fun extractWifiSnapshot'));
+  assert.ok(systemBridgeKt.includes('02:00:00:00:00:00'));
+
+  const netRepoKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/data/repository/NetworkMonitorRepository.kt'),
+    'utf8'
+  );
+  assert.ok(netRepoKt.includes('FLAG_INCLUDE_LOCATION_INFO'));
+  assert.ok(netRepoKt.includes('val wifiStateFlow'));
+
+  const webBridgeKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/web/NitroWebBridge.kt'),
+    'utf8'
+  );
+  assert.ok(webBridgeKt.includes('fun getConnectedWifiInfoJson'));
+  assert.ok(webBridgeKt.includes('fun requestWifiLocationPermission'));
+
+  const mainActivityKt = fs.readFileSync(
+    path.join(ROOT, 'app/src/main/java/com/nitro/hotspot/MainActivity.kt'),
+    'utf8'
+  );
+  assert.ok(mainActivityKt.includes('nitro:wifi-change'));
+  assert.ok(mainActivityKt.includes('wifiLocationPermissionLauncher'));
+
+  const androidBridgeTs = fs.readFileSync(
+    path.join(ROOT, 'src/utils/androidBridge.ts'),
+    'utf8'
+  );
+  assert.ok(androidBridgeTs.includes('hasWifiConnectionInfoSupport'));
+  assert.ok(androidBridgeTs.includes('getConnectedWifiInfo'));
+});
+
 
 

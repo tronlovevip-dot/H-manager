@@ -1,8 +1,5 @@
-import { useState } from 'react';
 import {
   Activity,
-  ArrowRight,
-  BarChart3,
   Bell,
   ChevronLeft,
   Clock,
@@ -16,14 +13,11 @@ import {
 } from 'lucide-react';
 import type { HotspotConfig, NitroAppItem } from '../../types/hotspot';
 import type {
-  AppUsagePeriod,
-  PortalSubRoute,
   SmartAlertSensitivity,
   SmartAlertSettings,
 } from '../../types/nitroFeatures';
 import { AndroidBridge } from '../../utils/androidBridge';
 import { HudAudio } from '../../utils/hudAudioEngine';
-import { AppDataUsageView } from './AppDataUsageView';
 
 interface SubscriberMoreViewProps {
   config: HotspotConfig;
@@ -190,24 +184,14 @@ export function SubscriberMoreView({
 interface SubscriberSettingsViewProps {
   alertSettings: SmartAlertSettings;
   onUpdateAlertSettings: (next: SmartAlertSettings) => void;
-  onNavigateRoute: (route: PortalSubRoute) => void;
-  appUsagePeriod: AppUsagePeriod;
-  onSelectAppUsagePeriod: (period: AppUsagePeriod) => void;
-  onRefreshAppUsage: () => void;
-  sessionStartMillis?: number | null;
+  onOpenPermissionsModal?: () => void;
 }
 
 export function SubscriberSettingsView({
   alertSettings,
   onUpdateAlertSettings,
-  onNavigateRoute,
-  appUsagePeriod,
-  onSelectAppUsagePeriod,
-  onRefreshAppUsage,
-  sessionStartMillis = null,
+  onOpenPermissionsModal,
 }: SubscriberSettingsViewProps) {
-  const [showAppUsageDetail, setShowAppUsageDetail] = useState(false);
-
   const quotaPct = Math.max(
     5,
     Math.min(80, alertSettings.quotaWarningPercent ?? 20)
@@ -220,82 +204,37 @@ export function SubscriberSettingsView({
   const timeEnabled = alertSettings.timeAlertEnabled !== false;
   const soundEnabled = alertSettings.soundAlertsEnabled !== false;
 
-  if (showAppUsageDetail) {
-    return (
-      <div className="space-y-3.5" data-testid="settings-app-usage-detail">
-        <button
-          type="button"
-          data-testid="settings-back-from-app-usage-btn"
-          onClick={() => {
-            AndroidBridge.haptic('light');
-            setShowAppUsageDetail(false);
-          }}
-          className="min-h-[40px] px-3.5 rounded-xl hud-action-tile inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
-        >
-          <ArrowRight className="w-4 h-4 shrink-0" />
-          <span>العودة إلى الإعدادات</span>
-        </button>
-
-        <AppDataUsageView
-          period={appUsagePeriod}
-          onSelectPeriod={onSelectAppUsagePeriod}
-          onRefresh={onRefreshAppUsage}
-          onOpenUsageAnalytics={() => onNavigateRoute('usage-analytics')}
-          sessionStartMillis={sessionStartMillis}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4" data-testid="subscriber-settings-view">
-      {/* 1. استهلاك التطبيقات (نُقل من القائمة السفلية إلى الإعدادات) */}
-      <section className="rounded-[22px] hud-glass-panel p-4 space-y-2.5 overflow-hidden">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-            استهلاك التطبيقات
+      {onOpenPermissionsModal && (
+        <section className="rounded-[22px] hud-glass-panel p-4 space-y-2.5 overflow-hidden">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+              أذونات التطبيق وتوفير البطارية
+            </div>
+            <span className="text-[10.5px] font-bold text-slate-500 dark:text-[#9CA8C7]">
+              إلغاء توفير البطارية والإشعارات
+            </span>
           </div>
-          <span className="text-[10.5px] font-bold text-slate-500 dark:text-[#9CA8C7]">
-            مراقبة الشبكة لكل تطبيق
-          </span>
-        </div>
-        <button
-          type="button"
-          data-testid="settings-open-app-usage-btn"
-          onClick={() => {
-            AndroidBridge.haptic('light');
-            setShowAppUsageDetail(true);
-          }}
-          className="w-full min-h-[50px] px-4 rounded-xl hud-action-tile flex items-center justify-between gap-2 text-xs font-extrabold text-slate-900 dark:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
-        >
-          <span className="inline-flex items-center gap-2">
-            <Activity className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
-            <span>استهلاك التطبيقات</span>
-          </span>
-          <ChevronLeft className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
-        </button>
-      </section>
+          <button
+            type="button"
+            data-testid="settings-open-permissions-btn"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              onOpenPermissionsModal();
+            }}
+            className="w-full min-h-[50px] px-4 rounded-xl hud-action-tile flex items-center justify-between gap-2 text-xs font-extrabold text-slate-900 dark:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+              <span>مراجعة وتفعيل جميع الأذونات المطلوبة</span>
+            </span>
+            <ChevronLeft className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+          </button>
+        </section>
+      )}
 
-      {/* 2. تقارير الاستهلاك والكروت (نُقل من تبويب حسابي) */}
-      <section className="rounded-[22px] hud-glass-panel p-4 space-y-2.5 overflow-hidden">
-        <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white pb-0.5">
-          تقارير الاستهلاك والكروت
-        </div>
-        <button
-          type="button"
-          data-testid="settings-open-usage-analytics-btn"
-          onClick={() => {
-            AndroidBridge.haptic('light');
-            onNavigateRoute('usage-analytics');
-          }}
-          className="w-full min-h-[50px] px-4 rounded-xl hud-action-tile flex items-center justify-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
-        >
-          <BarChart3 className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
-          <span>الاستهلاك وكروتي المستخدمة</span>
-        </button>
-      </section>
-
-      {/* 3. التنبيهات المتخصصة (نُقل من تبويب حسابي) */}
+      {/* التنبيهات المتخصصة */}
       <section
         data-testid="settings-specialized-alerts-section"
         className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4 overflow-hidden"

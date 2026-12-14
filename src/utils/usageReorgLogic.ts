@@ -504,3 +504,352 @@ export function recordVerifiedLoginVoucher(params: {
     },
   };
 }
+
+export interface LiveSessionCounterWatermark {
+  sessionId: string;
+  voucherCode: string;
+  rxBytes: number;
+  txBytes: number;
+  secondsUsed: number;
+}
+
+export interface MergeLiveTelemetryParams {
+  currentSession: {
+    loggedIn: boolean;
+    username: string;
+    ip: string;
+    speedValue: string;
+    blockGoogleUpdates: boolean;
+    bytesIn: number;
+    bytesOut: number;
+    remainBytesTotal: number;
+    sessionTimeLeft: string;
+    uptime: string;
+  };
+  snapshot: {
+    username?: string;
+    ip?: string;
+    bytesIn?: number;
+    bytesOut?: number;
+    remainBytesTotal?: number;
+    sessionTimeLeft?: string;
+    uptime?: string;
+  };
+  todayKey: string;
+  activeSessionId: string;
+  lastWatermark: LiveSessionCounterWatermark | null;
+  existingDailyRecords: DailyUsagePoint[];
+  existingVouchers: UsedVoucherRecord[];
+  existingSessions: UsedVoucherSessionRecord[];
+  uptimeSeconds: number;
+  nowMillis?: number;
+}
+
+export interface MergeLiveTelemetryResult {
+  activeVoucher: string;
+  nextSession: MergeLiveTelemetryParams['currentSession'];
+  nextDailyPoint: DailyUsagePoint;
+  nextVouchers: UsedVoucherRecord[];
+  nextSessions: UsedVoucherSessionRecord[];
+  nextWatermark: LiveSessionCounterWatermark;
+  hasUsageChanged: boolean;
+}
+
+/**
+ * Pure monotonic merger for live MikroTik gateway telemetry snapshots.
+ * Updates live session counters, today's daily usage point, used vouchers,
+ * and active session records without ever regressing same-day usage on reconnect.
+ */
+export function mergeLiveSessionTelemetry(
+  params: MergeLiveTelemetryParams
+): MergeLiveTelemetryResult {
+  const now = params.nowMillis ?? Date.now();
+  const { currentSession, snapshot } = params;
+
+  const rawVoucher = snapshot.username ?? currentSession.username;
+  const activeVoucher = normalizeCardInput(rawVoucher || '', {
+    removeWhiteSpaces: true,
+    toArabicNumbers: true,
+  }).trim();
+
+  const nextRemain =
+    snapshot.remainBytesTotal !== undefined
+      ? Math.max(0, Math.floor(snapshot.remainBytesTotal))
+      : Math.max(0, Math.floor(currentSession.remainBytesTotal));
+
+  let liveRx =
+    snapshot.bytesOut !== undefined
+      ? Math.max(0, Math.floor(snapshot.bytesOut))
+      : Math.max(0, Math.floor(currentSession.bytesOut));
+  const liveTx =
+    snapshot.bytesIn !== undefined
+      ? Math.max(0, Math.floor(snapshot.bytesIn))
+      : Math.max(0, Math.floor(currentSession.bytesIn));
+
+  // If a minimal router only returns decreasing remainBytesTotal without bytes_in/bytes_out,
+  // reflect the real quota consumption delta into download bytes so telemetry never freezes.
+  if (
+    snapshot.bytesOut === undefined &&
+    snapshot.bytesIn === undefined &&
+    snapshot.remainBytesTotal !== undefined &&
+    currentSession.remainBytesTotal > 0 &&
+    nextRemain < currentSession.remainBytesTotal
+  ) {
+    liveRx += currentSession.remainBytesTotal - nextRemain;
+  }
+
+  const liveSeconds = Math.max(0, Math.floor(params.uptimeSeconds));
+
+  const nextSession = {
+    ...currentSession,
+    loggedIn: true,
+    username: activeVoucher || currentSession.username,
+    ip: snapshot.ip ?? currentSession.ip,
+    bytesIn: liveTx,
+    bytesOut: liveRx,
+    remainBytesTotal: nextRemain,
+    sessionTimeLeft: snapshot.sessionTimeLeft ?? currentSession.sessionTimeLeft,
+    uptime: snapshot.uptime ?? currentSession.uptime,
+  };
+
+  const sameSessionWatermark =
+    params.lastWatermark &&
+    params.lastWatermark.sessionId === params.activeSessionId &&
+    params.lastWatermark.voucherCode === activeVoucher
+      ? params.lastWatermark
+      : null;
+
+  const deltaRx = sameSessionWatermark
+    ? Math.max(0, liveRx - sameSessionWatermark.rxBytes)
+    : 0;
+  const deltaTx = sameSessionWatermark
+    ? Math.max(0, liveTx - sameSessionWatermark.txBytes)
+    : 0;
+  const deltaSeconds = sameSessionWatermark
+    ? Math.max(0, liveSeconds - sameSessionWatermark.secondsUsed)
+    : 0;
+
+  const existingTodayPoint = params.existingDailyRecords.find(
+    (pt) => pt.date === params.todayKey && pt.voucherCode.trim() === activeVoucher
+  );
+
+  const prevDailyRx = existingTodayPoint
+    ? resolveRxTxForPoint(existingTodayPoint).rx
+    : 0;
+  const prevDailyTx = existingTodayPoint
+    ? resolveRxTxForPoint(existingTodayPoint).tx
+    : 0;
+  const prevDailySeconds = existingTodayPoint
+    ? Math.max(0, Math.floor(existingTodayPoint.secondsUsed))
+    : 0;
+
+  const nextDailyRx = Math.max(prevDailyRx + deltaRx, liveRx);
+  const nextDailyTx = Math.max(prevDailyTx + deltaTx, liveTx);
+  const nextDailyBytes = nextDailyRx + nextDailyTx;
+  const nextDailySeconds = Math.max(prevDailySeconds + deltaSeconds, liveSeconds);
+
+  const nextDailyPoint: DailyUsagePoint = {
+    date: params.todayKey,
+    voucherCode: activeVoucher,
+    bytesUsed: nextDailyBytes,
+    rxBytes: nextDailyRx,
+    txBytes: nextDailyTx,
+    secondsUsed: nextDailySeconds,
+  };
+
+  let voucherChanged = false;
+  const nextVouchers = params.existingVouchers.map((v) => {
+    if (v.voucherCode.trim() !== activeVoucher) return v;
+    const nextVoucherDl = Math.max(v.downloadBytesUsed + deltaRx, liveRx);
+    const nextVoucherUl = Math.max(v.uploadBytesUsed + deltaTx, liveTx);
+    const nextVoucherTotal = Math.max(
+      v.totalBytesUsed + deltaRx + deltaTx,
+      nextVoucherDl + nextVoucherUl
+    );
+    const nextStatus: UsedVoucherStatus =
+      nextRemain === 0 && nextVoucherTotal > 0 ? 'EXHAUSTED' : 'ACTIVE';
+
+    if (
+      nextVoucherDl !== v.downloadBytesUsed ||
+      nextVoucherUl !== v.uploadBytesUsed ||
+      nextVoucherTotal !== v.totalBytesUsed ||
+      nextRemain !== v.remainBytes ||
+      nextStatus !== v.status
+    ) {
+      voucherChanged = true;
+    }
+
+    return {
+      ...v,
+      status: nextStatus,
+      lastUsedAtMillis: Math.max(v.lastUsedAtMillis, now),
+      downloadBytesUsed: nextVoucherDl,
+      uploadBytesUsed: nextVoucherUl,
+      totalBytesUsed: nextVoucherTotal,
+      remainBytes: nextRemain,
+    };
+  });
+
+  let sessionRecordChanged = false;
+  let updatedSessionIdx = params.existingSessions.findIndex(
+    (s) => s.sessionId === params.activeSessionId
+  );
+  if (updatedSessionIdx === -1 && activeVoucher) {
+    updatedSessionIdx = params.existingSessions.findIndex(
+      (s) => s.voucherCode.trim() === activeVoucher && s.endedAtMillis === null
+    );
+  }
+
+  const nextSessions = params.existingSessions.map((s, idx) => {
+    if (idx !== updatedSessionIdx) return s;
+    const nextSessDl = Math.max(s.downloadBytes, liveRx);
+    const nextSessUl = Math.max(s.uploadBytes, liveTx);
+    const nextSessTotal = nextSessDl + nextSessUl;
+    const nextSessDuration = Math.max(s.durationSeconds, liveSeconds);
+    if (
+      nextSessDl !== s.downloadBytes ||
+      nextSessUl !== s.uploadBytes ||
+      nextSessTotal !== s.bytesUsed ||
+      nextSessDuration !== s.durationSeconds
+    ) {
+      sessionRecordChanged = true;
+    }
+    return {
+      ...s,
+      downloadBytes: nextSessDl,
+      uploadBytes: nextSessUl,
+      bytesUsed: nextSessTotal,
+      durationSeconds: nextSessDuration,
+    };
+  });
+
+  const dailyChanged =
+    !existingTodayPoint ||
+    existingTodayPoint.bytesUsed !== nextDailyPoint.bytesUsed ||
+    existingTodayPoint.rxBytes !== nextDailyPoint.rxBytes ||
+    existingTodayPoint.txBytes !== nextDailyPoint.txBytes ||
+    existingTodayPoint.secondsUsed !== nextDailyPoint.secondsUsed;
+
+  const sessionTelemetryChanged =
+    currentSession.bytesIn !== nextSession.bytesIn ||
+    currentSession.bytesOut !== nextSession.bytesOut ||
+    currentSession.remainBytesTotal !== nextSession.remainBytesTotal ||
+    currentSession.uptime !== nextSession.uptime ||
+    currentSession.sessionTimeLeft !== nextSession.sessionTimeLeft;
+
+  const nextWatermark: LiveSessionCounterWatermark = {
+    sessionId: params.activeSessionId,
+    voucherCode: activeVoucher,
+    rxBytes: liveRx,
+    txBytes: liveTx,
+    secondsUsed: liveSeconds,
+  };
+
+  return {
+    activeVoucher,
+    nextSession,
+    nextDailyPoint,
+    nextVouchers,
+    nextSessions,
+    nextWatermark,
+    hasUsageChanged:
+      dailyChanged || voucherChanged || sessionRecordChanged || sessionTelemetryChanged,
+  };
+}
+
+export interface ResolveGatewaySessionTransitionParams {
+  currentSession: MergeLiveTelemetryParams['currentSession'];
+  snapshot: MergeLiveTelemetryParams['snapshot'] & { loggedIn?: boolean };
+  existingVouchers: UsedVoucherRecord[];
+  existingSessions: UsedVoucherSessionRecord[];
+  activeSessionId: string;
+  nowMillis?: number;
+}
+
+export interface ResolveGatewaySessionTransitionResult {
+  resolvedVoucher: string;
+  becameLoggedIn: boolean;
+  voucherChanged: boolean;
+  shouldTransitionToStatus: boolean;
+  shouldSaveRecentVoucher: boolean;
+  nextSessionId: string;
+  nextVouchers: UsedVoucherRecord[];
+  nextSessions: UsedVoucherSessionRecord[];
+}
+
+/**
+ * Pure state-transition resolver for live gateway polling & external/isolated login detection.
+ * Transitions logged-out users to the live status view whenever the router verifies an active
+ * session (even if the router omits username or returns minimal telemetry), while preserving
+ * manual login-form peeks when the session was already active on the same voucher.
+ */
+export function resolveGatewaySessionTransition(
+  params: ResolveGatewaySessionTransitionParams
+): ResolveGatewaySessionTransitionResult {
+  const now = params.nowMillis ?? Date.now();
+  const snapshotVoucher = normalizeCardInput(params.snapshot.username ?? '', {
+    removeWhiteSpaces: true,
+    toArabicNumbers: true,
+  }).trim();
+  const currentVoucher = normalizeCardInput(params.currentSession.username ?? '', {
+    removeWhiteSpaces: true,
+    toArabicNumbers: true,
+  }).trim();
+  const resolvedVoucher = snapshotVoucher || currentVoucher;
+
+  const becameLoggedIn = !params.currentSession.loggedIn;
+  const voucherChanged = Boolean(
+    params.currentSession.loggedIn &&
+      snapshotVoucher &&
+      snapshotVoucher !== currentVoucher
+  );
+  const shouldTransitionToStatus = becameLoggedIn || voucherChanged;
+  const shouldSaveRecentVoucher = Boolean(
+    resolvedVoucher && (becameLoggedIn || voucherChanged)
+  );
+
+  let nextSessionId = params.activeSessionId;
+  let nextVouchers = params.existingVouchers;
+  let nextSessions = params.existingSessions;
+
+  if (becameLoggedIn || voucherChanged) {
+    if (resolvedVoucher) {
+      nextSessionId = `sess_${resolvedVoucher}_${now}`;
+      const recorded = recordVerifiedLoginVoucher({
+        existingVouchers: params.existingVouchers,
+        existingSessions: params.existingSessions,
+        voucherCode: resolvedVoucher,
+        speedProfile: params.currentSession.speedValue || 'افتراضي',
+        packageName: params.currentSession.speedValue || 'باقة نيترو',
+        sessionId: nextSessionId,
+        bytesIn: params.snapshot.bytesIn ?? 0,
+        bytesOut: params.snapshot.bytesOut ?? 0,
+        remainBytes: params.snapshot.remainBytesTotal ?? 0,
+        nowMillis: now,
+      });
+      nextVouchers = recorded.vouchers;
+      nextSessions = recorded.sessions;
+    } else {
+      nextSessionId = params.activeSessionId || `sess_gateway_${now}`;
+    }
+  } else if (!nextSessionId && resolvedVoucher) {
+    const openSess = params.existingSessions.find(
+      (s) =>
+        s.voucherCode.trim() === resolvedVoucher && s.endedAtMillis === null
+    );
+    nextSessionId = openSess?.sessionId ?? `sess_${resolvedVoucher}`;
+  }
+
+  return {
+    resolvedVoucher,
+    becameLoggedIn,
+    voucherChanged,
+    shouldTransitionToStatus,
+    shouldSaveRecentVoucher,
+    nextSessionId,
+    nextVouchers,
+    nextSessions,
+  };
+}
+
+

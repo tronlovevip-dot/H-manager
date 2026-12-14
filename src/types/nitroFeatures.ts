@@ -1,5 +1,6 @@
 export type PortalBottomTab =
   | 'home'
+  | 'usage-analytics'
   | 'app-usage'
   | 'games'
   | 'chat'
@@ -22,7 +23,6 @@ export type AdminTabSection =
 
 export type PortalSubRoute =
   | PortalBottomTab
-  | 'usage-analytics'
   | 'voucher-vault'
   | 'admin';
 
@@ -218,6 +218,7 @@ export interface FirewallStateSnapshot {
   lastUpdatedMillis: number;
   osBackgroundRestrictionSupported: boolean;
   restrictBackgroundStatus?: number;
+  consentCancelled?: boolean;
 }
 
 export type LuckGameType = 'WHEEL' | 'ARROW' | 'NITRO_CARDS';
@@ -1219,5 +1220,32 @@ export interface NitroCardsProbabilityTable {
   lossPercent: number;
   segments: NitroCardsProbabilitySegment[];
 }
+
+// ====================== CUSTOMER WI-FI & DEVICES HISTORY («الأجهزة») ======================
+
+export interface NativeWifiConnectionSnapshot {
+  supported: boolean;
+  wifiConnected: boolean;
+  ssid: string | null;
+  bssid: string | null;
+  permissionGranted: boolean;
+  timestampMillis: number;
+}
+
+export interface CustomerWifiDeviceRecord {
+  id: string;
+  storageKey?: string;
+  uid: string;
+  networkKey: string;
+  ssid: string | null;
+  bssid: string | null;
+  firstConnectedAtMillis: number;
+  lastConnectedAtMillis: number;
+  connectionCount: number;
+  pendingIncrement?: number;
+  syncState?: 'SYNCED' | 'PENDING_SYNC';
+  updatedAtMillis: number;
+}
+
 
 

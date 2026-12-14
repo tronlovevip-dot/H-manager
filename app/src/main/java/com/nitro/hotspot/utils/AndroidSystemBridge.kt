@@ -10,7 +10,10 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -18,6 +21,7 @@ import android.os.VibratorManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.nitro.hotspot.data.model.HapticStyle
+import org.json.JSONObject
 
 object AndroidSystemBridge {
 
@@ -151,6 +155,132 @@ object AndroidSystemBridge {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun hasCameraPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun hasWifiLocationPermission(context: Context): Boolean {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (fineGranted) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+        return false
+    }
+
+    fun sanitizeWifiSsid(rawSsid: String?): String? {
+        if (rawSsid.isNullOrBlank()) return null
+        var cleaned = rawSsid.trim()
+        if (cleaned.length >= 2 && cleaned.startsWith("\"") && cleaned.endsWith("\"")) {
+            cleaned = cleaned.substring(1, cleaned.length - 1).trim()
+        }
+        if (cleaned.isEmpty()) return null
+        val lower = cleaned.lowercase()
+        if (lower == "<unknown ssid>" || lower == "unknown ssid" || lower == "<unknown>" || lower == "0x") {
+            return null
+        }
+        return cleaned.take(128)
+    }
+
+    fun sanitizeWifiBssid(rawBssid: String?): String? {
+        if (rawBssid.isNullOrBlank()) return null
+        val cleaned = rawBssid.trim().lowercase()
+        if (!WIFI_BSSID_REGEX.matches(cleaned)) return null
+        if (cleaned == "02:00:00:00:00:00" ||
+            cleaned == "00:00:00:00:00:00" ||
+            cleaned == "ff:ff:ff:ff:ff:ff"
+        ) {
+            return null
+        }
+        return cleaned
+    }
+
+    fun extractWifiSnapshot(
+        context: Context,
+        callbackWifiInfo: WifiInfo? = null
+    ): JSONObject {
+        val now = System.currentTimeMillis()
+        val permGranted = hasWifiLocationPermission(context)
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val activeNetwork = cm?.activeNetwork
+        val caps = if (activeNetwork != null) cm.getNetworkCapabilities(activeNetwork) else null
+        val wifiConnected = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+
+        if (!wifiConnected) {
+            return JSONObject().apply {
+                put("supported", true)
+                put("wifiConnected", false)
+                put("ssid", JSONObject.NULL)
+                put("bssid", JSONObject.NULL)
+                put("permissionGranted", permGranted)
+                put("timestampMillis", now)
+            }
+        }
+
+        val transportWifiInfo: WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            (caps?.transportInfo as? WifiInfo) ?: callbackWifiInfo
+        } else {
+            callbackWifiInfo
+        }
+
+        @Suppress("DEPRECATION")
+        val legacyWifiInfo: WifiInfo? = runCatching {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            wm?.connectionInfo
+        }.getOrNull()
+
+        val resolvedInfo = transportWifiInfo ?: legacyWifiInfo
+        val cleanSsid = sanitizeWifiSsid(resolvedInfo?.ssid) ?: sanitizeWifiSsid(legacyWifiInfo?.ssid)
+        val cleanBssid = sanitizeWifiBssid(resolvedInfo?.bssid) ?: sanitizeWifiBssid(legacyWifiInfo?.bssid)
+
+        return JSONObject().apply {
+            put("supported", true)
+            put("wifiConnected", true)
+            put("ssid", cleanSsid ?: JSONObject.NULL)
+            put("bssid", cleanBssid ?: JSONObject.NULL)
+            put("permissionGranted", permGranted)
+            put("timestampMillis", now)
+        }
+    }
+
+    private val WIFI_BSSID_REGEX = Regex("^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        return try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                ?: return true
+            pm.isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun buildPermissionsSnapshotJson(context: Context): String {
+        val notificationsGranted = hasPostNotificationsPermission(context)
+        val batteryDisabled = isIgnoringBatteryOptimizations(context)
+        val usageAccessGranted = hasUsageAccessPermission(context)
+        val cameraGranted = hasCameraPermission(context)
+        return JSONObject().apply {
+            put("supported", true)
+            put("sdkInt", Build.VERSION.SDK_INT)
+            put("notificationsGranted", notificationsGranted)
+            put("batteryOptimizationDisabled", batteryDisabled)
+            put("usageAccessGranted", usageAccessGranted)
+            put("cameraGranted", cameraGranted)
+            put("allCriticalGranted", notificationsGranted && batteryDisabled && usageAccessGranted)
+            put("allGranted", notificationsGranted && batteryDisabled && usageAccessGranted && cameraGranted)
+        }.toString()
+    }
+
     fun getRestrictBackgroundStatusCompat(context: Context): Int {
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -235,6 +365,39 @@ object AndroidSystemBridge {
             context.startActivity(intent)
         } catch (_: Exception) {
         }
+    }
+
+    fun openBatteryOptimizationSettings(context: Context): Boolean {
+        if (isIgnoringBatteryOptimizations(context)) {
+            return openIgnoreBatteryOptimizationListOrDetails(context)
+        }
+        try {
+            val directIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (directIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(directIntent)
+                return true
+            }
+        } catch (_: Exception) {
+        }
+        return openIgnoreBatteryOptimizationListOrDetails(context)
+    }
+
+    private fun openIgnoreBatteryOptimizationListOrDetails(context: Context): Boolean {
+        try {
+            val listIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (listIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(listIntent)
+                return true
+            }
+        } catch (_: Exception) {
+        }
+        openAppDetailsSettings(context, context.packageName)
+        return true
     }
 
     /**

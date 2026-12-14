@@ -253,6 +253,7 @@ export function evaluateSessionToastThresholds(params: {
   timeWarningMinutes?: number;
   quotaAlertEnabled?: boolean;
   timeAlertEnabled?: boolean;
+  hasTimeLimit?: boolean;
 }): {
   newToasts: HudToastItem[];
   nextTriggeredKeys: string[];
@@ -262,17 +263,32 @@ export function evaluateSessionToastThresholds(params: {
   const newToasts: HudToastItem[] = [];
   const code = params.voucherCode || 'ACTIVE';
 
+  const hasDataQuota = params.totalBytes > 0;
   const safeTotal = Math.max(1, params.totalBytes);
-  const remainPct = Math.round((Math.max(0, params.remainBytes) / safeTotal) * 100);
-  const targetQuotaPct = Math.max(5, Math.min(80, Math.round(params.quotaWarningPercent ?? 15)));
-  const targetTimeMins = Math.max(1, Math.min(180, Math.round(params.timeWarningMinutes ?? 15)));
+  const remainPct = Math.max(
+    0,
+    Math.min(100, Math.round((Math.max(0, params.remainBytes) / safeTotal) * 100))
+  );
+  const targetQuotaPct = Math.max(
+    5,
+    Math.min(80, Math.round(params.quotaWarningPercent ?? 20))
+  );
+  const targetTimeMins = Math.max(
+    1,
+    Math.min(180, Math.round(params.timeWarningMinutes ?? 15))
+  );
   const quotaAlertEnabled = params.quotaAlertEnabled !== false;
   const timeAlertEnabled = params.timeAlertEnabled !== false;
-  const lowBytesThreshold = 150 * 1024 * 1024; // 150 MB
+  const hasTimeLimit = params.hasTimeLimit !== false;
 
-  // 1. Quota completely exhausted
+  // 1. Quota completely exhausted (only when the voucher reports a finite data quota)
   const quotaExhaustedKey = `${code}:QUOTA_EXHAUSTED`;
-  if (quotaAlertEnabled && params.remainBytes <= 0 && !seen.has(quotaExhaustedKey)) {
+  if (
+    hasDataQuota &&
+    quotaAlertEnabled &&
+    params.remainBytes <= 0 &&
+    !seen.has(quotaExhaustedKey)
+  ) {
     seen.add(quotaExhaustedKey);
     newToasts.push({
       id: `toast-quota-exhausted-${now}`,
@@ -285,12 +301,12 @@ export function evaluateSessionToastThresholds(params: {
       actionLabelAr: 'فتح خزنة الكروت',
       createdAtMillis: now,
     });
-  } else if (quotaAlertEnabled) {
-    // 2. Quota critical low (<= customized remaining % or <= 150 MB)
+  } else if (hasDataQuota && quotaAlertEnabled) {
+    // 2. Quota critical low (<= customized remaining %)
     const quotaLowKey = `${code}:QUOTA_LOW:${targetQuotaPct}`;
     if (
       params.remainBytes > 0 &&
-      (remainPct <= targetQuotaPct || params.remainBytes <= lowBytesThreshold) &&
+      remainPct <= targetQuotaPct &&
       !seen.has(quotaLowKey)
     ) {
       seen.add(quotaLowKey);
@@ -300,18 +316,23 @@ export function evaluateSessionToastThresholds(params: {
         category: 'QUOTA_LOW',
         severity: 'warning',
         titleAr: `تنبيه: المتبقي من الكرت وصل إلى ${remainPct}%`,
-        messageAr: `تبقى ${remainMb} MB فقط (${remainPct}%) وهو أقل من حد التنبيه المحدد (${targetQuotaPct}%). يوصى بمراقبة التطبيقات من تبويب التطبيقات.`,
+        messageAr: `تبقى ${remainMb} MB فقط (${remainPct}%) وهو أقل من حد التنبيه المحدد (${targetQuotaPct}%). يوصى بمراقبة التطبيقات من تبويب الاستهلاك.`,
         badgeEn: `QUOTA <= ${targetQuotaPct}%`,
         metricBadge: `متبقي ${remainMb} MB (${remainPct}%)`,
-        actionLabelAr: 'خزنة الكروت',
+        actionLabelAr: 'الاستهلاك',
         createdAtMillis: now,
       });
     }
   }
 
-  // 3. Session time completely expired
+  // 3. Session time completely expired (only when the voucher has a finite time limit)
   const timeExpiredKey = `${code}:TIME_EXPIRED`;
-  if (timeAlertEnabled && params.remainSeconds <= 0 && !seen.has(timeExpiredKey)) {
+  if (
+    hasTimeLimit &&
+    timeAlertEnabled &&
+    params.remainSeconds <= 0 &&
+    !seen.has(timeExpiredKey)
+  ) {
     seen.add(timeExpiredKey);
     newToasts.push({
       id: `toast-time-expired-${now}`,
@@ -324,7 +345,7 @@ export function evaluateSessionToastThresholds(params: {
       actionLabelAr: 'تسجيل كرت جديد',
       createdAtMillis: now,
     });
-  } else if (timeAlertEnabled) {
+  } else if (hasTimeLimit && timeAlertEnabled) {
     // 4. Session time expiring soon (<= customizable minutes)
     const timeExpiringKey = `${code}:TIME_EXPIRING:${targetTimeMins}`;
     if (
@@ -342,7 +363,7 @@ export function evaluateSessionToastThresholds(params: {
         messageAr: `تبقى حوالي ${minsLeft} دقيقة على انتهاء صلاحية جلسة الاتصال الحالية. جهّز كرتاً احتياطياً لتجنب الانقطاع.`,
         badgeEn: 'TIME EXPIRING SOON',
         metricBadge: `متبقي ${minsLeft} د`,
-        actionLabelAr: 'خزنة الكروت',
+        actionLabelAr: 'الاستهلاك',
         createdAtMillis: now,
       });
     }

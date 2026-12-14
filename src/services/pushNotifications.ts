@@ -10,6 +10,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   orderBy,
@@ -21,15 +22,19 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
+import { AndroidBridge } from '../utils/androidBridge';
 import {
+  DEFAULT_BROADCAST_DURATION_MINUTES,
   DEVICE_TOKENS_COLLECTION,
   NOTIFICATIONS_COLLECTION,
   PUSH_HIGH_IMPORTANCE_CHANNEL_DESC,
   PUSH_HIGH_IMPORTANCE_CHANNEL_ID,
   PUSH_HIGH_IMPORTANCE_CHANNEL_NAME,
+  computeBroadcastExpiresAtMillis,
   isValidFcmToken,
   resolvePushActionDestination,
   validateBroadcastNotificationInput,
+  type ActiveBroadcastBannerRecord,
   type BroadcastNotificationInput,
   type BroadcastNotificationRecord,
   type ForegroundPushMessage,
@@ -40,6 +45,8 @@ import {
   type PushTargetAudience,
 } from '../utils/pushNotificationsLogic';
 import type { PortalSubRoute } from '../types/nitroFeatures';
+
+export const ACTIVE_BROADCAST_DOC_PATH = 'config/active_broadcast';
 
 const CACHED_FCM_TOKEN_STORAGE_KEY = 'nitro_fcm_device_token_v1';
 
@@ -52,12 +59,24 @@ const foregroundListeners = new Set<ForegroundMessageListener>();
 const actionListeners = new Set<ActionDestinationListener>();
 
 let nativeListenersAttached = false;
+let androidBridgeFcmListenerAttached = false;
 let nativeHandles: PluginListenerHandle[] = [];
 let currentIsAdmin = false;
 let currentUid: string | null = null;
 
+function hasNativeAndroidWebViewBridge(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.AndroidBridge);
+}
+
+function isAnyNativePushHost(): boolean {
+  return Capacitor.isNativePlatform() || hasNativeAndroidWebViewBridge();
+}
+
 function readCachedToken(): string | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
+  if (typeof window === 'undefined') return null;
+  const nativeToken = AndroidBridge.getFcmToken();
+  if (isValidFcmToken(nativeToken)) return nativeToken;
+  if (!window.localStorage) return null;
   try {
     const raw = window.localStorage.getItem(CACHED_FCM_TOKEN_STORAGE_KEY);
     return isValidFcmToken(raw) ? raw : null;
@@ -76,16 +95,17 @@ function writeCachedToken(token: string): void {
 }
 
 function detectPlatform(): 'android' | 'ios' | 'web' {
+  if (hasNativeAndroidWebViewBridge()) return 'android';
   const raw = Capacitor.getPlatform();
   if (raw === 'android' || raw === 'ios') return raw;
   return 'web';
 }
 
 let currentSnapshot: PushRegistrationSnapshot = {
-  isNativePlatform: Capacitor.isNativePlatform(),
+  isNativePlatform: isAnyNativePushHost(),
   platform: detectPlatform(),
-  permissionState: Capacitor.isNativePlatform() ? 'prompt' : 'web_unsupported',
-  channelCreated: false,
+  permissionState: isAnyNativePushHost() ? 'prompt' : 'web_unsupported',
+  channelCreated: hasNativeAndroidWebViewBridge(),
   token: readCachedToken(),
   role: 'client',
   syncedToFirestore: false,
@@ -320,8 +340,48 @@ async function attachNativePushListeners(): Promise<void> {
   nativeHandles = [regHandle, errHandle, receivedHandle, actionHandle];
 }
 
+function attachAndroidWebViewFcmListener(): void {
+  if (androidBridgeFcmListenerAttached || typeof window === 'undefined') return;
+  androidBridgeFcmListenerAttached = true;
+
+  window.addEventListener('nitro:fcm-token', (event: Event) => {
+    const detail = (event as CustomEvent<{ token?: string }>).detail;
+    const fcmToken = typeof detail?.token === 'string' ? detail.token.trim() : '';
+    if (!isValidFcmToken(fcmToken)) return;
+    writeCachedToken(fcmToken);
+    updateSnapshot({
+      isNativePlatform: true,
+      platform: 'android',
+      channelCreated: true,
+      token: fcmToken,
+      errorMessage: null,
+    });
+    void persistDeviceTokenToFirestore(
+      fcmToken,
+      currentIsAdmin ? 'admin' : 'client',
+      currentUid ?? auth.currentUser?.uid ?? null
+    );
+  });
+
+  window.addEventListener('nitro:permissions-updated', (event: Event) => {
+    const detail = (event as CustomEvent<{ notificationsGranted?: boolean }>).detail;
+    if (typeof detail?.notificationsGranted === 'boolean') {
+      updateSnapshot({
+        isNativePlatform: true,
+        platform: 'android',
+        channelCreated: true,
+        permissionState: detail.notificationsGranted ? 'granted' : 'denied',
+        errorMessage: detail.notificationsGranted
+          ? null
+          : 'إذن الإشعارات غير مفعّل بعد على هذا الهاتف.',
+      });
+    }
+  });
+}
+
 /**
- * Initializes native Capacitor Push Notifications safely.
+ * Initializes native Push Notifications across BOTH our custom Kotlin Android WebView
+ * (`window.AndroidBridge` + `NitroFirebaseMessagingService`) and Capacitor hosts.
  * No-ops gracefully in Web browsers / AI Studio Preview without throwing.
  */
 export async function initializePushNotifications(options?: {
@@ -332,6 +392,34 @@ export async function initializePushNotifications(options?: {
   currentUid = options?.uid ?? auth.currentUser?.uid ?? null;
   const role: PushDeviceRole = currentIsAdmin ? 'admin' : 'client';
 
+  // Path 1: Native Kotlin Android WebView Host (Primary APK runtime)
+  if (hasNativeAndroidWebViewBridge() && !Capacitor.isNativePlatform()) {
+    attachAndroidWebViewFcmListener();
+    const permSnapshot = AndroidBridge.getPermissionsStatus();
+    const notifGranted = permSnapshot.supported ? permSnapshot.notificationsGranted : true;
+
+    updateSnapshot({
+      isNativePlatform: true,
+      platform: 'android',
+      channelCreated: true,
+      permissionState: notifGranted ? 'granted' : 'denied',
+      role,
+      errorMessage: notifGranted
+        ? null
+        : 'إذن الإشعارات غير مفعّل بعد؛ فعّله من إعدادات الأذونات لاستلام التنبيهات الفورية.',
+    });
+
+    AndroidBridge.requestFcmTokenRefresh();
+
+    const nativeToken = AndroidBridge.getFcmToken() || readCachedToken();
+    if (nativeToken && isValidFcmToken(nativeToken)) {
+      await persistDeviceTokenToFirestore(nativeToken, role, currentUid);
+    }
+
+    return getPushRegistrationSnapshot();
+  }
+
+  // Path 2: Pure Web Preview
   if (!Capacitor.isNativePlatform()) {
     return updateSnapshot({
       isNativePlatform: false,
@@ -342,6 +430,7 @@ export async function initializePushNotifications(options?: {
     });
   }
 
+  // Path 3: Capacitor Native Host
   updateSnapshot({
     isNativePlatform: true,
     platform: detectPlatform(),
@@ -369,7 +458,6 @@ export async function initializePushNotifications(options?: {
     updateSnapshot({ permissionState: 'granted', errorMessage: null });
     await PushNotifications.register();
 
-    // If a token was already cached from an earlier boot, refresh its role in Firestore right away
     const existingToken = currentSnapshot.token ?? readCachedToken();
     if (existingToken) {
       await persistDeviceTokenToFirestore(existingToken, role, currentUid);
@@ -400,12 +488,12 @@ export async function syncRegisteredDeviceTokenRole(params: {
   const role: PushDeviceRole = params.isAdmin ? 'admin' : 'client';
   updateSnapshot({ role });
 
-  if (!Capacitor.isNativePlatform()) {
+  if (!isAnyNativePushHost()) {
     return;
   }
 
   const token = currentSnapshot.token ?? readCachedToken();
-  if (token) {
+  if (token && isValidFcmToken(token)) {
     await persistDeviceTokenToFirestore(token, role, params.uid);
   }
 }
@@ -455,6 +543,18 @@ function mapDocToBroadcastRecord(
       ? rawStatus
       : 'queued';
 
+  const createdAtMillis = timestampToMillis(data.createdAt, 0);
+  const durationMinutes =
+    typeof data.durationMinutes === 'number' && data.durationMinutes >= 1
+      ? Math.round(data.durationMinutes)
+      : DEFAULT_BROADCAST_DURATION_MINUTES;
+  const expiresAtMillis =
+    typeof data.expiresAtMillis === 'number' && data.expiresAtMillis > 0
+      ? Math.floor(data.expiresAtMillis)
+      : createdAtMillis > 0
+        ? computeBroadcastExpiresAtMillis(createdAtMillis, durationMinutes)
+        : 0;
+
   return {
     id,
     title: typeof data.title === 'string' ? data.title : '',
@@ -471,8 +571,10 @@ function mapDocToBroadcastRecord(
     deliveryStatus,
     sentCount: typeof data.sentCount === 'number' ? data.sentCount : 0,
     failureCount: typeof data.failureCount === 'number' ? data.failureCount : 0,
+    durationMinutes,
+    expiresAtMillis,
     ...(typeof data.createdByUid === 'string' ? { createdByUid: data.createdByUid } : {}),
-    createdAtMillis: timestampToMillis(data.createdAt, 0),
+    createdAtMillis,
     ...(data.processedAt !== undefined
       ? { processedAtMillis: timestampToMillis(data.processedAt, 0) }
       : {}),
@@ -483,9 +585,10 @@ function mapDocToBroadcastRecord(
 }
 
 /**
- * Queues a broadcast push notification by creating a document in `notifications`.
- * The Firebase Cloud Function (`functions/src/index.ts`) listens to this collection
- * and dispatches high-priority Android/iOS FCM messages immediately.
+ * Queues a broadcast push notification by creating a document in `notifications`
+ * AND publishing the live marquee ticker document in `config/active_broadcast`
+ * (for `'all'` or `'client'` audiences) so customers see it immediately as an
+ * animated ticker and receive native Android notifications.
  */
 export async function queueBroadcastPushNotification(
   input: BroadcastNotificationInput
@@ -500,7 +603,9 @@ export async function queueBroadcastPushNotification(
     throw new Error('يجب تسجيل الدخول بحساب مدير لإرسال إشعارات الدفع.');
   }
 
-  const { title, body, targetAudience, targetRoute } = validation.sanitized;
+  const { title, body, targetAudience, targetRoute, durationMinutes } = validation.sanitized;
+  const nowMillis = Date.now();
+  const expiresAtMillis = computeBroadcastExpiresAtMillis(nowMillis, durationMinutes);
 
   try {
     const docRef = await addDoc(collection(db, NOTIFICATIONS_COLLECTION), {
@@ -512,9 +617,28 @@ export async function queueBroadcastPushNotification(
       deliveryStatus: 'queued',
       sentCount: 0,
       failureCount: 0,
+      durationMinutes,
+      expiresAtMillis,
       createdByUid: actorUid,
       createdAt: serverTimestamp(),
     });
+
+    if (targetAudience === 'all' || targetAudience === 'client') {
+      const safePublicRoute = targetRoute === 'admin' ? 'home' : targetRoute;
+      await setDoc(doc(db, 'config', 'active_broadcast'), {
+        id: docRef.id,
+        isActive: true,
+        title,
+        body,
+        targetAudience,
+        targetRoute: safePublicRoute,
+        durationMinutes,
+        createdAtMillis: nowMillis,
+        expiresAtMillis,
+        updatedByUid: actorUid,
+        updatedAt: serverTimestamp(),
+      });
+    }
 
     return {
       id: docRef.id,
@@ -526,14 +650,96 @@ export async function queueBroadcastPushNotification(
       deliveryStatus: 'queued',
       sentCount: 0,
       failureCount: 0,
+      durationMinutes,
+      expiresAtMillis,
       createdByUid: actorUid,
-      createdAtMillis: Date.now(),
+      createdAtMillis: nowMillis,
     };
   } catch (error) {
     if (error instanceof Error && !error.message.includes('permission')) {
       throw error;
     }
     handleFirestoreError(error, OperationType.CREATE, NOTIFICATIONS_COLLECTION);
+  }
+}
+
+export function subscribeActiveBroadcastBanner(
+  onData: (alert: ActiveBroadcastBannerRecord | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const ref = doc(db, 'config', 'active_broadcast');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const data = snap.data();
+      if (!data || data.isActive !== true) {
+        onData(null);
+        return;
+      }
+      const id = typeof data.id === 'string' ? data.id.trim() : '';
+      const title = typeof data.title === 'string' ? data.title.trim() : '';
+      const body = typeof data.body === 'string' ? data.body.trim() : '';
+      if (!id || !title || !body) {
+        onData(null);
+        return;
+      }
+      const createdAtMillis =
+        typeof data.createdAtMillis === 'number' && data.createdAtMillis > 0
+          ? data.createdAtMillis
+          : Date.now();
+      const durationMinutes =
+        typeof data.durationMinutes === 'number' && data.durationMinutes >= 1
+          ? Math.round(data.durationMinutes)
+          : DEFAULT_BROADCAST_DURATION_MINUTES;
+      const expiresAtMillis =
+        typeof data.expiresAtMillis === 'number' && data.expiresAtMillis > 0
+          ? Math.floor(data.expiresAtMillis)
+          : computeBroadcastExpiresAtMillis(createdAtMillis, durationMinutes);
+
+      onData({
+        id,
+        isActive: true,
+        title,
+        body,
+        targetAudience: data.targetAudience === 'client' ? 'client' : 'all',
+        targetRoute:
+          typeof data.targetRoute === 'string'
+            ? (data.targetRoute as PortalSubRoute)
+            : 'home',
+        durationMinutes,
+        createdAtMillis,
+        expiresAtMillis,
+      });
+    },
+    (error) => {
+      onError?.(error instanceof Error ? error : new Error(String(error)));
+    }
+  );
+}
+
+export async function clearActiveBroadcastBanner(): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) return;
+  try {
+    await setDoc(doc(db, 'config', 'active_broadcast'), {
+      id: '',
+      isActive: false,
+      title: '',
+      body: '',
+      targetAudience: 'all',
+      targetRoute: 'home',
+      durationMinutes: 1,
+      createdAtMillis: 0,
+      expiresAtMillis: 0,
+      updatedByUid: actorUid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal if doc cannot be cleared
   }
 }
 
@@ -566,6 +772,10 @@ export async function deleteBroadcastNotificationRecord(
   }
   try {
     await deleteDoc(doc(db, NOTIFICATIONS_COLLECTION, notificationId));
+    const activeSnap = await getDoc(doc(db, 'config', 'active_broadcast'));
+    if (activeSnap.exists() && activeSnap.data()?.id === notificationId) {
+      await clearActiveBroadcastBanner();
+    }
   } catch (error) {
     if (error instanceof Error && !error.message.includes('permission')) {
       throw error;

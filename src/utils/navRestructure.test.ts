@@ -48,12 +48,14 @@ test('Floating support button clamping & drag threshold logic', () => {
 test('Subscriber UI & Navigation restructuring matches all 7 requirements', () => {
   const srcRoot = path.resolve(process.cwd(), 'src');
 
-  // 1 & 3 & 5 & 6: BottomNavBar keeps only 4 tabs (home, games, more, settings)
+  // 1 & 3 & 5 & 6: BottomNavBar keeps 5 subscriber tabs (home, usage-analytics ['الاستهلاك'], games, more, settings)
   const bottomNav = fs.readFileSync(
     path.join(srcRoot, 'components/portal/BottomNavBar.tsx'),
     'utf8'
   );
   assert.ok(bottomNav.includes("id: 'home'"));
+  assert.ok(bottomNav.includes("id: 'usage-analytics'"));
+  assert.ok(bottomNav.includes("label: 'الاستهلاك'"));
   assert.ok(bottomNav.includes("id: 'games'"));
   assert.ok(bottomNav.includes("id: 'more'"));
   assert.ok(bottomNav.includes("id: 'settings'"));
@@ -78,21 +80,55 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(!moreBlock.includes('معلومات الشبكة'));
   assert.ok(!moreBlock.includes('usage-analytics'));
 
-  // 3 & 4: SubscriberSettingsView removes old sections & includes App Usage + Usage Reports + Specialized Alerts
+  // 3 & 4: SubscriberSettingsView removes moved App Usage + Card Usage sections & keeps Permissions + Specialized Alerts
   const settingsBlock = moreAndSettings.slice(settingsStart);
   assert.ok(!settingsBlock.includes('مظهر الواجهة'));
   assert.ok(!settingsBlock.includes('توفير الرصيد وإيقاف تحديثات جوجل'));
   assert.ok(!settingsBlock.includes('مزامنة السحابة'));
-  assert.ok(settingsBlock.includes('data-testid="settings-open-app-usage-btn"'));
-  assert.ok(settingsBlock.includes('استهلاك التطبيقات'));
-  assert.ok(settingsBlock.includes('data-testid="settings-open-usage-analytics-btn"'));
-  assert.ok(settingsBlock.includes('تقارير الاستهلاك والكروت'));
+  assert.ok(!settingsBlock.includes('settings-open-app-usage-btn'));
+  assert.ok(!settingsBlock.includes('settings-open-usage-analytics-btn'));
+  assert.ok(!settingsBlock.includes('تقارير الاستهلاك والكروت'));
+  assert.ok(settingsBlock.includes('data-testid="settings-open-permissions-btn"'));
   assert.ok(settingsBlock.includes('data-testid="settings-specialized-alerts-section"'));
   assert.ok(settingsBlock.includes('التنبيهات المتخصصة'));
   assert.ok(settingsBlock.includes('تنبيه نسبة المتبقي من الكرت'));
   assert.ok(settingsBlock.includes('تنبيه قرب انتهاء وقت الجلسة'));
   assert.ok(settingsBlock.includes('تنبيه استهلاك التطبيقات المرتفع'));
   assert.ok(settingsBlock.includes('الأصوات والتنبيهات الصوتية HUD'));
+
+  // Unified ConsumptionHubView combines AppDataUsageView & UsageAnalyticsView + real per-app Android VpnService firewall
+  const consumptionHub = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/ConsumptionHubView.tsx'),
+    'utf8'
+  );
+  assert.ok(consumptionHub.includes('data-testid="consumption-hub-view"'));
+  assert.ok(consumptionHub.includes('<AppDataUsageView'));
+  assert.ok(consumptionHub.includes('<UsageAnalyticsView'));
+
+  const appDataUsage = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/AppDataUsageView.tsx'),
+    'utf8'
+  );
+  assert.ok(appDataUsage.includes('AndroidBridge.setPackageInternetBlocked'));
+  assert.ok(appDataUsage.includes('AndroidBridge.stopFirewallVpnService'));
+  assert.ok(appDataUsage.includes('nitro:firewall-changed'));
+  assert.ok(appDataUsage.includes('إيقاف البيانات'));
+  assert.ok(appDataUsage.includes('تشغيل البيانات'));
+
+  const androidRoot = path.resolve(process.cwd(), 'app/src/main/java/com/nitro/hotspot');
+  const vpnService = fs.readFileSync(
+    path.join(androidRoot, 'firewall/NitroAppFirewallVpnService.kt'),
+    'utf8'
+  );
+  assert.ok(vpnService.includes('addAllowedApplication'));
+  assert.ok(vpnService.includes('blockedAppDao') || vpnService.includes('FirewallRepository'));
+  const webBridge = fs.readFileSync(
+    path.join(androidRoot, 'web/NitroWebBridge.kt'),
+    'utf8'
+  );
+  assert.ok(webBridge.includes('fun setPackageInternetBlocked'));
+  assert.ok(webBridge.includes('fun getFirewallStateJson'));
+  assert.ok(webBridge.includes('fun stopFirewallVpnService'));
 
   // 4: ProfileAuthView removes Daylight mode toggle, usage analytics & specialized alerts
   const profileView = fs.readFileSync(
@@ -271,5 +307,13 @@ test('Voucher logout clears session username and resets header label to disconne
       adminDisplayName: 'MT',
     }),
     'الإدارة MT'
+  );
+  assert.equal(
+    resolveHeaderAccountLabel({
+      loggedIn: true,
+      username: '',
+      isAdmin: false,
+    }),
+    'متصل'
   );
 });

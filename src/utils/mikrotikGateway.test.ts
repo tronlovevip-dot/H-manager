@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   authenticateWithMikrotikGateway,
+  canProbeMikrotikGateway,
   DEFAULT_HOTSPOT_GATEWAY_HOST,
   DEFAULT_HOTSPOT_LOGIN_ENDPOINT,
   evaluateMikrotikStatusBody,
@@ -11,7 +12,10 @@ import {
   logoutFromMikrotikGateway,
   migrateLegacyGatewayConfig,
   parseMikrotikApiStatusPayload,
+  parseMikrotikByteValue,
+  parseMikrotikHtmlStatusSnapshot,
   pollMikrotikGatewayStatus,
+  resetMikrotikStatusEndpointCache,
   resolveHotspotGatewayUrls,
 } from './mikrotikGateway';
 import { MSG_CONNECT_WIFI_FIRST } from './mikrotikBridge';
@@ -480,5 +484,304 @@ test('authenticateWithMikrotikGateway automatically upgrades to HTTP CHAP when r
     }
   }
 });
+
+test('parseMikrotikByteValue and parseMikrotikHtmlStatusSnapshot parse RouterOS formatted byte units and standard HTML /status tables', () => {
+  assert.equal(parseMikrotikByteValue(60), 60);
+  assert.equal(parseMikrotikByteValue('2048'), 2048);
+  assert.equal(parseMikrotikByteValue('60 B'), 60);
+  assert.equal(parseMikrotikByteValue('2 KiB'), 2048);
+  assert.equal(parseMikrotikByteValue('10.5 MiB'), Math.round(10.5 * 1024 * 1024));
+  assert.equal(parseMikrotikByteValue('1.5 GiB'), Math.round(1.5 * 1024 * 1024 * 1024));
+  assert.equal(parseMikrotikByteValue('$(bytes-out)'), undefined);
+
+  const htmlStatus = `
+    <html><body>
+      <table>
+        <tr><td>Username</td><td>2018689993</td></tr>
+        <tr><td>IP address</td><td>10.0.14.14</td></tr>
+        <tr><td>bytes up/down:</td><td>2.5 MiB / 45.0 MiB</td></tr>
+        <tr><td>connected / left:</td><td>15m20s / 1d23h44m</td></tr>
+        <tr><td>remaining bytes:</td><td>652.5 MiB</td></tr>
+      </table>
+      <form action="http://10.0.0.1/logout" name="logout"><input type="submit" value="log off"></form>
+    </body></html>
+  `;
+  const parsed = parseMikrotikHtmlStatusSnapshot(htmlStatus);
+  assert.ok(parsed);
+  assert.equal(parsed?.username, '2018689993');
+  assert.equal(parsed?.ip, '10.0.14.14');
+  assert.equal(parsed?.bytesIn, Math.round(2.5 * 1024 * 1024));
+  assert.equal(parsed?.bytesOut, Math.round(45.0 * 1024 * 1024));
+  assert.equal(parsed?.remainBytesTotal, Math.round(652.5 * 1024 * 1024));
+  assert.equal(parsed?.uptime, '15m20s');
+  assert.equal(parsed?.sessionTimeLeft, '1d23h44m');
+
+  // Must still reject HTML login form
+  assert.equal(
+    parseMikrotikHtmlStatusSnapshot(
+      '<html><body><form name="login" action="/login"><input name="username"></form><a href="/logout">x</a></body></html>'
+    ),
+    null
+  );
+});
+
+test('pollMikrotikGatewayStatus queries /status?var=callBack, handles HTTP 200 non-JSON /api_status.html, and memoizes the working endpoint', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevFetch = globalThis.fetch;
+  resetMikrotikStatusEndpointCache();
+
+  try {
+    // 1) Native Android bridge: /api_status.html returns HTTP 200 redirect stub, /status?var=callBack returns live increasing telemetry
+    const requestedNativeUrls: string[] = [];
+    let pollStep = 0;
+    (globalThis as { window?: unknown }).window = {
+      MikrotikBridge: {
+        isWifiConnected: () => true,
+        status: (url: string) => {
+          requestedNativeUrls.push(url);
+          if (url.includes('/status?var=callBack')) {
+            pollStep += 1;
+            return JSON.stringify({
+              ok: true,
+              wifiConnected: true,
+              statusCode: 200,
+              body: JSON.stringify({
+                loggedIn: true,
+                username: '2018689993',
+                ip: '10.0.14.14',
+                bytes_in: pollStep === 1 ? 2_000_000 : 4_500_000,
+                bytes_out: pollStep === 1 ? 25_000_000 : 60_000_000,
+                remain_bytes_total: pollStep === 1 ? 707_000_000 : 669_500_000,
+                uptime: pollStep === 1 ? '5m10s' : '12m45s',
+                session_time_left: '1d23h47m',
+              }),
+            });
+          }
+          return JSON.stringify({
+            ok: true,
+            wifiConnected: true,
+            statusCode: 200,
+            body: '<script>window.location.href="index.html";</script>',
+          });
+        },
+      },
+    };
+
+    const firstPoll = await pollMikrotikGatewayStatus('http://10.0.0.1/login');
+    assert.ok(firstPoll);
+    assert.equal(firstPoll?.username, '2018689993');
+    assert.equal(firstPoll?.bytesOut, 25_000_000);
+    assert.equal(firstPoll?.remainBytesTotal, 707_000_000);
+
+    const secondPoll = await pollMikrotikGatewayStatus('http://10.0.0.1/login');
+    assert.ok(secondPoll);
+    assert.equal(secondPoll?.bytesOut, 60_000_000);
+    assert.equal(secondPoll?.remainBytesTotal, 669_500_000);
+    // Both polls hit /status?var=callBack in 1 single request each
+    assert.equal(requestedNativeUrls.length, 2);
+    assert.ok(requestedNativeUrls.every((u) => u.includes('/status?var=callBack')));
+
+    // 2) Web fetch fallback when /status?var=callBack returns HTTP 200 HTML redirect stub and /api_status.html returns live JSON
+    resetMikrotikStatusEndpointCache();
+    const requestedWebUrls: string[] = [];
+    (globalThis as { window?: unknown }).window = {
+      location: { protocol: 'http:' },
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const u = String(input);
+      requestedWebUrls.push(u);
+      if (u.includes('/status?var=callBack')) {
+        return new Response('<script>window.location.href="index.html";</script>', {
+          status: 200,
+        });
+      }
+      if (u.includes('/api_status.html')) {
+        return new Response(
+          '{"loggedIn":true,"username":"2018689993","bytes_in":150000,"bytes_out":8500000,"remain_bytes_total":725000000,"uptime":"3m0s"}',
+          { status: 200 }
+        );
+      }
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+
+    const webPoll1 = await pollMikrotikGatewayStatus('http://10.0.0.1/login');
+    assert.equal(webPoll1?.bytesOut, 8_500_000);
+    assert.equal(requestedWebUrls.length, 2);
+
+    // Second web poll uses memoized /api_status.html directly (only 1 request)
+    requestedWebUrls.length = 0;
+    const webPoll2 = await pollMikrotikGatewayStatus('http://10.0.0.1/login');
+    assert.equal(webPoll2?.bytesOut, 8_500_000);
+    assert.equal(requestedWebUrls.length, 1);
+    assert.ok(requestedWebUrls[0].includes('/api_status.html'));
+
+    // Verify Kotlin MikrotikBridgePlugin resolves Wi-Fi gateway IP for status/logout too
+    const bridgeKt = fs.readFileSync(
+      path.join(process.cwd(), 'app/src/main/java/com/nitro/hotspot/MikrotikBridgePlugin.kt'),
+      'utf8'
+    );
+    assert.ok(bridgeKt.includes('executeGetOverWifiWithGatewayFallback'));
+    assert.ok(bridgeKt.includes('"Pragma", "no-cache"'));
+  } finally {
+    resetMikrotikStatusEndpointCache();
+    globalThis.fetch = prevFetch;
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('external/isolated login detection supports minimal logged_in JSON, standard RouterOS Welcome HTML, and unquoted/relative logout indicators', () => {
+  // 1) Minimal JSON with logged_in="yes" and placeholders/no username must be accepted
+  const minimalJson = parseMikrotikApiStatusPayload(
+    '{"logged_in":"yes","username":"$(username)","ip":"10.0.14.8"}'
+  );
+  assert.ok(minimalJson);
+  assert.equal(minimalJson?.loggedIn, true);
+  assert.equal(minimalJson?.username, undefined);
+  assert.equal(minimalJson?.ip, '10.0.14.8');
+
+  const bareYesJson = parseMikrotikApiStatusPayload('{"logged_in":"yes"}');
+  assert.ok(bareYesJson);
+  assert.equal(bareYesJson?.loggedIn, true);
+
+  // Still reject logged_in="no"
+  assert.equal(
+    parseMikrotikApiStatusPayload('{"logged_in":"no","ip":"10.0.14.8"}'),
+    null
+  );
+
+  // 2) Standard RouterOS status.html with "Welcome <user>!", nested label tags, and unquoted action=http://10.0.0.1/logout
+  const standardRouterOsHtml = `
+    <html><body>
+      <div>Welcome 55443322!</div>
+      <table>
+        <tr><td><b>IP address:</b></td><td>10.0.22.9</td></tr>
+        <tr><td>bytes up/down:</td><td>1.0 MiB / 12.0 MiB</td></tr>
+        <tr><td>connected / left:</td><td>4m10s / 23h55m</td></tr>
+      </table>
+      <form action=http://10.0.0.1/logout method=get onSubmit="return openLogout()">
+        <input type=submit value="log off">
+      </form>
+    </body></html>
+  `;
+  const parsedStd = parseMikrotikHtmlStatusSnapshot(standardRouterOsHtml);
+  assert.ok(parsedStd);
+  assert.equal(parsedStd?.loggedIn, true);
+  assert.equal(parsedStd?.username, '55443322');
+  assert.equal(parsedStd?.ip, '10.0.22.9');
+  assert.equal(parsedStd?.uptime, '4m10s');
+  assert.equal(parsedStd?.sessionTimeLeft, '23h55m');
+
+  // 3) Relative logout link without Username row & "Welcome trial user!" does not synthesize fake username "trial"
+  const trialHtml = `
+    <html><body>
+      <div>Welcome trial user!</div>
+      <table>
+        <tr><td>IP address</td><td>10.0.22.15</td></tr>
+        <tr><td>connected</td><td>2m0s</td></tr>
+      </table>
+      <a href="logout">تسجيل الخروج</a>
+    </body></html>
+  `;
+  const parsedTrial = parseMikrotikHtmlStatusSnapshot(trialHtml);
+  assert.ok(parsedTrial);
+  assert.equal(parsedTrial?.loggedIn, true);
+  assert.equal(parsedTrial?.username, undefined);
+  assert.equal(parsedTrial?.ip, '10.0.22.15');
+
+  // 4) Relative login form must still be rejected even with logout link
+  assert.equal(
+    evaluateMikrotikStatusBody(
+      '<html><body><form action="login"><input name="card"></form><a href="logout">out</a></body></html>',
+      200
+    ).verifiedLoggedIn,
+    false
+  );
+});
+
+test('canProbeMikrotikGateway and session resume hooks cover Android native, HTTP LAN, and external browser return', () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevFetch = globalThis.fetch;
+  try {
+    // HTTPS browser without native bridge -> false (no mixed content polling spam)
+    globalThis.fetch = (async () => new Response('', { status: 200 })) as typeof fetch;
+    (globalThis as { window?: unknown }).window = {
+      location: { protocol: 'https:' },
+    };
+    assert.equal(canProbeMikrotikGateway('http://10.0.0.1/login'), false);
+
+    // HTTP LAN/localhost portal -> true when origin matches or location.origin is unset; false for localhost->10.0.0.1 without bridge
+    (globalThis as { window?: unknown }).window = {
+      location: { protocol: 'http:' },
+    };
+    assert.equal(canProbeMikrotikGateway('http://10.0.0.1/login'), true);
+
+    (globalThis as { window?: unknown }).window = {
+      location: {
+        protocol: 'http:',
+        hostname: '127.0.0.1',
+        origin: 'http://127.0.0.1:4173',
+      },
+    };
+    assert.equal(canProbeMikrotikGateway('http://10.0.0.1/login'), false);
+
+    (globalThis as { window?: unknown }).window = {
+      location: {
+        protocol: 'http:',
+        hostname: '10.0.0.1',
+        origin: 'http://10.0.0.1',
+      },
+    };
+    assert.equal(canProbeMikrotikGateway('http://10.0.0.1/login'), true);
+
+    // HTTPS WebView WITH native MikrotikBridge -> true
+    (globalThis as { window?: unknown }).window = {
+      location: { protocol: 'https:' },
+      MikrotikBridge: { isWifiConnected: () => true },
+    };
+    assert.equal(canProbeMikrotikGateway('http://10.0.0.1/login'), true);
+
+    // Verify source contracts for external/isolated login discovery
+    const root = process.cwd();
+    const sessionDomainTs = fs.readFileSync(
+      path.join(root, 'src/state/useHotspotSessionDomain.ts'),
+      'utf8'
+    );
+    assert.ok(sessionDomainTs.includes('canProbeMikrotikGateway'));
+    assert.ok(sessionDomainTs.includes('resolveGatewaySessionTransition'));
+    assert.ok(sessionDomainTs.includes("'nitro:app-resume'"));
+    assert.ok(sessionDomainTs.includes("'nitro:wifi-change'"));
+    assert.ok(sessionDomainTs.includes("'nitro:network-change'"));
+    assert.ok(sessionDomainTs.includes('logoutCooldownUntilRef'));
+
+    const mainActivityKt = fs.readFileSync(
+      path.join(root, 'app/src/main/java/com/nitro/hotspot/MainActivity.kt'),
+      'utf8'
+    );
+    assert.ok(mainActivityKt.includes('dispatchAppResumeToWeb'));
+    assert.ok(mainActivityKt.includes("'nitro:app-resume'"));
+
+    const bridgeKt = fs.readFileSync(
+      path.join(root, 'app/src/main/java/com/nitro/hotspot/MikrotikBridgePlugin.kt'),
+      'utf8'
+    );
+    assert.ok(bridgeKt.includes('isMikrotikPortalStatusResponse'));
+    assert.ok(bridgeKt.includes('replaceUrlHostPreservingPath'));
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+
 
 

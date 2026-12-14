@@ -9,13 +9,16 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.google.firebase.firestore.FirebaseFirestore
 import com.nitro.hotspot.NitroApplication
+import com.nitro.hotspot.R
 import com.nitro.hotspot.data.local.SmartAlertHistoryEntity
 import com.nitro.hotspot.data.local.SmartAlertSettingsEntity
 import com.nitro.hotspot.data.model.AppUsagePeriod
 import com.nitro.hotspot.utils.AppIntelligenceMath
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 class UsageAlertWorker(
@@ -24,7 +27,8 @@ class UsageAlertWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        runEvaluationOnce(applicationContext)
+        runCatching { checkAndNotifyActiveBroadcast(applicationContext) }
+        runCatching { runEvaluationOnce(applicationContext) }
         Result.success()
     }
 
@@ -189,6 +193,44 @@ class UsageAlertWorker(
                 }
 
                 triggeredAlerts
+            }
+
+        suspend fun checkAndNotifyActiveBroadcast(context: Context): Boolean =
+            withContext(Dispatchers.IO) {
+                val appContext = context.applicationContext
+                if (!com.nitro.hotspot.utils.AndroidSystemBridge.hasPostNotificationsPermission(appContext)) {
+                    return@withContext false
+                }
+                val dbId = appContext.getString(R.string.nitro_firestore_database_id).trim()
+                val db = if (dbId.isNotEmpty() && dbId != "(default)") {
+                    FirebaseFirestore.getInstance(dbId)
+                } else {
+                    FirebaseFirestore.getInstance()
+                }
+                val snap = db.collection("config").document("active_broadcast").get().await()
+                if (!snap.exists()) return@withContext false
+                val isActive = snap.getBoolean("isActive") ?: false
+                if (!isActive) return@withContext false
+
+                val broadcastId = snap.getString("id")?.trim().orEmpty()
+                val title = snap.getString("title")?.trim().orEmpty()
+                val body = snap.getString("body")?.trim().orEmpty()
+                val targetRoute = snap.getString("targetRoute")?.trim().orEmpty().ifEmpty { "home" }
+                val targetAudience = snap.getString("targetAudience")?.trim().orEmpty()
+                val expiresAtMillis = snap.getLong("expiresAtMillis") ?: 0L
+                val now = System.currentTimeMillis()
+
+                if (broadcastId.isEmpty() || title.isEmpty() || body.isEmpty()) return@withContext false
+                if (targetAudience != "all" && targetAudience != "client") return@withContext false
+                if (expiresAtMillis > 0L && expiresAtMillis <= now) return@withContext false
+
+                NitroNotificationHelper.notifyBroadcastAlert(
+                    context = appContext,
+                    broadcastId = broadcastId,
+                    title = title,
+                    body = body,
+                    targetRoute = targetRoute
+                )
             }
     }
 }

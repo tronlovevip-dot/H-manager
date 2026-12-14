@@ -72,22 +72,18 @@ class MikrotikBridgePlugin(
 
     @JavascriptInterface
     fun status(statusUrl: String, timeoutMs: Int): String {
-        val safeUrl = normalizeGatewayUrl(statusUrl, "http://10.0.0.1/api_status.html")
-        return executeOverWifi(
-            method = "GET",
-            targetUrl = safeUrl,
-            formBody = null,
+        return executeGetOverWifiWithGatewayFallback(
+            rawUrl = statusUrl,
+            fallbackUrl = "http://10.0.0.1/status?var=callBack",
             timeoutMs = timeoutMs.coerceIn(1200, 12000)
         ).toString()
     }
 
     @JavascriptInterface
     fun logout(logoutUrl: String, timeoutMs: Int): String {
-        val safeUrl = normalizeGatewayUrl(logoutUrl, "http://10.0.0.1/logout")
-        return executeOverWifi(
-            method = "GET",
-            targetUrl = safeUrl,
-            formBody = null,
+        return executeGetOverWifiWithGatewayFallback(
+            rawUrl = logoutUrl,
+            fallbackUrl = "http://10.0.0.1/logout",
             timeoutMs = timeoutMs.coerceIn(1200, 10000)
         ).toString()
     }
@@ -115,22 +111,20 @@ class MikrotikBridgePlugin(
                     )
                 }
                 "status" -> {
-                    val url = payload.optString("url", "http://10.0.0.1/api_status.html")
+                    val url = payload.optString("url", "http://10.0.0.1/status?var=callBack")
                     val timeoutMs = payload.optInt("timeoutMs", 4000)
-                    executeOverWifi(
-                        method = "GET",
-                        targetUrl = normalizeGatewayUrl(url, "http://10.0.0.1/api_status.html"),
-                        formBody = null,
+                    executeGetOverWifiWithGatewayFallback(
+                        rawUrl = url,
+                        fallbackUrl = "http://10.0.0.1/status?var=callBack",
                         timeoutMs = timeoutMs.coerceIn(1200, 12000)
                     )
                 }
                 "logout" -> {
                     val url = payload.optString("url", "http://10.0.0.1/logout")
                     val timeoutMs = payload.optInt("timeoutMs", 3500)
-                    executeOverWifi(
-                        method = "GET",
-                        targetUrl = normalizeGatewayUrl(url, "http://10.0.0.1/logout"),
-                        formBody = null,
+                    executeGetOverWifiWithGatewayFallback(
+                        rawUrl = url,
+                        fallbackUrl = "http://10.0.0.1/logout",
                         timeoutMs = timeoutMs.coerceIn(1200, 10000)
                     )
                 }
@@ -540,6 +534,82 @@ class MikrotikBridgePlugin(
         }
     }
 
+    private fun replaceUrlHostPreservingPath(rawUrl: String, newHost: String): String? {
+        if (newHost.isBlank()) return null
+        return runCatching {
+            val parsed = URL(rawUrl)
+            val pathPart = if (parsed.path.isNullOrBlank()) "/" else parsed.path
+            val queryPart = if (parsed.query.isNullOrBlank()) "" else "?${parsed.query}"
+            val portPart = if (parsed.port != -1 && parsed.port != parsed.defaultPort) ":${parsed.port}" else ""
+            "${parsed.protocol}://$newHost$portPart$pathPart$queryPart"
+        }.getOrNull()
+    }
+
+    private fun isMikrotikPortalStatusResponse(resp: JSONObject): Boolean {
+        val code = resp.optInt("statusCode", 0)
+        if (code !in 200..399) return false
+        val body = resp.optString("body", "")
+        val eval = HotspotLogic.evaluateMikrotikStatusBody(body, code)
+        return eval.verifiedLoggedIn ||
+            eval.explicitLoggedIn != null ||
+            eval.hasLoginForm ||
+            eval.hasLogoutIndicator ||
+            eval.routerError != null ||
+            eval.isRedirectStub
+    }
+
+    private fun executeGetOverWifiWithGatewayFallback(
+        rawUrl: String,
+        fallbackUrl: String,
+        timeoutMs: Int
+    ): JSONObject {
+        val requestedUrl = normalizeGatewayUrl(rawUrl, fallbackUrl)
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val activeWifi = cm?.let { findActiveWifiNetwork(it) }
+        val detectedGatewayIp = if (cm != null && activeWifi != null) {
+            detectWifiGatewayIp(cm, activeWifi)
+        } else {
+            null
+        }
+        val effectiveUrl = resolveEffectiveGatewayUrl(requestedUrl, detectedGatewayIp)
+
+        val candidateUrls = LinkedHashSet<String>()
+        candidateUrls.add(effectiveUrl)
+        candidateUrls.add(requestedUrl)
+        if (!detectedGatewayIp.isNullOrBlank()) {
+            replaceUrlHostPreservingPath(requestedUrl, detectedGatewayIp)?.let { candidateUrls.add(it) }
+        }
+        replaceUrlHostPreservingPath(requestedUrl, "10.0.0.1")?.let { candidateUrls.add(it) }
+
+        var firstResponse: JSONObject? = null
+        var bestHttpResponse: JSONObject? = null
+        for (candidate in candidateUrls) {
+            val resp = executeOverWifi(
+                method = "GET",
+                targetUrl = candidate,
+                formBody = null,
+                timeoutMs = timeoutMs
+            )
+            if (!resp.optBoolean("wifiConnected", false)) {
+                return resp
+            }
+            if (firstResponse == null) {
+                firstResponse = resp
+            }
+            if (isMikrotikPortalStatusResponse(resp)) {
+                return resp
+            }
+            if (bestHttpResponse == null && resp.optInt("statusCode", 0) > 0) {
+                bestHttpResponse = resp
+            }
+        }
+        return bestHttpResponse ?: firstResponse ?: errorJson(
+            wifiConnected = false,
+            errorCode = "NO_WIFI",
+            errorMessage = MSG_CONNECT_WIFI_FIRST
+        )
+    }
+
     private fun executeOverWifi(
         method: String,
         targetUrl: String,
@@ -625,7 +695,8 @@ class MikrotikBridgePlugin(
                 useCaches = false
                 instanceFollowRedirects = false
                 setRequestProperty("Connection", "close")
-                setRequestProperty("Cache-Control", "no-cache, no-store")
+                setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+                setRequestProperty("Pragma", "no-cache")
                 setRequestProperty("User-Agent", "NitroHotspotAndroid/1.0")
                 if (currentMethod == "POST") {
                     doOutput = true

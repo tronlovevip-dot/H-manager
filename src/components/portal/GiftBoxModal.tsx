@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -162,13 +163,14 @@ export function GiftBoxModal({
     { id: 'ARCHIVE', label: 'مستخدم / منتهي', count: filterSummary.archiveCount },
   ];
 
-  return (
+  const modalContent = (
     <div
+      dir="rtl"
       role="dialog"
       aria-modal="true"
       aria-label="صندوق الهدايا"
       data-testid="nitro-gift-box-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center nitro-safe-modal bg-slate-950/65 dark:bg-[#050311]/88 backdrop-blur-md"
+      className="fixed inset-0 z-[90] flex items-center justify-center nitro-safe-modal bg-slate-950/65 dark:bg-[#050311]/88 backdrop-blur-md"
       onClick={(ev) => {
         if (ev.target === ev.currentTarget && !confirmDeleteGift) {
           onClose();
@@ -567,4 +569,9 @@ export function GiftBoxModal({
       </motion.div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }

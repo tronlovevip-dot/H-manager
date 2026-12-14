@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react';
+import { BarChart3, CreditCard, Smartphone } from 'lucide-react';
+import type { PackageItem } from '../../types/hotspot';
+import type {
+  AppUsagePeriod,
+  DailyUsagePoint,
+  UsagePeriodFilter,
+  UsedVoucherRecord,
+  UsedVoucherSessionRecord,
+} from '../../types/nitroFeatures';
+import { AndroidBridge } from '../../utils/androidBridge';
+import { AppDataUsageView } from './AppDataUsageView';
+import { UsageAnalyticsView } from './UsageAnalyticsView';
+
+export type ConsumptionHubSubTab = 'all' | 'apps' | 'cards';
+
+interface ConsumptionHubViewProps {
+  appUsagePeriod: AppUsagePeriod;
+  onSelectAppUsagePeriod: (period: AppUsagePeriod) => void;
+  sessionStartMillis?: number | null;
+  records: DailyUsagePoint[];
+  usedVouchers: UsedVoucherRecord[];
+  voucherSessions: UsedVoucherSessionRecord[];
+  packages?: PackageItem[];
+  selectedUsagePeriod: UsagePeriodFilter;
+  onSelectUsagePeriod: (period: UsagePeriodFilter) => void;
+  activeVoucherCode: string;
+  remainingBytes: number;
+  remainingTimeSeconds: number;
+  onRefresh: () => void;
+  onAutoRefresh?: () => void;
+  isRefreshing?: boolean;
+  initialSubTab?: ConsumptionHubSubTab;
+  subTabSignal?: number;
+}
+
+const HUB_TABS: Array<{
+  id: ConsumptionHubSubTab;
+  label: string;
+  Icon: typeof BarChart3;
+}> = [
+  { id: 'all', label: 'الكل معاً', Icon: BarChart3 },
+  { id: 'apps', label: 'التطبيقات', Icon: Smartphone },
+  { id: 'cards', label: 'الكروت', Icon: CreditCard },
+];
+
+export function ConsumptionHubView({
+  appUsagePeriod,
+  onSelectAppUsagePeriod,
+  sessionStartMillis = null,
+  records,
+  usedVouchers,
+  voucherSessions,
+  packages = [],
+  selectedUsagePeriod,
+  onSelectUsagePeriod,
+  activeVoucherCode,
+  remainingBytes,
+  remainingTimeSeconds,
+  onRefresh,
+  onAutoRefresh,
+  isRefreshing = false,
+  initialSubTab = 'all',
+  subTabSignal = 0,
+}: ConsumptionHubViewProps) {
+  const [activeSubTab, setActiveSubTab] =
+    useState<ConsumptionHubSubTab>(initialSubTab);
+
+  useEffect(() => {
+    setActiveSubTab(initialSubTab);
+  }, [initialSubTab, subTabSignal]);
+
+  const showApps = activeSubTab === 'all' || activeSubTab === 'apps';
+  const showCards = activeSubTab === 'all' || activeSubTab === 'cards';
+
+  return (
+    <div className="space-y-4" data-testid="consumption-hub-view">
+      {/* Unified Header + Segmented View Switcher */}
+      <section className="rounded-[24px] hud-glass-panel p-4 space-y-3 overflow-hidden">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+              <BarChart3 className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+                الاستهلاك
+              </h1>
+              <p className="text-xs text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+                استهلاك التطبيقات للواي فاي وتقارير استهلاك الكروت في واجهة واحدة
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="عرض أقسام الاستهلاك"
+          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl hud-subpanel"
+        >
+          {HUB_TABS.map(({ id, label, Icon }) => {
+            const active = activeSubTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`consumption-hub-tab-${id}`}
+                onClick={() => {
+                  AndroidBridge.haptic('light');
+                  setActiveSubTab(id);
+                }}
+                className={`min-h-[42px] px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all cursor-pointer ${
+                  active
+                    ? 'hud-tab-active'
+                    : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Combined or Focused Sections (Zero structural hiding classes) */}
+      <div
+        className={
+          activeSubTab === 'all'
+            ? 'grid grid-cols-1 xl:grid-cols-12 gap-4 items-start'
+            : 'space-y-4'
+        }
+      >
+        {showApps && (
+          <div
+            data-testid="consumption-hub-apps-panel"
+            className={activeSubTab === 'all' ? 'xl:col-span-5 min-w-0' : 'min-w-0'}
+          >
+            <AppDataUsageView
+              period={appUsagePeriod}
+              onSelectPeriod={onSelectAppUsagePeriod}
+              onRefresh={onRefresh}
+              sessionStartMillis={sessionStartMillis}
+              embedded
+            />
+          </div>
+        )}
+
+        {showCards && (
+          <div
+            data-testid="consumption-hub-cards-panel"
+            className={activeSubTab === 'all' ? 'xl:col-span-7 min-w-0' : 'min-w-0'}
+          >
+            <UsageAnalyticsView
+              records={records}
+              usedVouchers={usedVouchers}
+              voucherSessions={voucherSessions}
+              packages={packages}
+              selectedPeriod={selectedUsagePeriod}
+              onSelectPeriod={onSelectUsagePeriod}
+              activeVoucherCode={activeVoucherCode}
+              remainingBytes={remainingBytes}
+              remainingTimeSeconds={remainingTimeSeconds}
+              onRefresh={onRefresh}
+              onAutoRefresh={onAutoRefresh}
+              isRefreshing={isRefreshing}
+              embedded
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

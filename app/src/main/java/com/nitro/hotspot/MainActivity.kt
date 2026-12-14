@@ -3,10 +3,14 @@ package com.nitro.hotspot
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -44,8 +48,12 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.messaging.FirebaseMessaging
+import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
 import com.nitro.hotspot.alerts.NitroNotificationHelper
+import com.nitro.hotspot.data.repository.FirewallRepository
 import com.nitro.hotspot.di.AppContainer
+import com.nitro.hotspot.firewall.NitroAppFirewallVpnService
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import com.nitro.hotspot.web.NitroWebAssetHandler
 import com.nitro.hotspot.web.NitroWebBridge
@@ -82,6 +90,17 @@ class MainActivity : ComponentActivity() {
 
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraPermissionRequest: PermissionRequest? = null
+    @Volatile
+    private var pendingFirewallPackageToBlock: String? = null
+    private var firewallReceiverRegistered: Boolean = false
+
+    private val firewallStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == NitroAppFirewallVpnService.ACTION_FIREWALL_STATE_CHANGED) {
+                dispatchFirewallStateToWeb(consentCancelled = false)
+            }
+        }
+    }
 
     private var safeInsetTopCssPx: Int = 0
     private var safeInsetBottomCssPx: Int = 0
@@ -108,18 +127,47 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         val request = pendingCameraPermissionRequest
         pendingCameraPermissionRequest = null
-        if (request == null) return@registerForActivityResult
-        if (granted) {
-            request.grant(request.resources)
-        } else {
-            request.deny()
+        if (request != null) {
+            if (granted) {
+                request.grant(request.resources)
+            } else {
+                request.deny()
+            }
         }
+        dispatchPermissionsStatusToWeb()
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        dispatchPermissionsStatusToWeb()
+        if (granted) {
+            fetchAndDispatchFcmToken()
+        }
+    }
+
+    private val wifiLocationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
     ) { _ ->
-        // Permission result is reflected immediately when UsageAlertWorker posts notifications.
+        dispatchPermissionsStatusToWeb()
+        dispatchWifiStatusToWeb()
+    }
+
+    private val vpnConsentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val pendingPkg = pendingFirewallPackageToBlock
+        pendingFirewallPackageToBlock = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (!pendingPkg.isNullOrBlank()) {
+                appContainer.firewallRepository.setPackageBlocked(pendingPkg, true)
+            } else {
+                appContainer.firewallRepository.syncIfPermittedAndHasRules()
+            }
+            dispatchFirewallStateToWeb(consentCancelled = false)
+        } else {
+            dispatchFirewallStateToWeb(consentCancelled = true)
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -173,7 +221,12 @@ class MainActivity : ComponentActivity() {
             },
             onSyncGoogleCredential = { idToken, accessToken ->
                 syncNativeFirebaseGoogleCredential(idToken, accessToken)
-            }
+            },
+            onRequestCameraPermission = { requestCameraPermissionOnUi() },
+            onRequestFcmTokenRefresh = { fetchAndDispatchFcmToken() },
+            onRequestWifiLocationPermission = { requestWifiLocationPermissionOnUi() },
+            onRequestFirewallVpnConsent = { pkg -> requestFirewallVpnConsentOnUi(pkg) },
+            onFirewallStateChanged = { dispatchFirewallStateToWeb(consentCancelled = false) }
         )
         webView.addJavascriptInterface(nativeBridge, NitroWebBridge.INTERFACE_NAME)
         mikrotikBridgePlugin = MikrotikBridgePlugin(
@@ -220,6 +273,10 @@ class MainActivity : ComponentActivity() {
                 dispatchPendingDeepLink()
                 dispatchPendingGoogleAuthResult()
                 dispatchNetworkStatusToWeb(appContainer.networkMonitorRepository.isCurrentlyConnected())
+                dispatchWifiStatusToWeb()
+                dispatchPermissionsStatusToWeb()
+                dispatchFirewallStateToWeb(consentCancelled = false)
+                fetchAndDispatchFcmToken()
             }
         }
 
@@ -296,6 +353,7 @@ class MainActivity : ComponentActivity() {
 
         registerHardwareBackHandler()
         observeNetworkChanges()
+        registerFirewallReceiver()
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -384,12 +442,135 @@ class MainActivity : ComponentActivity() {
                 if (ContextCompat.checkSelfPermission(
                         this,
                         Manifest.permission.POST_NOTIFICATIONS
-                    ) != PackageManager.PERMISSION_GRANTED
+                    ) == PackageManager.PERMISSION_GRANTED
                 ) {
+                    dispatchPermissionsStatusToWeb()
+                    fetchAndDispatchFcmToken()
+                    return@runOnUiThread
+                }
+                val prefs = getSharedPreferences(PREFS_PERMISSIONS, MODE_PRIVATE)
+                val alreadyRequested = prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)
+                if (alreadyRequested && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    AndroidSystemBridge.openAppNotificationSettings(this)
+                } else {
+                    prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             } else {
                 AndroidSystemBridge.openAppNotificationSettings(this)
+            }
+        }
+    }
+
+    private fun requestCameraPermissionOnUi() {
+        runOnUiThread {
+            if (ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                dispatchPermissionsStatusToWeb()
+                return@runOnUiThread
+            }
+            val prefs = getSharedPreferences(PREFS_PERMISSIONS, MODE_PRIVATE)
+            val alreadyRequested = prefs.getBoolean(KEY_ASKED_CAMERA, false)
+            if (alreadyRequested && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+                AndroidSystemBridge.openAppDetailsSettings(this, packageName)
+            } else {
+                prefs.edit().putBoolean(KEY_ASKED_CAMERA, true).apply()
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+        }
+    }
+
+    private fun requestWifiLocationPermissionOnUi() {
+        runOnUiThread {
+            if (AndroidSystemBridge.hasWifiLocationPermission(this)) {
+                dispatchWifiStatusToWeb()
+                return@runOnUiThread
+            }
+            val prefs = getSharedPreferences(PREFS_PERMISSIONS, MODE_PRIVATE)
+            val alreadyRequested = prefs.getBoolean(KEY_ASKED_WIFI_LOCATION, false)
+            if (alreadyRequested) {
+                dispatchWifiStatusToWeb()
+                return@runOnUiThread
+            }
+            prefs.edit().putBoolean(KEY_ASKED_WIFI_LOCATION, true).apply()
+            wifiLocationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+    }
+
+    private fun requestFirewallVpnConsentOnUi(pendingPkg: String?) {
+        runOnUiThread {
+            val cleanPkg = pendingPkg?.trim()?.takeIf { it.isNotEmpty() }
+            val prepareIntent = runCatching { VpnService.prepare(this) }.getOrNull()
+            if (prepareIntent == null) {
+                if (cleanPkg != null) {
+                    appContainer.firewallRepository.setPackageBlocked(cleanPkg, true)
+                } else {
+                    appContainer.firewallRepository.syncIfPermittedAndHasRules()
+                }
+                dispatchFirewallStateToWeb(consentCancelled = false)
+                return@runOnUiThread
+            }
+            pendingFirewallPackageToBlock = cleanPkg
+            runCatching {
+                vpnConsentLauncher.launch(prepareIntent)
+            }.onFailure {
+                pendingFirewallPackageToBlock = null
+                dispatchFirewallStateToWeb(consentCancelled = true)
+            }
+        }
+    }
+
+    private fun registerFirewallReceiver() {
+        if (firewallReceiverRegistered) return
+        val filter = IntentFilter(NitroAppFirewallVpnService.ACTION_FIREWALL_STATE_CHANGED)
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                firewallStateReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            firewallReceiverRegistered = true
+        }
+    }
+
+    private fun dispatchFirewallStateToWeb(consentCancelled: Boolean = false) {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val stateJson = appContainer.firewallRepository.buildStateJson(consentCancelled)
+        val script = "window.dispatchEvent(new CustomEvent('nitro:firewall-changed', { detail: $stateJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun dispatchPermissionsStatusToWeb() {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val statusJson = AndroidSystemBridge.buildPermissionsSnapshotJson(this)
+        val script = "window.dispatchEvent(new CustomEvent('nitro:permissions-updated', { detail: $statusJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun fetchAndDispatchFcmToken() {
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { rawToken ->
+                val clean = rawToken?.trim().orEmpty()
+                if (clean.length < 20) return@addOnSuccessListener
+                NitroFirebaseMessagingService.saveCachedFcmToken(this, clean)
+                NitroFirebaseMessagingService.syncTokenToFirestore(this, clean)
+                if (isWebLoaded && ::webView.isInitialized) {
+                    val detailJson = JSONObject().apply {
+                        put("token", clean)
+                    }.toString()
+                    val script = "window.dispatchEvent(new CustomEvent('nitro:fcm-token', { detail: $detailJson }));"
+                    webView.post {
+                        webView.evaluateJavascript(script, null)
+                    }
+                }
             }
         }
     }
@@ -659,8 +840,15 @@ class MainActivity : ComponentActivity() {
     private fun observeNetworkChanges() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                appContainer.networkMonitorRepository.isOnlineFlow.collect { isOnline ->
-                    dispatchNetworkStatusToWeb(isOnline)
+                launch {
+                    appContainer.networkMonitorRepository.isOnlineFlow.collect { isOnline ->
+                        dispatchNetworkStatusToWeb(isOnline)
+                    }
+                }
+                launch {
+                    appContainer.networkMonitorRepository.wifiStateFlow.collect { snapshot ->
+                        dispatchWifiStatusToWeb(snapshot.toJsonObject().toString())
+                    }
                 }
             }
         }
@@ -672,6 +860,26 @@ class MainActivity : ComponentActivity() {
             put("online", isOnline)
         }.toString()
         val script = "window.dispatchEvent(new CustomEvent('nitro:network-change', { detail: $detailJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun dispatchWifiStatusToWeb(explicitJson: String? = null) {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val detailJson = explicitJson ?: appContainer.networkMonitorRepository.getCurrentWifiSnapshotJson()
+        val script = "window.dispatchEvent(new CustomEvent('nitro:wifi-change', { detail: $detailJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun dispatchAppResumeToWeb() {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val detailJson = JSONObject().apply {
+            put("timestampMillis", System.currentTimeMillis())
+        }.toString()
+        val script = "window.dispatchEvent(new CustomEvent('nitro:app-resume', { detail: $detailJson }));"
         webView.post {
             webView.evaluateJavascript(script, null)
         }
@@ -713,6 +921,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (::webView.isInitialized) {
             webView.onResume()
+            dispatchPermissionsStatusToWeb()
+            dispatchFirewallStateToWeb(consentCancelled = false)
+            dispatchNetworkStatusToWeb(appContainer.networkMonitorRepository.isCurrentlyConnected())
+            dispatchWifiStatusToWeb()
+            dispatchAppResumeToWeb()
             val expectedState = pendingGoogleAuthState
             val elapsedSinceLaunch = System.currentTimeMillis() - customTabLaunchedAtMillis
             if (isCustomTabAuthActive &&
@@ -752,6 +965,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (firewallReceiverRegistered) {
+            runCatching { unregisterReceiver(firewallStateReceiver) }
+            firewallReceiverRegistered = false
+        }
+        pendingFirewallPackageToBlock = null
         pendingFilePathCallback?.onReceiveValue(null)
         pendingFilePathCallback = null
         pendingCameraPermissionRequest?.deny()
@@ -801,5 +1019,9 @@ class MainActivity : ComponentActivity() {
         private const val AUTH_CALLBACK_SCHEME = "nitrohotspot"
         private const val AUTH_CALLBACK_HOST = "auth-callback"
         private const val KEY_PENDING_GOOGLE_AUTH_STATE = "pending_google_auth_state"
+        private const val PREFS_PERMISSIONS = "nitro_runtime_permissions_prefs"
+        private const val KEY_ASKED_NOTIFICATIONS = "asked_post_notifications"
+        private const val KEY_ASKED_CAMERA = "asked_camera"
+        private const val KEY_ASKED_WIFI_LOCATION = "asked_wifi_location"
     }
 }

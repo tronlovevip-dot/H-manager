@@ -3,6 +3,23 @@ import type {
   FirewallStateSnapshot,
 } from '../types/nitroFeatures';
 
+const NON_BLOCKABLE_VPN_PACKAGES = new Set([
+  'android',
+  'android.tethering',
+  'android.removed',
+  'unknown.package',
+  'com.nitro.hotspot',
+  'com.nitro.hotspot.dnaoop',
+]);
+
+export function isPackageBlockableForVpn(packageName: string): boolean {
+  const clean = typeof packageName === 'string' ? packageName.trim() : '';
+  if (!clean || clean.includes(' ') || clean.length > 160) return false;
+  if (NON_BLOCKABLE_VPN_PACKAGES.has(clean)) return false;
+  if (clean.startsWith('uid.')) return false;
+  return true;
+}
+
 export function normalizeBlockedPackages(packages: string[]): string[] {
   const unique = new Set<string>();
   for (const pkg of packages) {
@@ -34,7 +51,7 @@ export function getAppControlBadgeAr(status: AppControlStatus): {
 } {
   switch (status) {
     case 'vpn-blocked':
-      return { labelAr: 'محظور (VPN محلي)', tone: 'blocked' };
+      return { labelAr: 'موقوف (VPN محلي)', tone: 'blocked' };
     case 'background-restricted-system':
       return { labelAr: 'بيانات الخلفية مقيدة', tone: 'restricted' };
     case 'allowed':

@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import {
+  BarChart3,
   Home,
   LayoutDashboard,
   LayoutGrid,
@@ -48,6 +49,7 @@ const SUBSCRIBER_NAV_ITEMS: Array<{
   Icon: typeof Home;
 }> = [
   { id: 'home', label: 'الرئيسية', Icon: Home },
+  { id: 'usage-analytics', label: 'الاستهلاك', Icon: BarChart3 },
   { id: 'games', label: 'بطائق نيترو', Icon: Sparkles },
   { id: 'more', label: 'المزيد', Icon: LayoutGrid },
   { id: 'settings', label: 'الإعدادات', Icon: Settings },
@@ -337,7 +339,7 @@ export function BottomNavBar({
 
   const effectiveTab: PortalBottomTab | null =
     activeRoute === 'usage-analytics' || activeRoute === 'app-usage'
-      ? 'settings'
+      ? 'usage-analytics'
       : activeRoute === 'voucher-vault' || activeRoute === 'admin'
       ? 'home'
       : activeRoute === 'profile' || activeRoute === 'chat'
@@ -362,7 +364,7 @@ export function BottomNavBar({
           AndroidBridge.haptic('light');
           onSelectTab(tab.id);
         }}
-        className={`group relative flex-1 min-h-[52px] rounded-[16px] px-2 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+        className={`group relative min-w-0 min-h-[52px] rounded-[16px] px-0.5 sm:px-2 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
           isActive
             ? 'bg-gradient-to-b from-sky-500/16 to-violet-500/16 dark:from-[#00E5FF]/[0.14] dark:to-[#8B5CF6]/[0.14] border border-sky-500/35 dark:border-[#00E5FF]/30 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.24)] dark:shadow-[0_0_20px_-6px_rgba(0,229,255,0.45)]'
             : 'border border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100/70 dark:text-[#64748B] dark:hover:text-slate-300 dark:hover:bg-white/[0.03]'
@@ -373,7 +375,7 @@ export function BottomNavBar({
             layoutId="bottom-nav-active-beam"
             aria-hidden="true"
             transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-            className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
+            className="pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
           />
         )}
         <span className="relative flex items-center justify-center">
@@ -389,7 +391,7 @@ export function BottomNavBar({
         </span>
 
         <span
-          className={`text-[10.5px] sm:text-[11px] leading-none whitespace-nowrap tracking-tight ${
+          className={`text-[9.5px] sm:text-[11px] leading-none whitespace-nowrap truncate max-w-full tracking-tight ${
             isActive
               ? 'font-extrabold text-slate-900 dark:text-white'
               : 'font-medium text-slate-500 group-hover:text-slate-800 dark:text-[#64748B] dark:group-hover:text-slate-300'
@@ -412,7 +414,7 @@ export function BottomNavBar({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-75"
         />
-        <div dir="rtl" className="grid grid-cols-4 items-center gap-1">
+        <div dir="rtl" className="grid grid-cols-5 items-center gap-1">
           {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}
         </div>
       </div>

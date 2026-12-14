@@ -543,16 +543,20 @@ export async function permanentlyDeleteCustomerAndReleaseDevice(params: {
       }
     }
 
-    // 1. Delete user subcollections (daily_usage, vouchers)
-    const [usageSnap, voucherSnap] = await Promise.all([
+    // 1. Delete user subcollections (daily_usage, vouchers, wifi_devices)
+    const [usageSnap, voucherSnap, wifiSnap] = await Promise.all([
       getDocs(collection(db, 'users', cleanUid, 'daily_usage')),
       getDocs(collection(db, 'users', cleanUid, 'vouchers')),
+      getDocs(collection(db, 'users', cleanUid, 'wifi_devices')),
     ]);
     for (const d of usageSnap.docs) {
       await deleteDoc(d.ref).catch(() => undefined);
     }
     for (const v of voucherSnap.docs) {
       await deleteDoc(v.ref).catch(() => undefined);
+    }
+    for (const w of wifiSnap.docs) {
+      await deleteDoc(w.ref).catch(() => undefined);
     }
 
     // 2. Delete user profile document permanently

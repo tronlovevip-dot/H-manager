@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -47,6 +47,7 @@ import {
   maskUsedVoucherCode,
   usedVoucherStatusArabicLabel,
 } from '../../utils/usageReorgLogic';
+import { ConsumingAppsChart } from './ConsumingAppsChart';
 
 interface UsageAnalyticsViewProps {
   records: DailyUsagePoint[];
@@ -58,8 +59,11 @@ interface UsageAnalyticsViewProps {
   activeVoucherCode: string;
   remainingBytes: number;
   remainingTimeSeconds: number;
-  onBack: () => void;
+  onBack?: () => void;
   onRefresh: () => void;
+  onAutoRefresh?: () => void;
+  isRefreshing?: boolean;
+  embedded?: boolean;
 }
 
 const SUMMARY_PERIOD_OPTIONS: Array<{ id: UsagePeriodFilter; label: string }> = [
@@ -101,7 +105,17 @@ export function UsageAnalyticsView({
   remainingTimeSeconds,
   onBack,
   onRefresh,
+  onAutoRefresh,
+  isRefreshing = false,
+  embedded = false,
 }: UsageAnalyticsViewProps) {
+  const [appsRefreshSignal, setAppsRefreshSignal] = useState(0);
+  const onAutoRefreshRef = useRef(onAutoRefresh);
+  onAutoRefreshRef.current = onAutoRefresh;
+
+  useEffect(() => {
+    onAutoRefreshRef.current?.();
+  }, [activeVoucherCode]);
   const summary = useMemo(
     () =>
       computeUsageSummaryStats({
@@ -210,25 +224,29 @@ export function UsageAnalyticsView({
 
   return (
     <div className="space-y-4" data-testid="unified-usage-analytics-view">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-            الاستهلاك وكروتي المستخدمة
-          </h2>
-          <p className="text-xs text-slate-600 dark:text-[#9CA8C7]">
-            تحليل الاستهلاك الحقيقي · المقارنة الزمنية · سجل كروت الاتصال الخاصة بك
-          </p>
+      {/* Top Bar (shown only when standalone, omitted inside unified ConsumptionHubView) */}
+      {!embedded && (
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+              الاستهلاك وكروتي المستخدمة
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-[#9CA8C7]">
+              تحليل الاستهلاك الحقيقي · المقارنة الزمنية · سجل كروت الاتصال الخاصة بك
+            </p>
+          </div>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl hud-action-tile text-xs font-bold text-violet-700 dark:text-[#C4B5FD] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowRight className="w-4 h-4" />
+              <span>رجوع</span>
+            </button>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl hud-action-tile text-xs font-bold text-violet-700 dark:text-[#C4B5FD] cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <ArrowRight className="w-4 h-4" />
-          <span>رجوع</span>
-        </button>
-      </div>
+      )}
 
       {/* Router Gateway Live Banner (10.0.0.1) */}
       <section className="rounded-[22px] hud-glass-panel p-4 flex items-center justify-between gap-3 overflow-hidden">
@@ -253,14 +271,16 @@ export function UsageAnalyticsView({
         </div>
         <button
           type="button"
+          disabled={isRefreshing}
           onClick={() => {
             AndroidBridge.haptic('light');
+            setAppsRefreshSignal((prev) => prev + 1);
             onRefresh();
           }}
           aria-label="تحديث قراءات الاستهلاك"
-          className="min-w-[42px] min-h-[42px] rounded-xl hud-action-tile flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+          className="min-w-[42px] min-h-[42px] rounded-xl hud-action-tile flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0 disabled:opacity-70"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
         </button>
       </section>
 
@@ -498,6 +518,12 @@ export function UsageAnalyticsView({
             <span>{APP_STATS_ESTIMATE_NOTICE_AR}</span>
           </div>
         </div>
+
+        {/* Consuming Apps Professional Chart at Bottom of Usage Summary */}
+        <ConsumingAppsChart
+          selectedPeriod={selectedPeriod}
+          refreshSignal={appsRefreshSignal}
+        />
       </section>
 
       {/* ================================================================= */}

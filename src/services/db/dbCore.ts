@@ -9,7 +9,7 @@ import type {
 } from '../../types/nitroFeatures';
 
 export const DB_NAME = 'nitro_hotspot_local_v1';
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 export const MIGRATION_FLAG_KEY = 'nitro_local_idb_migrated_v1';
 export const SYNC_CHANNEL_NAME = 'nitro_local_sync_v1';
 
@@ -114,6 +114,8 @@ export function openNitroDb(): Promise<IDBDatabase> {
         { name: 'prize_backorders', keyPath: 'backorderId' },
         { name: 'user_my_prizes', keyPath: 'prizeDeliveryId' },
         { name: 'admin_stock_alerts', keyPath: 'alertId' },
+        // v7 store for per-customer Wi-Fi SSID/BSSID device history
+        { name: 'customer_wifi_devices', keyPath: 'storageKey' },
       ];
       for (const s of stores) {
         if (!db.objectStoreNames.contains(s.name)) {

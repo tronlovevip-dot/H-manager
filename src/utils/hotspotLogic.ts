@@ -121,6 +121,9 @@ export function resolveHeaderAccountLabel(params: {
   if (params.isAdmin) {
     return `الإدارة ${params.adminDisplayName || 'MT'}`;
   }
+  if (params.loggedIn) {
+    return 'متصل';
+  }
   return 'غير متصل';
 }
 
