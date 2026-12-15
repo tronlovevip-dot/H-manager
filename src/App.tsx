@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_HOTSPOT_CONFIG } from './data/defaultConfig';
 import type { HotspotConfig } from './types/hotspot';
 import { migrateLegacyGatewayConfig } from './utils/mikrotikGateway';
@@ -13,7 +13,9 @@ import { PortalPreview } from './components/PortalPreview';
 import { MandatoryUpdateGate } from './components/MandatoryUpdateGate';
 import { MobileGoogleOAuthHandoff } from './components/portal/MobileGoogleOAuthHandoff';
 import { PasswordResetActionView } from './components/portal/PasswordResetActionView';
+import { NitroSplashScreen } from './components/NitroSplashScreen';
 import { parseFirebaseActionUrl } from './utils/passwordResetLogic';
+import { shouldShowSplashScreen } from './utils/splashScreenLogic';
 
 const STORAGE_KEY = 'nitro_hotspot_studio_config_v2';
 
@@ -58,10 +60,51 @@ export default function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('nitro_android_oauth') === '1';
 
+  const [showSplashScreen, setShowSplashScreen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const parsedReset = parseFirebaseActionUrl(window.location.search);
+    return shouldShowSplashScreen({
+      search: window.location.search,
+      isAndroidGoogleOAuthHandoff:
+        new URLSearchParams(window.location.search).get('nitro_android_oauth') === '1',
+      hasPasswordResetCode: Boolean(
+        parsedReset.isPasswordResetAction && parsedReset.oobCode
+      ),
+    });
+  });
+
+  const handleSplashComplete = useCallback(() => {
+    setShowSplashScreen(false);
+  }, []);
+
   useEffect(() => {
     applyThemeMode(themeMode);
     persistThemeMode(themeMode);
   }, [themeMode]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleWarmDeepLink = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<{ route?: string; alertType?: string } | undefined>
+      ).detail;
+      const route = (detail?.route ?? '').trim().toLowerCase();
+      const alertType = (detail?.alertType ?? '').trim().toLowerCase();
+      if (
+        route === 'portal_login' ||
+        route === 'portal-login' ||
+        route === 'captive_portal' ||
+        route === 'captive-portal' ||
+        route === 'quick_login' ||
+        route === 'quick-login' ||
+        alertType === 'captive_portal'
+      ) {
+        setShowSplashScreen(false);
+      }
+    };
+    window.addEventListener('nitro:deep-link', handleWarmDeepLink);
+    return () => window.removeEventListener('nitro:deep-link', handleWarmDeepLink);
+  }, []);
 
   function handleToggleThemeMode() {
     setThemeMode((prev) => toggleThemeValue(prev));
@@ -100,6 +143,9 @@ export default function App() {
 
   return (
     <MandatoryUpdateGate>
+      {showSplashScreen && (
+        <NitroSplashScreen onComplete={handleSplashComplete} />
+      )}
       <div className="min-h-screen flex flex-col">
         <main className="flex-1 flex flex-col">
           <PortalPreview

@@ -48,6 +48,7 @@ interface AppDataUsageViewProps {
   onRefresh: () => void;
   onOpenUsageAnalytics?: () => void;
   sessionStartMillis?: number | null;
+  highlightedPackageName?: string | null;
   embedded?: boolean;
 }
 
@@ -57,6 +58,7 @@ export function AppDataUsageView({
   onRefresh,
   onOpenUsageAnalytics,
   sessionStartMillis = null,
+  highlightedPackageName = null,
   embedded = false,
 }: AppDataUsageViewProps) {
   const activeFilter: WifiUsageTimeFilter = useMemo(
@@ -126,6 +128,25 @@ export function AppDataUsageView({
   useEffect(() => {
     void loadWifiStats(activeFilter);
   }, [activeFilter, loadWifiStats]);
+
+  // Clear search filter and scroll directly to the alerted app when opened from a notification tap
+  useEffect(() => {
+    const targetPkg = highlightedPackageName?.trim();
+    if (!targetPkg) return;
+    setSearchQuery('');
+  }, [highlightedPackageName]);
+
+  useEffect(() => {
+    const targetPkg = highlightedPackageName?.trim();
+    if (!targetPkg || isLoading || typeof document === 'undefined') return;
+    const escaped = targetPkg.replace(/["\\]/g, '\\$&');
+    const rowEl = document.querySelector(
+      `[data-testid="app-usage-row-${escaped}"]`
+    );
+    if (rowEl && typeof rowEl.scrollIntoView === 'function') {
+      rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [highlightedPackageName, isLoading, usageResult.apps.length]);
 
   // Auto-refresh permission, Wi-Fi stats, and native VPN firewall state on return or native event
   useEffect(() => {
@@ -545,14 +566,20 @@ export function AppDataUsageView({
                 const isBlocked = controlStatus === 'vpn-blocked';
                 const statusBadge = getAppControlBadgeAr(controlStatus);
                 const isRowBusy = pendingPkg === app.packageName;
+                const isAlertHighlighted =
+                  Boolean(highlightedPackageName) &&
+                  app.packageName === highlightedPackageName;
 
                 return (
                   <div
                     key={`${app.uid}-${app.packageName}`}
                     data-testid={`app-usage-row-${app.packageName}`}
+                    data-highlighted={isAlertHighlighted ? 'true' : undefined}
                     className={`rounded-2xl hud-subpanel p-3 space-y-2 border transition-colors ${
-                      isBlocked
-                        ? 'border-rose-500/40 dark:border-rose-400/40'
+                      isAlertHighlighted
+                        ? 'border-amber-500/80 dark:border-amber-400/80'
+                        : isBlocked
+                        ? 'border-rose-500/45 dark:border-rose-400/45'
                         : 'border-transparent'
                     }`}
                   >
@@ -575,6 +602,14 @@ export function AppDataUsageView({
                             <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
                               {app.appName}
                             </span>
+                            {isAlertHighlighted && !isBlocked && (
+                              <span
+                                data-testid={`app-alert-highlight-${app.packageName}`}
+                                className="text-[10px] font-black text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0"
+                              >
+                                • استهلاك مرتفع
+                              </span>
+                            )}
                             {isBlocked && (
                               <span
                                 data-testid={`app-firewall-status-${app.packageName}`}

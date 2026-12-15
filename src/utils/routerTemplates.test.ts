@@ -84,7 +84,16 @@ test('exported files contain zero comments, preserve developer credit, embed cyb
   assert.ok(loginFile.content.includes('$(link-login-only)'));
 
   assert.ok(indexFile.content.includes('link-login-only=http://10.0.0.1/login'));
+  assert.ok(indexFile.content.includes('id="nitroAppHandoffBox"'));
+  assert.ok(indexFile.content.includes('id="nitroOpenAppBtn"'));
+  assert.ok(indexFile.content.includes('com.nitro.hotspot.dnaoop'));
+  assert.ok(indexFile.content.includes('S.browser_fallback_url='));
+  assert.ok(
+    indexFile.content.indexOf('id="nitroAppHandoffBox"') <
+      indexFile.content.indexOf('<form name=login')
+  );
   const configJsFile = files.find((f) => f.path === 'config.js')!;
   assert.ok(configJsFile.content.includes('http://10.0.0.1/app.html'));
 });
+
 

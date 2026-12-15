@@ -1247,5 +1247,52 @@ export interface CustomerWifiDeviceRecord {
   updatedAtMillis: number;
 }
 
+// ====================== ADMIN CUSTOMER APP USAGE REPORT (FETCH & PURGE) ======================
+
+export type CustomerAppUsagePeriodKey = 'today' | 'last7Days';
+
+export interface CustomerAppUsageCompactEntry {
+  appName: string;
+  packageName: string;
+  rxBytes: number;
+  txBytes: number;
+  totalBytes: number;
+  sharePercent: number;
+}
+
+export interface CustomerAppUsagePeriodSummary {
+  totalRxBytes: number;
+  totalTxBytes: number;
+  totalBytes: number;
+  apps: CustomerAppUsageCompactEntry[];
+}
+
+export interface CustomerAppUsageSnapshotPayload {
+  uid: string;
+  schemaVersion: 1;
+  capturedAtMillis: number;
+  today: CustomerAppUsagePeriodSummary;
+  last7Days: CustomerAppUsagePeriodSummary;
+}
+
+export interface CustomerAppUsagePullRequest {
+  uid: string;
+  status: 'PENDING';
+  requestedByUid: string;
+  requestedAtMillis: number;
+}
+
+export interface AdminLocalCustomerAppUsageRecord {
+  uid: string;
+  customerName: string;
+  customerPhone: string;
+  capturedAtMillis: number;
+  fetchedAtMillis: number;
+  cloudDeletedAtMillis: number | null;
+  pendingCloudDelete: boolean;
+  today: CustomerAppUsagePeriodSummary;
+  last7Days: CustomerAppUsagePeriodSummary;
+}
+
 
 

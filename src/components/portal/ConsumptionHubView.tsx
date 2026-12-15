@@ -32,6 +32,7 @@ interface ConsumptionHubViewProps {
   isRefreshing?: boolean;
   initialSubTab?: ConsumptionHubSubTab;
   subTabSignal?: number;
+  highlightedPackageName?: string | null;
 }
 
 const HUB_TABS: Array<{
@@ -62,6 +63,7 @@ export function ConsumptionHubView({
   isRefreshing = false,
   initialSubTab = 'all',
   subTabSignal = 0,
+  highlightedPackageName = null,
 }: ConsumptionHubViewProps) {
   const [activeSubTab, setActiveSubTab] =
     useState<ConsumptionHubSubTab>(initialSubTab);
@@ -143,6 +145,7 @@ export function ConsumptionHubView({
               onSelectPeriod={onSelectAppUsagePeriod}
               onRefresh={onRefresh}
               sessionStartMillis={sessionStartMillis}
+              highlightedPackageName={highlightedPackageName}
               embedded
             />
           </div>

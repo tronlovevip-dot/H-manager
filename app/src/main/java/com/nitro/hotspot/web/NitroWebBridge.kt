@@ -11,6 +11,7 @@ import com.nitro.hotspot.BuildConfig
 import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
 import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.alerts.UsageAlertWorker
+import com.nitro.hotspot.data.local.SmartAlertHistoryEntity
 import com.nitro.hotspot.data.local.SmartAlertSettingsEntity
 import com.nitro.hotspot.data.model.AppUsagePeriod
 import com.nitro.hotspot.data.model.CustomDateRange
@@ -100,9 +101,11 @@ class NitroWebBridge(
     fun onLoginSuccess(username: String, speedValue: String) {
         val cleanCode = username.trim()
         val cleanSpeed = speedValue.trim()
-        AndroidSystemBridge.reportCaptivePortalValidated(appContext)
-        if (cleanCode.isNotEmpty()) {
-            bridgeScope.launch {
+        bridgeScope.launch {
+            runCatching {
+                container.captivePortalManager.completeValidationAfterAuth()
+            }
+            if (cleanCode.isNotEmpty()) {
                 runCatching {
                     container.usageSessionRepository.startSession(cleanCode, cleanSpeed)
                 }
@@ -112,6 +115,7 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun onLogout() {
+        container.mikrotikUsageRepository.clearLiveStatus(manualLogout = true)
         bridgeScope.launch {
             runCatching {
                 container.usageSessionRepository.endActiveSession()
@@ -183,7 +187,52 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun closeCaptivePortal() {
-        AndroidSystemBridge.reportCaptivePortalValidated(appContext)
+        bridgeScope.launch {
+            runCatching {
+                container.captivePortalManager.completeValidationAfterAuth()
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun getCaptivePortalStateJson(): String {
+        return runCatching {
+            container.captivePortalManager.buildStateJson()
+        }.getOrElse {
+            JSONObject().apply {
+                put("supported", true)
+                put("wifiConnected", false)
+                put("captivePortalActive", false)
+                put("launchedFromSystemPortal", false)
+                put("hasSystemToken", false)
+                put("validatedByOs", false)
+                put("gatewayIp", JSONObject.NULL)
+                put("ssid", JSONObject.NULL)
+                put("lastValidationFailedReason", JSONObject.NULL)
+                put("timestampMillis", System.currentTimeMillis())
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun recheckCaptivePortal(): Boolean {
+        bridgeScope.launch {
+            runCatching {
+                container.captivePortalManager.completeValidationAfterAuth()
+            }
+        }
+        return true
+    }
+
+    @JavascriptInterface
+    fun cancelCaptivePortalSession(ignoreNetwork: Boolean): Boolean {
+        container.captivePortalManager.cancelActivePortalSession(ignoreNetwork)
+        return true
+    }
+
+    @JavascriptInterface
+    fun readClipboardText(): String {
+        return AndroidSystemBridge.readFromClipboard(appContext)
     }
 
     @JavascriptInterface
@@ -333,11 +382,14 @@ class NitroWebBridge(
             val entity = runBlocking(Dispatchers.IO) {
                 container.database.smartAlertDao().getSettings() ?: SmartAlertSettingsEntity()
             }
+            val quotaEnabled = UsageAlertWorker.isQuotaAlertEnabled(appContext)
             JSONObject().apply {
                 put("enabled", entity.enabled)
                 put("thresholdMb", entity.thresholdMb)
+                put("minThresholdMb", entity.thresholdMb.toInt())
                 put("windowMinutes", entity.windowMinutes)
                 put("sensitivity", entity.sensitivity)
+                put("quotaAlertEnabled", quotaEnabled)
                 put("quotaWarningPercent", entity.quotaWarningPercent)
                 put("timeAlertEnabled", entity.timeAlertEnabled)
                 put("timeWarningMinutes", entity.timeWarningMinutes)
@@ -355,15 +407,20 @@ class NitroWebBridge(
     fun saveSmartAlertSettingsJson(json: String): Boolean {
         return runCatching {
             val obj = JSONObject(json)
+            val resolvedThresholdMb = when {
+                obj.has("minThresholdMb") -> obj.optDouble("minThresholdMb", 120.0)
+                else -> obj.optDouble("thresholdMb", 250.0)
+            }.coerceIn(10.0, 50_000.0)
+            val quotaAlertEnabled = obj.optBoolean("quotaAlertEnabled", true)
             val entity = SmartAlertSettingsEntity(
                 id = 1,
                 enabled = obj.optBoolean("enabled", true),
-                thresholdMb = obj.optDouble("thresholdMb", 250.0).coerceIn(10.0, 50_000.0),
+                thresholdMb = resolvedThresholdMb,
                 windowMinutes = obj.optInt("windowMinutes", 15).coerceIn(1, 1440),
                 sensitivity = obj.optString("sensitivity", "medium").ifBlank { "medium" },
                 quotaWarningPercent = obj.optInt("quotaWarningPercent", 20).coerceIn(5, 80),
                 timeAlertEnabled = obj.optBoolean("timeAlertEnabled", true),
-                timeWarningMinutes = obj.optInt("timeWarningMinutes", 15).coerceIn(5, 180),
+                timeWarningMinutes = obj.optInt("timeWarningMinutes", 15).coerceIn(1, 180),
                 soundAlertsEnabled = obj.optBoolean("soundAlertsEnabled", true),
                 cooldownMinutes = obj.optInt("cooldownMinutes", 15).coerceIn(1, 240),
                 foregroundMonitorEnabled = obj.optBoolean("foregroundMonitorEnabled", false),
@@ -371,10 +428,14 @@ class NitroWebBridge(
                 monitoredPackagesCsv = jsonArrayToCsv(obj.optJSONArray("monitoredPackages")),
                 updatedAtMillis = System.currentTimeMillis()
             )
+            UsageAlertWorker.setQuotaAlertEnabled(appContext, quotaAlertEnabled)
             runBlocking(Dispatchers.IO) {
                 container.database.smartAlertDao().upsertSettings(entity)
             }
-            UsageAlertWorker.schedulePeriodic(appContext, enabled = entity.enabled)
+            UsageAlertWorker.schedulePeriodic(
+                appContext,
+                enabled = entity.enabled || quotaAlertEnabled || entity.timeAlertEnabled
+            )
             true
         }.getOrDefault(false)
     }
@@ -507,6 +568,21 @@ class NitroWebBridge(
     }
 
     @JavascriptInterface
+    fun getNotificationSnoozeUntilMillis(): Long {
+        return NitroNotificationHelper.getNotificationSnoozeUntilMillis(appContext)
+    }
+
+    @JavascriptInterface
+    fun snoozeNotificationsForHours(hours: Int): Long {
+        return NitroNotificationHelper.snoozeAllNotificationsForHours(appContext, hours)
+    }
+
+    @JavascriptInterface
+    fun clearNotificationSnooze(): Boolean {
+        return NitroNotificationHelper.clearNotificationSnooze(appContext)
+    }
+
+    @JavascriptInterface
     fun showBroadcastNotification(
         broadcastId: String,
         title: String,
@@ -520,6 +596,65 @@ class NitroWebBridge(
             body = body,
             targetRoute = targetRoute
         )
+    }
+
+    @JavascriptInterface
+    fun showSessionAlertNotification(
+        alertType: String,
+        title: String,
+        message: String,
+        severity: String,
+        soundEnabled: Boolean
+    ): Boolean {
+        val posted = NitroNotificationHelper.notifySessionAlert(
+            context = appContext,
+            alertType = alertType,
+            title = title,
+            body = message,
+            severity = severity,
+            soundEnabled = soundEnabled
+        )
+        val cleanType = alertType.trim().lowercase()
+        val pkg = when (cleanType) {
+            "quota_exhausted" -> "__nitro_quota_exhausted__"
+            "time_expired" -> "__nitro_time_expired__"
+            else -> if (cleanType.startsWith("time")) "__nitro_time__" else "__nitro_quota__"
+        }
+        val appLabel = if (cleanType.startsWith("time")) "وقت الكرت" else "رصيد الباقة"
+        bridgeScope.launch {
+            runCatching {
+                container.database.smartAlertDao().insertAlert(
+                    SmartAlertHistoryEntity(
+                        packageName = pkg,
+                        appName = appLabel,
+                        severity = "QUOTA_LOW",
+                        title = title.trim(),
+                        message = message.trim(),
+                        deltaMb = 0.0,
+                        rateMbPerMin = 0.0,
+                        createdAtMillis = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+        return posted
+    }
+
+    @JavascriptInterface
+    fun syncLiveHotspotTelemetryJson(json: String): Boolean {
+        return runCatching {
+            val obj = JSONObject(json)
+            container.mikrotikUsageRepository.updateLiveStatusFromWeb(
+                loggedIn = obj.optBoolean("loggedIn", false),
+                username = obj.optString("username", ""),
+                bytesIn = obj.optLong("bytesIn", 0L),
+                bytesOut = obj.optLong("bytesOut", 0L),
+                remainBytes = obj.optLong("remainBytes", 0L),
+                uptimeRaw = obj.optString("uptime", ""),
+                timeLeftRaw = obj.optString("timeLeft", "")
+            )
+            true
+        }.getOrDefault(false)
     }
 
     @JavascriptInterface

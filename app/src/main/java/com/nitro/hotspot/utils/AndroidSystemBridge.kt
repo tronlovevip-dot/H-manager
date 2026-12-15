@@ -7,7 +7,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.CaptivePortal
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiInfo
@@ -21,6 +23,12 @@ import android.os.VibratorManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.nitro.hotspot.data.model.HapticStyle
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.URL
+import java.nio.charset.StandardCharsets
 import org.json.JSONObject
 
 object AndroidSystemBridge {
@@ -74,6 +82,18 @@ object AndroidSystemBridge {
         }
     }
 
+    fun readFromClipboard(context: Context): String {
+        return try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: return ""
+            val clip = clipboard.primaryClip ?: return ""
+            if (clip.itemCount <= 0) return ""
+            clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     fun openExternalUrl(context: Context, url: String) {
         val safeUrl = url.trim()
         if (safeUrl.isEmpty()) return
@@ -112,11 +132,237 @@ object AndroidSystemBridge {
         }
     }
 
-    fun reportCaptivePortalValidated(context: Context): Boolean {
+    enum class WifiCaptiveCheckResult {
+        CLEARED,
+        STILL_CAPTIVE,
+        UNREACHABLE,
+        NO_WIFI
+    }
+
+    data class MikrotikCaptiveProbeSnapshot(
+        val wifiConnected: Boolean,
+        val isValidatedByOs: Boolean,
+        val isMikrotikGateway: Boolean,
+        val isLoggedIn: Boolean,
+        val gatewayIp: String?
+    )
+
+    @Suppress("DEPRECATION")
+    fun findTargetWifiNetwork(
+        context: Context,
+        explicitNetwork: Network? = null
+    ): Network? {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return null
+
+        if (explicitNetwork != null) {
+            val explicitCaps = runCatching { cm.getNetworkCapabilities(explicitNetwork) }.getOrNull()
+            if (explicitCaps != null && explicitCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                return explicitNetwork
+            }
+        }
+
+        val allNetworks = runCatching { cm.allNetworks }.getOrDefault(emptyArray())
+        var fallbackWifi: Network? = null
+        for (network in allNetworks) {
+            val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: continue
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    return network
+                }
+                if (fallbackWifi == null) {
+                    fallbackWifi = network
+                }
+            }
+        }
+
+        val active = cm.activeNetwork
+        if (active != null) {
+            val activeCaps = runCatching { cm.getNetworkCapabilities(active) }.getOrNull()
+            if (activeCaps != null && activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                return active
+            }
+        }
+        return fallbackWifi
+    }
+
+    fun detectWifiGatewayIp(cm: ConnectivityManager, wifiNetwork: Network): String? {
+        return runCatching {
+            val linkProps = cm.getLinkProperties(wifiNetwork) ?: return@runCatching null
+            for (route in linkProps.routes) {
+                val gw = route.gateway
+                if (route.isDefaultRoute && gw is Inet4Address) {
+                    val ip = gw.hostAddress?.trim().orEmpty()
+                    if (ip.isNotEmpty() && ip != "0.0.0.0" && isPrivateLanHost(ip)) {
+                        return@runCatching ip
+                    }
+                }
+            }
+            for (route in linkProps.routes) {
+                val gw = route.gateway
+                if (gw is Inet4Address) {
+                    val ip = gw.hostAddress?.trim().orEmpty()
+                    if (ip.isNotEmpty() && ip != "0.0.0.0" && isPrivateLanHost(ip)) {
+                        return@runCatching ip
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
+    private fun isPrivateLanHost(host: String): Boolean {
+        val lower = host.lowercase()
+        return lower.startsWith("10.") ||
+            lower.startsWith("192.168.") ||
+            lower == "localhost" ||
+            lower == "127.0.0.1" ||
+            lower.endsWith(".local") ||
+            Regex("^172\\.(1[6-9]|2\\d|3[0-1])\\.").containsMatchIn(lower)
+    }
+
+    fun checkWifiCaptivePortalStatus(
+        context: Context,
+        explicitNetwork: Network? = null
+    ): WifiCaptiveCheckResult {
+        val wifiNetwork = findTargetWifiNetwork(context, explicitNetwork)
+            ?: return WifiCaptiveCheckResult.NO_WIFI
+
+        return runCatching {
+            val url = URL("http://connectivitycheck.gstatic.com/generate_204")
+            val conn = (wifiNetwork.openConnection(url) as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 1800
+                readTimeout = 1800
+                useCaches = false
+                instanceFollowRedirects = false
+                setRequestProperty("Connection", "close")
+                setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+                setRequestProperty("User-Agent", "NitroHotspotAndroid/1.0")
+            }
+            try {
+                val code = conn.responseCode
+                when {
+                    code == 204 -> WifiCaptiveCheckResult.CLEARED
+                    code in 300..399 -> WifiCaptiveCheckResult.STILL_CAPTIVE
+                    code == 200 -> {
+                        val contentLen = conn.contentLength
+                        if (contentLen == 0) WifiCaptiveCheckResult.CLEARED else WifiCaptiveCheckResult.STILL_CAPTIVE
+                    }
+                    else -> WifiCaptiveCheckResult.UNREACHABLE
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrElse {
+            WifiCaptiveCheckResult.UNREACHABLE
+        }
+    }
+
+    fun probeMikrotikCaptivePortalOverWifi(
+        context: Context,
+        explicitNetwork: Network? = null
+    ): MikrotikCaptiveProbeSnapshot {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return MikrotikCaptiveProbeSnapshot(false, false, false, false, null)
+        val wifiNetwork = findTargetWifiNetwork(context, explicitNetwork)
+            ?: return MikrotikCaptiveProbeSnapshot(false, false, false, false, null)
+        val caps = runCatching { cm.getNetworkCapabilities(wifiNetwork) }.getOrNull()
+        val isValidated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val gatewayIp = detectWifiGatewayIp(cm, wifiNetwork) ?: "10.0.0.1"
+
+        val candidates = listOf(
+            "http://$gatewayIp/api_status.html",
+            "http://$gatewayIp/login",
+            "http://$gatewayIp/status?var=callBack"
+        )
+        for (targetUrl in candidates) {
+            val probe = runCatching {
+                val conn = (wifiNetwork.openConnection(URL(targetUrl)) as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 1300
+                    readTimeout = 1400
+                    useCaches = false
+                    instanceFollowRedirects = false
+                    setRequestProperty("Connection", "close")
+                    setRequestProperty("User-Agent", "NitroHotspotAndroid/1.0")
+                }
+                try {
+                    val code = conn.responseCode
+                    val location = conn.getHeaderField("Location")
+                    val stream = if (code >= 400) conn.errorStream ?: conn.inputStream else conn.inputStream
+                    val body = stream?.let { input ->
+                        BufferedReader(InputStreamReader(input, StandardCharsets.UTF_8)).use { reader ->
+                            val sb = StringBuilder()
+                            val buf = CharArray(2048)
+                            var total = 0
+                            while (total < 32_768) {
+                                val read = reader.read(buf)
+                                if (read <= 0) break
+                                sb.append(buf, 0, read)
+                                total += read
+                            }
+                            sb.toString()
+                        }
+                    }.orEmpty()
+                    HotspotLogic.classifyMikrotikGatewayProbe(code, body, location)
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+
+            if (probe != null && probe.isMikrotikGateway) {
+                return MikrotikCaptiveProbeSnapshot(
+                    wifiConnected = true,
+                    isValidatedByOs = isValidated,
+                    isMikrotikGateway = true,
+                    isLoggedIn = probe.isLoggedIn,
+                    gatewayIp = gatewayIp
+                )
+            }
+        }
+
+        return MikrotikCaptiveProbeSnapshot(
+            wifiConnected = true,
+            isValidatedByOs = isValidated,
+            isMikrotikGateway = false,
+            isLoggedIn = false,
+            gatewayIp = gatewayIp
+        )
+    }
+
+    fun reportCaptivePortalValidated(
+        context: Context,
+        explicitNetwork: Network? = null,
+        captivePortal: CaptivePortal? = null,
+        verifyInternet: Boolean = true
+    ): Boolean {
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val network = cm?.activeNetwork ?: return false
-            cm.reportNetworkConnectivity(network, true)
+                ?: return false
+            val wifiNetwork = findTargetWifiNetwork(context, explicitNetwork) ?: return false
+
+            if (verifyInternet) {
+                var probe = checkWifiCaptivePortalStatus(context, wifiNetwork)
+                if (probe == WifiCaptiveCheckResult.STILL_CAPTIVE) {
+                    runCatching { Thread.sleep(550L) }
+                    probe = checkWifiCaptivePortalStatus(context, wifiNetwork)
+                }
+                if (probe == WifiCaptiveCheckResult.STILL_CAPTIVE || probe == WifiCaptiveCheckResult.NO_WIFI) {
+                    return false
+                }
+                if (probe == WifiCaptiveCheckResult.UNREACHABLE) {
+                    val routerCheck = probeMikrotikCaptivePortalOverWifi(context, wifiNetwork)
+                    if (!routerCheck.wifiConnected || !routerCheck.isLoggedIn) {
+                        return false
+                    }
+                }
+            }
+
+            if (captivePortal != null) {
+                runCatching { captivePortal.reportCaptivePortalDismissed() }
+            }
+            cm.reportNetworkConnectivity(wifiNetwork, true)
             true
         } catch (_: Exception) {
             false
@@ -211,8 +457,12 @@ object AndroidSystemBridge {
         val now = System.currentTimeMillis()
         val permGranted = hasWifiLocationPermission(context)
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val activeNetwork = cm?.activeNetwork
-        val caps = if (activeNetwork != null) cm.getNetworkCapabilities(activeNetwork) else null
+        val wifiNetwork = findTargetWifiNetwork(context)
+        val caps = if (wifiNetwork != null && cm != null) {
+            runCatching { cm.getNetworkCapabilities(wifiNetwork) }.getOrNull()
+        } else {
+            null
+        }
         val wifiConnected = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
 
         if (!wifiConnected) {

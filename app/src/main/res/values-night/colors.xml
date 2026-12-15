@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nitro_notif_brand_title">#F8FAFC</color>
+    <color name="nitro_notif_alert_title">#E2E8F0</color>
+    <color name="nitro_notif_alert_body">#CBD5E1</color>
+</resources>

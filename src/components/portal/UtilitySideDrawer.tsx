@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import type { HotspotConfig } from '../../types/hotspot';
 import { AndroidBridge } from '../../utils/androidBridge';
+import { resolveHeaderProfileButtonLabel } from '../../utils/hotspotLogic';
+import { SPLASH_LOGO_SRC } from '../../utils/splashScreenLogic';
 import type { ThemeMode } from '../../utils/themeMode';
 import type { BottomSheetKind } from './InfoBottomSheets';
 import { AccountAvatarBadge } from './AccountAvatarDisplay';
@@ -48,11 +50,11 @@ interface UtilitySideDrawerTriggerProps {
   subtitleAr?: string;
   customerName?: string;
   isAdmin?: boolean;
+  isVerifiedSession?: boolean;
+  adminDisplayName?: string;
   isVoucherLoggedIn?: boolean;
   onVoucherLogout?: () => void;
   onStatusPillClick?: () => void;
-  themeMode?: ThemeMode;
-  onToggleThemeMode?: () => void;
 }
 
 export function UtilitySideDrawerTrigger({
@@ -65,96 +67,51 @@ export function UtilitySideDrawerTrigger({
   profileAvatarData,
   unreadAdminCount = 0,
   accountMasked = '—',
-  subtitleAr = 'شبكة نيترو • خدمة المشترك',
   customerName = '',
   isAdmin = false,
+  isVerifiedSession,
+  adminDisplayName = 'MT',
   isVoucherLoggedIn = false,
   onVoucherLogout,
   onStatusPillClick,
-  themeMode = 'dark',
-  onToggleThemeMode,
 }: UtilitySideDrawerTriggerProps) {
-  const isLight = themeMode === 'light';
   const trimmedCustomerName = customerName.trim();
-  const displaySubtitle =
-    !isAdmin && trimmedCustomerName
-      ? `مرحباً، ${trimmedCustomerName}`
-      : subtitleAr;
+  const effectiveVerifiedSession =
+    isVerifiedSession ?? Boolean(trimmedCustomerName.length > 0 || isAdmin);
+  const profileButtonLabel = resolveHeaderProfileButtonLabel({
+    isVerifiedSession: effectiveVerifiedSession,
+    customerName: trimmedCustomerName,
+    isAdmin,
+    adminDisplayName,
+  });
 
   return (
     <header
       data-testid="clean-top-header"
-      className="sticky nitro-safe-sticky-header z-40 mb-3.5 overflow-hidden rounded-[22px] bg-white/90 dark:bg-[#0B0F1C]/88 backdrop-blur-xl border border-indigo-500/18 dark:border-white/[0.09] px-2 min-[380px]:px-3 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2 shadow-[0_14px_32px_-16px_rgba(15,23,42,0.16)] dark:shadow-[0_14px_34px_-16px_rgba(0,0,0,0.82)] transition-colors"
+      className="sticky nitro-safe-sticky-header z-40 mb-3.5 overflow-hidden rounded-[22px] hud-glass-bar px-2.5 min-[380px]:px-3 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-2"
     >
+      <span aria-hidden="true" className="hud-glass-bar-sheen" />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-75"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px hud-top-hairline opacity-95"
       />
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-        <div
-          aria-hidden="true"
-          className="flex w-7 h-7 min-[380px]:w-8 min-[380px]:h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[13px] bg-gradient-to-br from-sky-500/15 to-violet-500/18 dark:from-[#00E5FF]/16 dark:to-[#8B5CF6]/20 border border-indigo-500/20 dark:border-white/[0.08] items-center justify-center shrink-0"
-        >
-          <Wifi className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-600 dark:text-[#00E5FF]" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div
-            dir="ltr"
-            data-testid="header-brand-title"
-            className="text-right text-[11px] min-[380px]:text-[12.5px] sm:text-sm font-black tracking-tight text-slate-900 dark:text-white leading-none whitespace-nowrap"
-          >
-            NITRO{' '}
-            <span className="text-sky-600 dark:text-[#00E5FF]">5G-NET</span>
-          </div>
-          <div
-            data-testid="header-brand-subtitle"
-            className={`block text-[9.5px] min-[380px]:text-[10.5px] sm:text-[11px] mt-1 leading-none truncate max-w-full ${
-              !isAdmin && trimmedCustomerName
-                ? 'font-extrabold text-violet-700 dark:text-[#E9D5FF]'
-                : 'font-medium text-slate-600 dark:text-[#94A3B8]'
-            }`}
-          >
-            {displaySubtitle}
-          </div>
-        </div>
+      <div className="relative z-10 flex items-center shrink-0">
+        <img
+          src={SPLASH_LOGO_SRC}
+          alt="NITRO"
+          data-testid="header-brand-logo"
+          referrerPolicy="no-referrer"
+          className="h-8 min-[380px]:h-9 sm:h-10 w-auto object-contain shrink-0 select-none pointer-events-none"
+        />
       </div>
 
-      <div className="flex items-center gap-1 min-[380px]:gap-1.5 sm:gap-2 shrink-0">
-        {onToggleThemeMode && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.92 }}
-            onClick={() => {
-              AndroidBridge.haptic('light');
-              onToggleThemeMode();
-            }}
-            aria-label={
-              isLight
-                ? 'التبديل إلى الوضع الليلي'
-                : 'التبديل إلى الوضع النهاري'
-            }
-            title={isLight ? 'الوضع الليلي' : 'الوضع النهاري'}
-            data-testid="theme-mode-toggle-btn"
-            className={`min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-[13px] sm:rounded-[14px] border flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
-              isLight
-                ? 'bg-indigo-50/90 hover:bg-indigo-100 border-indigo-500/25 text-indigo-700'
-                : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.09] text-amber-300'
-            }`}
-          >
-            {isLight ? (
-              <Moon className="w-4 h-4" />
-            ) : (
-              <Sun className="w-4 h-4" />
-            )}
-          </motion.button>
-        )}
-
+      <div className="relative z-10 flex items-center justify-end gap-1 min-[380px]:gap-1.5 sm:gap-2 min-w-0 flex-1">
         <button
           type="button"
           onClick={onStatusPillClick}
           data-testid="header-status-pill"
           title="حالة الاتصال النشط — اضغط للتبديل بين لوحة الرصيد وإدخال الكرت"
-          className="min-h-[36px] sm:min-h-[40px] px-2 sm:px-3 rounded-[12px] sm:rounded-[14px] bg-slate-100/90 hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-indigo-500/18 dark:border-white/[0.09] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+          className="min-h-[44px] px-2.5 sm:px-3 rounded-[12px] sm:rounded-[14px] hud-glass-chip inline-flex items-center gap-1.5 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
         >
           <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
             {isVoucherLoggedIn || isAdmin ? (
@@ -169,11 +126,11 @@ export function UtilitySideDrawerTrigger({
 
           <span
             dir="ltr"
-            className="inline-flex items-center gap-1.5 font-mono tabular-nums leading-none whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 font-sans tabular-nums leading-normal whitespace-nowrap"
           >
             <span
               data-testid="header-account-masked"
-              className="text-[10px] min-[380px]:text-[10.5px] sm:text-xs font-bold text-slate-900 dark:text-white max-w-[46px] min-[380px]:max-w-[68px] sm:max-w-none truncate"
+              className="text-[11px] sm:text-xs font-bold text-slate-900 dark:text-white leading-normal max-w-[68px] min-[380px]:max-w-[84px] sm:max-w-none truncate"
             >
               {accountMasked}
             </span>
@@ -188,21 +145,21 @@ export function UtilitySideDrawerTrigger({
               AndroidBridge.haptic('light');
               onOpenProfile();
             }}
-            aria-label="حسابي"
+            aria-label={profileButtonLabel}
             aria-current={isProfileActive ? 'page' : undefined}
-            title="حسابي"
+            title={profileButtonLabel}
             data-testid="header-profile-btn"
-            className={`min-h-[36px] sm:min-h-[40px] px-1.5 min-[380px]:px-2 sm:px-2.5 rounded-[12px] sm:rounded-[14px] border inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+            className={`min-h-[44px] min-w-0 max-w-[165px] min-[380px]:max-w-[205px] sm:max-w-[280px] px-2.5 sm:px-3 rounded-[12px] sm:rounded-[14px] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
               isProfileActive
-                ? 'bg-gradient-to-l from-sky-500/18 to-violet-500/18 dark:from-[#00E5FF]/20 dark:to-[#8B5CF6]/20 border-sky-500/50 dark:border-[#00E5FF]/55 text-slate-900 dark:text-white shadow-[0_4px_14px_-6px_rgba(2,132,199,0.35)] dark:shadow-[0_0_16px_-6px_rgba(0,229,255,0.5)]'
-                : 'bg-slate-100/90 hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border-indigo-500/18 dark:border-white/[0.09] text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white'
+                ? 'border bg-gradient-to-l from-sky-500/22 to-violet-500/22 dark:from-[#00E5FF]/22 dark:to-[#8B5CF6]/22 border-sky-500/55 dark:border-[#00E5FF]/58 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_16px_-6px_rgba(2,132,199,0.35)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_0_18px_-6px_rgba(0,229,255,0.52)]'
+                : 'hud-glass-chip text-slate-800 hover:text-slate-950 dark:text-slate-100 dark:hover:text-white'
             }`}
           >
-            {profileAvatarData || trimmedCustomerName ? (
+            {effectiveVerifiedSession && (profileAvatarData || trimmedCustomerName || isAdmin) ? (
               <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg overflow-hidden shrink-0 flex items-center justify-center">
                 <AccountAvatarBadge
                   avatarData={profileAvatarData}
-                  fullName={trimmedCustomerName || (isAdmin ? 'MT' : 'نيترو')}
+                  fullName={trimmedCustomerName || (isAdmin ? adminDisplayName : 'نيترو')}
                   size="sm"
                 />
               </span>
@@ -215,8 +172,11 @@ export function UtilitySideDrawerTrigger({
                 }`}
               />
             )}
-            <span className="inline text-[10px] min-[380px]:text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap">
-              حسابي
+            <span
+              data-testid="header-profile-label"
+              className="inline text-[11px] min-[380px]:text-xs font-extrabold leading-normal whitespace-nowrap truncate"
+            >
+              {profileButtonLabel}
             </span>
           </motion.button>
         )}
@@ -232,7 +192,7 @@ export function UtilitySideDrawerTrigger({
             aria-label="خروج من الكرت"
             title="تسجيل الخروج من كرت MikroTik"
             data-testid="header-voucher-logout-btn"
-            className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-[13px] sm:rounded-[14px] bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 flex items-center justify-center text-rose-700 dark:text-rose-300 cursor-pointer transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-[13px] sm:rounded-[14px] bg-rose-500/14 hover:bg-rose-500/24 dark:bg-rose-500/16 dark:hover:bg-rose-500/28 border border-rose-500/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_1px_0_rgba(254,205,211,0.16)] flex items-center justify-center text-rose-700 dark:text-rose-200 cursor-pointer transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
           >
             <LogOut className="w-4 h-4" />
           </motion.button>
@@ -250,7 +210,7 @@ export function UtilitySideDrawerTrigger({
             aria-expanded={isOpen}
             aria-controls="nitro-utility-side-drawer"
             data-testid="side-drawer-trigger"
-            className="relative min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-[13px] sm:rounded-[14px] bg-slate-100/90 hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-indigo-500/18 dark:border-white/[0.09] flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+            className="relative min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-[13px] sm:rounded-[14px] hud-glass-chip flex items-center justify-center text-slate-800 hover:text-slate-950 dark:text-slate-100 dark:hover:text-white cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
           >
             <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
             {unreadAdminCount > 0 && (
@@ -294,6 +254,8 @@ interface UtilitySideDrawerProps {
   onLogout?: () => void | Promise<void>;
   adminEmail?: string;
   isAdmin?: boolean;
+  themeMode?: ThemeMode;
+  onToggleThemeMode?: () => void;
 }
 
 function getCircularOffset(index: number, activeIndex: number, total: number): number {
@@ -318,6 +280,8 @@ export function UtilitySideDrawer({
   onLogout,
   adminEmail = '',
   isAdmin = false,
+  themeMode = 'dark',
+  onToggleThemeMode,
 }: UtilitySideDrawerProps) {
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [salesSearch, setSalesSearch] = useState('');
@@ -531,6 +495,41 @@ export function UtilitySideDrawer({
                       </div>
                     </div>
                     <ChevronLeft className="w-4 h-4 text-violet-700 dark:text-[#E9D5FF] shrink-0" />
+                  </button>
+                )}
+
+                {onToggleThemeMode && (
+                  <button
+                    type="button"
+                    data-testid="admin-dropdown-theme-toggle-btn"
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      onToggleThemeMode();
+                    }}
+                    className="w-full p-2.5 rounded-2xl bg-slate-100/85 hover:bg-slate-200/75 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] border border-slate-200/90 dark:border-white/[0.1] flex items-center justify-between gap-2 text-right cursor-pointer transition-all"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-amber-500/14 dark:bg-amber-400/16 border border-amber-500/35 dark:border-amber-400/40 flex items-center justify-center text-amber-600 dark:text-amber-300 shrink-0">
+                        {themeMode === 'light' ? (
+                          <Moon className="w-4 h-4" />
+                        ) : (
+                          <Sun className="w-4 h-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 dark:text-white">
+                          {themeMode === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}
+                        </div>
+                        <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">
+                          {themeMode === 'light'
+                            ? 'تفعيل المظهر الداكن المريح للعين'
+                            : 'التبديل إلى المظهر النهاري الفاتح'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-[10.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] shrink-0">
+                      {themeMode === 'dark' ? 'ليلي' : 'نهاري'}
+                    </span>
                   </button>
                 )}
 

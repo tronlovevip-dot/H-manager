@@ -20,9 +20,9 @@ import {
   Sparkles,
   Tv,
   User,
-  Wifi,
 } from 'lucide-react';
 import type { OnboardingHotspot, OnboardingSlideId } from '../../utils/onboardingLogic';
+import { SPLASH_LOGO_SRC } from '../../utils/splashScreenLogic';
 
 interface OnboardingAppScreenPreviewProps {
   slideId: OnboardingSlideId;
@@ -386,16 +386,13 @@ export function OnboardingAppScreenPreview({
                 : ''
             }`}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="w-5 h-5 rounded-md bg-sky-500/15 border border-sky-400/35 flex items-center justify-center text-sky-400 shrink-0">
-                <Wifi className="w-3 h-3" />
-              </span>
-              <span
-                dir="ltr"
-                className="text-[9px] sm:text-[10px] font-black text-white whitespace-nowrap"
-              >
-                NITRO <span className="text-sky-400">5G-NET</span>
-              </span>
+            <div className="flex items-center shrink-0">
+              <img
+                src={SPLASH_LOGO_SRC}
+                alt="NITRO"
+                referrerPolicy="no-referrer"
+                className="h-5 w-auto object-contain shrink-0"
+              />
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -404,7 +401,7 @@ export function OnboardingAppScreenPreview({
               </span>
               <span className="px-1.5 h-5 rounded-md bg-white/[0.06] border border-white/10 inline-flex items-center gap-1 text-[8px] sm:text-[9px] font-bold text-slate-200">
                 <User className="w-2.5 h-2.5 text-violet-300" />
-                <span>حسابي</span>
+                <span>اسم المستخدم</span>
               </span>
               <span className="w-5 h-5 rounded-md bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-sky-300">
                 <Menu className="w-3 h-3" />
@@ -710,7 +707,7 @@ export function OnboardingAppScreenPreview({
             {slideId === 'support' && (
               <>
                 <div className="rounded-xl bg-white/[0.03] border border-white/10 p-2 text-[8.5px] text-slate-400 flex items-center justify-between">
-                  <span>تعديل الحساب · الوضع الليلي</span>
+                  <span>تعديل بيانات الحساب</span>
                   <span className="text-sky-300 font-bold">من الأعلى ↑</span>
                 </div>
 

@@ -1,6 +1,7 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Archive,
+  BarChart3,
   Check,
   ChevronDown,
   ChevronUp,
@@ -24,11 +25,14 @@ import {
   X,
 } from 'lucide-react';
 import { CustomerWifiDevicesModal } from './CustomerWifiDevicesModal';
+import { CustomerAppUsageModal } from './CustomerAppUsageModal';
 import type {
   AdminCustomerFilter,
   AdminCustomerRecord,
+  AdminLocalCustomerAppUsageRecord,
   CustomerVoucherUsageRecord,
 } from '../../../types/nitroFeatures';
+import { loadAllLocalCustomerAppUsageRecords } from '../../../services/customerAppUsageService';
 import {
   buildCustomerVouchersSummary,
   computeMultiUseVouchers,
@@ -132,10 +136,42 @@ export function AdminCustomersSection({
     useState<AdminCustomerRecord | null>(null);
   const [devicesModalCustomer, setDevicesModalCustomer] =
     useState<AdminCustomerRecord | null>(null);
+  const [appUsageModalCustomer, setAppUsageModalCustomer] =
+    useState<AdminCustomerRecord | null>(null);
+  const [localUsageMap, setLocalUsageMap] = useState<
+    Record<string, AdminLocalCustomerAppUsageRecord>
+  >({});
   const [confirmAction, setConfirmAction] = useState<{
     uid: string;
     mode: 'disable' | 'permanent';
   } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadAllLocalCustomerAppUsageRecords()
+      .then((records) => {
+        if (!cancelled) setLocalUsageMap(records);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleLocalUsageChanged = useCallback(
+    (uid: string, record: AdminLocalCustomerAppUsageRecord | null) => {
+      setLocalUsageMap((prev) => {
+        const next = { ...prev };
+        if (record) {
+          next[uid] = record;
+        } else {
+          delete next[uid];
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const [editFullName, setEditFullName] = useState('');
   const [editEmail, setEditEmail] = useState('');
@@ -242,6 +278,7 @@ export function AdminCustomersSection({
         await onDisableCustomer(confirmAction.uid);
       } else {
         await onPermanentDeleteCustomer(confirmAction.uid);
+        handleLocalUsageChanged(confirmAction.uid, null);
       }
       setConfirmAction(null);
       if (editingUid === confirmAction.uid) setEditingUid(null);
@@ -830,6 +867,58 @@ export function AdminCustomersSection({
                         </div>
                       </div>
                     </div>
+
+                    {/* Customer Wi-Fi App Usage Inspector (Fetch-Once + Cloud Purge) */}
+                    {(() => {
+                      const savedUsage = localUsageMap[cust.uid] ?? null;
+                      return (
+                        <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <span className="w-8 h-8 rounded-lg bg-sky-500/14 dark:bg-[#00E5FF]/15 border border-sky-500/35 dark:border-[#00E5FF]/35 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0 mt-0.5">
+                              <BarChart3 className="w-4 h-4" />
+                            </span>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="text-xs font-black text-slate-900 dark:text-white">
+                                استهلاك التطبيقات عبر Wi-Fi
+                              </div>
+                              <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+                                {savedUsage ? (
+                                  <>
+                                    <span className="text-emerald-700 dark:text-emerald-300 font-bold">
+                                      محفوظ بهاتفك
+                                    </span>
+                                    <span aria-hidden="true"> · </span>
+                                    <span className="font-mono tabular-nums">
+                                      اليوم: {toArabicBytes(savedUsage.today.totalBytes)}
+                                    </span>
+                                    <span aria-hidden="true"> · </span>
+                                    <span className="font-mono tabular-nums">
+                                      آخر جلب: {formatDateTimeAr(savedUsage.fetchedAtMillis)}
+                                    </span>
+                                  </>
+                                ) : (
+                                  'جلب لقطة استهلاك اليوم وآخر 7 أيام ثم حذفها من السحابة تلقائياً'
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setAppUsageModalCustomer(cust)}
+                            data-testid={`view-app-usage-customer-${cust.uid}`}
+                            className="min-h-[44px] px-3.5 rounded-xl hud-cta-primary text-[11.5px] font-black inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                          >
+                            <BarChart3 className="w-4 h-4" />
+                            <span>
+                              {savedUsage
+                                ? 'عرض تقرير التطبيقات'
+                                : 'جلب استهلاك التطبيقات'}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -1122,6 +1211,12 @@ export function AdminCustomersSection({
       <CustomerWifiDevicesModal
         customer={devicesModalCustomer}
         onClose={() => setDevicesModalCustomer(null)}
+      />
+
+      <CustomerAppUsageModal
+        customer={appUsageModalCustomer}
+        onClose={() => setAppUsageModalCustomer(null)}
+        onLocalRecordChanged={handleLocalUsageChanged}
       />
     </div>
   );

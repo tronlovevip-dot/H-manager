@@ -9,6 +9,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.CaptivePortal
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -31,6 +34,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -50,6 +54,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.messaging.FirebaseMessaging
 import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
+import com.nitro.hotspot.alerts.NitroNotificationActionReceiver
 import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.data.repository.FirewallRepository
 import com.nitro.hotspot.di.AppContainer
@@ -79,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingDeepLinkRoute: String? = null
     private var pendingDeepLinkPackage: String? = null
+    private var pendingDeepLinkAlertType: String? = null
     @Volatile
     private var pendingGoogleAuthState: String? = null
     @Volatile
@@ -93,6 +99,7 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var pendingFirewallPackageToBlock: String? = null
     private var firewallReceiverRegistered: Boolean = false
+    private var snoozeReceiverRegistered: Boolean = false
 
     private val firewallStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -100,6 +107,22 @@ class MainActivity : ComponentActivity() {
                 dispatchFirewallStateToWeb(consentCancelled = false)
             }
         }
+    }
+
+    private val notificationSnoozeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == NitroNotificationActionReceiver.ACTION_SNOOZE_STATE_CHANGED) {
+                val untilMillis = intent.getLongExtra(
+                    NitroNotificationActionReceiver.EXTRA_SNOOZE_UNTIL_MILLIS,
+                    NitroNotificationHelper.getNotificationSnoozeUntilMillis(this@MainActivity)
+                )
+                dispatchNotificationSnoozeStateToWeb(untilMillis)
+            }
+        }
+    }
+
+    private val captivePortalStateListener: (String) -> Unit = { stateJson ->
+        dispatchCaptivePortalStateToWeb(stateJson)
     }
 
     private var safeInsetTopCssPx: Int = 0
@@ -179,6 +202,9 @@ class MainActivity : ComponentActivity() {
         applySystemBars(isLight = false)
 
         appContainer = (application as NitroApplication).container
+        appContainer.captivePortalManager.startObserving()
+        appContainer.captivePortalManager.addStateListener(captivePortalStateListener)
+        handleCaptivePortalIntent(intent)
         val assetLoader = NitroWebAssetHandler.createAssetLoader(this)
 
         rootContainer = FrameLayout(this).apply {
@@ -274,6 +300,7 @@ class MainActivity : ComponentActivity() {
                 dispatchPendingGoogleAuthResult()
                 dispatchNetworkStatusToWeb(appContainer.networkMonitorRepository.isCurrentlyConnected())
                 dispatchWifiStatusToWeb()
+                dispatchCaptivePortalStateToWeb()
                 dispatchPermissionsStatusToWeb()
                 dispatchFirewallStateToWeb(consentCancelled = false)
                 fetchAndDispatchFcmToken()
@@ -354,11 +381,20 @@ class MainActivity : ComponentActivity() {
         registerHardwareBackHandler()
         observeNetworkChanges()
         registerFirewallReceiver()
+        registerNotificationSnoozeReceiver()
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
-            webView.loadUrl(NitroWebAssetHandler.ENTRY_URL)
+            val initialUrl = if (
+                pendingDeepLinkRoute == NitroNotificationHelper.ROUTE_PORTAL_LOGIN ||
+                pendingDeepLinkRoute == NitroNotificationHelper.ROUTE_QUICK_LOGIN
+            ) {
+                "${NitroWebAssetHandler.ENTRY_URL}?skipSplash=1"
+            } else {
+                NitroWebAssetHandler.ENTRY_URL
+            }
+            webView.loadUrl(initialUrl)
         }
     }
 
@@ -534,6 +570,34 @@ class MainActivity : ComponentActivity() {
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
             firewallReceiverRegistered = true
+        }
+    }
+
+    private fun registerNotificationSnoozeReceiver() {
+        if (snoozeReceiverRegistered) return
+        val filter = IntentFilter(NitroNotificationActionReceiver.ACTION_SNOOZE_STATE_CHANGED)
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                notificationSnoozeReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            snoozeReceiverRegistered = true
+        }
+    }
+
+    private fun dispatchNotificationSnoozeStateToWeb(explicitUntilMillis: Long? = null) {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val untilMillis = explicitUntilMillis
+            ?: NitroNotificationHelper.getNotificationSnoozeUntilMillis(this)
+        val detailJson = JSONObject().apply {
+            put("snoozeUntilMillis", untilMillis)
+        }.toString()
+        val script =
+            "window.dispatchEvent(new CustomEvent('nitro:notification-snooze-changed', { detail: $detailJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
         }
     }
 
@@ -874,6 +938,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun dispatchCaptivePortalStateToWeb(explicitJson: String? = null) {
+        if (!isWebLoaded || !::webView.isInitialized || !::appContainer.isInitialized) return
+        val detailJson = explicitJson ?: appContainer.captivePortalManager.buildStateJson()
+        val script = "window.dispatchEvent(new CustomEvent('nitro:captive-portal-state', { detail: $detailJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
     private fun dispatchAppResumeToWeb() {
         if (!isWebLoaded || !::webView.isInitialized) return
         val detailJson = JSONObject().apply {
@@ -903,8 +976,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleNotificationIntent(intent)
+        handleCaptivePortalIntent(intent)
         handleGoogleAuthCallbackIntent(intent)
         dispatchPendingDeepLink()
+        dispatchCaptivePortalStateToWeb()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -919,13 +994,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::appContainer.isInitialized) {
+            appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
+        }
         if (::webView.isInitialized) {
             webView.onResume()
             dispatchPermissionsStatusToWeb()
             dispatchFirewallStateToWeb(consentCancelled = false)
+            dispatchNotificationSnoozeStateToWeb()
             dispatchNetworkStatusToWeb(appContainer.networkMonitorRepository.isCurrentlyConnected())
             dispatchWifiStatusToWeb()
+            dispatchCaptivePortalStateToWeb()
             dispatchAppResumeToWeb()
+            dispatchPendingDeepLink()
             val expectedState = pendingGoogleAuthState
             val elapsedSinceLaunch = System.currentTimeMillis() - customTabLaunchedAtMillis
             if (isCustomTabAuthActive &&
@@ -969,6 +1050,13 @@ class MainActivity : ComponentActivity() {
             runCatching { unregisterReceiver(firewallStateReceiver) }
             firewallReceiverRegistered = false
         }
+        if (snoozeReceiverRegistered) {
+            runCatching { unregisterReceiver(notificationSnoozeReceiver) }
+            snoozeReceiverRegistered = false
+        }
+        if (::appContainer.isInitialized) {
+            appContainer.captivePortalManager.removeStateListener(captivePortalStateListener)
+        }
         pendingFirewallPackageToBlock = null
         pendingFilePathCallback?.onReceiveValue(null)
         pendingFilePathCallback = null
@@ -986,14 +1074,73 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun handleCaptivePortalIntent(intent: Intent?) {
+        if (intent == null || !::appContainer.isInitialized) return
+        val uri = intent.data
+        val isSystemPortalSignIn = intent.action == ConnectivityManager.ACTION_CAPTIVE_PORTAL_SIGN_IN
+        val isPortalUri = uri != null &&
+            uri.scheme.equals(AUTH_CALLBACK_SCHEME, ignoreCase = true) &&
+            uri.host.equals(PORTAL_LOGIN_HOST, ignoreCase = true)
+        val openRouteExtra = intent.getStringExtra(NitroNotificationHelper.EXTRA_OPEN_ROUTE)
+        val isPortalNotification = openRouteExtra == NitroNotificationHelper.ROUTE_PORTAL_LOGIN
+
+        if (!isSystemPortalSignIn && !isPortalUri && !isPortalNotification) {
+            return
+        }
+
+        val targetNetwork = getParcelableExtraCompat(
+            intent,
+            ConnectivityManager.EXTRA_NETWORK,
+            Network::class.java
+        )
+        val captivePortal = getParcelableExtraCompat(
+            intent,
+            ConnectivityManager.EXTRA_CAPTIVE_PORTAL,
+            CaptivePortal::class.java
+        )
+        val gatewayHint = intent.getStringExtra(NitroNotificationHelper.EXTRA_CAPTIVE_GATEWAY_IP)
+            ?: uri?.getQueryParameter("gateway")
+
+        appContainer.captivePortalManager.attachIncomingPortalIntent(
+            network = targetNetwork,
+            captivePortal = captivePortal,
+            gatewayHint = gatewayHint
+        )
+
+        pendingDeepLinkRoute = NitroNotificationHelper.ROUTE_PORTAL_LOGIN
+        pendingDeepLinkAlertType = "captive_portal"
+        pendingDeepLinkPackage = ""
+    }
+
+    @Suppress("DEPRECATION")
+    private fun <T> getParcelableExtraCompat(intent: Intent, key: String, clazz: Class<T>): T? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(key, clazz)
+            } else {
+                intent.getParcelableExtra(key) as? T
+            }
+        }.getOrNull()
+    }
+
     private fun handleNotificationIntent(intent: Intent?) {
+        val notifId = intent?.getIntExtra(NitroNotificationHelper.EXTRA_NOTIFICATION_ID, -1) ?: -1
+        if (notifId > 0) {
+            runCatching {
+                NotificationManagerCompat.from(this).cancel(notifId)
+            }
+        }
         val route = intent?.getStringExtra(NitroNotificationHelper.EXTRA_OPEN_ROUTE)
         val pkg = intent?.getStringExtra(NitroNotificationHelper.EXTRA_OPEN_APP_PACKAGE)
+        val alertType = intent?.getStringExtra(NitroNotificationHelper.EXTRA_ALERT_TYPE)
         if (!route.isNullOrBlank()) {
             pendingDeepLinkRoute = route
         }
         if (!pkg.isNullOrBlank()) {
             pendingDeepLinkPackage = pkg
+        }
+        if (!alertType.isNullOrBlank()) {
+            pendingDeepLinkAlertType = alertType
         }
     }
 
@@ -1001,15 +1148,26 @@ class MainActivity : ComponentActivity() {
         if (!isWebLoaded || !::webView.isInitialized) return
         val route = pendingDeepLinkRoute ?: return
         val pkg = pendingDeepLinkPackage.orEmpty()
+        val alertType = pendingDeepLinkAlertType.orEmpty()
         pendingDeepLinkRoute = null
         pendingDeepLinkPackage = null
+        pendingDeepLinkAlertType = null
 
         val detailJson = JSONObject().apply {
             put("route", route)
             put("packageName", pkg)
+            put("alertType", alertType)
         }.toString()
-        val script = "window.dispatchEvent(new CustomEvent('nitro:deep-link', { detail: $detailJson }));"
-        webView.evaluateJavascript(script, null)
+        val script = """
+            (function() {
+              var detail = $detailJson;
+              window.__NITRO_PENDING_DEEP_LINK__ = detail;
+              window.dispatchEvent(new CustomEvent('nitro:deep-link', { detail: detail }));
+            })();
+        """.trimIndent()
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
     }
 
     companion object {
@@ -1018,6 +1176,7 @@ class MainActivity : ComponentActivity() {
         private const val PERMANENT_PUBLIC_APP_URL = "https://nitronet.tronlovevip.workers.dev"
         private const val AUTH_CALLBACK_SCHEME = "nitrohotspot"
         private const val AUTH_CALLBACK_HOST = "auth-callback"
+        private const val PORTAL_LOGIN_HOST = "portal-login"
         private const val KEY_PENDING_GOOGLE_AUTH_STATE = "pending_google_auth_state"
         private const val PREFS_PERMISSIONS = "nitro_runtime_permissions_prefs"
         private const val KEY_ASKED_NOTIFICATIONS = "asked_post_notifications"

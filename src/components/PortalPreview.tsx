@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import { motion } from 'motion/react';
-import { Ban, BellRing, CheckCircle2, Loader2, X } from 'lucide-react';
+import { Ban, BellOff, BellRing, CheckCircle2, Loader2, MoonStar, RefreshCw, Wifi, X } from 'lucide-react';
 import type { HotspotConfig } from '../types/hotspot';
 import type { ThemeMode } from '../utils/themeMode';
 import type {
@@ -144,7 +144,17 @@ import {
   type ActiveBroadcastBannerRecord,
   type ForegroundPushMessage,
 } from '../utils/pushNotificationsLogic';
-import { shouldAutoShowFirstLaunchPermissions } from '../utils/permissionsOnboardingLogic';
+import {
+  resolveNotificationDeepLinkTarget,
+  type NotificationDeepLinkPayload,
+} from '../utils/sessionAlertsLogic';
+import {
+  hasMandatoryPostSignupPermissionsGranted,
+  markPostSignupPermissionsCompleted,
+  markPostSignupPermissionsPending,
+  shouldAutoShowFirstLaunchPermissions,
+  shouldEnforceMandatoryPostSignupPermissions,
+} from '../utils/permissionsOnboardingLogic';
 import { BroadcastTickerBar } from './portal/BroadcastTickerBar';
 import { FirstLaunchPermissionsModal } from './portal/FirstLaunchPermissionsModal';
 import {
@@ -162,6 +172,7 @@ import {
 import { useAuthDomain } from '../state/useAuthDomain';
 import { useRoleScopedDataDomain } from '../state/useRoleScopedDataDomain';
 import { useCustomerWifiCapture } from '../hooks/useCustomerWifiCapture';
+import { useCustomerAppUsageSync } from '../hooks/useCustomerAppUsageSync';
 import { useAdsAndRewardsDomain } from '../state/useAdsAndRewardsDomain';
 import { useHotspotSessionDomain } from '../state/useHotspotSessionDomain';
 import { useWeeklyRewardsDomain } from '../state/useWeeklyRewardsDomain';
@@ -190,6 +201,18 @@ import type { BottomSheetKind } from './portal/InfoBottomSheets';
 import { BottomNavBar } from './portal/BottomNavBar';
 import { FloatingSupportButton } from './portal/FloatingSupportButton';
 import { HudToastStack } from './portal/HudToastStack';
+import { DisableNotificationsGuideModal } from './portal/DisableNotificationsGuideModal';
+import {
+  isDisableNotificationsGuideDeepLink,
+  isNotificationsSnoozed,
+  NITRO_NOTIFICATION_BRAND_TITLE_AR,
+  NOTIFICATION_ACTION_DISABLE_LABEL_AR,
+  NOTIFICATION_ACTION_SNOOZE_LABEL_AR,
+  NOTIFICATION_SNOOZE_CONFIRMATION_AR,
+  NOTIFICATION_SNOOZE_EVENT_NAME,
+  NOTIFICATION_SNOOZE_HOURS,
+  normalizeSnoozeUntilMillis,
+} from '../utils/notificationSnoozeLogic';
 
 // Lazy-loaded Route & On-Demand Modal Chunks (keeps initial First Paint lightweight)
 const AdminDashboardView = lazy(() =>
@@ -320,12 +343,30 @@ export function PortalPreview({
   const [onboardingIsFirstTime, setOnboardingIsFirstTime] = useState(false);
   const [onboardingTargetUid, setOnboardingTargetUid] = useState('');
   const [onboardingTargetName, setOnboardingTargetName] = useState('');
+  const [mandatoryPostSignupPermissions, setMandatoryPostSignupPermissions] =
+    useState<boolean>(false);
   const [sliderHidden, setSliderHidden] = useState(false);
   const [usagePeriod, setUsagePeriod] = useState<UsagePeriodFilter>('daily');
   const [appUsagePeriod, setAppUsagePeriod] = useState<AppUsagePeriod>('today');
   const [consumptionSubTab, setConsumptionSubTab] =
     useState<ConsumptionHubSubTab>('all');
   const [consumptionSubTabSignal, setConsumptionSubTabSignal] = useState(0);
+  const [highlightedAppPackage, setHighlightedAppPackage] = useState<string | null>(null);
+  const [pendingDeepLink, setPendingDeepLink] =
+    useState<NotificationDeepLinkPayload | null>(() => {
+      if (typeof window === 'undefined') return null;
+      const buffered = (
+        window as Window & {
+          __NITRO_PENDING_DEEP_LINK__?: NotificationDeepLinkPayload | null;
+        }
+      ).__NITRO_PENDING_DEEP_LINK__;
+      return buffered && typeof buffered === 'object' ? buffered : null;
+    });
+  const [pendingQuickLoginReason, setPendingQuickLoginReason] = useState<
+    'quota_exhausted' | 'time_expired' | null
+  >(null);
+  const [pendingPortalLoginRedirect, setPendingPortalLoginRedirect] =
+    useState(false);
   const [fallbackSessionStartMillis, setFallbackSessionStartMillis] = useState<number | null>(null);
   const [adminChatTarget, setAdminChatTarget] = useState<{
     uid: string;
@@ -407,7 +448,18 @@ export function PortalPreview({
       !isVerifiedSession ||
       isCloudAdmin ||
       !firebaseUser?.uid ||
-      onboardingGuideOpen
+      onboardingGuideOpen ||
+      mandatoryPostSignupPermissions
+    ) {
+      return;
+    }
+    if (
+      shouldEnforceMandatoryPostSignupPermissions({
+        uid: firebaseUser.uid,
+        isCloudAdmin,
+        hasNativeAndroidBridge: AndroidBridge.hasNativeInterface(),
+        status: AndroidBridge.getPermissionsStatus(),
+      })
     ) {
       return;
     }
@@ -424,32 +476,118 @@ export function PortalPreview({
     firebaseUser?.uid,
     userProfile?.fullName,
     onboardingGuideOpen,
+    mandatoryPostSignupPermissions,
     openOnboardingGuide,
   ]);
 
+  // Capture all incoming notification deep links immediately (even before Firebase Auth finishes restoring)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const win = window as Window & {
+      __NITRO_PENDING_DEEP_LINK__?: NotificationDeepLinkPayload | null;
+    };
+    if (win.__NITRO_PENDING_DEEP_LINK__) {
+      setPendingDeepLink(win.__NITRO_PENDING_DEEP_LINK__);
+    }
     const handleDeepLink = (event: Event) => {
-      const detail = (event as CustomEvent<{ route?: string }>).detail;
-      const route = (detail?.route || '').trim();
-      if (!isVerifiedSession) return;
-      if (route === 'app_data_usage' || route === 'app-usage') {
-        setConsumptionSubTab('apps');
-        setConsumptionSubTabSignal((n) => n + 1);
-        setActiveRoute('usage-analytics');
-      } else if (route === 'usage_analytics' || route === 'usage-analytics') {
-        setConsumptionSubTab('all');
-        setConsumptionSubTabSignal((n) => n + 1);
-        setActiveRoute('usage-analytics');
-      } else if (route === 'luck_games' || route === 'games') {
-        setActiveRoute('games');
-      } else if (route === 'support_chat' || route === 'chat') {
-        setActiveRoute('chat');
-      }
+      const detail = (
+        event as CustomEvent<NotificationDeepLinkPayload | undefined>
+      ).detail;
+      if (!detail || typeof detail !== 'object') return;
+      setPendingDeepLink({
+        route: detail.route ?? '',
+        packageName: detail.packageName ?? '',
+        alertType: detail.alertType ?? '',
+      });
     };
     window.addEventListener('nitro:deep-link', handleDeepLink);
     return () => window.removeEventListener('nitro:deep-link', handleDeepLink);
-  }, [isVerifiedSession]);
+  }, []);
+
+  // Consume queued notification deep links (disable_notifications_guide opens immediately)
+  useEffect(() => {
+    if (!pendingDeepLink) return;
+
+    if (isDisableNotificationsGuideDeepLink(pendingDeepLink)) {
+      if (typeof window !== 'undefined') {
+        const win = window as Window & {
+          __NITRO_PENDING_DEEP_LINK__?: NotificationDeepLinkPayload | null;
+        };
+        win.__NITRO_PENDING_DEEP_LINK__ = null;
+      }
+      setPendingDeepLink(null);
+      setForegroundPushNotice(null);
+      setDisableNotificationsGuideOpen(true);
+      return;
+    }
+
+    const target = resolveNotificationDeepLinkTarget(pendingDeepLink);
+    if (target?.openQuickLogin) {
+      if (typeof window !== 'undefined') {
+        const win = window as Window & {
+          __NITRO_PENDING_DEEP_LINK__?: NotificationDeepLinkPayload | null;
+        };
+        win.__NITRO_PENDING_DEEP_LINK__ = null;
+      }
+      setPendingDeepLink(null);
+      setForegroundPushNotice(null);
+      setShowPermissionsModal(false);
+      setPendingQuickLoginReason(target.quickLoginReason ?? 'quota_exhausted');
+      setActiveRoute('home');
+      return;
+    }
+
+    if (target?.openPortalLogin) {
+      if (typeof window !== 'undefined') {
+        const win = window as Window & {
+          __NITRO_PENDING_DEEP_LINK__?: NotificationDeepLinkPayload | null;
+        };
+        win.__NITRO_PENDING_DEEP_LINK__ = null;
+      }
+      setPendingDeepLink(null);
+      setForegroundPushNotice(null);
+      setSideDrawerOpen(false);
+      setQrModalOpen(false);
+      setShowPermissionsModal(false);
+      setPendingPortalLoginRedirect(true);
+      setActiveRoute('home');
+      return;
+    }
+
+    if (!isVerifiedSession || needsGoogleProfileCompletion) return;
+
+    if (typeof window !== 'undefined') {
+      const win = window as Window & {
+        __NITRO_PENDING_DEEP_LINK__?: NotificationDeepLinkPayload | null;
+      };
+      win.__NITRO_PENDING_DEEP_LINK__ = null;
+    }
+    setPendingDeepLink(null);
+    if (!target) return;
+
+    if (target.openDisableNotificationsGuide) {
+      setForegroundPushNotice(null);
+      setDisableNotificationsGuideOpen(true);
+      return;
+    }
+
+    const authorized = resolveAuthorizedPortalRoute(
+      target.portalRoute,
+      isCloudAdmin,
+      isVerifiedSession
+    );
+    if (authorized === 'usage-analytics') {
+      setConsumptionSubTab(target.consumptionSubTab ?? 'apps');
+      setConsumptionSubTabSignal((n) => n + 1);
+      setHighlightedAppPackage(target.highlightPackageName ?? null);
+    }
+    setActiveRoute(authorized);
+  }, [
+    pendingDeepLink,
+    isVerifiedSession,
+    isCloudAdmin,
+    needsGoogleProfileCompletion,
+  ]);
 
   const [sessionVoucherSnapshot, setSessionVoucherSnapshot] = useState('');
 
@@ -502,6 +640,12 @@ export function PortalPreview({
   });
 
   useCustomerWifiCapture({
+    authState,
+    uid: firebaseUser?.uid,
+    isCloudAdmin,
+  });
+
+  useCustomerAppUsageSync({
     authState,
     uid: firebaseUser?.uid,
     isCloudAdmin,
@@ -571,19 +715,29 @@ export function PortalPreview({
     setPopup,
     blockRemainingMs,
     isConnecting,
+    isQuickLoginConnecting,
+    quickLoginOpen,
+    openQuickLoginFromNotification,
+    handleCloseQuickLogin,
     isRefreshingTelemetry,
     alertSettings,
     hudToasts,
+    captivePortalState,
+    openPortalLoginScreen,
+    handleRecheckCaptivePortalValidation,
+    handleCancelCaptivePortalSession,
     sessionSpeedObj,
     realDailyMbSeries,
     cardValidation,
     showCardError,
     showCardSuccess,
     handleDismissHudToast,
+    handleClearAllHudToasts,
     handleHudToastAction,
     handleUpdateAlertSettings,
     handleCardChange,
     handleLoginSubmit,
+    handleQuickLoginSubmit,
     handleVoucherLogout,
     handleRemoveSavedCard,
     handleToggleSessionDataSaver,
@@ -616,6 +770,26 @@ export function PortalPreview({
   useEffect(() => {
     setSessionVoucherSnapshot(session.username || '');
   }, [session.username]);
+
+  useEffect(() => {
+    if (!pendingQuickLoginReason) return;
+    openQuickLoginFromNotification(pendingQuickLoginReason);
+    setPendingQuickLoginReason(null);
+    setActiveRoute('home');
+  }, [pendingQuickLoginReason, openQuickLoginFromNotification]);
+
+  useEffect(() => {
+    if (!pendingPortalLoginRedirect) return;
+    openPortalLoginScreen();
+    setPendingPortalLoginRedirect(false);
+  }, [pendingPortalLoginRedirect, openPortalLoginScreen]);
+
+  const activeQuickLoginSpeedLabel = useMemo(() => {
+    const found = config.speedOptions.find(
+      (opt) => opt.value === selectedSpeedValue
+    );
+    return found?.name || selectedSpeedValue || undefined;
+  }, [config.speedOptions, selectedSpeedValue]);
 
   const handleSilentAutoRefreshUsage = useCallback(() => {
     void handleRefreshUsageAnalytics({ silent: true });
@@ -736,6 +910,11 @@ export function PortalPreview({
   // foreground alert banner, and background/killed tap routing (safe no-op on Web).
   const [foregroundPushNotice, setForegroundPushNotice] =
     useState<ForegroundPushMessage | null>(null);
+  const [disableNotificationsGuideOpen, setDisableNotificationsGuideOpen] =
+    useState(false);
+  const [notificationSnoozeUntil, setNotificationSnoozeUntil] = useState<number>(() =>
+    AndroidBridge.getNotificationSnoozeUntilMillis()
+  );
   const [activeBroadcastTicker, setActiveBroadcastTicker] =
     useState<ActiveBroadcastBannerRecord | null>(null);
   const [dismissedBroadcastId, setDismissedBroadcastId] = useState<string>(() => {
@@ -751,6 +930,122 @@ export function PortalPreview({
       isNativeAndroid: AndroidBridge.isNativeAndroid(),
     })
   );
+
+  const handleSnoozeNotifications12h = useCallback(() => {
+    AndroidBridge.haptic('medium');
+    const untilMillis = AndroidBridge.snoozeNotificationsForHours(
+      NOTIFICATION_SNOOZE_HOURS
+    );
+    setNotificationSnoozeUntil(untilMillis);
+    setForegroundPushNotice(null);
+    handleClearAllHudToasts();
+    showBriefNotice(NOTIFICATION_SNOOZE_CONFIRMATION_AR);
+  }, [handleClearAllHudToasts, showBriefNotice]);
+
+  const handleResumeNotifications = useCallback(() => {
+    AndroidBridge.haptic('success');
+    AndroidBridge.clearNotificationSnooze();
+    setNotificationSnoozeUntil(0);
+    showBriefNotice('تم إعادة تفعيل إشعارات شبكة نيترو فوراً.');
+  }, [showBriefNotice]);
+
+  const handleOpenDisableNotificationsGuide = useCallback(() => {
+    AndroidBridge.haptic('light');
+    setForegroundPushNotice(null);
+    setDisableNotificationsGuideOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromBridge = () => {
+      setNotificationSnoozeUntil(AndroidBridge.getNotificationSnoozeUntilMillis());
+    };
+    const onSnoozeChanged = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ snoozeUntilMillis?: number } | undefined>
+      ).detail;
+      const explicit = normalizeSnoozeUntilMillis(detail?.snoozeUntilMillis);
+      if (detail && 'snoozeUntilMillis' in detail) {
+        setNotificationSnoozeUntil(explicit > Date.now() ? explicit : 0);
+        if (explicit > Date.now()) {
+          setForegroundPushNotice(null);
+          handleClearAllHudToasts();
+        }
+        return;
+      }
+      syncFromBridge();
+    };
+    window.addEventListener(NOTIFICATION_SNOOZE_EVENT_NAME, onSnoozeChanged);
+    window.addEventListener('focus', syncFromBridge);
+    window.addEventListener('nitro:app-resume', syncFromBridge);
+    return () => {
+      window.removeEventListener(NOTIFICATION_SNOOZE_EVENT_NAME, onSnoozeChanged);
+      window.removeEventListener('focus', syncFromBridge);
+      window.removeEventListener('nitro:app-resume', syncFromBridge);
+    };
+  }, [handleClearAllHudToasts]);
+
+  useEffect(() => {
+    if (!isNotificationsSnoozed(notificationSnoozeUntil)) return;
+    const remainingMs = Math.max(1000, notificationSnoozeUntil - Date.now() + 250);
+    // Cap timeout to 24h safe browser timer limit
+    const timer = setTimeout(() => {
+      setNotificationSnoozeUntil(AndroidBridge.getNotificationSnoozeUntilMillis());
+    }, Math.min(remainingMs, 86_400_000));
+    return () => clearTimeout(timer);
+  }, [notificationSnoozeUntil]);
+
+  const evaluateMandatoryPostSignupGate = useCallback(
+    (explicitUid?: string) => {
+      const targetUid = (explicitUid ?? firebaseUser?.uid ?? '').trim();
+      if (!targetUid || isCloudAdmin) {
+        setMandatoryPostSignupPermissions(false);
+        return false;
+      }
+      const permStatus = AndroidBridge.getPermissionsStatus();
+      const shouldEnforce = shouldEnforceMandatoryPostSignupPermissions({
+        uid: targetUid,
+        isCloudAdmin,
+        hasNativeAndroidBridge: AndroidBridge.hasNativeInterface(),
+        status: permStatus,
+      });
+      if (shouldEnforce) {
+        setMandatoryPostSignupPermissions(true);
+        setShowPermissionsModal(true);
+        return true;
+      }
+      if (
+        permStatus.supported &&
+        hasMandatoryPostSignupPermissionsGranted(permStatus)
+      ) {
+        markPostSignupPermissionsCompleted(targetUid);
+      }
+      setMandatoryPostSignupPermissions(false);
+      return false;
+    },
+    [firebaseUser?.uid, isCloudAdmin]
+  );
+
+  useEffect(() => {
+    evaluateMandatoryPostSignupGate();
+
+    const onRefresh = () => {
+      evaluateMandatoryPostSignupGate();
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        evaluateMandatoryPostSignupGate();
+      }
+    };
+    window.addEventListener('nitro:permissions-updated', onRefresh);
+    window.addEventListener('focus', onRefresh);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('nitro:permissions-updated', onRefresh);
+      window.removeEventListener('focus', onRefresh);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [evaluateMandatoryPostSignupGate]);
 
   useEffect(() => {
     void initializePushNotifications({
@@ -787,12 +1082,15 @@ export function PortalPreview({
   useEffect(() => {
     let dismissTimer: ReturnType<typeof setTimeout> | null = null;
     const unsubForeground = subscribeForegroundPushMessages((message) => {
+      if (AndroidBridge.isNotificationsSnoozed()) {
+        return;
+      }
       setForegroundPushNotice(message);
       AndroidBridge.haptic('medium');
       if (dismissTimer) clearTimeout(dismissTimer);
       dismissTimer = setTimeout(() => {
         setForegroundPushNotice((prev) => (prev?.id === message.id ? null : prev));
-      }, 8500);
+      }, 10500);
     });
 
     const unsubAction = subscribePushActionNavigation((destination) => {
@@ -801,6 +1099,18 @@ export function PortalPreview({
         if (destination.adminSection) {
           openAdminSectionAndClear(destination.adminSection);
         }
+        return;
+      }
+      if (destination.route === 'app-usage') {
+        setConsumptionSubTab('apps');
+        setConsumptionSubTabSignal((n) => n + 1);
+        setActiveRoute(
+          resolveAuthorizedPortalRoute(
+            'usage-analytics',
+            isCloudAdmin,
+            isVerifiedSession
+          )
+        );
         return;
       }
       const authorized = resolveAuthorizedPortalRoute(
@@ -1376,14 +1686,37 @@ export function PortalPreview({
       )}
 
       <HudToastStack
-        toasts={hudToasts}
+        toasts={isNotificationsSnoozed(notificationSnoozeUntil) ? [] : hudToasts}
         onDismiss={handleDismissHudToast}
         onActionClick={handleHudToastAction}
+        onSnooze12h={handleSnoozeNotifications12h}
+        onOpenDisableGuide={handleOpenDisableNotificationsGuide}
+        quickLoginOpen={quickLoginOpen}
+        activeSpeedLabel={activeQuickLoginSpeedLabel}
+        isQuickLoginConnecting={isQuickLoginConnecting}
+        onQuickLoginSubmit={handleQuickLoginSubmit}
+        onCloseQuickLogin={handleCloseQuickLogin}
+      />
+
+      <DisableNotificationsGuideModal
+        open={disableNotificationsGuideOpen}
+        onClose={() => setDisableNotificationsGuideOpen(false)}
+        onSnooze12h={handleSnoozeNotifications12h}
       />
 
       <FirstLaunchPermissionsModal
-        open={showPermissionsModal}
-        onClose={() => setShowPermissionsModal(false)}
+        open={showPermissionsModal || mandatoryPostSignupPermissions}
+        mandatoryPostSignup={mandatoryPostSignupPermissions}
+        onMandatoryCompleted={() => {
+          if (firebaseUser?.uid) {
+            markPostSignupPermissionsCompleted(firebaseUser.uid);
+          }
+          setMandatoryPostSignupPermissions(false);
+        }}
+        onClose={() => {
+          setShowPermissionsModal(false);
+          setMandatoryPostSignupPermissions(false);
+        }}
       />
 
       {isCloudAdmin && isVerifiedSession && activeScreenNotification && (
@@ -1396,56 +1729,98 @@ export function PortalPreview({
         </Suspense>
       )}
 
-      {foregroundPushNotice && (
+      {foregroundPushNotice && !isNotificationsSnoozed(notificationSnoozeUntil) && (
         <div
+          dir="rtl"
           role="alert"
           aria-live="assertive"
           data-testid="foreground-push-notification-banner"
-          className="fixed nitro-safe-fixed-top left-1/2 -translate-x-1/2 z-[75] max-w-md w-[calc(100%-24px)] rounded-2xl bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-sky-500/45 dark:border-[#00E5FF]/45 p-3.5 shadow-[0_18px_42px_-10px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-10px_rgba(0,0,0,0.92)] flex items-start justify-between gap-3"
+          className="fixed nitro-safe-fixed-top left-1/2 -translate-x-1/2 z-[75] max-w-md w-[calc(100%-24px)] rounded-[22px] bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-sky-500/45 dark:border-[#00E5FF]/45 p-4 shadow-[0_18px_42px_-10px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-10px_rgba(0,0,0,0.92)] space-y-3"
         >
-          <button
-            type="button"
-            onClick={() => {
-              const dest = resolvePushActionDestination(
-                foregroundPushNotice.data,
-                isCloudAdmin
-              );
-              setForegroundPushNotice(null);
-              if (dest.route === 'admin' && isCloudAdmin) {
-                setActiveRoute('admin');
-                if (dest.adminSection) {
-                  openAdminSectionAndClear(dest.adminSection);
+          <div className="flex items-start justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const dest = resolvePushActionDestination(
+                  foregroundPushNotice.data,
+                  isCloudAdmin
+                );
+                setForegroundPushNotice(null);
+                if (dest.route === 'admin' && isCloudAdmin) {
+                  setActiveRoute('admin');
+                  if (dest.adminSection) {
+                    openAdminSectionAndClear(dest.adminSection);
+                  }
+                  return;
                 }
-                return;
-              }
-              setActiveRoute(
-                resolveAuthorizedPortalRoute(dest.route, isCloudAdmin, isVerifiedSession)
-              );
-            }}
-            className="flex items-start gap-2.5 text-right min-w-0 flex-1 cursor-pointer"
-          >
-            <span className="w-9 h-9 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
-              <BellRing className="w-4 h-4" />
-            </span>
-            <span className="min-w-0 space-y-0.5">
-              <span className="block text-xs font-black text-slate-900 dark:text-white leading-snug">
-                {foregroundPushNotice.title}
+                if (dest.route === 'app-usage') {
+                  setConsumptionSubTab('apps');
+                  setConsumptionSubTabSignal((n) => n + 1);
+                  setActiveRoute(
+                    resolveAuthorizedPortalRoute(
+                      'usage-analytics',
+                      isCloudAdmin,
+                      isVerifiedSession
+                    )
+                  );
+                  return;
+                }
+                setActiveRoute(
+                  resolveAuthorizedPortalRoute(dest.route, isCloudAdmin, isVerifiedSession)
+                );
+              }}
+              className="flex items-start gap-3 text-right min-w-0 flex-1 cursor-pointer"
+            >
+              <span className="w-10 h-10 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+                <BellRing className="w-5 h-5" />
               </span>
-              {foregroundPushNotice.body && (
-                <span className="block text-[11px] text-slate-600 dark:text-[#CBD5E1] leading-snug line-clamp-2">
-                  {foregroundPushNotice.body}
+              <span className="min-w-0 space-y-0.5">
+                <span
+                  data-testid="foreground-push-brand-header"
+                  className="block text-base sm:text-[17px] font-black text-slate-900 dark:text-white leading-tight tracking-tight"
+                >
+                  {NITRO_NOTIFICATION_BRAND_TITLE_AR}
                 </span>
-              )}
-            </span>
-          </button>
-          <button
-            type="button"
-            aria-label="إغلاق الإشعار"
-            onClick={() => setForegroundPushNotice(null)}
-            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-500 dark:text-slate-300 inline-flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+                <span className="block text-xs sm:text-[13px] font-black text-slate-800 dark:text-slate-100 leading-snug">
+                  {foregroundPushNotice.title}
+                </span>
+                {foregroundPushNotice.body && (
+                  <span className="block text-[11px] text-slate-600 dark:text-[#CBD5E1] leading-relaxed line-clamp-3">
+                    {foregroundPushNotice.body}
+                  </span>
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="إغلاق الإشعار"
+              onClick={() => setForegroundPushNotice(null)}
+              className="min-w-[38px] min-h-[38px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-500 dark:text-slate-300 inline-flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="pt-2.5 border-t border-slate-900/10 dark:border-white/[0.10] grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="foreground-push-disable-btn"
+              onClick={handleOpenDisableNotificationsGuide}
+              className="min-h-[40px] px-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/18 dark:bg-rose-500/14 dark:hover:bg-rose-500/24 border border-rose-500/30 dark:border-rose-400/35 text-rose-700 dark:text-rose-200 text-[11px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <BellOff className="w-3.5 h-3.5 shrink-0" />
+              <span>{NOTIFICATION_ACTION_DISABLE_LABEL_AR}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="foreground-push-snooze-btn"
+              onClick={handleSnoozeNotifications12h}
+              className="min-h-[40px] px-2.5 rounded-xl bg-slate-900/5 hover:bg-slate-900/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-slate-900/12 dark:border-white/[0.12] text-slate-700 dark:text-[#E2E8F0] text-[11px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <MoonStar className="w-3.5 h-3.5 shrink-0" />
+              <span>{NOTIFICATION_ACTION_SNOOZE_LABEL_AR}</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -1476,15 +1851,13 @@ export function PortalPreview({
           isOpen={sideDrawerOpen}
           onOpen={() => setSideDrawerOpen(true)}
           showDrawerTrigger={isVerifiedSession}
-          showProfileButton={isVerifiedSession}
+          showProfileButton={true}
           isProfileActive={activeRoute === 'profile'}
           onOpenProfile={() => {
             setActiveRoute('profile');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           profileAvatarData={userProfile?.avatarData}
-          themeMode={themeMode}
-          onToggleThemeMode={onToggleThemeMode}
           unreadAdminCount={
             isCloudAdmin ? getTotalUnreadSupportCount(adminThreads) : 0
           }
@@ -1495,18 +1868,15 @@ export function PortalPreview({
             adminDisplayName: SUPER_ADMIN_DISPLAY_NAME,
           })}
           customerName={
-            isVerifiedSession && !isCloudAdmin
-              ? userProfile?.fullName || ''
+            isVerifiedSession
+              ? userProfile?.fullName || (isCloudAdmin ? SUPER_ADMIN_DISPLAY_NAME : '')
               : ''
           }
           isAdmin={isCloudAdmin}
+          isVerifiedSession={isVerifiedSession}
+          adminDisplayName={SUPER_ADMIN_DISPLAY_NAME}
           isVoucherLoggedIn={session.loggedIn}
           onVoucherLogout={handleVoucherLogout}
-          subtitleAr={
-            isCloudAdmin
-              ? `شبكة نيترو • الإدارة ${SUPER_ADMIN_DISPLAY_NAME}`
-              : 'شبكة نيترو • خدمة المشترك'
-          }
           onStatusPillClick={() => {
             setActiveRoute('home');
             if (session.loggedIn) {
@@ -1552,6 +1922,41 @@ export function PortalPreview({
                 transition={{ type: 'spring', stiffness: 360, damping: 30 }}
                 className="space-y-3"
               >
+                {captivePortalState.captivePortalActive && (
+                  <div
+                    role="status"
+                    data-testid="captive-portal-login-banner"
+                    className="rounded-2xl hud-glass-panel border border-sky-500/35 dark:border-[#00E5FF]/35 px-4 py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/30 dark:border-[#00E5FF]/30 flex items-center justify-center text-sky-600 dark:text-[#00E5FF] shrink-0">
+                        <Wifi className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          بوابة نيترو تنتظر تسجيل الدخول
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                          {captivePortalState.ssid
+                            ? `الشبكة: ${captivePortalState.ssid}`
+                            : captivePortalState.gatewayIp
+                            ? `البوابة: ${captivePortalState.gatewayIp}`
+                            : 'أدخل رقم الكرت لإتمام المصادقة وفتح الإنترنت'}
+                        </div>
+                      </div>
+                    </div>
+                    {captivePortalState.hasSystemToken && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelCaptivePortalSession(false)}
+                        className="min-h-[36px] px-3 rounded-xl bg-slate-900/5 hover:bg-slate-900/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer transition-colors"
+                      >
+                        إخفاء
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <form
                   onSubmit={handleLoginSubmit}
                   noValidate
@@ -1638,25 +2043,55 @@ export function PortalPreview({
             )}
 
             {screen === 'status' && session.loggedIn && (
-              <LiveSessionTelemetry
-                session={session}
-                sessionSpeedOption={sessionSpeedObj}
-                dailyMbSeries={isVerifiedSession ? realDailyMbSeries : undefined}
-                showDailyUsage={isVerifiedSession}
-                onToggleSessionDataSaver={handleToggleSessionDataSaver}
-                onOpenUsageAnalytics={
-                  isVerifiedSession
-                    ? () => {
-                        setConsumptionSubTab('all');
-                        setConsumptionSubTabSignal((n) => n + 1);
-                        setActiveRoute('usage-analytics');
-                      }
-                    : undefined
-                }
-                onVoucherLogout={handleVoucherLogout}
-                onRefreshTelemetry={() => void handleRefreshUsageAnalytics()}
-                isRefreshing={isRefreshingTelemetry}
-              />
+              <div className="space-y-3">
+                {captivePortalState.wifiConnected &&
+                  !captivePortalState.validatedByOs &&
+                  (captivePortalState.lastValidationFailedReason === 'CAPTIVE_STILL_ACTIVE' ||
+                    captivePortalState.lastValidationFailedReason === 'NO_WIFI') && (
+                    <div
+                      role="status"
+                      data-testid="captive-portal-retry-banner"
+                      className="rounded-2xl hud-glass-panel border border-amber-500/40 dark:border-amber-400/40 px-4 py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                          تم الدخول بالكرت ولم يكتمل تأكيد النظام بعد
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                          اضغط لإعادة فحص البوابة وإبلاغ أندرويد بفتح الاتصال.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRecheckCaptivePortalValidation}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-[11px] font-black inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>إعادة تأكيد اتصال النظام</span>
+                      </button>
+                    </div>
+                  )}
+
+                <LiveSessionTelemetry
+                  session={session}
+                  sessionSpeedOption={sessionSpeedObj}
+                  dailyMbSeries={isVerifiedSession ? realDailyMbSeries : undefined}
+                  showDailyUsage={isVerifiedSession}
+                  onToggleSessionDataSaver={handleToggleSessionDataSaver}
+                  onOpenUsageAnalytics={
+                    isVerifiedSession
+                      ? () => {
+                          setConsumptionSubTab('all');
+                          setConsumptionSubTabSignal((n) => n + 1);
+                          setActiveRoute('usage-analytics');
+                        }
+                      : undefined
+                  }
+                  onVoucherLogout={handleVoucherLogout}
+                  onRefreshTelemetry={() => void handleRefreshUsageAnalytics()}
+                  isRefreshing={isRefreshingTelemetry}
+                />
+              </div>
             )}
 
             {screen === 'block' && (
@@ -1745,6 +2180,7 @@ export function PortalPreview({
                     activeRoute === 'app-usage' ? 'apps' : consumptionSubTab
                   }
                   subTabSignal={consumptionSubTabSignal}
+                  highlightedPackageName={highlightedAppPackage}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -1830,8 +2266,15 @@ export function PortalPreview({
             >
               <SubscriberSettingsView
                 alertSettings={alertSettings}
+                session={session}
                 onUpdateAlertSettings={handleUpdateAlertSettings}
                 onOpenPermissionsModal={() => setShowPermissionsModal(true)}
+                themeMode={themeMode}
+                onToggleThemeMode={onToggleThemeMode}
+                notificationSnoozeUntil={notificationSnoozeUntil}
+                onSnoozeNotifications12h={handleSnoozeNotifications12h}
+                onResumeNotifications={handleResumeNotifications}
+                onOpenDisableNotificationsGuide={handleOpenDisableNotificationsGuide}
               />
             </Suspense>
           </ErrorBoundary>
@@ -1853,12 +2296,16 @@ export function PortalPreview({
                 onRegister={async (params) => {
                   const res = await registerUserAccount(params);
                   if (res.ok) {
+                    markPostSignupPermissionsPending(res.uid);
+                    const gateOpened = evaluateMandatoryPostSignupGate(res.uid);
                     markAccountOnboardingPending(res.uid);
-                    openOnboardingGuide({
-                      firstTime: true,
-                      uid: res.uid,
-                      userName: params.fullName.trim(),
-                    });
+                    if (!gateOpened) {
+                      openOnboardingGuide({
+                        firstTime: true,
+                        uid: res.uid,
+                        userName: params.fullName.trim(),
+                      });
+                    }
                   }
                   return res;
                 }}
@@ -1868,13 +2315,17 @@ export function PortalPreview({
                   const res = await completeGoogleUserProfile(params);
                   if (!res.ok) return { ok: false as const, error: res.error };
                   setUserProfile(res.profile);
+                  markPostSignupPermissionsPending(res.profile.uid);
+                  const gateOpened = evaluateMandatoryPostSignupGate(res.profile.uid);
                   if (!hasSeenAccountOnboarding(res.profile.uid)) {
                     markAccountOnboardingPending(res.profile.uid);
-                    openOnboardingGuide({
-                      firstTime: true,
-                      uid: res.profile.uid,
-                      userName: res.profile.fullName,
-                    });
+                    if (!gateOpened) {
+                      openOnboardingGuide({
+                        firstTime: true,
+                        uid: res.profile.uid,
+                        userName: res.profile.fullName,
+                      });
+                    }
                   }
                   return { ok: true as const };
                 }}
@@ -2341,6 +2792,8 @@ export function PortalPreview({
           }}
           adminEmail={firebaseUser?.email ?? userProfile?.email ?? ''}
           isAdmin={isCloudAdmin}
+          themeMode={themeMode}
+          onToggleThemeMode={onToggleThemeMode}
         />
       )}
 

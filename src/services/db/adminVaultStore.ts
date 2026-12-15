@@ -872,6 +872,11 @@ const STORE_LABELS: Array<{
     cleanupEligible: false,
   },
   {
+    name: 'admin_customer_app_usage',
+    labelAr: 'تقارير استهلاك تطبيقات العملاء (محلية)',
+    cleanupEligible: true,
+  },
+  {
     name: 'used_vouchers',
     labelAr: 'سجلات الكروت المستخدمة',
     cleanupEligible: true,
@@ -1429,6 +1434,7 @@ export async function executeMasterDatabaseReset(): Promise<{
     'admin_customers',
     'admin_tombstones',
     'customer_wifi_devices',
+    'admin_customer_app_usage',
     'prize_vouchers_encrypted',
     'wheel_winners',
     'weekly_top_consumers',

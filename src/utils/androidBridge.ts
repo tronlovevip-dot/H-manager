@@ -19,6 +19,17 @@ import {
   resolveNotificationChannelDiagnostics,
   type NotificationChannelDiagnostics,
 } from './sessionAlertsLogic';
+import {
+  clearWebNotificationSnooze,
+  computeNotificationSnoozeUntil,
+  isNotificationsSnoozed,
+  NITRO_NOTIFICATION_BRAND_TITLE_AR,
+  NOTIFICATION_SNOOZE_EVENT_NAME,
+  NOTIFICATION_SNOOZE_HOURS,
+  normalizeSnoozeUntilMillis,
+  readWebNotificationSnoozeUntil,
+  writeWebNotificationSnoozeUntil,
+} from './notificationSnoozeLogic';
 
 export type HapticStyle = 'light' | 'medium' | 'heavy' | 'success' | 'error';
 
@@ -35,6 +46,10 @@ export interface NativeAndroidBridge {
   getConnectedWifiInfoJson?: () => string;
   requestWifiLocationPermission?: () => boolean;
   closeCaptivePortal?: () => void;
+  getCaptivePortalStateJson?: () => string;
+  recheckCaptivePortal?: () => boolean;
+  cancelCaptivePortalSession?: (ignoreNetwork: boolean) => boolean;
+  readClipboardText?: () => string;
   openExternalUrl?: (url: string) => void;
   openQrScanner?: () => void;
   getAppIntelligenceJson?: (
@@ -60,6 +75,9 @@ export interface NativeAndroidBridge {
   openAppSystemSettings?: () => boolean;
   getFcmToken?: () => string;
   requestFcmTokenRefresh?: () => boolean;
+  getNotificationSnoozeUntilMillis?: () => number;
+  snoozeNotificationsForHours?: (hours: number) => number;
+  clearNotificationSnooze?: () => boolean;
   showBroadcastNotification?: (
     broadcastId: string,
     title: string,
@@ -89,6 +107,19 @@ export interface NativePermissionsStatus {
   cameraGranted: boolean;
   allCriticalGranted: boolean;
   allGranted: boolean;
+}
+
+export interface CaptivePortalStateSnapshot {
+  supported: boolean;
+  wifiConnected: boolean;
+  captivePortalActive: boolean;
+  launchedFromSystemPortal: boolean;
+  hasSystemToken: boolean;
+  validatedByOs: boolean;
+  gatewayIp: string | null;
+  ssid: string | null;
+  lastValidationFailedReason: string | null;
+  timestampMillis: number;
 }
 
 export interface NativeMikrotikResponse {
@@ -658,12 +689,93 @@ export const AndroidBridge = {
     }
   },
 
+  getNotificationSnoozeUntilMillis(): number {
+    if (typeof window === 'undefined') return 0;
+    const now = Date.now();
+    let nativeUntil = 0;
+    if (typeof window.AndroidBridge?.getNotificationSnoozeUntilMillis === 'function') {
+      try {
+        nativeUntil = normalizeSnoozeUntilMillis(
+          window.AndroidBridge.getNotificationSnoozeUntilMillis()
+        );
+      } catch {
+        nativeUntil = 0;
+      }
+    }
+    const webUntil = readWebNotificationSnoozeUntil();
+    const resolved = Math.max(nativeUntil, webUntil);
+    if (resolved <= now) {
+      if (webUntil > 0) clearWebNotificationSnooze();
+      return 0;
+    }
+    if (nativeUntil > webUntil) {
+      writeWebNotificationSnoozeUntil(nativeUntil);
+    }
+    return resolved;
+  },
+
+  isNotificationsSnoozed(): boolean {
+    return isNotificationsSnoozed(this.getNotificationSnoozeUntilMillis());
+  },
+
+  snoozeNotificationsForHours(hours: number = NOTIFICATION_SNOOZE_HOURS): number {
+    const safeHours = Number.isFinite(hours) && hours > 0 ? Math.round(hours) : NOTIFICATION_SNOOZE_HOURS;
+    let untilMillis = computeNotificationSnoozeUntil(Date.now(), safeHours);
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.AndroidBridge?.snoozeNotificationsForHours === 'function'
+    ) {
+      try {
+        const nativeUntil = normalizeSnoozeUntilMillis(
+          window.AndroidBridge.snoozeNotificationsForHours(safeHours)
+        );
+        if (nativeUntil > Date.now()) {
+          untilMillis = nativeUntil;
+        }
+      } catch {
+        // Fallback to web persistence
+      }
+    }
+    writeWebNotificationSnoozeUntil(untilMillis);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(NOTIFICATION_SNOOZE_EVENT_NAME, {
+          detail: { snoozeUntilMillis: untilMillis },
+        })
+      );
+    }
+    return untilMillis;
+  },
+
+  clearNotificationSnooze(): boolean {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.AndroidBridge?.clearNotificationSnooze === 'function'
+    ) {
+      try {
+        window.AndroidBridge.clearNotificationSnooze();
+      } catch {
+        // Ignore native clear error
+      }
+    }
+    clearWebNotificationSnooze();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(NOTIFICATION_SNOOZE_EVENT_NAME, {
+          detail: { snoozeUntilMillis: 0 },
+        })
+      );
+    }
+    return true;
+  },
+
   showBroadcastNotification(
     broadcastId: string,
     title: string,
     body: string,
     targetRoute: string = 'home'
   ): boolean {
+    if (this.isNotificationsSnoozed()) return false;
     if (typeof window === 'undefined' || !window.AndroidBridge?.showBroadcastNotification) {
       return false;
     }
@@ -753,6 +865,7 @@ export const AndroidBridge = {
     soundEnabled = true
   ): Promise<boolean> {
     if (typeof window === 'undefined') return false;
+    if (this.isNotificationsSnoozed()) return false;
     const payload = buildSessionSystemNotificationPayload(toast);
 
     if (window.AndroidBridge?.showSessionAlertNotification) {
@@ -775,28 +888,56 @@ export const AndroidBridge = {
       typeof window.Notification === 'function' &&
       window.Notification.permission === 'granted'
     ) {
+      const formattedBody =
+        payload.title && payload.title !== NITRO_NOTIFICATION_BRAND_TITLE_AR
+          ? `${payload.title}\n${payload.body}`
+          : payload.body;
       const options: NotificationOptions = {
-        body: payload.body,
+        body: formattedBody,
         tag: payload.tag,
         requireInteraction: payload.requireInteraction,
         silent: !soundEnabled,
         icon: './assets/aistudio/Picsart_26-12-13_08-52-25-789_8c3758ef.png',
+        data: {
+          route: payload.targetRoute,
+          alertType: payload.alertType,
+        },
       };
       try {
-        if (
-          typeof navigator !== 'undefined' &&
-          'serviceWorker' in navigator &&
-          navigator.serviceWorker.controller
-        ) {
-          const reg = await navigator.serviceWorker.ready;
-          if (reg && typeof reg.showNotification === 'function') {
-            await reg.showNotification(payload.title, options);
-            return true;
+        const notif = new window.Notification(NITRO_NOTIFICATION_BRAND_TITLE_AR, options);
+        notif.onclick = () => {
+          try {
+            window.focus();
+            window.dispatchEvent(
+              new CustomEvent('nitro:deep-link', {
+                detail: {
+                  route: payload.targetRoute,
+                  alertType: payload.alertType,
+                },
+              })
+            );
+            notif.close();
+          } catch {
+            // Ignore notification click error
           }
-        }
-        new window.Notification(payload.title, options);
+        };
         return true;
       } catch {
+        try {
+          if (
+            typeof navigator !== 'undefined' &&
+            'serviceWorker' in navigator &&
+            navigator.serviceWorker.controller
+          ) {
+            const reg = await navigator.serviceWorker.ready;
+            if (reg && typeof reg.showNotification === 'function') {
+              await reg.showNotification(NITRO_NOTIFICATION_BRAND_TITLE_AR, options);
+              return true;
+            }
+          }
+        } catch {
+          return false;
+        }
         return false;
       }
     }
@@ -936,6 +1077,114 @@ export const AndroidBridge = {
       return false;
     }
     return false;
+  },
+
+  getCaptivePortalState(): CaptivePortalStateSnapshot {
+    const fallback: CaptivePortalStateSnapshot = {
+      supported: false,
+      wifiConnected: false,
+      captivePortalActive: false,
+      launchedFromSystemPortal: false,
+      hasSystemToken: false,
+      validatedByOs: false,
+      gatewayIp: null,
+      ssid: null,
+      lastValidationFailedReason: null,
+      timestampMillis: Date.now(),
+    };
+    if (typeof window === 'undefined' || !window.AndroidBridge?.getCaptivePortalStateJson) {
+      return fallback;
+    }
+    try {
+      const raw = window.AndroidBridge.getCaptivePortalStateJson();
+      if (!raw) return { ...fallback, supported: true };
+      const parsed = JSON.parse(raw) as Partial<CaptivePortalStateSnapshot>;
+      return {
+        supported: Boolean(parsed.supported ?? true),
+        wifiConnected: Boolean(parsed.wifiConnected),
+        captivePortalActive: Boolean(parsed.captivePortalActive),
+        launchedFromSystemPortal: Boolean(parsed.launchedFromSystemPortal),
+        hasSystemToken: Boolean(parsed.hasSystemToken),
+        validatedByOs: Boolean(parsed.validatedByOs),
+        gatewayIp:
+          typeof parsed.gatewayIp === 'string' && parsed.gatewayIp.trim()
+            ? parsed.gatewayIp
+            : null,
+        ssid:
+          typeof parsed.ssid === 'string' && parsed.ssid.trim()
+            ? parsed.ssid
+            : null,
+        lastValidationFailedReason:
+          typeof parsed.lastValidationFailedReason === 'string' &&
+          parsed.lastValidationFailedReason.trim()
+            ? parsed.lastValidationFailedReason
+            : null,
+        timestampMillis:
+          typeof parsed.timestampMillis === 'number' &&
+          Number.isFinite(parsed.timestampMillis)
+            ? parsed.timestampMillis
+            : Date.now(),
+      };
+    } catch {
+      return { ...fallback, supported: true };
+    }
+  },
+
+  recheckCaptivePortal(): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.recheckCaptivePortal) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.recheckCaptivePortal());
+    } catch {
+      return false;
+    }
+  },
+
+  cancelCaptivePortalSession(ignoreNetwork = false): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.cancelCaptivePortalSession
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(
+        window.AndroidBridge.cancelCaptivePortalSession(ignoreNetwork)
+      );
+    } catch {
+      return false;
+    }
+  },
+
+  async readClipboardText(): Promise<{
+    text: string;
+    status: 'ok' | 'empty' | 'denied';
+  }> {
+    if (typeof window === 'undefined') {
+      return { text: '', status: 'denied' };
+    }
+    if (typeof window.AndroidBridge?.readClipboardText === 'function') {
+      try {
+        const nativeText = String(window.AndroidBridge.readClipboardText() ?? '').trim();
+        return { text: nativeText, status: nativeText ? 'ok' : 'empty' };
+      } catch {
+        return { text: '', status: 'denied' };
+      }
+    }
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.readText === 'function'
+      ) {
+        const webText = (await navigator.clipboard.readText()).trim();
+        return { text: webText, status: webText ? 'ok' : 'empty' };
+      }
+    } catch {
+      return { text: '', status: 'denied' };
+    }
+    return { text: '', status: 'denied' };
   },
 
   openExternalUrl(url: string): void {

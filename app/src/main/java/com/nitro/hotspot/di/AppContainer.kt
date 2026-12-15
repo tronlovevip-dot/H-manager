@@ -18,11 +18,13 @@ import com.nitro.hotspot.data.repository.SpeedTestRepository
 import com.nitro.hotspot.data.repository.SupportChatRepository
 import com.nitro.hotspot.data.repository.UsageSessionRepository
 import com.nitro.hotspot.data.repository.VoucherVaultRepository
+import com.nitro.hotspot.network.NitroCaptivePortalManager
 
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val database: NitroDatabase = NitroDatabase.getInstance(appContext)
     val networkMonitorRepository: NetworkMonitorRepository = NetworkMonitorRepository(appContext)
+    val captivePortalManager: NitroCaptivePortalManager = NitroCaptivePortalManager(appContext)
 
     val authRepository: AuthRepository = AuthRepository(
         appContext,

@@ -1,3 +1,4 @@
+import type { PortalSubRoute } from '../types/nitroFeatures';
 import type { HudToastItem } from './hudThemeLogic';
 
 export type OsNotificationDeliveryMode =
@@ -27,6 +28,23 @@ export interface SessionSystemNotificationPayload {
   severity: 'warning' | 'critical' | 'info' | 'success';
   tag: string;
   requireInteraction: boolean;
+  targetRoute: 'app-usage' | 'usage-analytics' | 'quick-login' | 'home';
+}
+
+export interface NotificationDeepLinkPayload {
+  route?: string | null;
+  packageName?: string | null;
+  alertType?: string | null;
+}
+
+export interface ResolvedNotificationDeepLinkTarget {
+  portalRoute: PortalSubRoute;
+  consumptionSubTab?: 'all' | 'apps' | 'cards';
+  highlightPackageName?: string;
+  openDisableNotificationsGuide?: boolean;
+  openQuickLogin?: boolean;
+  openPortalLogin?: boolean;
+  quickLoginReason?: 'quota_exhausted' | 'time_expired';
 }
 
 export function mapToastCategoryToAlertType(
@@ -50,6 +68,14 @@ export function buildSessionSystemNotificationPayload(
   toast: HudToastItem
 ): SessionSystemNotificationPayload {
   const alertType = mapToastCategoryToAlertType(toast.category);
+  const targetRoute: SessionSystemNotificationPayload['targetRoute'] =
+    alertType === 'quota_exhausted' || alertType === 'time_expired'
+      ? 'quick-login'
+      : alertType === 'quota_low'
+      ? 'app-usage'
+      : alertType === 'time_expiring'
+      ? 'usage-analytics'
+      : 'home';
   return {
     alertType,
     title: toast.titleAr,
@@ -57,7 +83,114 @@ export function buildSessionSystemNotificationPayload(
     severity: toast.severity,
     tag: `nitro-alert-${alertType}`,
     requireInteraction: toast.severity === 'critical',
+    targetRoute,
   };
+}
+
+export function resolveNotificationDeepLinkTarget(
+  payload: NotificationDeepLinkPayload | null | undefined
+): ResolvedNotificationDeepLinkTarget | null {
+  if (!payload) return null;
+  const rawRoute = (payload.route ?? '').trim().toLowerCase();
+  const rawAlertType = (payload.alertType ?? '').trim().toLowerCase();
+  const rawPkg = (payload.packageName ?? '').trim();
+  const cleanPkg =
+    rawPkg.length > 0 && !rawPkg.startsWith('__nitro_') ? rawPkg : undefined;
+
+  if (
+    rawRoute === 'disable_notifications_guide' ||
+    rawRoute === 'disable-notifications-guide' ||
+    rawRoute === 'disable_notifications' ||
+    rawAlertType === 'disable_notifications_guide'
+  ) {
+    return {
+      portalRoute: 'settings',
+      openDisableNotificationsGuide: true,
+    };
+  }
+
+  if (
+    rawRoute === 'portal_login' ||
+    rawRoute === 'portal-login' ||
+    rawRoute === 'captive_portal' ||
+    rawRoute === 'captive-portal' ||
+    rawAlertType === 'captive_portal'
+  ) {
+    return {
+      portalRoute: 'home',
+      openPortalLogin: true,
+    };
+  }
+
+  if (
+    rawRoute === 'quick_login' ||
+    rawRoute === 'quick-login' ||
+    rawRoute === 'card_expired' ||
+    rawAlertType === 'quota_exhausted' ||
+    rawAlertType === 'time_expired' ||
+    rawPkg === '__nitro_quota_exhausted__' ||
+    rawPkg === '__nitro_time_expired__'
+  ) {
+    return {
+      portalRoute: 'home',
+      openQuickLogin: true,
+      quickLoginReason:
+        rawAlertType === 'time_expired' || rawPkg === '__nitro_time_expired__'
+          ? 'time_expired'
+          : 'quota_exhausted',
+    };
+  }
+
+  if (
+    rawRoute === 'app_data_usage' ||
+    rawRoute === 'app-usage' ||
+    rawRoute === 'app_usage' ||
+    rawRoute === 'apps' ||
+    rawRoute === 'high_app_usage' ||
+    rawAlertType === 'app_usage' ||
+    rawAlertType === 'high_usage' ||
+    rawAlertType === 'quota_low' ||
+    Boolean(cleanPkg)
+  ) {
+    return {
+      portalRoute: 'usage-analytics',
+      consumptionSubTab: 'apps',
+      highlightPackageName: cleanPkg,
+    };
+  }
+
+  if (
+    rawRoute === 'usage_analytics' ||
+    rawRoute === 'usage-analytics' ||
+    rawRoute === 'consumption' ||
+    rawAlertType === 'time_expiring'
+  ) {
+    return {
+      portalRoute: 'usage-analytics',
+      consumptionSubTab: 'all',
+    };
+  }
+
+  if (rawRoute === 'luck_games' || rawRoute === 'games') {
+    return { portalRoute: 'games' };
+  }
+  if (rawRoute === 'support_chat' || rawRoute === 'chat') {
+    return { portalRoute: 'chat' };
+  }
+  if (rawRoute === 'settings') {
+    return { portalRoute: 'settings' };
+  }
+  if (rawRoute === 'more') {
+    return { portalRoute: 'more' };
+  }
+  if (rawRoute === 'profile') {
+    return { portalRoute: 'profile' };
+  }
+  if (rawRoute === 'home') {
+    return { portalRoute: 'home' };
+  }
+
+  return null;
 }
 
 export function resolveNotificationChannelDiagnostics(params: {

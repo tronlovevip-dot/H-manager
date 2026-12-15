@@ -15,7 +15,6 @@ import {
   Loader2,
   Sparkles,
   X,
-  Zap,
 } from 'lucide-react';
 import type {
   NitroScratchCardPublicView,
@@ -28,6 +27,7 @@ import {
   type NitroEffectsPerformanceProfile,
 } from '../../utils/nitroScratchCanvasLogic';
 import type { NitroScratchSoundEngine } from '../../utils/nitroScratchAudio';
+import { NitroCardsBrandLogo } from './NitroCardsBrandLogo';
 
 export interface NitroScratchRevealCallbackResult {
   ok: boolean;
@@ -582,13 +582,7 @@ export function NitroScratchModal({
               )}
 
               <div className="relative z-10 flex items-center justify-between">
-                <span
-                  dir="ltr"
-                  className="inline-flex items-center gap-1.5 text-sm font-black tracking-[0.2em] text-cyan-100 drop-shadow-[0_0_10px_rgba(34,211,238,0.7)]"
-                >
-                  <Zap className="w-4 h-4 text-cyan-300" />
-                  NITRO
-                </span>
+                <NitroCardsBrandLogo size="modal" />
                 <span className="text-xs font-mono font-bold text-violet-200/90 tabular-nums">
                   #{slotNumber}
                 </span>
@@ -621,12 +615,7 @@ export function NitroScratchModal({
               {/* Result Card Header */}
               <div className="relative z-10 flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span
-                    dir="ltr"
-                    className="text-sm font-black tracking-[0.2em] text-cyan-100 drop-shadow-[0_0_10px_rgba(34,211,238,0.65)]"
-                  >
-                    NITRO
-                  </span>
+                  <NitroCardsBrandLogo size="modal" />
                   <span className="text-[11px] font-bold text-white/75">
                     · بطائق نيترو
                   </span>

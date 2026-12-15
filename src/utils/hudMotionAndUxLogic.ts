@@ -90,6 +90,7 @@ export function mapVoucherKeyEventToAction(params: {
   altKey?: boolean;
   targetTagName?: string;
   targetInputId?: string;
+  allowLetters?: boolean;
 }): VoucherKeyboardAction {
   if (params.ctrlKey || params.metaKey || params.altKey) {
     return { type: 'ignore' };
@@ -105,6 +106,9 @@ export function mapVoucherKeyEventToAction(params: {
 
   const key = params.key;
   if (/^[0-9]$/.test(key)) {
+    return { type: 'digit', digit: key };
+  }
+  if (params.allowLetters && /^[A-Za-z]$/.test(key)) {
     return { type: 'digit', digit: key };
   }
   if (key in ARABIC_INDIC_MAP) {

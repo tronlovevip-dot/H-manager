@@ -1,6 +1,7 @@
 package com.nitro.hotspot.alerts
 
 import com.nitro.hotspot.data.model.SmartAlertSeverity
+import com.nitro.hotspot.utils.HotspotLogic
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -9,6 +10,7 @@ data class SmartAlertConfig(
     val thresholdMb: Double = 250.0,
     val windowMinutes: Int = 15,
     val sensitivity: String = "medium",
+    val quotaAlertEnabled: Boolean = true,
     val quotaWarningPercent: Int = 20,
     val timeAlertEnabled: Boolean = true,
     val timeWarningMinutes: Int = 15,
@@ -122,25 +124,44 @@ object SmartAlertEngine {
         quotaWarningPercent: Int,
         lastQuotaAlertAtMillis: Long,
         cooldownMinutes: Int,
-        nowMillis: Long
+        nowMillis: Long,
+        hasFiniteQuota: Boolean = remainBytes > 0L,
+        consumedBytes: Long = max(0L, totalBytesUsedPlusRemain - max(0L, remainBytes))
     ): SmartAlertTriggered? {
-        if (remainBytes <= 0L || totalBytesUsedPlusRemain <= 0L) return null
-        val pct = ((remainBytes.toDouble() / totalBytesUsedPlusRemain.toDouble()) * 100.0)
-            .toInt()
+        if (!hasFiniteQuota || totalBytesUsedPlusRemain <= 0L) return null
+        val pct = ((max(0L, remainBytes).toDouble() / totalBytesUsedPlusRemain.toDouble()) * 100.0)
+            .roundToInt()
             .coerceIn(0, 100)
-        if (pct > quotaWarningPercent.coerceIn(5, 80)) return null
+        val thresholdPct = quotaWarningPercent.coerceIn(5, 80)
+        val isExhausted = remainBytes <= 0L
+        if (!isExhausted && pct > thresholdPct) return null
 
         val cooldownMs = max(5, cooldownMinutes) * 60_000L
-        if (lastQuotaAlertAtMillis > 0L && (nowMillis - lastQuotaAlertAtMillis) < cooldownMs) {
+        if (!isExhausted && lastQuotaAlertAtMillis > 0L && (nowMillis - lastQuotaAlertAtMillis) < cooldownMs) {
             return null
         }
 
+        val safeConsumed = max(0L, consumedBytes)
+        val consumedLabel = HotspotLogic.toArabicBytes(safeConsumed)
+        val remainLabel = HotspotLogic.toArabicBytes(max(0L, remainBytes))
         return SmartAlertTriggered(
-            packageName = "__nitro_quota__",
+            packageName = if (isExhausted) "__nitro_quota_exhausted__" else "__nitro_quota__",
             appName = "رصيد الباقة",
             severity = SmartAlertSeverity.QUOTA_LOW,
-            title = "تنبيه اقتراب نفاد الرصيد ($pct%)",
-            message = "تبقى أقل من $pct% من رصيد باقة الهوتسبوت النشطة. يُنصح بمراجعة استهلاك التطبيقات.",
+            title = if (isExhausted) {
+                "انتهى رصيد الكرت بالكامل"
+            } else {
+                "تنبيه اقتراب نفاد الرصيد ($pct%)"
+            },
+            message = if (isExhausted) {
+                if (safeConsumed > 0L) {
+                    "تم استهلاك $consumedLabel من باقة البيانات للكرت المتصل. اضغط لإدخال كرت آخر من الدخول السريع."
+                } else {
+                    "تم استهلاك كامل باقة البيانات للكرت المتصل. اضغط لإدخال كرت آخر من الدخول السريع."
+                }
+            } else {
+                "تبقى $remainLabel ($pct%) من رصيد الكرت وهو ضمن حد التنبيه ($thresholdPct%)."
+            },
             deltaMb = 0.0,
             rateMbPerMin = 0.0,
             createdAtMillis = nowMillis
@@ -152,24 +173,85 @@ object SmartAlertEngine {
         timeWarningMinutes: Int,
         lastTimeAlertAtMillis: Long,
         cooldownMinutes: Int,
-        nowMillis: Long
+        nowMillis: Long,
+        hasTimeLimit: Boolean = timeLeftSeconds > 0L,
+        consumedBytes: Long = 0L
     ): SmartAlertTriggered? {
-        if (timeLeftSeconds <= 0L) return null
-        val minsLeft = (timeLeftSeconds / 60L).toInt().coerceAtLeast(1)
-        val thresholdMins = timeWarningMinutes.coerceIn(5, 180)
-        if (minsLeft > thresholdMins) return null
+        if (!hasTimeLimit) return null
+        val thresholdMins = timeWarningMinutes.coerceIn(1, 180)
+        if (timeLeftSeconds > thresholdMins * 60L) return null
 
+        val isExpired = timeLeftSeconds <= 0L
         val cooldownMs = max(5, cooldownMinutes) * 60_000L
-        if (lastTimeAlertAtMillis > 0L && (nowMillis - lastTimeAlertAtMillis) < cooldownMs) {
+        if (!isExpired && lastTimeAlertAtMillis > 0L && (nowMillis - lastTimeAlertAtMillis) < cooldownMs) {
             return null
         }
 
+        val safeConsumed = max(0L, consumedBytes)
+        val consumedLabel = HotspotLogic.toArabicBytes(safeConsumed)
+        val minsLeft = kotlin.math.ceil(timeLeftSeconds.toDouble() / 60.0).toInt().coerceAtLeast(1)
         return SmartAlertTriggered(
-            packageName = "__nitro_time__",
+            packageName = if (isExpired) "__nitro_time_expired__" else "__nitro_time__",
             appName = "وقت الكرت",
             severity = SmartAlertSeverity.QUOTA_LOW,
-            title = "تنبيه اقتراب انتهاء الوقت ($minsLeft د)",
-            message = "تبقى حوالي $minsLeft دقيقة على انتهاء صلاحية وقت الكرت المتصل.",
+            title = if (isExpired) {
+                "انتهت المدة المحددة للكرت"
+            } else {
+                "تنبيه اقتراب انتهاء الوقت ($minsLeft د)"
+            },
+            message = if (isExpired) {
+                if (safeConsumed > 0L) {
+                    "انتهت المدة المحددة للكرت المتصل بعد استهلاك $consumedLabel. اضغط لإدخال كرت آخر من الدخول السريع."
+                } else {
+                    "انتهت المدة المحددة للكرت المتصل. اضغط لإدخال كرت آخر من الدخول السريع."
+                }
+            } else {
+                "تبقى حوالي $minsLeft دقيقة على انتهاء صلاحية وقت الكرت المتصل."
+            },
+            deltaMb = 0.0,
+            rateMbPerMin = 0.0,
+            createdAtMillis = nowMillis
+        )
+    }
+
+    fun evaluateUnexpectedDisconnectExpiration(
+        voucherCode: String,
+        consumedBytes: Long,
+        remainBytes: Long,
+        hasDataQuota: Boolean,
+        hasTimeLimit: Boolean,
+        timeLeftSeconds: Long,
+        expirationHint: String?,
+        nowMillis: Long
+    ): SmartAlertTriggered {
+        val code = voucherCode.trim().ifEmpty { "ACTIVE" }
+        val safeConsumed = max(0L, consumedBytes)
+        val consumedLabel = HotspotLogic.toArabicBytes(safeConsumed)
+        val isTimeExpired = expirationHint == "time" || (hasTimeLimit && timeLeftSeconds <= 60L)
+        if (isTimeExpired) {
+            return SmartAlertTriggered(
+                packageName = "__nitro_time_expired__",
+                appName = "وقت الكرت",
+                severity = SmartAlertSeverity.QUOTA_LOW,
+                title = "انتهت المدة المحددة للكرت",
+                message = if (safeConsumed > 0L) {
+                    "انتهت المدة المحددة للكرت ($code) وتم فصل الاتصال بعد استهلاك $consumedLabel. اضغط لإدخال كرت آخر من الدخول السريع."
+                } else {
+                    "انتهت المدة المحددة للكرت ($code) وتم فصل الاتصال. اضغط لإدخال كرت آخر من الدخول السريع."
+                },
+                deltaMb = 0.0,
+                rateMbPerMin = 0.0,
+                createdAtMillis = nowMillis
+            )
+        }
+
+        val isQuotaExhausted = expirationHint == "quota" || (hasDataQuota && remainBytes <= 5L * 1024L * 1024L)
+        return SmartAlertTriggered(
+            packageName = "__nitro_quota_exhausted__",
+            appName = "رصيد الباقة",
+            severity = SmartAlertSeverity.QUOTA_LOW,
+            title = if (isQuotaExhausted) "انتهى رصيد الكرت بالكامل" else "انتهت صلاحية الكرت المتصل",
+            message = "تم استهلاك $consumedLabel من باقة البيانات للكرت ($code) وانقطع الاتصال. اضغط لإدخال كرت آخر من الدخول السريع.",
             deltaMb = 0.0,
             rateMbPerMin = 0.0,
             createdAtMillis = nowMillis

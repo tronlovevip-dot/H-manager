@@ -13,7 +13,6 @@ import {
   Volume2,
   VolumeX,
   WifiOff,
-  Zap,
 } from 'lucide-react';
 import type {
   AdCampaign,
@@ -51,6 +50,7 @@ import { NitroScratchSoundEngine } from '../../utils/nitroScratchAudio';
 import { AdDisplayOverlay } from './AdDisplayOverlay';
 import { GiftBoxModal } from './GiftBoxModal';
 import { NitroScratchCardTile } from './NitroScratchCardTile';
+import { NitroCardsBrandLogo } from './NitroCardsBrandLogo';
 import {
   NitroScratchModal,
   type NitroScratchRevealCallbackResult,
@@ -677,112 +677,52 @@ export function NitroScratchCardsView({
           className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-[min(340px,100%)] h-[180px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.28)_0%,rgba(0,229,255,0.14)_45%,transparent_75%)] blur-2xl"
         />
 
-        {/* Top utility row: NITRO emblem + sound / light-effects / My Prizes */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              dir="ltr"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#2D1460] to-[#1A0D3D] border border-cyan-400/45 text-xs font-black tracking-[0.2em] text-cyan-200 shadow-[0_0_16px_-4px_rgba(0,229,255,0.55)]"
-            >
-              <Zap className="w-3.5 h-3.5 text-cyan-300" />
-              NITRO
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="nitro-my-prizes-toggle-btn"
-              onClick={() => {
-                if (onOpenGiftBox) {
-                  onOpenGiftBox();
-                } else {
-                  setShowGiftBoxModal(true);
-                }
-              }}
-              className="min-h-[38px] px-2.5 rounded-xl bg-amber-500/12 dark:bg-amber-400/15 border border-amber-500/35 dark:border-amber-300/40 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors hover:bg-amber-500/20"
-            >
-              <Gift className="w-3.5 h-3.5 shrink-0" />
-              <span>صندوق الهدايا</span>
-              {visibleGifts.length > 0 && (
-                <span className="font-mono text-[10.5px] font-black tabular-nums">
-                  ({visibleGifts.length})
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              data-testid="nitro-light-effects-btn"
-              aria-pressed={manualLightEffects}
-              title={
-                manualLightEffects
-                  ? 'المؤثرات المخففة مفعّلة'
-                  : 'تخفيف المؤثرات البصرية'
-              }
-              onClick={handleToggleLightEffects}
-              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
-                manualLightEffects
-                  ? 'bg-cyan-500/18 border-cyan-400/50 text-cyan-700 dark:text-cyan-200'
-                  : 'bg-slate-900/5 dark:bg-white/[0.06] border-slate-300/60 dark:border-white/15 text-slate-700 dark:text-slate-200'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span className="inline text-[10px] sm:text-[11px]">
-                {manualLightEffects ? 'مؤثرات خفيفة' : 'مؤثرات كاملة'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="nitro-audio-mute-btn"
-              aria-label={isMuted ? 'تفعيل صوت اللعبة' : 'كتم صوت اللعبة'}
-              aria-pressed={isMuted}
-              onClick={handleToggleMute}
-              className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-900/5 dark:bg-white/[0.06] border border-slate-300/60 dark:border-white/15 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer transition-colors hover:bg-slate-900/10 dark:hover:bg-white/12"
-            >
-              {isMuted ? (
-                <VolumeX className="w-4 h-4 text-rose-500 dark:text-rose-300" />
-              ) : (
-                <Volume2 className="w-4 h-4 text-cyan-600 dark:text-cyan-300" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Title, Subtitle, Tagline + Prominent Attempts Counter */}
-        <div className="relative z-10 flex items-start justify-between gap-3">
-          <div className="space-y-1 min-w-0">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-              بطائق نيترو
-            </h1>
-            <p className="text-xs sm:text-sm font-extrabold text-violet-700 dark:text-cyan-200">
-              اختر بطاقتك واكتشف حظك
-            </p>
-            <p className="text-[11.5px] text-slate-600 dark:text-[#A5B4D4]">
-              جوائز نيترو بانتظار اكتشافها
-            </p>
-          </div>
-
-          <div
-            data-testid="nitro-attempts-counter"
-            className={`shrink-0 rounded-2xl px-3.5 py-2 text-center tabular-nums border ${
-              remainingAttempts > 0
-                ? 'bg-gradient-to-b from-violet-600/16 to-cyan-500/14 dark:from-[#5B21B6]/45 dark:to-[#0E7490]/35 border-violet-400/50 dark:border-cyan-400/45 shadow-[0_8px_22px_-10px_rgba(0,229,255,0.45)]'
-                : 'bg-rose-500/10 dark:bg-rose-500/15 border-rose-400/45'
-            }`}
-          >
-            <div className="text-[10px] font-bold text-slate-600 dark:text-cyan-100/85">
-              المحاولات المتاحة
+        {/* Unified Brand Header Form: Larger NITRO Logo + Title + Subtitles + Attempts Counter */}
+        <div
+          data-testid="nitro-cards-brand-header-form"
+          className="relative z-10 rounded-2xl bg-slate-900/[0.035] dark:bg-[#0D1128]/72 border border-violet-300/45 dark:border-cyan-400/25 p-3.5 sm:p-4"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex items-center">
+                <NitroCardsBrandLogo
+                  size="hero"
+                  testId="nitro-cards-hero-logo"
+                />
+              </div>
+              <div className="space-y-1">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
+                  بطائق نيترو
+                </h1>
+                <p className="text-xs sm:text-sm font-extrabold text-violet-700 dark:text-cyan-200">
+                  اختر بطاقتك واكتشف حظك
+                </p>
+                <p className="text-[11.5px] text-slate-600 dark:text-[#A5B4D4]">
+                  جوائز نيترو بانتظار اكتشافها
+                </p>
+              </div>
             </div>
+
             <div
-              className={`text-xl sm:text-2xl font-black font-mono leading-tight ${
+              data-testid="nitro-attempts-counter"
+              className={`shrink-0 rounded-2xl px-3.5 py-2 text-center tabular-nums border ${
                 remainingAttempts > 0
-                  ? 'text-violet-800 dark:text-white'
-                  : 'text-rose-700 dark:text-rose-200'
+                  ? 'bg-gradient-to-b from-violet-600/16 to-cyan-500/14 dark:from-[#5B21B6]/45 dark:to-[#0E7490]/35 border-violet-400/50 dark:border-cyan-400/45 shadow-[0_8px_22px_-10px_rgba(0,229,255,0.45)]'
+                  : 'bg-rose-500/10 dark:bg-rose-500/15 border-rose-400/45'
               }`}
             >
-              {remainingAttempts}
+              <div className="text-[10px] font-bold text-slate-600 dark:text-cyan-100/85">
+                المحاولات المتاحة
+              </div>
+              <div
+                className={`text-xl sm:text-2xl font-black font-mono leading-tight ${
+                  remainingAttempts > 0
+                    ? 'text-violet-800 dark:text-white'
+                    : 'text-rose-700 dark:text-rose-200'
+                }`}
+              >
+                {remainingAttempts}
+              </div>
             </div>
           </div>
         </div>
@@ -999,6 +939,71 @@ export function NitroScratchCardsView({
           </button>
         )
       )}
+
+      {/* Utility Controls Form directly above Info & History Logs (Gifts, Effects, Audio) */}
+      <section
+        data-testid="nitro-cards-info-toolbar"
+        aria-label="أدوات الجوائز والمؤثرات والصوت"
+        className="rounded-[20px] hud-glass-panel px-3.5 py-2.5 flex items-center justify-between gap-2"
+      >
+        <button
+          type="button"
+          data-testid="nitro-my-prizes-toggle-btn"
+          onClick={() => {
+            if (onOpenGiftBox) {
+              onOpenGiftBox();
+            } else {
+              setShowGiftBoxModal(true);
+            }
+          }}
+          className="min-h-[40px] px-3 rounded-xl bg-amber-500/12 dark:bg-amber-400/15 border border-amber-500/35 dark:border-amber-300/40 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors hover:bg-amber-500/20"
+        >
+          <Gift className="w-3.5 h-3.5 shrink-0" />
+          <span>صندوق الهدايا</span>
+          {visibleGifts.length > 0 && (
+            <span className="font-mono text-[10.5px] font-black tabular-nums">
+              ({visibleGifts.length})
+            </span>
+          )}
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="nitro-light-effects-btn"
+            aria-pressed={manualLightEffects}
+            title={
+              manualLightEffects
+                ? 'المؤثرات المخففة مفعّلة'
+                : 'تخفيف المؤثرات البصرية'
+            }
+            onClick={handleToggleLightEffects}
+            className={`min-h-[40px] px-3 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              manualLightEffects
+                ? 'bg-cyan-500/18 border-cyan-400/50 text-cyan-700 dark:text-cyan-200'
+                : 'bg-slate-900/5 dark:bg-white/[0.06] border-slate-300/60 dark:border-white/15 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>{manualLightEffects ? 'مؤثرات خفيفة' : 'مؤثرات كاملة'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="nitro-audio-mute-btn"
+            aria-label={isMuted ? 'تفعيل صوت اللعبة' : 'كتم صوت اللعبة'}
+            aria-pressed={isMuted}
+            onClick={handleToggleMute}
+            className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-900/5 dark:bg-white/[0.06] border border-slate-300/60 dark:border-white/15 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors hover:bg-slate-900/10 dark:hover:bg-white/12"
+          >
+            {isMuted ? (
+              <VolumeX className="w-4 h-4 text-rose-500 dark:text-rose-300" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-cyan-600 dark:text-cyan-300" />
+            )}
+          </button>
+        </div>
+      </section>
 
       {/* Previous Completed Rounds History Log */}
       {completedHistoryRounds.length > 0 && (

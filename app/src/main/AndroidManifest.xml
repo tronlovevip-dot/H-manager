@@ -71,6 +71,13 @@
                 <data
                     android:host="auth-callback"
                     android:scheme="nitrohotspot" />
+                <data
+                    android:host="portal-login"
+                    android:scheme="nitrohotspot" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.net.conn.CAPTIVE_PORTAL" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 
@@ -99,6 +106,10 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".alerts.NitroNotificationActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

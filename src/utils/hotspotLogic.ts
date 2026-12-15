@@ -127,6 +127,26 @@ export function resolveHeaderAccountLabel(params: {
   return 'غير متصل';
 }
 
+export function resolveHeaderProfileButtonLabel(params: {
+  isVerifiedSession: boolean;
+  customerName?: string | null;
+  isAdmin?: boolean;
+  adminDisplayName?: string;
+}): string {
+  if (!params.isVerifiedSession) {
+    return 'إنشاء حساب';
+  }
+  const cleanName = (params.customerName ?? '').trim();
+  if (cleanName.length > 0) {
+    return cleanName;
+  }
+  if (params.isAdmin) {
+    const adminName = (params.adminDisplayName ?? 'MT').trim();
+    return adminName || 'MT';
+  }
+  return 'إنشاء حساب';
+}
+
 const ERROR_PATTERNS: Array<{ pattern: string; message: string }> = [
   {
     pattern: 'user&not found',

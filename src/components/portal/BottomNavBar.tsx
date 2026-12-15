@@ -79,7 +79,12 @@ export function BottomNavBar({
         className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
         data-testid="bottom-nav-bar"
       >
-        <div className="pointer-events-auto w-full max-w-[720px] mx-auto rounded-[24px] bg-white/92 dark:bg-[#0B101D]/92 backdrop-blur-2xl border border-indigo-500/18 dark:border-white/[0.08] shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] p-1.5">
+        <div className="pointer-events-auto relative w-full max-w-[720px] mx-auto rounded-[24px] hud-glass-bar hud-glass-bar-bottom p-1.5 overflow-hidden">
+          <span aria-hidden="true" className="hud-glass-bar-sheen" />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-95"
+          />
           <button
             type="button"
             data-testid="bottom-nav-guest-login-btn"
@@ -91,7 +96,7 @@ export function BottomNavBar({
                 onSelectTab('profile');
               }
             }}
-            className="w-full min-h-[50px] rounded-[18px] bg-gradient-to-l from-sky-500/16 via-indigo-500/12 to-violet-500/18 hover:from-sky-500/24 hover:to-violet-500/26 dark:from-[#00E5FF]/20 dark:via-[#00E5FF]/12 dark:to-[#8B5CF6]/20 dark:hover:from-[#00E5FF]/28 dark:hover:to-[#8B5CF6]/28 border border-sky-500/35 dark:border-[#00E5FF]/35 text-slate-900 dark:text-white flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] shadow-[0_6px_18px_-8px_rgba(2,132,199,0.28)] dark:shadow-[0_0_24px_-8px_rgba(0,229,255,0.4)]"
+            className="relative z-10 w-full min-h-[50px] rounded-[18px] bg-gradient-to-l from-sky-500/22 via-indigo-500/14 to-violet-500/22 hover:from-sky-500/30 hover:to-violet-500/30 dark:from-[#00E5FF]/22 dark:via-[#00E5FF]/12 dark:to-[#8B5CF6]/24 dark:hover:from-[#00E5FF]/32 dark:hover:to-[#8B5CF6]/32 border border-sky-500/40 dark:border-[#00E5FF]/42 text-slate-900 dark:text-white flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_18px_-8px_rgba(2,132,199,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_0_24px_-8px_rgba(0,229,255,0.42)]"
           >
             <LogIn className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
             <span className="whitespace-nowrap">قم بتسجيل الدخول</span>
@@ -141,12 +146,13 @@ export function BottomNavBar({
         data-admin-nav="true"
         data-pinned-count={cleanPinned.length}
       >
-        <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] bg-white/94 dark:bg-[#0B101D]/94 backdrop-blur-2xl border border-violet-500/22 dark:border-[#C084FC]/28 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.18)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] px-1.5 py-1.5 overflow-hidden">
+        <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] hud-glass-bar hud-glass-bar-bottom hud-glass-bar-admin px-1.5 py-1.5 overflow-hidden">
+          <span aria-hidden="true" className="hud-glass-bar-sheen" />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-75"
+            className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-95"
           />
-          <div className={`grid ${gridColsClass} items-center gap-1`}>
+          <div className={`relative z-10 grid ${gridColsClass} items-center gap-1`}>
             <button
               type="button"
               aria-current={isHomeActive ? 'page' : undefined}
@@ -161,8 +167,8 @@ export function BottomNavBar({
                   : 'flex-row gap-2 px-3'
               } items-center justify-center transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
                 isHomeActive
-                  ? 'bg-gradient-to-b from-sky-500/18 to-violet-500/18 dark:from-[#00E5FF]/[0.18] dark:to-[#8B5CF6]/[0.18] border border-sky-500/45 dark:border-[#00E5FF]/45 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.28)] dark:shadow-[0_0_20px_-6px_rgba(0,229,255,0.45)]'
-                  : 'bg-slate-100/80 dark:bg-white/[0.03] border border-indigo-500/12 dark:border-white/[0.06] text-slate-600 hover:text-slate-950 hover:bg-slate-200/70 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.06]'
+                  ? 'bg-gradient-to-b from-sky-500/22 to-violet-500/22 dark:from-[#00E5FF]/[0.20] dark:to-[#8B5CF6]/[0.20] border border-sky-500/50 dark:border-[#00E5FF]/48 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_16px_-6px_rgba(2,132,199,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_0_20px_-6px_rgba(0,229,255,0.45)]'
+                  : 'hud-glass-chip text-slate-700 hover:text-slate-950 dark:text-[#B4C0DC] dark:hover:text-white'
               }`}
             >
               {isHomeActive && (
@@ -208,8 +214,8 @@ export function BottomNavBar({
                   : 'flex-row gap-2 px-3'
               } items-center justify-center transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC] ${
                 isAdminHubActive
-                  ? 'bg-gradient-to-b from-violet-500/20 to-sky-500/16 dark:from-[#8B5CF6]/[0.26] dark:to-[#00E5FF]/[0.16] border border-violet-500/50 dark:border-[#C084FC]/55 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(109,40,217,0.30)] dark:shadow-[0_0_20px_-6px_rgba(168,85,247,0.5)]'
-                  : 'bg-slate-100/80 dark:bg-white/[0.03] border border-indigo-500/12 dark:border-white/[0.06] text-slate-600 hover:text-slate-950 hover:bg-slate-200/70 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.06]'
+                  ? 'bg-gradient-to-b from-violet-500/24 to-sky-500/18 dark:from-[#8B5CF6]/[0.28] dark:to-[#00E5FF]/[0.18] border border-violet-500/52 dark:border-[#C084FC]/58 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_16px_-6px_rgba(109,40,217,0.30)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_0_20px_-6px_rgba(168,85,247,0.52)]'
+                  : 'hud-glass-chip text-slate-700 hover:text-slate-950 dark:text-[#B4C0DC] dark:hover:text-white'
               }`}
             >
               {isAdminHubActive && (
@@ -290,8 +296,8 @@ export function BottomNavBar({
                   }}
                   className={`group relative min-h-[50px] rounded-[16px] px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:focus-visible:ring-amber-400 ${
                     isShortcutActive
-                      ? 'bg-gradient-to-b from-amber-500/20 to-sky-500/14 dark:from-amber-400/[0.22] dark:to-[#00E5FF]/[0.14] border border-amber-500/50 dark:border-amber-400/55 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(217,119,6,0.30)]'
-                      : 'bg-slate-100/80 dark:bg-white/[0.03] border border-indigo-500/12 dark:border-white/[0.06] text-slate-600 hover:text-slate-950 hover:bg-slate-200/70 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.06]'
+                      ? 'bg-gradient-to-b from-amber-500/22 to-sky-500/16 dark:from-amber-400/[0.24] dark:to-[#00E5FF]/[0.16] border border-amber-500/52 dark:border-amber-400/58 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_16px_-6px_rgba(217,119,6,0.30)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_0_18px_-6px_rgba(251,191,36,0.42)]'
+                      : 'hud-glass-chip text-slate-700 hover:text-slate-950 dark:text-[#B4C0DC] dark:hover:text-white'
                   }`}
                 >
                   {isShortcutActive && (
@@ -366,8 +372,8 @@ export function BottomNavBar({
         }}
         className={`group relative min-w-0 min-h-[52px] rounded-[16px] px-0.5 sm:px-2 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
           isActive
-            ? 'bg-gradient-to-b from-sky-500/16 to-violet-500/16 dark:from-[#00E5FF]/[0.14] dark:to-[#8B5CF6]/[0.14] border border-sky-500/35 dark:border-[#00E5FF]/30 text-slate-900 dark:text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.24)] dark:shadow-[0_0_20px_-6px_rgba(0,229,255,0.45)]'
-            : 'border border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100/70 dark:text-[#64748B] dark:hover:text-slate-300 dark:hover:bg-white/[0.03]'
+            ? 'bg-gradient-to-b from-sky-500/22 to-violet-500/22 dark:from-[#00E5FF]/[0.18] dark:to-[#8B5CF6]/[0.20] border border-sky-500/48 dark:border-[#00E5FF]/44 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.78),0_6px_16px_-6px_rgba(2,132,199,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_0_20px_-6px_rgba(0,229,255,0.48)]'
+            : 'border border-transparent text-slate-700 hover:text-slate-950 hover:bg-white/55 hover:border-white/65 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.07] dark:hover:border-white/[0.10]'
         }`}
       >
         {isActive && (
@@ -383,7 +389,7 @@ export function BottomNavBar({
             className={`w-[18px] h-[18px] transition-transform duration-200 ${
               isActive
                 ? 'text-sky-700 dark:text-[#00E5FF] scale-105'
-                : 'text-slate-500 group-hover:text-slate-800 dark:text-[#64748B] dark:group-hover:text-slate-300'
+                : 'text-slate-600 group-hover:text-slate-900 dark:text-[#94A3B8] dark:group-hover:text-white'
             }`}
             strokeWidth={isActive ? 2.4 : 1.85}
             fill={isActive ? 'rgba(2, 132, 199, 0.14)' : 'none'}
@@ -394,7 +400,7 @@ export function BottomNavBar({
           className={`text-[9.5px] sm:text-[11px] leading-none whitespace-nowrap truncate max-w-full tracking-tight ${
             isActive
               ? 'font-extrabold text-slate-900 dark:text-white'
-              : 'font-medium text-slate-500 group-hover:text-slate-800 dark:text-[#64748B] dark:group-hover:text-slate-300'
+              : 'font-semibold text-slate-700 group-hover:text-slate-950 dark:text-[#94A3B8] dark:group-hover:text-white'
           }`}
         >
           {tab.label}
@@ -409,12 +415,13 @@ export function BottomNavBar({
       className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
       data-testid="bottom-nav-bar"
     >
-      <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] bg-white/92 dark:bg-[#0B101D]/90 backdrop-blur-2xl border border-indigo-500/18 dark:border-white/[0.08] shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] px-1.5 py-1.5 overflow-hidden">
+      <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] hud-glass-bar hud-glass-bar-bottom px-1.5 py-1.5 overflow-hidden">
+        <span aria-hidden="true" className="hud-glass-bar-sheen" />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-75"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-95"
         />
-        <div dir="rtl" className="grid grid-cols-5 items-center gap-1">
+        <div dir="rtl" className="relative z-10 grid grid-cols-5 items-center gap-1">
           {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}
         </div>
       </div>

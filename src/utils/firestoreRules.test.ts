@@ -107,6 +107,18 @@ test('firestore.rules enforces Customer Wi-Fi Devices (/users/{userId}/wifi_devi
   assert.ok(rulesContent.includes('isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin())'));
 });
 
+test('firestore.rules enforces Customer App Usage Inbox (/users/{userId}/app_usage_inbox/{docId}) fetch-and-purge isolation', () => {
+  assert.ok(rulesContent.includes('isValidAppUsageEntry(item)'));
+  assert.ok(rulesContent.includes('isValidCustomerAppUsageSnapshot(data, userId)'));
+  assert.ok(rulesContent.includes('isValidCustomerAppUsagePullRequest(data, userId)'));
+  assert.ok(rulesContent.includes('match /app_usage_inbox/{docId}'));
+  assert.ok(rulesContent.includes("docId == 'latest_snapshot'"));
+  assert.ok(rulesContent.includes("docId == 'pull_request'"));
+  assert.ok(rulesContent.includes('data.today_apps.size() <= 15'));
+  assert.ok(rulesContent.includes('data.week_apps.size() <= 15'));
+  assert.ok(rulesContent.includes("(docId == 'latest_snapshot' && isAdmin())"));
+});
+
 test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRESTORE_EMULATOR_HOST is configured', async (t) => {
   if (!process.env.FIRESTORE_EMULATOR_HOST) {
     t.skip('FIRESTORE_EMULATOR_HOST not running in sandbox; structural security assertions executed.');

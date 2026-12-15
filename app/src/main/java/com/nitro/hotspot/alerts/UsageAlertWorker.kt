@@ -39,6 +39,8 @@ class UsageAlertWorker(
         private const val KEY_LAST_EVAL_AT = "last_eval_at"
         private const val KEY_LAST_QUOTA_ALERT_AT = "last_quota_alert_at"
         private const val KEY_LAST_TIME_ALERT_AT = "last_time_alert_at"
+        private const val KEY_LAST_EXHAUSTED_VOUCHER = "last_exhausted_voucher"
+        private const val KEY_LAST_EXPIRED_VOUCHER = "last_expired_voucher"
         private const val KEY_BYTES_PREFIX = "pkg_bytes_"
 
         fun schedulePeriodic(context: Context, enabled: Boolean) {
@@ -62,6 +64,19 @@ class UsageAlertWorker(
             wm.enqueueUniqueWork(ONE_TIME_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
         }
 
+        private const val PREFS_ALERT_EXTRAS = "nitro_smart_alert_extras_v1"
+        private const val KEY_QUOTA_ALERT_ENABLED = "quota_alert_enabled"
+
+        fun isQuotaAlertEnabled(context: Context): Boolean {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_ALERT_EXTRAS, Context.MODE_PRIVATE)
+            return prefs.getBoolean(KEY_QUOTA_ALERT_ENABLED, true)
+        }
+
+        fun setQuotaAlertEnabled(context: Context, enabled: Boolean) {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_ALERT_EXTRAS, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(KEY_QUOTA_ALERT_ENABLED, enabled).apply()
+        }
+
         suspend fun runEvaluationOnce(context: Context): List<SmartAlertTriggered> =
             withContext(Dispatchers.IO) {
                 val app = context.applicationContext as? NitroApplication ?: return@withContext emptyList()
@@ -70,17 +85,16 @@ class UsageAlertWorker(
                 val settingsEntity = smartAlertDao.getSettings() ?: SmartAlertSettingsEntity().also {
                     smartAlertDao.upsertSettings(it)
                 }
-                if (!settingsEntity.enabled) return@withContext emptyList()
-
-                if (!container.appDataUsageRepository.hasUsageAccess()) {
-                    return@withContext emptyList()
-                }
+                val quotaAlertEnabled = isQuotaAlertEnabled(context)
+                val anyAlertEnabled = settingsEntity.enabled || quotaAlertEnabled || settingsEntity.timeAlertEnabled
+                if (!anyAlertEnabled) return@withContext emptyList()
 
                 val config = SmartAlertConfig(
                     enabled = settingsEntity.enabled,
                     thresholdMb = settingsEntity.thresholdMb,
                     windowMinutes = settingsEntity.windowMinutes,
                     sensitivity = settingsEntity.sensitivity,
+                    quotaAlertEnabled = quotaAlertEnabled,
                     quotaWarningPercent = settingsEntity.quotaWarningPercent,
                     timeAlertEnabled = settingsEntity.timeAlertEnabled,
                     timeWarningMinutes = settingsEntity.timeWarningMinutes,
@@ -91,86 +105,144 @@ class UsageAlertWorker(
                     monitoredPackages = AppIntelligenceMath.parsePackageCsv(settingsEntity.monitoredPackagesCsv)
                 )
 
-                val query = container.appDataUsageRepository.loadWifiUsageByApp(AppUsagePeriod.TODAY)
-                if (!query.permissionGranted) return@withContext emptyList()
-
                 val prefs: SharedPreferences =
                     context.applicationContext.getSharedPreferences(SNAPSHOT_PREFS, Context.MODE_PRIVATE)
                 val now = System.currentTimeMillis()
-                val lastEvalAt = prefs.getLong(KEY_LAST_EVAL_AT, 0L)
-                val elapsedMinutes = if (lastEvalAt > 0L) {
-                    ((now - lastEvalAt).toDouble() / 60_000.0).coerceIn(0.5, 180.0)
-                } else {
-                    settingsEntity.windowMinutes.toDouble()
-                }
+                val triggeredAlerts = mutableListOf<SmartAlertTriggered>()
 
-                val candidates = query.items.map { item ->
-                    val prev = prefs.getLong("$KEY_BYTES_PREFIX${item.packageName}", item.totalBytes)
-                    SmartAlertEvaluationCandidate(
-                        packageName = item.packageName,
-                        appName = item.appName,
-                        currentBytes = item.totalBytes,
-                        previousBytes = prev
-                    )
-                }
+                // 1. App consumption spike evaluation (only when app alerts enabled AND Usage Access granted)
+                if (config.enabled && container.appDataUsageRepository.hasUsageAccess()) {
+                    val query = container.appDataUsageRepository.loadWifiUsageByApp(AppUsagePeriod.TODAY)
+                    if (query.permissionGranted) {
+                        val lastEvalAt = prefs.getLong(KEY_LAST_EVAL_AT, 0L)
+                        val elapsedMinutes = if (lastEvalAt > 0L) {
+                            ((now - lastEvalAt).toDouble() / 60_000.0).coerceIn(0.5, 180.0)
+                        } else {
+                            settingsEntity.windowMinutes.toDouble()
+                        }
 
-                val lastAlertByPkg = mutableMapOf<String, Long>()
-                for (item in query.items) {
-                    val last = smartAlertDao.getLatestAlertForPackage(item.packageName)
-                    if (last != null) {
-                        lastAlertByPkg[item.packageName] = last.createdAtMillis
-                    }
-                }
+                        val candidates = query.items.map { item ->
+                            val prev = prefs.getLong("$KEY_BYTES_PREFIX${item.packageName}", item.totalBytes)
+                            SmartAlertEvaluationCandidate(
+                                packageName = item.packageName,
+                                appName = item.appName,
+                                currentBytes = item.totalBytes,
+                                previousBytes = prev
+                            )
+                        }
 
-                val triggeredAlerts = SmartAlertEngine.evaluateRates(
-                    candidates = candidates,
-                    config = config,
-                    elapsedMinutes = elapsedMinutes,
-                    lastAlertTimestampByPackage = lastAlertByPkg,
-                    nowMillis = now
-                ).toMutableList()
+                        val lastAlertByPkg = mutableMapOf<String, Long>()
+                        for (item in query.items) {
+                            val last = smartAlertDao.getLatestAlertForPackage(item.packageName)
+                            if (last != null) {
+                                lastAlertByPkg[item.packageName] = last.createdAtMillis
+                            }
+                        }
 
-                val liveStatus = container.mikrotikUsageRepository.liveRouterStatus.value
-                if (liveStatus != null && liveStatus.loggedIn) {
-                    if (liveStatus.remainBytes > 0L) {
-                        val lastQuotaAt = prefs.getLong(KEY_LAST_QUOTA_ALERT_AT, 0L)
-                        val quotaAlert = SmartAlertEngine.evaluateQuotaWarning(
-                            remainBytes = liveStatus.remainBytes,
-                            totalBytesUsedPlusRemain = liveStatus.remainBytes + liveStatus.totalSessionBytes,
-                            quotaWarningPercent = config.quotaWarningPercent,
-                            lastQuotaAlertAtMillis = lastQuotaAt,
-                            cooldownMinutes = config.cooldownMinutes,
+                        triggeredAlerts += SmartAlertEngine.evaluateRates(
+                            candidates = candidates,
+                            config = config,
+                            elapsedMinutes = elapsedMinutes,
+                            lastAlertTimestampByPackage = lastAlertByPkg,
                             nowMillis = now
                         )
-                        if (quotaAlert != null) {
-                            triggeredAlerts += quotaAlert
-                            prefs.edit().putLong(KEY_LAST_QUOTA_ALERT_AT, now).apply()
+
+                        val editor = prefs.edit().putLong(KEY_LAST_EVAL_AT, now)
+                        for (item in query.items) {
+                            editor.putLong("$KEY_BYTES_PREFIX${item.packageName}", item.totalBytes)
                         }
+                        editor.apply()
                     }
-                    if (config.timeAlertEnabled && liveStatus.timeLeftSeconds > 0L) {
-                        val lastTimeAt = prefs.getLong(KEY_LAST_TIME_ALERT_AT, 0L)
-                        val timeAlert = SmartAlertEngine.evaluateTimeWarning(
-                            timeLeftSeconds = liveStatus.timeLeftSeconds,
-                            timeWarningMinutes = config.timeWarningMinutes,
-                            lastTimeAlertAtMillis = lastTimeAt,
-                            cooldownMinutes = config.cooldownMinutes,
-                            nowMillis = now
-                        )
-                        if (timeAlert != null) {
-                            triggeredAlerts += timeAlert
-                            prefs.edit().putLong(KEY_LAST_TIME_ALERT_AT, now).apply()
+                }
+
+                // 2. Balance & Time expiration alerts (independent of Usage Access; actively polls router over Wi-Fi)
+                if (config.quotaAlertEnabled || config.timeAlertEnabled) {
+                    val repo = container.mikrotikUsageRepository
+                    val liveStatus = runCatching {
+                        repo.pollRouterStatusOnce()
+                    }.getOrNull() ?: repo.liveRouterStatus.value
+
+                    if (liveStatus != null && liveStatus.loggedIn) {
+                        val voucherKey = liveStatus.username.trim().ifEmpty { "ACTIVE" }
+                        val totalQuotaBytes = liveStatus.remainBytes + liveStatus.totalSessionBytes
+                        if (config.quotaAlertEnabled && (liveStatus.remainBytes > 0L || totalQuotaBytes > 0L) && totalQuotaBytes > 0L) {
+                            val lastQuotaAt = prefs.getLong(KEY_LAST_QUOTA_ALERT_AT, 0L)
+                            val quotaAlert = SmartAlertEngine.evaluateQuotaWarning(
+                                remainBytes = liveStatus.remainBytes,
+                                totalBytesUsedPlusRemain = totalQuotaBytes,
+                                quotaWarningPercent = config.quotaWarningPercent,
+                                lastQuotaAlertAtMillis = lastQuotaAt,
+                                cooldownMinutes = config.cooldownMinutes,
+                                nowMillis = now,
+                                hasFiniteQuota = true,
+                                consumedBytes = liveStatus.totalSessionBytes
+                            )
+                            if (quotaAlert != null) {
+                                val isExhausted = quotaAlert.packageName == "__nitro_quota_exhausted__"
+                                val alreadyNotifiedExhausted =
+                                    isExhausted && prefs.getString(KEY_LAST_EXHAUSTED_VOUCHER, "") == voucherKey
+                                if (!alreadyNotifiedExhausted) {
+                                    triggeredAlerts += quotaAlert
+                                    val ed = prefs.edit().putLong(KEY_LAST_QUOTA_ALERT_AT, now)
+                                    if (isExhausted) {
+                                        ed.putString(KEY_LAST_EXHAUSTED_VOUCHER, voucherKey)
+                                    }
+                                    ed.apply()
+                                }
+                            }
+                        }
+                        if (config.timeAlertEnabled && liveStatus.timeLeftRaw.isNotBlank()) {
+                            val lastTimeAt = prefs.getLong(KEY_LAST_TIME_ALERT_AT, 0L)
+                            val timeAlert = SmartAlertEngine.evaluateTimeWarning(
+                                timeLeftSeconds = liveStatus.timeLeftSeconds,
+                                timeWarningMinutes = config.timeWarningMinutes,
+                                lastTimeAlertAtMillis = lastTimeAt,
+                                cooldownMinutes = config.cooldownMinutes,
+                                nowMillis = now,
+                                hasTimeLimit = true,
+                                consumedBytes = liveStatus.totalSessionBytes
+                            )
+                            if (timeAlert != null) {
+                                val isExpired = timeAlert.packageName == "__nitro_time_expired__"
+                                val alreadyNotifiedExpired =
+                                    isExpired && prefs.getString(KEY_LAST_EXPIRED_VOUCHER, "") == voucherKey
+                                if (!alreadyNotifiedExpired) {
+                                    triggeredAlerts += timeAlert
+                                    val ed = prefs.edit().putLong(KEY_LAST_TIME_ALERT_AT, now)
+                                    if (isExpired) {
+                                        ed.putString(KEY_LAST_EXPIRED_VOUCHER, voucherKey)
+                                    }
+                                    ed.apply()
+                                }
+                            }
+                        }
+                    } else if (repo.wasLastPollExplicitLogout()) {
+                        val lastSnap = repo.getLastActiveVoucherSnapshot()
+                        if (lastSnap != null) {
+                            val hint = repo.getLastPollExpirationHint()
+                            val disconnectAlert = SmartAlertEngine.evaluateUnexpectedDisconnectExpiration(
+                                voucherCode = lastSnap.voucherCode,
+                                consumedBytes = lastSnap.consumedBytes,
+                                remainBytes = lastSnap.remainBytes,
+                                hasDataQuota = lastSnap.hasDataQuota,
+                                hasTimeLimit = lastSnap.hasTimeLimit,
+                                timeLeftSeconds = lastSnap.timeLeftSeconds,
+                                expirationHint = hint,
+                                nowMillis = now
+                            )
+                            val isTime = disconnectAlert.packageName == "__nitro_time_expired__"
+                            val allowAlert = if (isTime) config.timeAlertEnabled else config.quotaAlertEnabled
+                            val dedupeKey = if (isTime) KEY_LAST_EXPIRED_VOUCHER else KEY_LAST_EXHAUSTED_VOUCHER
+                            if (allowAlert && prefs.getString(dedupeKey, "") != lastSnap.voucherCode) {
+                                triggeredAlerts += disconnectAlert
+                                prefs.edit().putString(dedupeKey, lastSnap.voucherCode).apply()
+                            }
+                            repo.markUnexpectedDisconnectHandled()
                         }
                     }
                 }
 
-                // Persist new baseline snapshot
-                val editor = prefs.edit().putLong(KEY_LAST_EVAL_AT, now)
-                for (item in query.items) {
-                    editor.putLong("$KEY_BYTES_PREFIX${item.packageName}", item.totalBytes)
-                }
-                editor.apply()
-
-                // Record triggered alerts & fire local notifications
+                // Record triggered alerts & fire local Android notifications
                 for (alert in triggeredAlerts) {
                     smartAlertDao.insertAlert(
                         SmartAlertHistoryEntity(
@@ -184,7 +256,11 @@ class UsageAlertWorker(
                             createdAtMillis = alert.createdAtMillis
                         )
                     )
-                    NitroNotificationHelper.notifyUsageAlert(context.applicationContext, alert)
+                    NitroNotificationHelper.notifyUsageAlert(
+                        context = context.applicationContext,
+                        alert = alert,
+                        soundEnabled = config.soundAlertsEnabled
+                    )
                 }
 
                 // Snapshot active hotspot session if logged in

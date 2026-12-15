@@ -21,6 +21,7 @@ class NitroApplication : Application() {
         configureFirestorePersistence(app)
         container = AppContainer(this)
         NitroNotificationHelper.ensureChannels(this)
+        container.captivePortalManager.startObserving()
         UsageAlertWorker.schedulePeriodic(this, enabled = true)
         OfflineSyncWorker.scheduleWhenConnected(this)
     }

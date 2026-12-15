@@ -5,6 +5,7 @@ import {
   buildLossShatterShards,
   type NitroEffectsPerformanceProfile,
 } from '../../utils/nitroScratchCanvasLogic';
+import { NitroCardsBrandLogo } from './NitroCardsBrandLogo';
 
 export interface NitroScratchCardTileProps {
   card: NitroScratchCardPublicView;
@@ -102,8 +103,8 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
             : 'bg-gradient-to-br from-[#143B4B] via-[#1E1B4B] to-[#3F1973] border-[1.5px] border-cyan-400/75 shadow-[0_0_22px_-6px_rgba(34,211,238,0.48)]'
         }`}
       >
-        <div className="w-full flex items-center justify-between text-[9px] font-black tracking-wider text-amber-300/95">
-          <span dir="ltr">NITRO</span>
+        <div className="w-full flex items-center justify-between gap-1 text-[9px] font-black tracking-wider text-amber-300/95">
+          <NitroCardsBrandLogo size="card" />
           {isDelivered ? (
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           ) : (
@@ -274,14 +275,9 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
         />
       )}
 
-      {/* Top row: crisp NITRO monogram + tabular slot index */}
-      <div className="relative z-10 w-full flex items-center justify-between gap-1 px-1.5 pt-1">
-        <span
-          dir="ltr"
-          className="text-[8.5px] sm:text-[10px] font-black tracking-[0.14em] text-cyan-100/95 drop-shadow-[0_1px_5px_rgba(0,0,0,0.85)]"
-        >
-          NITRO
-        </span>
+      {/* Top row: crisp NITRO brand logo + tabular slot index */}
+      <div className="relative z-10 w-full flex items-center justify-between gap-1 px-1 pt-0.5">
+        <NitroCardsBrandLogo size="card" />
         <span className="text-[8.5px] sm:text-[9.5px] font-mono font-bold text-violet-200/90 tabular-nums drop-shadow-[0_1px_5px_rgba(0,0,0,0.85)]">
           #{slotNumber}
         </span>

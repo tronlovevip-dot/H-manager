@@ -45,9 +45,29 @@ export function extractSmartVoucherCode(rawText: string, maxLength = 12): string
   const normalized = normalizeDigits(rawText || '').trim();
   if (!normalized) return '';
 
-  // Direct clean alphanumeric/numeric voucher code without spaces
+  // Direct clean alphanumeric/numeric voucher code without spaces (preserves exact case)
   if (/^[A-Za-z0-9]{4,12}$/.test(normalized)) {
     return normalized.slice(0, maxLength);
+  }
+
+  // URL with voucher query parameter (e.g., http://10.0.0.1/login?username=AbC12345)
+  if (/^https?:\/\//i.test(normalized)) {
+    try {
+      const parsed = new URL(normalized);
+      for (const key of ['username', 'user', 'code', 'voucher', 'card']) {
+        const val = parsed.searchParams.get(key)?.trim();
+        if (val) {
+          const cleanParam = normalizeDigits(val)
+            .replace(/[^A-Za-z0-9]/g, '')
+            .slice(0, maxLength);
+          if (cleanParam.length >= 4) {
+            return cleanParam;
+          }
+        }
+      }
+    } catch {
+      // Fall through to text token extraction
+    }
   }
 
   // First pass: look for grouped numeric sequences like "8844-1122" or "1234 5678"
@@ -69,19 +89,78 @@ export function extractSmartVoucherCode(rawText: string, maxLength = 12): string
     return preferredVoucher;
   }
 
-  // Third pass: hyphenated uppercase voucher codes (e.g., NITRO-7788)
-  const promoMatch = normalized.match(/\b[A-Z]{2,6}-[A-Z0-9]{3,8}\b/i);
+  // Third pass: hyphenated alphanumeric voucher codes (e.g., NITRO-7788 or ab-1234)
+  const promoMatch = normalized.match(/\b[A-Za-z]{2,6}-[A-Za-z0-9]{3,8}\b/);
   if (promoMatch) {
     return promoMatch[0].replace(/[^A-Za-z0-9]/g, '').slice(0, maxLength);
   }
 
-  // Fallback: longest numeric token >= 4 digits, else stripped digits
+  // Fourth pass: standalone mixed alphanumeric code containing both letters and digits
+  const mixedAlphaNum = normalized.match(
+    /\b(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{4,12}\b/
+  );
+  if (mixedAlphaNum) {
+    return mixedAlphaNum[0].slice(0, maxLength);
+  }
+
+  // Fallback: longest numeric token >= 4 digits, else stripped alphanumeric
   if (numericTokens.length > 0) {
     const longest = [...numericTokens].sort((a, b) => b.length - a.length)[0];
     return longest.slice(0, maxLength);
   }
 
   return normalized.replace(/[^A-Za-z0-9]/g, '').slice(0, maxLength);
+}
+
+export interface ClipboardPasteOutcome {
+  ok: boolean;
+  code: string;
+  feedbackAr: string;
+}
+
+/**
+ * Strictly resolves clipboard paste content into a clean voucher code.
+ * NEVER falls back to previously saved/QR vouchers or gift codes when the clipboard
+ * is empty or denied.
+ */
+export function resolveClipboardPasteOutcome(
+  clipboard: { text: string; status: 'ok' | 'empty' | 'denied' },
+  maxLength = 12
+): ClipboardPasteOutcome {
+  if (clipboard.status === 'denied') {
+    return {
+      ok: false,
+      code: '',
+      feedbackAr: 'تعذر قراءة الحافظة — امنح إذن اللصق أو استخدم لوحة المفاتيح',
+    };
+  }
+
+  const rawText = (clipboard.text || '').trim();
+  if (!rawText || clipboard.status === 'empty') {
+    return {
+      ok: false,
+      code: '',
+      feedbackAr: 'الحافظة فارغة — انسخ رقم الكرت أولاً',
+    };
+  }
+
+  const extracted = extractSmartVoucherCode(rawText, maxLength);
+  if (!extracted) {
+    return {
+      ok: false,
+      code: '',
+      feedbackAr: 'لا يوجد رقم كرت صالح في الحافظة',
+    };
+  }
+
+  const wasExtractedFromSentence = extracted !== rawText;
+  return {
+    ok: true,
+    code: extracted,
+    feedbackAr: wasExtractedFromSentence
+      ? `تم استخراج الكود (${extracted})`
+      : `تم لصق الكرت (${extracted.slice(0, maxLength)})`,
+  };
 }
 
 export interface QuickVoucherSuggestion {

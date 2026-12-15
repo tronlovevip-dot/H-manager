@@ -971,40 +971,99 @@ function appendCacheBuster(url: string, nonce: number): string {
   return `${url}${url.includes('?') ? '&' : '?'}t=${nonce}`;
 }
 
-function inspectPolledStatusBody(rawBody: string): {
+export interface MikrotikGatewayProbeResult {
   snapshot: MikrotikStatusSnapshot | null;
   explicitlyLoggedOut: boolean;
+  expirationErrorHint: 'quota' | 'time' | null;
+  wifiConnected: boolean;
+  bridgeResponded: boolean;
+}
+
+function detectExpirationHintFromBody(rawBody: string): 'quota' | 'time' | null {
+  const lower = (rawBody || '').toLowerCase();
+  if (
+    lower.includes('uptime limit') ||
+    lower.includes('no more online time') ||
+    lower.includes('انتهى الوقت')
+  ) {
+    return 'time';
+  }
+  if (
+    lower.includes('traffic limit') ||
+    lower.includes('transfer limit') ||
+    lower.includes('انتهى رصيد')
+  ) {
+    return 'quota';
+  }
+  const translated = extractMikrotikRouterError(rawBody);
+  if (translated) {
+    if (translated.includes('انتهى الوقت')) return 'time';
+    if (translated.includes('انتهى رصيد')) return 'quota';
+  }
+  return null;
+}
+
+export function inspectPolledStatusBody(rawBody: string): {
+  snapshot: MikrotikStatusSnapshot | null;
+  explicitlyLoggedOut: boolean;
+  expirationErrorHint: 'quota' | 'time' | null;
 } {
+  const expirationErrorHint = detectExpirationHintFromBody(rawBody);
   const json = extractNitroStatusJsonObject(rawBody);
   if (json) {
     const explicitLoggedIn = parseLoggedInFlag(json.loggedIn ?? json.logged_in);
     if (explicitLoggedIn === false) {
-      return { snapshot: null, explicitlyLoggedOut: true };
+      return {
+        snapshot: null,
+        explicitlyLoggedOut: true,
+        expirationErrorHint,
+      };
     }
     const jsonErr =
       cleanRouterValue(json.error) ||
       cleanRouterValue(json.error_orig) ||
       cleanRouterValue(json.errorOrig);
     if (jsonErr) {
-      return { snapshot: null, explicitlyLoggedOut: false };
+      return {
+        snapshot: null,
+        explicitlyLoggedOut: Boolean(expirationErrorHint),
+        expirationErrorHint,
+      };
     }
     return {
       snapshot: buildStatusSnapshotFromJson(json),
       explicitlyLoggedOut: false,
+      expirationErrorHint: null,
     };
   }
+
+  const htmlSnapshot = parseMikrotikHtmlStatusSnapshot(rawBody);
+  if (htmlSnapshot) {
+    return {
+      snapshot: htmlSnapshot,
+      explicitlyLoggedOut: false,
+      expirationErrorHint: null,
+    };
+  }
+
+  const isLoginOrExpiredHtml =
+    hasMikrotikLoginForm(rawBody) || Boolean(expirationErrorHint);
   return {
-    snapshot: parseMikrotikHtmlStatusSnapshot(rawBody),
-    explicitlyLoggedOut: false,
+    snapshot: null,
+    explicitlyLoggedOut: isLoginOrExpiredHtml,
+    expirationErrorHint,
   };
 }
 
-export async function pollMikrotikGatewayStatus(
+export async function probeMikrotikGatewayStatusDetailed(
   loginEndpoint?: string
-): Promise<MikrotikStatusSnapshot | null> {
+): Promise<MikrotikGatewayProbeResult> {
   const urls = resolveHotspotGatewayUrls(loginEndpoint);
   const candidates = buildStatusPollCandidates(urls.baseUrl);
   const nonce = Date.now();
+
+  let sawExplicitLogout = false;
+  let detectedHint: 'quota' | 'time' | null = null;
 
   if (hasNativeMikrotikBridge()) {
     let bridgeResponded = false;
@@ -1016,28 +1075,53 @@ export async function pollMikrotikGatewayStatus(
       }
       bridgeResponded = true;
       if (!nativeRes.wifiConnected || nativeRes.errorCode === 'NO_WIFI') {
-        return null;
+        return {
+          snapshot: null,
+          explicitlyLoggedOut: false,
+          expirationErrorHint: null,
+          wifiConnected: false,
+          bridgeResponded: true,
+        };
       }
       if (nativeRes.ok && nativeRes.body) {
-        const { snapshot, explicitlyLoggedOut } = inspectPolledStatusBody(
-          nativeRes.body
-        );
-        if (snapshot) {
+        const inspected = inspectPolledStatusBody(nativeRes.body);
+        if (inspected.snapshot) {
           workingStatusEndpointByBaseUrl.set(urls.baseUrl, path);
-          return snapshot;
+          return {
+            snapshot: inspected.snapshot,
+            explicitlyLoggedOut: false,
+            expirationErrorHint: null,
+            wifiConnected: true,
+            bridgeResponded: true,
+          };
         }
-        if (explicitlyLoggedOut) {
-          return null;
+        if (inspected.explicitlyLoggedOut) {
+          sawExplicitLogout = true;
+          if (!detectedHint && inspected.expirationErrorHint) {
+            detectedHint = inspected.expirationErrorHint;
+          }
         }
       }
     }
     if (bridgeResponded) {
-      return null;
+      return {
+        snapshot: null,
+        explicitlyLoggedOut: sawExplicitLogout,
+        expirationErrorHint: detectedHint,
+        wifiConnected: true,
+        bridgeResponded: true,
+      };
     }
   }
 
   if (!canAttemptGatewayHttpFetch(urls.statusApiUrl)) {
-    return null;
+    return {
+      snapshot: null,
+      explicitlyLoggedOut: false,
+      expirationErrorHint: null,
+      wifiConnected: false,
+      bridgeResponded: false,
+    };
   }
 
   for (const path of candidates) {
@@ -1052,13 +1136,22 @@ export async function pollMikrotikGatewayStatus(
       });
       if (!res.ok) continue;
       const raw = await res.text();
-      const { snapshot, explicitlyLoggedOut } = inspectPolledStatusBody(raw);
-      if (snapshot) {
+      const inspected = inspectPolledStatusBody(raw);
+      if (inspected.snapshot) {
         workingStatusEndpointByBaseUrl.set(urls.baseUrl, path);
-        return snapshot;
+        return {
+          snapshot: inspected.snapshot,
+          explicitlyLoggedOut: false,
+          expirationErrorHint: null,
+          wifiConnected: true,
+          bridgeResponded: true,
+        };
       }
-      if (explicitlyLoggedOut) {
-        return null;
+      if (inspected.explicitlyLoggedOut) {
+        sawExplicitLogout = true;
+        if (!detectedHint && inspected.expirationErrorHint) {
+          detectedHint = inspected.expirationErrorHint;
+        }
       }
     } catch {
       // Try next candidate endpoint
@@ -1067,5 +1160,18 @@ export async function pollMikrotikGatewayStatus(
     }
   }
 
-  return null;
+  return {
+    snapshot: null,
+    explicitlyLoggedOut: sawExplicitLogout,
+    expirationErrorHint: detectedHint,
+    wifiConnected: true,
+    bridgeResponded: false,
+  };
+}
+
+export async function pollMikrotikGatewayStatus(
+  loginEndpoint?: string
+): Promise<MikrotikStatusSnapshot | null> {
+  const probe = await probeMikrotikGatewayStatusDetailed(loginEndpoint);
+  return probe.snapshot;
 }

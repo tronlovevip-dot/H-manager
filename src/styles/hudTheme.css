@@ -170,8 +170,180 @@
     0 10px 24px -16px rgba(0, 0, 0, 0.65);
 }
 
+.hud-subpanel[data-highlighted="true"] {
+  border-color: rgba(217, 119, 6, 0.8);
+  background-color: rgba(245, 158, 11, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 0 0 2px rgba(245, 158, 11, 0.25);
+}
+
+.dark .hud-subpanel[data-highlighted="true"] {
+  border-color: rgba(251, 191, 36, 0.8);
+  background-color: rgba(251, 191, 36, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(251, 191, 36, 0.16),
+    0 0 0 2px rgba(251, 191, 36, 0.28);
+}
+
 .hud-top-hairline {
   background-image: var(--hud-hairline-top);
+}
+
+/* Advanced Frosted Glassmorphism Card (Top Header & Bottom Dock Bars) */
+.hud-glass-bar {
+  background-color: rgba(255, 255, 255, 0.36);
+  background-image: linear-gradient(
+    142deg,
+    rgba(255, 255, 255, 0.64) 0%,
+    rgba(241, 245, 255, 0.36) 46%,
+    rgba(235, 242, 255, 0.52) 100%
+  );
+  -webkit-backdrop-filter: blur(28px) saturate(195%) brightness(1.05);
+  backdrop-filter: blur(28px) saturate(195%) brightness(1.05);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(99, 102, 241, 0.14),
+    0 0 0 1px rgba(99, 102, 241, 0.15),
+    0 18px 40px -16px rgba(15, 23, 42, 0.20),
+    0 6px 18px -8px rgba(79, 70, 229, 0.12);
+  transition:
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.24s ease;
+}
+
+.dark .hud-glass-bar {
+  background-color: rgba(7, 10, 24, 0.34);
+  background-image:
+    radial-gradient(
+      ellipse 80% 115% at 50% -20%,
+      rgba(124, 58, 237, 0.16) 0%,
+      rgba(0, 229, 255, 0.07) 48%,
+      transparent 78%
+    ),
+    linear-gradient(
+      152deg,
+      rgba(26, 33, 68, 0.50) 0%,
+      rgba(9, 13, 29, 0.38) 52%,
+      rgba(15, 20, 44, 0.48) 100%
+    );
+  -webkit-backdrop-filter: blur(28px) saturate(200%) contrast(1.06);
+  backdrop-filter: blur(28px) saturate(200%) contrast(1.06);
+  border-color: rgba(255, 255, 255, 0.20);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 229, 255, 0.10),
+    0 20px 44px -14px rgba(0, 0, 0, 0.88),
+    0 0 30px -15px rgba(56, 189, 248, 0.24);
+}
+
+.hud-glass-bar-bottom {
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(99, 102, 241, 0.15),
+    0 0 0 1px rgba(99, 102, 241, 0.16),
+    0 22px 46px -14px rgba(15, 23, 42, 0.24),
+    0 8px 22px -10px rgba(79, 70, 229, 0.16);
+}
+
+.dark .hud-glass-bar-bottom {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 229, 255, 0.12),
+    0 24px 52px -12px rgba(0, 0, 0, 0.92),
+    0 0 34px -14px rgba(0, 229, 255, 0.22);
+}
+
+.hud-glass-bar-admin {
+  border-color: rgba(139, 92, 246, 0.36);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(124, 58, 237, 0.15),
+    0 0 0 1px rgba(124, 58, 237, 0.14),
+    0 22px 46px -14px rgba(15, 23, 42, 0.24),
+    0 8px 22px -10px rgba(124, 58, 237, 0.18);
+}
+
+.dark .hud-glass-bar-admin {
+  border-color: rgba(192, 132, 252, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 232, 255, 0.26),
+    inset 0 -1px 0 rgba(168, 85, 247, 0.16),
+    0 24px 52px -12px rgba(0, 0, 0, 0.92),
+    0 0 34px -12px rgba(168, 85, 247, 0.30);
+}
+
+.hud-glass-bar-sheen {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0.50) 0%,
+    rgba(255, 255, 255, 0.10) 38%,
+    transparent 62%
+  );
+}
+
+.dark .hud-glass-bar-sheen {
+  background: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 36%,
+    transparent 60%
+  );
+}
+
+/* Nested Translucent Glass Chips inside Floating Bars */
+.hud-glass-chip {
+  background-color: rgba(255, 255, 255, 0.48);
+  background-image: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(241, 245, 255, 0.38) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 2px 8px -4px rgba(15, 23, 42, 0.10),
+    0 0 0 1px rgba(99, 102, 241, 0.11);
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.2s ease,
+    color 0.18s ease;
+}
+
+.hud-glass-chip:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.72);
+  border-color: rgba(124, 58, 237, 0.30);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 4px 12px -4px rgba(99, 102, 241, 0.18);
+}
+
+.dark .hud-glass-chip {
+  background-color: rgba(255, 255, 255, 0.06);
+  background-image: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 4px 12px -6px rgba(0, 0, 0, 0.55);
+}
+
+.dark .hud-glass-chip:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 16px -6px rgba(0, 0, 0, 0.65);
 }
 
 /* Voucher Input HUD Chassis */
@@ -735,6 +907,32 @@
     inset 0 0 16px rgba(168, 85, 247, 0.45);
 }
 
+.hud-keypad-key[aria-pressed="true"] {
+  border-color: rgba(109, 40, 217, 0.85);
+  background-image: linear-gradient(
+    165deg,
+    rgba(237, 233, 254, 0.98) 0%,
+    rgba(221, 214, 254, 0.92) 100%
+  );
+  color: #5b21b6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 16px -4px rgba(109, 40, 217, 0.35);
+}
+
+.dark .hud-keypad-key[aria-pressed="true"] {
+  border-color: rgba(192, 132, 252, 0.9);
+  background-image: linear-gradient(
+    165deg,
+    rgba(139, 92, 246, 0.42) 0%,
+    rgba(88, 28, 135, 0.56) 100%
+  );
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(243, 232, 255, 0.35),
+    0 0 18px -4px rgba(168, 85, 247, 0.72);
+}
+
 /* Unified Command Form */
 .hud-unified-command-form {
   position: relative;
@@ -917,22 +1115,22 @@
 .hud-toast-card {
   position: relative;
   overflow: hidden;
-  background-color: rgba(255, 255, 255, 0.96);
+  background-color: rgba(255, 255, 255, 0.98);
   background-image: linear-gradient(
     160deg,
-    rgba(255, 255, 255, 0.98) 0%,
-    rgba(244, 246, 255, 0.94) 100%
+    rgba(255, 255, 255, 0.99) 0%,
+    rgba(244, 246, 255, 0.97) 100%
   );
-  -webkit-backdrop-filter: blur(20px) saturate(155%);
-  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
 }
 
 .dark .hud-toast-card {
-  background-color: rgba(8, 11, 26, 0.92);
+  background-color: rgba(8, 11, 26, 0.97);
   background-image: linear-gradient(
     160deg,
-    rgba(16, 22, 48, 0.94) 0%,
-    rgba(6, 8, 20, 0.97) 100%
+    rgba(16, 22, 48, 0.97) 0%,
+    rgba(6, 8, 20, 0.98) 100%
   );
 }
 

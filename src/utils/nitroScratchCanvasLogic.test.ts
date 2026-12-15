@@ -453,3 +453,63 @@ test('Infinite-spin regression lock: NitroScratchModal reveal lifecycle isolates
   assert.ok(scratchViewSrc.includes('[notifyRemainingAttempts, userUid]'));
 });
 
+test('Brand logo replacement: Nitro Scratch Cards section renders the clean transparent NITRO logo in unified header form and places utility controls above info logs', () => {
+  const rootDir = process.cwd();
+  const srcRoot = path.resolve(rootDir, 'src');
+  const logoSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroCardsBrandLogo.tsx'),
+    'utf8'
+  );
+  const scratchViewSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroScratchCardsView.tsx'),
+    'utf8'
+  );
+  const tileSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroScratchCardTile.tsx'),
+    'utf8'
+  );
+  const modalSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroScratchModal.tsx'),
+    'utf8'
+  );
+
+  assert.ok(logoSrc.includes('assets/nitro-cards-logo.png'));
+  assert.ok(logoSrc.includes('object-contain'));
+  assert.ok(!logoSrc.includes('drop-shadow'));
+  assert.ok(
+    fs.existsSync(path.join(srcRoot, 'assets/nitro-cards-logo.png')),
+    'Cleaned transparent NITRO logo asset must exist in src/assets/'
+  );
+
+  assert.ok(scratchViewSrc.includes('<NitroCardsBrandLogo'));
+  assert.ok(tileSrc.includes('<NitroCardsBrandLogo'));
+  assert.ok(modalSrc.includes('<NitroCardsBrandLogo'));
+  assert.ok(!tileSrc.includes('>NITRO<'));
+  assert.ok(!modalSrc.includes('\n                    NITRO\n'));
+  assert.ok(!scratchViewSrc.includes('\n              NITRO\n'));
+
+  // Unified header form contains logo + بطائق نيترو + subtitles before the 6-card grid
+  const headerIdx = scratchViewSrc.indexOf('data-testid="nitro-cards-brand-header-form"');
+  const logoIdx = scratchViewSrc.indexOf('testId="nitro-cards-hero-logo"', headerIdx);
+  const titleIdx = scratchViewSrc.indexOf('بطائق نيترو', headerIdx);
+  const subtitleIdx = scratchViewSrc.indexOf('اختر بطاقتك واكتشف حظك', headerIdx);
+  const gridIdx = scratchViewSrc.indexOf('data-testid="nitro-cards-grid"');
+  const toolbarIdx = scratchViewSrc.indexOf('data-testid="nitro-cards-info-toolbar"');
+  const prizesBtnIdx = scratchViewSrc.indexOf('data-testid="nitro-my-prizes-toggle-btn"');
+  const effectsBtnIdx = scratchViewSrc.indexOf('data-testid="nitro-light-effects-btn"');
+  const muteBtnIdx = scratchViewSrc.indexOf('data-testid="nitro-audio-mute-btn"');
+  const historyIdx = scratchViewSrc.indexOf('data-testid="nitro-rounds-history-toggle"');
+
+  assert.ok(
+    headerIdx > 0 &&
+      logoIdx > headerIdx &&
+      titleIdx > logoIdx &&
+      subtitleIdx > titleIdx &&
+      gridIdx > subtitleIdx
+  );
+  assert.ok(toolbarIdx > gridIdx);
+  assert.ok(prizesBtnIdx > toolbarIdx && effectsBtnIdx > toolbarIdx && muteBtnIdx > toolbarIdx);
+  assert.ok(historyIdx > muteBtnIdx);
+});
+
+

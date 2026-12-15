@@ -400,6 +400,10 @@ export function classifyElementInteractionSound(meta: {
     if (/^\d$/.test(suffix)) {
       return { effectId: 'keypad-digit', digit: suffix };
     }
+    if (suffix.startsWith('letter-')) {
+      const ch = suffix.replace('letter-', '').slice(0, 1);
+      if (ch) return { effectId: 'keypad-digit', digit: ch };
+    }
     if (suffix === 'backspace') return { effectId: 'keypad-delete' };
     if (suffix === 'clear') return { effectId: 'keypad-clear' };
     if (suffix === 'paste') return { effectId: 'keypad-paste' };

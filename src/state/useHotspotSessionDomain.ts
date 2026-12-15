@@ -41,6 +41,7 @@ import {
 } from '../services/localNitroDb';
 import {
   AndroidBridge,
+  type CaptivePortalStateSnapshot,
   loadDataSaverState,
   loadRecentVouchers,
   loadSmartAlertSettings,
@@ -65,7 +66,9 @@ import {
   type LiveSessionCounterWatermark,
 } from '../utils/usageReorgLogic';
 import {
+  buildManualQuickLoginToast,
   evaluateSessionToastThresholds,
+  evaluateUnexpectedDisconnectExpiration,
   type HudToastItem,
 } from '../utils/hudThemeLogic';
 import { HudAudio } from '../utils/hudAudioEngine';
@@ -74,6 +77,8 @@ import {
   canProbeMikrotikGateway,
   logoutFromMikrotikGateway,
   pollMikrotikGatewayStatus,
+  probeMikrotikGatewayStatusDetailed,
+  type MikrotikStatusSnapshot,
 } from '../utils/mikrotikGateway';
 import { resolveAuthorizedPortalRoute } from '../utils/adminAuthLogic';
 
@@ -167,12 +172,16 @@ export function useHotspotSessionDomain({
     config.blockTimeMinutes * 60 * 1000
   );
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isQuickLoginConnecting, setIsQuickLoginConnecting] = useState(false);
+  const [quickLoginOpen, setQuickLoginOpen] = useState(false);
   const [isRefreshingTelemetry, setIsRefreshingTelemetry] = useState(false);
   const [alertSettings, setAlertSettings] = useState<SmartAlertSettings>(() =>
     loadSmartAlertSettings()
   );
   const [hudToasts, setHudToasts] = useState<HudToastItem[]>([]);
   const [triggeredAlertKeys, setTriggeredAlertKeys] = useState<string[]>([]);
+  const [captivePortalState, setCaptivePortalState] =
+    useState<CaptivePortalStateSnapshot>(() => AndroidBridge.getCaptivePortalState());
 
   const sessionRef = useRef(session);
   sessionRef.current = session;
@@ -186,18 +195,84 @@ export function useHotspotSessionDomain({
   usedVouchersRef.current = usedVouchers;
   const voucherSessionsRef = useRef(voucherSessions);
   voucherSessionsRef.current = voucherSessions;
+  const triggeredAlertKeysRef = useRef(triggeredAlertKeys);
+  triggeredAlertKeysRef.current = triggeredAlertKeys;
+  const alertSettingsRef = useRef(alertSettings);
+  alertSettingsRef.current = alertSettings;
   const activeSessionIdRef = useRef<string>('');
   const telemetryWatermarkRef = useRef<LiveSessionCounterWatermark | null>(null);
   const inFlightTelemetryPromiseRef = useRef<Promise<boolean> | null>(null);
   const lastQueuedTelemetryKeyRef = useRef<string>('');
   const logoutCooldownUntilRef = useRef<number>(0);
   const logoutInFlightRef = useRef<Promise<unknown> | null>(null);
+  const sawFiniteQuotaForVoucherRef = useRef<string>('');
+  const lastActiveSessionRef = useRef<{
+    voucherCode: string;
+    bytesIn: number;
+    bytesOut: number;
+    consumedBytes: number;
+    remainBytesTotal: number;
+    hasDataQuota: boolean;
+    hasTimeLimit: boolean;
+    remainSeconds: number;
+  } | null>(null);
 
   // Sync Sound Engine setting
   useEffect(() => {
     HudAudio.installGlobalInteractionSounds();
     HudAudio.setEnabled(alertSettings.soundAlertsEnabled !== false);
   }, [alertSettings.soundAlertsEnabled]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncCaptiveState = () => {
+      setCaptivePortalState(AndroidBridge.getCaptivePortalState());
+    };
+    const onPortalStateEvent = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<Partial<CaptivePortalStateSnapshot> | undefined>
+      ).detail;
+      if (detail && typeof detail === 'object') {
+        setCaptivePortalState((prev) => ({
+          supported: Boolean(detail.supported ?? prev.supported),
+          wifiConnected: Boolean(detail.wifiConnected),
+          captivePortalActive: Boolean(detail.captivePortalActive),
+          launchedFromSystemPortal: Boolean(detail.launchedFromSystemPortal),
+          hasSystemToken: Boolean(detail.hasSystemToken),
+          validatedByOs: Boolean(detail.validatedByOs),
+          gatewayIp:
+            typeof detail.gatewayIp === 'string' && detail.gatewayIp.trim()
+              ? detail.gatewayIp
+              : null,
+          ssid:
+            typeof detail.ssid === 'string' && detail.ssid.trim()
+              ? detail.ssid
+              : null,
+          lastValidationFailedReason:
+            typeof detail.lastValidationFailedReason === 'string' &&
+            detail.lastValidationFailedReason.trim()
+              ? detail.lastValidationFailedReason
+              : null,
+          timestampMillis:
+            typeof detail.timestampMillis === 'number' &&
+            Number.isFinite(detail.timestampMillis)
+              ? detail.timestampMillis
+              : Date.now(),
+        }));
+        return;
+      }
+      syncCaptiveState();
+    };
+    syncCaptiveState();
+    window.addEventListener('nitro:captive-portal-state', onPortalStateEvent);
+    window.addEventListener('focus', syncCaptiveState);
+    window.addEventListener('nitro:app-resume', syncCaptiveState);
+    return () => {
+      window.removeEventListener('nitro:captive-portal-state', onPortalStateEvent);
+      window.removeEventListener('focus', syncCaptiveState);
+      window.removeEventListener('nitro:app-resume', syncCaptiveState);
+    };
+  }, []);
 
   useEffect(() => {
     const visible = config.speedOptions.filter((opt) => opt.visible);
@@ -257,10 +332,95 @@ export function useHotspotSessionDomain({
           return false;
         }
 
-        const liveSnapshot = await pollMikrotikGatewayStatus(
+        const probe = await probeMikrotikGatewayStatusDetailed(
           config.loginEndpoint
         );
-        if (!liveSnapshot) return false;
+        const liveSnapshot = probe.snapshot;
+        if (!liveSnapshot) {
+          if (
+            probe.explicitlyLoggedOut &&
+            sessionRef.current.loggedIn &&
+            Date.now() >= logoutCooldownUntilRef.current
+          ) {
+            const activeSnap = lastActiveSessionRef.current;
+            const currentSess = sessionRef.current;
+            const voucherCode =
+              activeSnap?.voucherCode || currentSess.username || 'ACTIVE';
+            const consumedBytes = Math.max(
+              activeSnap?.consumedBytes ?? 0,
+              currentSess.bytesIn + currentSess.bytesOut
+            );
+            const remainBytes =
+              activeSnap?.remainBytesTotal ?? currentSess.remainBytesTotal;
+            const hasTimeLimit =
+              activeSnap?.hasTimeLimit ??
+              currentSess.sessionTimeLeft.trim().length > 0;
+            const remainSeconds =
+              activeSnap?.remainSeconds ??
+              (hasTimeLimit
+                ? parseDurationToSeconds(currentSess.sessionTimeLeft)
+                : 0);
+            const hasDataQuota =
+              activeSnap?.hasDataQuota ??
+              (remainBytes > 0 ||
+                sawFiniteQuotaForVoucherRef.current === voucherCode);
+
+            lastActiveSessionRef.current = null;
+            activeSessionIdRef.current = '';
+            telemetryWatermarkRef.current = null;
+            lastQueuedTelemetryKeyRef.current = '';
+            sawFiniteQuotaForVoucherRef.current = '';
+            AndroidBridge.syncLiveHotspotTelemetry({
+              loggedIn: false,
+              username: '',
+              bytesIn: 0,
+              bytesOut: 0,
+              remainBytes: 0,
+              uptime: '0h0m0s',
+              timeLeft: '',
+            });
+            const cleared = createClearedVoucherSession(currentSess);
+            sessionRef.current = cleared;
+            setSession(cleared);
+            setActiveCardVoucherHash('');
+            setScreen('login');
+
+            const disconnectEval = evaluateUnexpectedDisconnectExpiration({
+              voucherCode,
+              consumedBytes,
+              remainBytes,
+              hasDataQuota,
+              hasTimeLimit,
+              remainSeconds,
+              expirationHint: probe.expirationErrorHint,
+              triggeredKeys: triggeredAlertKeysRef.current,
+              quotaAlertEnabled:
+                alertSettingsRef.current.quotaAlertEnabled !== false,
+              timeAlertEnabled:
+                alertSettingsRef.current.timeAlertEnabled !== false,
+            });
+
+            if (disconnectEval.newToasts.length > 0) {
+              setTriggeredAlertKeys(disconnectEval.nextTriggeredKeys);
+              if (!AndroidBridge.isNotificationsSnoozed()) {
+                AndroidBridge.haptic('error');
+                setHudToasts((prev) =>
+                  [...disconnectEval.newToasts, ...prev].slice(0, 3)
+                );
+                setQuickLoginOpen(true);
+                const soundOn =
+                  alertSettingsRef.current.soundAlertsEnabled !== false;
+                for (const toast of disconnectEval.newToasts) {
+                  void AndroidBridge.dispatchSessionOsNotification(
+                    toast,
+                    soundOn
+                  );
+                }
+              }
+            }
+          }
+          return false;
+        }
 
         if (
           !sessionRef.current.loggedIn &&
@@ -341,6 +501,38 @@ export function useHotspotSessionDomain({
 
         telemetryWatermarkRef.current = merged.nextWatermark;
         sessionRef.current = merged.nextSession;
+        const resolvedQuotaKey = merged.nextSession.username || 'ACTIVE';
+        if (
+          typeof liveSnapshot.remainBytesTotal === 'number' ||
+          merged.nextSession.remainBytesTotal > 0
+        ) {
+          sawFiniteQuotaForVoucherRef.current = resolvedQuotaKey;
+        } else if (
+          sawFiniteQuotaForVoucherRef.current &&
+          sawFiniteQuotaForVoucherRef.current !== resolvedQuotaKey
+        ) {
+          sawFiniteQuotaForVoucherRef.current = '';
+        }
+        const mergedConsumedBytes = Math.max(
+          0,
+          merged.nextSession.bytesIn + merged.nextSession.bytesOut
+        );
+        const mergedHasTimeLimit =
+          merged.nextSession.sessionTimeLeft.trim().length > 0;
+        lastActiveSessionRef.current = {
+          voucherCode: resolvedQuotaKey,
+          bytesIn: merged.nextSession.bytesIn,
+          bytesOut: merged.nextSession.bytesOut,
+          consumedBytes: mergedConsumedBytes,
+          remainBytesTotal: merged.nextSession.remainBytesTotal,
+          hasDataQuota:
+            sawFiniteQuotaForVoucherRef.current === resolvedQuotaKey ||
+            merged.nextSession.remainBytesTotal > 0,
+          hasTimeLimit: mergedHasTimeLimit,
+          remainSeconds: mergedHasTimeLimit
+            ? parseDurationToSeconds(merged.nextSession.sessionTimeLeft)
+            : 0,
+        };
         setSession(merged.nextSession);
 
         AndroidBridge.syncLiveHotspotTelemetry({
@@ -416,6 +608,7 @@ export function useHotspotSessionDomain({
   }, [
     config.loginEndpoint,
     isVerifiedSession,
+    setActiveCardVoucherHash,
     setCustomerVoucherUsages,
     setDailyUsageRecords,
     setUsedVouchers,
@@ -486,17 +679,38 @@ export function useHotspotSessionDomain({
   // Specialized Quota & Time Alert Watcher using user-customized settings
   useEffect(() => {
     if (!session.loggedIn) return;
-    const totalBytes =
-      session.bytesIn + session.bytesOut + session.remainBytesTotal;
+    const voucherKey = session.username || 'ACTIVE';
+    if (session.remainBytesTotal > 0) {
+      sawFiniteQuotaForVoucherRef.current = voucherKey;
+    }
+    const consumedBytes = Math.max(0, session.bytesIn + session.bytesOut);
+    const totalBytes = consumedBytes + session.remainBytesTotal;
+    const hasDataQuota =
+      totalBytes > 0 &&
+      (session.remainBytesTotal > 0 ||
+        sawFiniteQuotaForVoucherRef.current === voucherKey);
     const hasTimeLimit = session.sessionTimeLeft.trim().length > 0;
-    if (totalBytes <= 0 && !hasTimeLimit) return;
-
     const remainSeconds = hasTimeLimit
       ? parseDurationToSeconds(session.sessionTimeLeft)
       : 0;
+
+    lastActiveSessionRef.current = {
+      voucherCode: voucherKey,
+      bytesIn: session.bytesIn,
+      bytesOut: session.bytesOut,
+      consumedBytes,
+      remainBytesTotal: session.remainBytesTotal,
+      hasDataQuota,
+      hasTimeLimit,
+      remainSeconds,
+    };
+
+    if (!hasDataQuota && !hasTimeLimit) return;
+
     const result = evaluateSessionToastThresholds({
       remainBytes: session.remainBytesTotal,
       totalBytes,
+      consumedBytes,
       remainSeconds,
       voucherCode: session.username,
       triggeredKeys: triggeredAlertKeys,
@@ -504,12 +718,19 @@ export function useHotspotSessionDomain({
       timeWarningMinutes: alertSettings.timeWarningMinutes ?? 15,
       quotaAlertEnabled: alertSettings.quotaAlertEnabled !== false,
       timeAlertEnabled: alertSettings.timeAlertEnabled !== false,
+      hasDataQuota,
       hasTimeLimit,
     });
     if (result.newToasts.length > 0) {
-      AndroidBridge.haptic('error');
       setTriggeredAlertKeys(result.nextTriggeredKeys);
+      if (AndroidBridge.isNotificationsSnoozed()) {
+        return;
+      }
+      AndroidBridge.haptic('error');
       setHudToasts((prev) => [...result.newToasts, ...prev].slice(0, 3));
+      if (result.newToasts.some((toast) => toast.quickLoginEnabled)) {
+        setQuickLoginOpen(true);
+      }
       const soundOn = alertSettings.soundAlertsEnabled !== false;
       for (const toast of result.newToasts) {
         void AndroidBridge.dispatchSessionOsNotification(toast, soundOn);
@@ -559,8 +780,55 @@ export function useHotspotSessionDomain({
   const showCardSuccess = cardInput.length > 0 && cardValidation.valid;
 
   function handleDismissHudToast(id: string) {
-    setHudToasts((prev) => prev.filter((item) => item.id !== id));
+    setHudToasts((prev) => {
+      const target = prev.find((item) => item.id === id);
+      const next = prev.filter((item) => item.id !== id);
+      if (target?.quickLoginEnabled && !next.some((item) => item.quickLoginEnabled)) {
+        setQuickLoginOpen(false);
+      }
+      return next;
+    });
   }
+
+  function handleClearAllHudToasts() {
+    setHudToasts([]);
+    setQuickLoginOpen(false);
+  }
+
+  function handleCloseQuickLogin() {
+    setQuickLoginOpen(false);
+  }
+
+  const openQuickLoginFromNotification = useCallback(
+    (reason?: 'quota_exhausted' | 'time_expired') => {
+      setHudToasts((prev) => {
+        const hasExpirationToast = prev.some(
+          (t) =>
+            t.quickLoginEnabled ||
+            t.category === 'QUOTA_EXHAUSTED' ||
+            t.category === 'TIME_EXPIRED'
+        );
+        if (hasExpirationToast) {
+          return prev;
+        }
+        const snap = lastActiveSessionRef.current;
+        const sess = sessionRef.current;
+        const fallbackConsumed = Math.max(
+          snap?.consumedBytes ?? 0,
+          sess.bytesIn + sess.bytesOut
+        );
+        const fallbackCode = snap?.voucherCode || sess.username || '';
+        const synthetic = buildManualQuickLoginToast({
+          reason: reason ?? 'quota_exhausted',
+          consumedBytes: fallbackConsumed,
+          voucherCode: fallbackCode,
+        });
+        return [synthetic, ...prev].slice(0, 3);
+      });
+      setQuickLoginOpen(true);
+    },
+    []
+  );
 
   function handleVoucherLogout() {
     logoutCooldownUntilRef.current = Date.now() + 3500;
@@ -574,26 +842,63 @@ export function useHotspotSessionDomain({
     logoutInFlightRef.current = logoutPromise;
 
     AndroidBridge.notifyLogout();
+    AndroidBridge.syncLiveHotspotTelemetry({
+      loggedIn: false,
+      username: '',
+      bytesIn: 0,
+      bytesOut: 0,
+      remainBytes: 0,
+      uptime: '0h0m0s',
+      timeLeft: '',
+    });
     activeSessionIdRef.current = '';
     telemetryWatermarkRef.current = null;
     lastQueuedTelemetryKeyRef.current = '';
+    sawFiniteQuotaForVoucherRef.current = '';
+    lastActiveSessionRef.current = null;
     const cleared = createClearedVoucherSession(sessionRef.current);
     sessionRef.current = cleared;
     setSession(cleared);
     setActiveCardVoucherHash('');
     setTriggeredAlertKeys([]);
+    setQuickLoginOpen(false);
     setScreen('login');
     setActiveRoute('home');
     onBriefNotice('تم تسجيل الخروج من الكرت في بوابة الهوتسبوت.');
   }
 
   function handleHudToastAction(toast: HudToastItem) {
-    handleDismissHudToast(toast.id);
     if (
+      toast.quickLoginEnabled ||
       toast.category === 'QUOTA_EXHAUSTED' ||
-      toast.category === 'QUOTA_LOW' ||
-      toast.category === 'TIME_EXPIRING'
+      toast.category === 'TIME_EXPIRED'
     ) {
+      AndroidBridge.haptic('medium');
+      setQuickLoginOpen(true);
+      return;
+    }
+
+    handleDismissHudToast(toast.id);
+    if (toast.category === 'QUOTA_LOW') {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('nitro:deep-link', {
+            detail: {
+              route: 'app-usage',
+              alertType: 'quota_low',
+            },
+          })
+        );
+      } else {
+        setActiveRoute(
+          resolveAuthorizedPortalRoute(
+            'usage-analytics',
+            isCloudAdmin,
+            isVerifiedSession
+          )
+        );
+      }
+    } else if (toast.category === 'TIME_EXPIRING') {
       setActiveRoute(
         resolveAuthorizedPortalRoute(
           'usage-analytics',
@@ -601,12 +906,29 @@ export function useHotspotSessionDomain({
           isVerifiedSession
         )
       );
-    } else if (toast.category === 'TIME_EXPIRED') {
-      handleVoucherLogout();
     }
   }
 
   function handleUpdateAlertSettings(next: SmartAlertSettings) {
+    const prevQuotaOn = alertSettings.quotaAlertEnabled !== false;
+    const nextQuotaOn = next.quotaAlertEnabled !== false;
+    const prevTimeOn = alertSettings.timeAlertEnabled !== false;
+    const nextTimeOn = next.timeAlertEnabled !== false;
+
+    if ((!prevQuotaOn && nextQuotaOn) || (!prevTimeOn && nextTimeOn)) {
+      setTriggeredAlertKeys((prevKeys) =>
+        prevKeys.filter((key) => {
+          if (!prevQuotaOn && nextQuotaOn && key.includes(':QUOTA_')) {
+            return false;
+          }
+          if (!prevTimeOn && nextTimeOn && key.includes(':TIME_')) {
+            return false;
+          }
+          return true;
+        })
+      );
+    }
+
     setAlertSettings(next);
     saveSmartAlertSettings(next);
     HudAudio.setEnabled(next.soundAlertsEnabled !== false);
@@ -621,64 +943,18 @@ export function useHotspotSessionDomain({
     setCardTouched(normalized.length >= 4);
   }
 
-  async function handleLoginSubmit(e?: FormEvent) {
-    if (e) e.preventDefault();
-    setCardTouched(true);
-
-    const check = validateCardCode(cardInput);
-    if (!check.valid) {
-      AndroidBridge.haptic('error');
-      setIsShaking(false);
-      window.requestAnimationFrame(() => setIsShaking(true));
-      window.setTimeout(() => setIsShaking(false), 380);
-
-      const nextFailures = failedAttempts + 1;
-      setFailedAttempts(nextFailures);
-      if (config.tryCount > 0 && nextFailures >= config.tryCount) {
-        setBlockRemainingMs(config.blockTimeMinutes * 60 * 1000);
-        setScreen('block');
-      }
-      return;
-    }
-
-    logoutCooldownUntilRef.current = 0;
-    const creds = buildUniformCardCredentials(cardInput);
-    AndroidBridge.haptic('medium');
-    setIsConnecting(true);
-
-    const authResult = await authenticateWithMikrotikGateway({
-      username: creds.username,
-      password: creds.password,
-      speedValue: selectedSpeedValue,
-      blockGoogleUpdates,
-      loginEndpoint: config.loginEndpoint,
-    });
-
-    if (!authResult.ok || !authResult.liveRouterConnected) {
-      setIsConnecting(false);
-      AndroidBridge.haptic('error');
-      setPopup({
-        open: true,
-        message:
-          authResult.errorMessage ||
-          'تعذر تسجيل الدخول في بوابة الشبكة الفعلية (10.0.0.1). تأكد من اتصالك بشبكة نيترو وأن الكرت صالح.',
-        isError: true,
-      });
-      return;
-    }
-
-    const liveStatus =
-      authResult.statusSnapshot ??
-      (await pollMikrotikGatewayStatus(config.loginEndpoint));
-
-    setIsConnecting(false);
+  async function finalizeSuccessfulVoucherLogin(
+    submittedUsername: string,
+    liveStatus: MikrotikStatusSnapshot | null | undefined,
+    liveRouterConnected: boolean
+  ) {
     setFailedAttempts(0);
-    setSavedCards(saveRecentVoucher(creds.username));
+    setSavedCards(saveRecentVoucher(submittedUsername));
 
     const freshRemain = liveStatus?.remainBytesTotal ?? 0;
     const freshIn = liveStatus?.bytesIn ?? 0;
     const freshOut = liveStatus?.bytesOut ?? 0;
-    const verifiedCode = liveStatus?.username ?? creds.username;
+    const verifiedCode = liveStatus?.username ?? submittedUsername;
     const speedOption = visibleSpeeds.find(
       (s) => s.value === selectedSpeedValue
     );
@@ -697,7 +973,41 @@ export function useHotspotSessionDomain({
       secondsUsed: initialUptimeSeconds,
     };
 
-    setSession({
+    const hasFiniteQuota =
+      typeof liveStatus?.remainBytesTotal === 'number' || freshRemain > 0;
+    if (hasFiniteQuota) {
+      sawFiniteQuotaForVoucherRef.current = verifiedCode || 'ACTIVE';
+    } else {
+      sawFiniteQuotaForVoucherRef.current = '';
+    }
+
+    const timeLeftStr = liveStatus?.sessionTimeLeft ?? '';
+    const hasTimeLimit = timeLeftStr.trim().length > 0;
+    lastActiveSessionRef.current = {
+      voucherCode: verifiedCode || 'ACTIVE',
+      bytesIn: freshIn,
+      bytesOut: freshOut,
+      consumedBytes: Math.max(0, freshIn + freshOut),
+      remainBytesTotal: freshRemain,
+      hasDataQuota: hasFiniteQuota,
+      hasTimeLimit,
+      remainSeconds: hasTimeLimit ? parseDurationToSeconds(timeLeftStr) : 0,
+    };
+
+    setTriggeredAlertKeys((prev) =>
+      prev.filter((key) => !key.startsWith(`${verifiedCode || 'ACTIVE'}:`))
+    );
+    setHudToasts((prev) =>
+      prev.filter(
+        (t) =>
+          !t.quickLoginEnabled &&
+          t.category !== 'QUOTA_EXHAUSTED' &&
+          t.category !== 'TIME_EXPIRED'
+      )
+    );
+    setQuickLoginOpen(false);
+
+    const nextSess: SimulatedSession = {
       loggedIn: true,
       username: verifiedCode,
       ip: liveStatus?.ip ?? '10.0.0.1',
@@ -707,10 +1017,22 @@ export function useHotspotSessionDomain({
       bytesOut: freshOut,
       remainBytesTotal: freshRemain,
       uptime: liveStatus?.uptime ?? '0h0m1s',
-      sessionTimeLeft: liveStatus?.sessionTimeLeft ?? '',
+      sessionTimeLeft: timeLeftStr,
+    };
+    sessionRef.current = nextSess;
+    setSession(nextSess);
+
+    AndroidBridge.syncLiveHotspotTelemetry({
+      loggedIn: true,
+      username: verifiedCode,
+      bytesIn: freshIn,
+      bytesOut: freshOut,
+      remainBytes: freshRemain,
+      uptime: liveStatus?.uptime ?? '0h0m1s',
+      timeLeft: timeLeftStr,
     });
 
-    if (authResult.liveRouterConnected) {
+    if (liveRouterConnected) {
       const recorded = recordVerifiedLoginVoucher({
         existingVouchers: usedVouchers,
         existingSessions: voucherSessions,
@@ -884,7 +1206,124 @@ export function useHotspotSessionDomain({
 
     AndroidBridge.haptic('success');
     AndroidBridge.notifyLoginSuccess(verifiedCode, selectedSpeedValue);
+    setActiveRoute('home');
     setScreen('status');
+  }
+
+  async function handleLoginSubmit(e?: FormEvent) {
+    if (e) e.preventDefault();
+    setCardTouched(true);
+
+    const check = validateCardCode(cardInput);
+    if (!check.valid) {
+      AndroidBridge.haptic('error');
+      setIsShaking(false);
+      window.requestAnimationFrame(() => setIsShaking(true));
+      window.setTimeout(() => setIsShaking(false), 380);
+
+      const nextFailures = failedAttempts + 1;
+      setFailedAttempts(nextFailures);
+      if (config.tryCount > 0 && nextFailures >= config.tryCount) {
+        setBlockRemainingMs(config.blockTimeMinutes * 60 * 1000);
+        setScreen('block');
+      }
+      return;
+    }
+
+    logoutCooldownUntilRef.current = 0;
+    const creds = buildUniformCardCredentials(cardInput);
+    AndroidBridge.haptic('medium');
+    setIsConnecting(true);
+
+    const authResult = await authenticateWithMikrotikGateway({
+      username: creds.username,
+      password: creds.password,
+      speedValue: selectedSpeedValue,
+      blockGoogleUpdates,
+      loginEndpoint: config.loginEndpoint,
+    });
+
+    if (!authResult.ok || !authResult.liveRouterConnected) {
+      setIsConnecting(false);
+      AndroidBridge.haptic('error');
+      setPopup({
+        open: true,
+        message:
+          authResult.errorMessage ||
+          'تعذر تسجيل الدخول في بوابة الشبكة الفعلية (10.0.0.1). تأكد من اتصالك بشبكة نيترو وأن الكرت صالح.',
+        isError: true,
+      });
+      return;
+    }
+
+    const liveStatus =
+      authResult.statusSnapshot ??
+      (await pollMikrotikGatewayStatus(config.loginEndpoint));
+
+    setIsConnecting(false);
+    await finalizeSuccessfulVoucherLogin(
+      creds.username,
+      liveStatus,
+      authResult.liveRouterConnected
+    );
+  }
+
+  async function handleQuickLoginSubmit(
+    rawCode: string
+  ): Promise<{ ok: boolean; errorMessage?: string }> {
+    const normalized = normalizeCardInput(rawCode, {
+      removeWhiteSpaces: true,
+      toArabicNumbers: true,
+    });
+    const check = validateCardCode(normalized);
+    if (!check.valid) {
+      AndroidBridge.haptic('error');
+      return {
+        ok: false,
+        errorMessage: check.error || 'يرجى إدخال رقم كرت صحيح للمتابعة',
+      };
+    }
+
+    logoutCooldownUntilRef.current = 0;
+    const creds = buildUniformCardCredentials(normalized);
+    AndroidBridge.haptic('medium');
+    setIsQuickLoginConnecting(true);
+
+    try {
+      const authResult = await authenticateWithMikrotikGateway({
+        username: creds.username,
+        password: creds.password,
+        speedValue: selectedSpeedValue,
+        blockGoogleUpdates,
+        loginEndpoint: config.loginEndpoint,
+      });
+
+      if (!authResult.ok || !authResult.liveRouterConnected) {
+        AndroidBridge.haptic('error');
+        return {
+          ok: false,
+          errorMessage:
+            authResult.errorMessage ||
+            'تعذر تسجيل الدخول بالكرت الجديد عبر بوابة الشبكة (10.0.0.1). تأكد من صلاحية الكرت واتصالك بشبكة نيترو.',
+        };
+      }
+
+      const liveStatus =
+        authResult.statusSnapshot ??
+        (await pollMikrotikGatewayStatus(config.loginEndpoint));
+
+      setCardInput(normalized);
+      setCardTouched(true);
+      await finalizeSuccessfulVoucherLogin(
+        creds.username,
+        liveStatus,
+        authResult.liveRouterConnected
+      );
+      onBriefNotice('تم تجديد الباقة والدخول بالكرت الجديد بنجاح');
+      return { ok: true };
+    } finally {
+      setIsQuickLoginConnecting(false);
+    }
   }
 
   function handleRemoveSavedCard(username: string) {
@@ -936,6 +1375,37 @@ export function useHotspotSessionDomain({
     [hydrateFromLocalStore, isVerifiedSession, onBriefNotice, syncLiveGatewayTelemetry]
   );
 
+  const openPortalLoginScreen = useCallback(() => {
+    setQuickLoginOpen(false);
+    setActiveRoute('home');
+    if (!sessionRef.current.loggedIn) {
+      setScreen('login');
+    }
+  }, [setActiveRoute]);
+
+  const handleRecheckCaptivePortalValidation = useCallback(() => {
+    AndroidBridge.haptic('medium');
+    const started = AndroidBridge.recheckCaptivePortal();
+    if (!started) {
+      void syncLiveGatewayTelemetry();
+      onBriefNotice('تم تحديث فحص الاتصال بالبوابة.');
+      return;
+    }
+    onBriefNotice('جاري التحقق من إتمام المصادقة وإبلاغ نظام أندرويد...');
+  }, [onBriefNotice, syncLiveGatewayTelemetry]);
+
+  const handleCancelCaptivePortalSession = useCallback(
+    (ignoreNetwork = false) => {
+      AndroidBridge.haptic('light');
+      AndroidBridge.cancelCaptivePortalSession(ignoreNetwork);
+      setCaptivePortalState(AndroidBridge.getCaptivePortalState());
+      if (ignoreNetwork) {
+        onBriefNotice('تم إلغاء نافذة تسجيل الدخول لهذا الاتصال.');
+      }
+    },
+    [onBriefNotice]
+  );
+
   return {
     screen,
     setScreen,
@@ -953,19 +1423,29 @@ export function useHotspotSessionDomain({
     setPopup,
     blockRemainingMs,
     isConnecting,
+    isQuickLoginConnecting,
+    quickLoginOpen,
+    openQuickLoginFromNotification,
+    handleCloseQuickLogin,
     isRefreshingTelemetry,
     alertSettings,
     hudToasts,
+    captivePortalState,
+    openPortalLoginScreen,
+    handleRecheckCaptivePortalValidation,
+    handleCancelCaptivePortalSession,
     sessionSpeedObj,
     realDailyMbSeries,
     cardValidation,
     showCardError,
     showCardSuccess,
     handleDismissHudToast,
+    handleClearAllHudToasts,
     handleHudToastAction,
     handleUpdateAlertSettings,
     handleCardChange,
     handleLoginSubmit,
+    handleQuickLoginSubmit,
     handleVoucherLogout,
     handleRemoveSavedCard,
     handleToggleSessionDataSaver,

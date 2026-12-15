@@ -87,7 +87,7 @@ object UsageAnalyticsMath {
             val timeLeftSeconds = parseFlexibleDuration(timeLeftRaw)
 
             MikrotikApiStatus(
-                loggedIn = loggedIn && username.isNotBlank(),
+                loggedIn = loggedIn,
                 username = username,
                 mac = mac,
                 bytesIn = bytesIn,

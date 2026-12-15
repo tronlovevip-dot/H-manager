@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
+  ArrowBigUp,
   CheckCircle2,
   ClipboardPaste,
   Delete,
   Fingerprint,
   Gift,
+  Hash,
   History,
   Keyboard,
   Loader2,
@@ -14,6 +16,7 @@ import {
   QrCode,
   RotateCcw,
   Trash2,
+  Type,
   Zap,
 } from 'lucide-react';
 import type { SavedCard } from '../../types/hotspot';
@@ -25,11 +28,16 @@ import {
   applyTacticalKeypadAction,
   buildSegmentedVoucherSlots,
   getNitroIgnitionState,
+  getTacticalLetterRows,
   getVoucherHudGlowState,
+  toggleTacticalKeypadMode,
+  toggleTacticalLetterCase,
+  type TacticalKeypadInputMode,
+  type TacticalLetterCase,
 } from '../../utils/hudThemeLogic';
 import { mapVoucherKeyEventToAction } from '../../utils/hudMotionAndUxLogic';
 import {
-  extractSmartVoucherCode,
+  resolveClipboardPasteOutcome,
   resolveQuickVoucherSuggestion,
 } from '../../utils/predictiveIntelligenceLogic';
 
@@ -71,16 +79,46 @@ export function VoucherCommandDeck({
 }: VoucherCommandDeckProps) {
   const [showHistoryTray, setShowHistoryTray] = useState(false);
   const [keypadExpanded, setKeypadExpanded] = useState(true);
+  const [keypadMode, setKeypadMode] = useState<TacticalKeypadInputMode>('numbers');
+  const [letterCase, setLetterCase] = useState<TacticalLetterCase>('lower');
   const [lastPulsedSlot, setLastPulsedSlot] = useState<number | null>(null);
   const [pulseNonce, setPulseNonce] = useState(0);
   const [lastPressedKey, setLastPressedKey] = useState<string | null>(null);
   const [pasteFeedback, setPasteFeedback] = useState<string | null>(null);
+  const pasteFeedbackTimerRef = useRef<number | null>(null);
+
+  const keypadModeRef = useRef<TacticalKeypadInputMode>(keypadMode);
+  keypadModeRef.current = keypadMode;
+
+  const letterRows = useMemo(
+    () => getTacticalLetterRows(letterCase),
+    [letterCase]
+  );
 
   // Track latest value synchronously so ultra-fast multi-touch taps never drop a digit
   const latestCardRef = useRef(cardInput);
   useEffect(() => {
     latestCardRef.current = cardInput;
   }, [cardInput]);
+
+  useEffect(() => {
+    return () => {
+      if (pasteFeedbackTimerRef.current !== null) {
+        window.clearTimeout(pasteFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  function showTemporaryPasteFeedback(message: string, durationMs = 2200) {
+    if (pasteFeedbackTimerRef.current !== null) {
+      window.clearTimeout(pasteFeedbackTimerRef.current);
+    }
+    setPasteFeedback(message);
+    pasteFeedbackTimerRef.current = window.setTimeout(() => {
+      setPasteFeedback(null);
+      pasteFeedbackTimerRef.current = null;
+    }, durationMs);
+  }
 
   const glowState = getVoucherHudGlowState({
     valueLength: cardInput.length,
@@ -157,7 +195,7 @@ export function VoucherCommandDeck({
   }
   triggerKeypadUpdateRef.current = triggerKeypadUpdate;
 
-  // Seamless desktop & external keyboard entry directly into the segmented slots
+  // Seamless desktop & external keyboard entry + native OS paste directly into the segmented slots
   useEffect(() => {
     function handleWindowKeyDown(e: KeyboardEvent) {
       if (isConnectingRef.current) return;
@@ -169,6 +207,7 @@ export function VoucherCommandDeck({
         altKey: e.altKey,
         targetTagName: target?.tagName,
         targetInputId: target?.id,
+        allowLetters: keypadModeRef.current === 'letters',
       });
       if (mapped.type === 'ignore') return;
       if (mapped.type === 'digit') {
@@ -191,8 +230,37 @@ export function VoucherCommandDeck({
         }
       }
     }
+
+    function handleWindowPaste(e: ClipboardEvent) {
+      if (isConnectingRef.current) return;
+      const target = e.target as HTMLElement | null;
+      const tag = (target?.tagName || '').toUpperCase();
+      const isExternalInput =
+        (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') &&
+        target?.id !== 'card-code-input';
+      if (isExternalInput) return;
+
+      const pastedRaw = e.clipboardData?.getData('text')?.trim() ?? '';
+      if (!pastedRaw) return;
+      e.preventDefault();
+      const outcome = resolveClipboardPasteOutcome(
+        { text: pastedRaw, status: 'ok' },
+        12
+      );
+      if (!outcome.ok) {
+        showTemporaryPasteFeedback(outcome.feedbackAr);
+        return;
+      }
+      triggerKeypadUpdateRef.current({ type: 'paste', text: outcome.code }, 'PASTE');
+      showTemporaryPasteFeedback(outcome.feedbackAr);
+    }
+
     window.addEventListener('keydown', handleWindowKeyDown);
-    return () => window.removeEventListener('keydown', handleWindowKeyDown);
+    window.addEventListener('paste', handleWindowPaste);
+    return () => {
+      window.removeEventListener('keydown', handleWindowKeyDown);
+      window.removeEventListener('paste', handleWindowPaste);
+    };
   }, []);
 
   const quickSuggestion = useMemo(
@@ -207,39 +275,15 @@ export function VoucherCommandDeck({
 
   async function handleQuickPaste() {
     AndroidBridge.haptic('medium');
-    let clipboardText = '';
-    try {
-      if (navigator.clipboard && navigator.clipboard.readText) {
-        clipboardText = (await navigator.clipboard.readText()).trim();
-      }
-    } catch {
-      clipboardText = '';
-    }
-
-    const smartExtracted = clipboardText
-      ? extractSmartVoucherCode(clipboardText, 12)
-      : '';
-    const fallbackCode = quickSuggestion?.code ?? savedCards[0]?.username ?? '';
-    const textToPaste = smartExtracted || fallbackCode;
-    if (!textToPaste) {
-      setPasteFeedback('الحافظة فارغة ولا توجد كروت محفوظة');
-      window.setTimeout(() => setPasteFeedback(null), 2000);
+    const clipboardResult = await AndroidBridge.readClipboardText();
+    const outcome = resolveClipboardPasteOutcome(clipboardResult, 12);
+    if (!outcome.ok) {
+      showTemporaryPasteFeedback(outcome.feedbackAr, 2400);
       return;
     }
 
-    triggerKeypadUpdate({ type: 'paste', text: textToPaste }, 'PASTE');
-    const wasExtractedFromSentence =
-      Boolean(clipboardText) && smartExtracted !== clipboardText;
-    setPasteFeedback(
-      clipboardText
-        ? wasExtractedFromSentence
-          ? `تم استخراج الكود (${textToPaste})`
-          : `تم لصق الكرت (${textToPaste.slice(0, 12)})`
-        : quickSuggestion?.source === 'gift'
-        ? `تعبئة كود الهدية: ${textToPaste}`
-        : `لصق آخر كرت: ${textToPaste}`
-    );
-    window.setTimeout(() => setPasteFeedback(null), 2200);
+    triggerKeypadUpdate({ type: 'paste', text: outcome.code }, 'PASTE');
+    showTemporaryPasteFeedback(outcome.feedbackAr, 2200);
   }
 
   const unifiedBorderClass =
@@ -548,7 +592,9 @@ export function VoucherCommandDeck({
             <div className="relative z-10 flex items-center justify-between gap-1.5 text-[9.5px] font-mono text-slate-600 dark:text-[#9CA8C7]">
               <span className="truncate">
                 {cardInput.length === 0
-                  ? 'اضغط الأرقام أدناه أو الصق'
+                  ? keypadMode === 'letters'
+                    ? 'اضغط الحروف أدناه أو الصق'
+                    : 'اضغط الأرقام أدناه أو الصق'
                   : `${cardInput.length} خانات · ${ignitionState.subLabelAr}`}
               </span>
               <span dir="ltr" className="text-violet-700 dark:text-[#C4B5FD] font-bold tabular-nums shrink-0">
@@ -558,7 +604,7 @@ export function VoucherCommandDeck({
           </div>
         </div>
 
-        {/* Lower Section inside the SAME Unified Form: Compact 2-Row Tactical HUD Keypad */}
+        {/* Lower Section inside the SAME Unified Form: Tactical HUD Keypad (Numbers <-> Letters + small/CAPITAL) */}
         <AnimatePresence initial={false}>
           {keypadExpanded && (
             <motion.div
@@ -567,82 +613,285 @@ export function VoucherCommandDeck({
               exit={{ opacity: 0, y: -4 }}
               transition={{ type: 'spring', stiffness: 440, damping: 32 }}
               data-testid="tactical-hud-keypad"
+              data-keypad-mode={keypadMode}
+              data-letter-case={letterCase}
               className="pt-2 border-t border-indigo-500/15 dark:border-white/[0.08]"
             >
-              {/* Tactile 6x2 Matrix (42-44px thumb-friendly targets): Row 1 (1-5 + Paste), Row 2 (6-0 + Backspace) */}
-              <div
-                dir="ltr"
-                className="grid grid-cols-6 gap-1.5 select-none"
-              >
-                {COMPACT_ROW_TOP.map((digit) => {
-                  const isJustPressed = lastPressedKey === digit;
-                  return (
+              {keypadMode === 'numbers' ? (
+                <div className="space-y-1.5" data-testid="tactical-numbers-pad">
+                  {/* Tactile 6x2 Matrix (42-44px thumb-friendly targets): Row 1 (1-5 + Paste), Row 2 (6-0 + Backspace) */}
+                  <div
+                    dir="ltr"
+                    className="grid grid-cols-6 gap-1.5 select-none"
+                  >
+                    {COMPACT_ROW_TOP.map((digit) => {
+                      const isJustPressed = lastPressedKey === digit;
+                      return (
+                        <button
+                          key={digit}
+                          type="button"
+                          onClick={() =>
+                            triggerKeypadUpdate({ type: 'digit', digit }, digit)
+                          }
+                          data-testid={`tactical-key-${digit}`}
+                          className={`hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center font-mono text-sm sm:text-base font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                            isJustPressed ? 'hud-digital-slot-pulse' : ''
+                          }`}
+                        >
+                          <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
+                            {digit}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    {/* Row 1 Action: Quick Paste */}
                     <button
-                      key={digit}
+                      type="button"
+                      onClick={() => void handleQuickPaste()}
+                      data-testid="tactical-key-paste"
+                      title="لصق سريع من الحافظة"
+                      className="hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5 text-sky-600 dark:text-[#60A5FA] shrink-0" />
+                      <span>لصق</span>
+                    </button>
+
+                    {COMPACT_ROW_BOTTOM.map((digit) => {
+                      const isJustPressed = lastPressedKey === digit;
+                      return (
+                        <button
+                          key={digit}
+                          type="button"
+                          onClick={() =>
+                            triggerKeypadUpdate({ type: 'digit', digit }, digit)
+                          }
+                          data-testid={`tactical-key-${digit}`}
+                          className={`hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center font-mono text-sm sm:text-base font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                            isJustPressed ? 'hud-digital-slot-pulse' : ''
+                          }`}
+                        >
+                          <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
+                            {digit}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    {/* Row 2 Action: Backspace */}
+                    <button
                       type="button"
                       onClick={() =>
-                        triggerKeypadUpdate({ type: 'digit', digit }, digit)
+                        triggerKeypadUpdate({ type: 'backspace' }, 'DEL')
                       }
-                      data-testid={`tactical-key-${digit}`}
-                      className={`hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center font-mono text-sm sm:text-base font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
-                        isJustPressed ? 'hud-digital-slot-pulse' : ''
+                      disabled={cardInput.length === 0}
+                      aria-label="حذف آخر رقم"
+                      data-testid="tactical-key-backspace"
+                      className="hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-extrabold text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                    >
+                      <Delete className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span>مسح</span>
+                    </button>
+                  </div>
+
+                  {/* Mode Switch Strip: Hide Numbers & Show English Letters */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      HudAudio.play('ui-tap', { force: true });
+                      setKeypadMode((prev) => toggleTacticalKeypadMode(prev));
+                    }}
+                    data-testid="tactical-key-mode-toggle"
+                    aria-label="إخفاء الأرقام وإظهار الحروف"
+                    className="hud-keypad-key w-full h-[38px] sm:h-[40px] rounded-xl px-3 flex items-center justify-center gap-2 text-[11px] sm:text-xs font-extrabold text-violet-700 dark:text-[#E9D5FF] hover:text-violet-900 dark:hover:text-white cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC]"
+                  >
+                    <Type className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC] shrink-0" />
+                    <span dir="ltr" className="font-mono font-black tracking-wide">
+                      ABC / abc
+                    </span>
+                    <span className="text-slate-600 dark:text-[#9CA8C7] font-bold">
+                      · إظهار الحروف
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div
+                  dir="ltr"
+                  className="space-y-1.5 select-none"
+                  data-testid="tactical-letters-pad"
+                >
+                  {/* QWERTY Row 1 (10 keys) */}
+                  <div className="grid grid-cols-10 gap-1">
+                    {letterRows.row1.map((ch) => {
+                      const isJustPressed = lastPressedKey === ch;
+                      return (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() =>
+                            triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
+                          }
+                          data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
+                          className={`hud-keypad-key h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center font-mono text-sm sm:text-base font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                            isJustPressed ? 'hud-digital-slot-pulse' : ''
+                          }`}
+                        >
+                          <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
+                            {ch}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* QWERTY Row 2 (9 keys, gently inset) */}
+                  <div className="grid grid-cols-9 gap-1 px-2 sm:px-3">
+                    {letterRows.row2.map((ch) => {
+                      const isJustPressed = lastPressedKey === ch;
+                      return (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() =>
+                            triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
+                          }
+                          data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
+                          className={`hud-keypad-key h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center font-mono text-sm sm:text-base font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                            isJustPressed ? 'hud-digital-slot-pulse' : ''
+                          }`}
+                        >
+                          <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
+                            {ch}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* QWERTY Row 3: Shift (small/CAPITAL) + 7 Letters + Backspace */}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        AndroidBridge.haptic('light');
+                        HudAudio.play('ui-tap', { force: true });
+                        setLetterCase((prev) => toggleTacticalLetterCase(prev));
+                      }}
+                      aria-pressed={letterCase === 'upper'}
+                      aria-label={
+                        letterCase === 'upper'
+                          ? 'تحويل الحروف إلى صغيرة small'
+                          : 'تحويل الحروف إلى كبيرة CAPITAL'
+                      }
+                      title={
+                        letterCase === 'upper'
+                          ? 'الحروف كبيرة (CAPITAL) — اضغط للتحويل إلى صغيرة'
+                          : 'الحروف صغيرة (small) — اضغط للتحويل إلى كبيرة'
+                      }
+                      data-testid="tactical-key-case-toggle"
+                      className={`hud-keypad-key min-w-[42px] sm:min-w-[46px] h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                        letterCase === 'upper'
+                          ? 'border-violet-500/75 dark:border-[#C084FC]/80 bg-violet-500/20 dark:bg-[#8B5CF6]/30 text-violet-800 dark:text-white shadow-[0_0_12px_-3px_rgba(168,85,247,0.65)]'
+                          : 'text-slate-600 dark:text-[#9CA8C7]'
                       }`}
                     >
-                      <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
-                        {digit}
-                      </span>
+                      <ArrowBigUp
+                        className={`w-4 h-4 sm:w-[18px] sm:h-[18px] ${
+                          letterCase === 'upper' ? 'fill-current' : ''
+                        }`}
+                      />
                     </button>
-                  );
-                })}
 
-                {/* Row 1 Action: Quick Paste */}
-                <button
-                  type="button"
-                  onClick={() => void handleQuickPaste()}
-                  data-testid="tactical-key-paste"
-                  title="لصق سريع من الحافظة"
-                  className="hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
-                >
-                  <ClipboardPaste className="w-3.5 h-3.5 text-sky-600 dark:text-[#60A5FA] shrink-0" />
-                  <span>لصق</span>
-                </button>
+                    <div className="flex-1 grid grid-cols-7 gap-1 min-w-0">
+                      {letterRows.row3.map((ch) => {
+                        const isJustPressed = lastPressedKey === ch;
+                        return (
+                          <button
+                            key={ch}
+                            type="button"
+                            onClick={() =>
+                              triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
+                            }
+                            data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
+                            className={`hud-keypad-key h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center font-mono text-sm sm:text-base font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                              isJustPressed ? 'hud-digital-slot-pulse' : ''
+                            }`}
+                          >
+                            <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
+                              {ch}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                {COMPACT_ROW_BOTTOM.map((digit) => {
-                  const isJustPressed = lastPressedKey === digit;
-                  return (
                     <button
-                      key={digit}
                       type="button"
                       onClick={() =>
-                        triggerKeypadUpdate({ type: 'digit', digit }, digit)
+                        triggerKeypadUpdate({ type: 'backspace' }, 'DEL')
                       }
-                      data-testid={`tactical-key-${digit}`}
-                      className={`hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center font-mono text-sm sm:text-base font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
-                        isJustPressed ? 'hud-digital-slot-pulse' : ''
+                      disabled={cardInput.length === 0}
+                      aria-label="حذف آخر حرف"
+                      data-testid="tactical-key-backspace"
+                      className="hud-keypad-key min-w-[42px] sm:min-w-[46px] h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                    >
+                      <Delete className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                    </button>
+                  </div>
+
+                  {/* Row 4 Utility Bar: Back to 123 Numbers | Case Toggle (small/CAPITAL) | Paste */}
+                  <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        AndroidBridge.haptic('light');
+                        HudAudio.play('ui-tap', { force: true });
+                        setKeypadMode((prev) => toggleTacticalKeypadMode(prev));
+                      }}
+                      data-testid="tactical-key-mode-toggle"
+                      aria-label="إخفاء الحروف وإظهار الأرقام"
+                      className="hud-keypad-key h-[38px] sm:h-[40px] rounded-xl flex items-center justify-center gap-1.5 text-[11px] font-extrabold text-violet-700 dark:text-[#E9D5FF] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC]"
+                    >
+                      <Hash className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC] shrink-0" />
+                      <span className="font-mono font-black">123</span>
+                      <span dir="rtl">أرقام</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        AndroidBridge.haptic('light');
+                        HudAudio.play('ui-tap', { force: true });
+                        setLetterCase((prev) => toggleTacticalLetterCase(prev));
+                      }}
+                      aria-pressed={letterCase === 'upper'}
+                      data-testid="tactical-key-case-label"
+                      className={`hud-keypad-key h-[38px] sm:h-[40px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-black font-mono cursor-pointer whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                        letterCase === 'upper'
+                          ? 'border-violet-500/70 dark:border-[#C084FC]/75 text-violet-800 dark:text-[#E9D5FF]'
+                          : 'text-slate-700 dark:text-[#CBD5E1]'
                       }`}
                     >
-                      <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
-                        {digit}
+                      <span>{letterCase === 'upper' ? 'CAPITAL' : 'small'}</span>
+                      <span className="opacity-70">
+                        {letterCase === 'upper' ? 'ABC' : 'abc'}
                       </span>
                     </button>
-                  );
-                })}
 
-                {/* Row 2 Action: Backspace */}
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerKeypadUpdate({ type: 'backspace' }, 'DEL')
-                  }
-                  disabled={cardInput.length === 0}
-                  aria-label="حذف آخر رقم"
-                  data-testid="tactical-key-backspace"
-                  className="hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-extrabold text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                >
-                  <Delete className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                  <span>مسح</span>
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickPaste()}
+                      data-testid="tactical-key-paste"
+                      title="لصق سريع من الحافظة"
+                      className="hud-keypad-key h-[38px] sm:h-[40px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5 text-sky-600 dark:text-[#60A5FA] shrink-0" />
+                      <span dir="rtl">لصق</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

@@ -827,4 +827,40 @@ object HotspotLogic {
         val flag = if (blockGoogleUpdates) "*yes**" else "*no**"
         return if (cleanSpeed.isNotEmpty()) "$cleanSpeed|$flag" else flag
     }
+
+    data class MikrotikGatewayProbeClassification(
+        val isMikrotikGateway: Boolean,
+        val isLoggedIn: Boolean
+    )
+
+    fun classifyMikrotikGatewayProbe(
+        httpCode: Int,
+        rawBody: String?,
+        redirectLocation: String? = null
+    ): MikrotikGatewayProbeClassification {
+        val body = rawBody.orEmpty()
+        val location = redirectLocation.orEmpty()
+        if (httpCode <= 0) {
+            return MikrotikGatewayProbeClassification(
+                isMikrotikGateway = false,
+                isLoggedIn = false
+            )
+        }
+
+        val eval = evaluateMikrotikStatusBody(body, httpCode)
+        val hasMikrotikMarkers = eval.verifiedLoggedIn ||
+            eval.explicitLoggedIn != null ||
+            eval.hasLoginForm ||
+            eval.hasLogoutIndicator ||
+            eval.isRedirectStub ||
+            Regex(
+                "link-login-only|chap[-_]id|chap[-_]challenge|nitro-top-header|nitrohotspot|document\\.login|/login\\?dst=|mikrotik",
+                RegexOption.IGNORE_CASE
+            ).containsMatchIn("$body\n$location")
+
+        return MikrotikGatewayProbeClassification(
+            isMikrotikGateway = hasMikrotikMarkers,
+            isLoggedIn = eval.verifiedLoggedIn || eval.explicitLoggedIn == true
+        )
+    }
 }

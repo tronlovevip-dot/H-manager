@@ -1,6 +1,8 @@
 import type { NativePermissionsStatus, StorageLike } from './androidBridge';
 
 export const FIRST_LAUNCH_PERMISSIONS_STORAGE_KEY = 'nitro_first_launch_permissions_v1';
+export const POST_SIGNUP_MANDATORY_PERMISSIONS_PREFIX =
+  'nitro_post_signup_mandatory_perms_v1_';
 
 export type PermissionItemId =
   | 'battery'
@@ -17,8 +19,44 @@ export interface PermissionChecklistItem {
 }
 
 export function buildPermissionsChecklist(
-  status: NativePermissionsStatus
+  status: NativePermissionsStatus,
+  options?: { mandatoryPostSignup?: boolean }
 ): PermissionChecklistItem[] {
+  const isPostSignup = Boolean(options?.mandatoryPostSignup);
+  if (isPostSignup) {
+    // In mandatory post-signup mode: Usage Access & Notifications are strictly required;
+    // Battery optimization remains recommended inside the same dialog.
+    return [
+      {
+        id: 'usage_access',
+        titleAr: 'الوصول لبيانات استخدام التطبيقات',
+        descriptionAr:
+          'إلزامي لحساب استهلاك التطبيقات لرصيد الكرت بدقة ومساعدتك عند الشكوى من سرعة نفاد الرصيد.',
+        actionLabelAr: 'الانتقال لتفعيل الإذن',
+        granted: status.usageAccessGranted,
+        required: true,
+      },
+      {
+        id: 'notifications',
+        titleAr: 'إذن الإشعارات والتنبيهات',
+        descriptionAr:
+          'إلزامي لاستلام تنبيهات قرب نفاد الرصيد والوقت وإشعارات الشبكة والهدايا الفورية.',
+        actionLabelAr: 'الانتقال لتفعيل الإشعارات',
+        granted: status.notificationsGranted,
+        required: true,
+      },
+      {
+        id: 'battery',
+        titleAr: 'إلغاء وضع توفير البطارية',
+        descriptionAr:
+          'موصى به ليعمل التطبيق في الخلفية وتحديث الرصيد واستلام التنبيهات دون توقف.',
+        actionLabelAr: 'إعدادات البطارية',
+        granted: status.batteryOptimizationDisabled,
+        required: false,
+      },
+    ];
+  }
+
   return [
     {
       id: 'battery',
@@ -50,12 +88,15 @@ export function buildPermissionsChecklist(
   ];
 }
 
-export function countGrantedPermissions(status: NativePermissionsStatus): {
+export function countGrantedPermissions(
+  status: NativePermissionsStatus,
+  options?: { mandatoryPostSignup?: boolean }
+): {
   grantedCount: number;
   totalCount: number;
   criticalPendingCount: number;
 } {
-  const items = buildPermissionsChecklist(status);
+  const items = buildPermissionsChecklist(status, options);
   const grantedCount = items.filter((item) => item.granted).length;
   const criticalPendingCount = items.filter((item) => item.required && !item.granted).length;
   return {
@@ -66,13 +107,93 @@ export function countGrantedPermissions(status: NativePermissionsStatus): {
 }
 
 export function getNextPendingPermissionId(
-  status: NativePermissionsStatus
+  status: NativePermissionsStatus,
+  options?: { mandatoryPostSignup?: boolean }
 ): PermissionItemId | null {
-  const items = buildPermissionsChecklist(status);
+  const items = buildPermissionsChecklist(status, options);
   const nextRequired = items.find((item) => item.required && !item.granted);
   if (nextRequired) return nextRequired.id;
   const nextOptional = items.find((item) => !item.granted);
   return nextOptional ? nextOptional.id : null;
+}
+
+export function hasMandatoryPostSignupPermissionsGranted(
+  status: NativePermissionsStatus
+): boolean {
+  return Boolean(status.usageAccessGranted && status.notificationsGranted);
+}
+
+export function markPostSignupPermissionsPending(
+  uid: string,
+  storage?: StorageLike | null
+): void {
+  const cleanUid = uid.trim();
+  if (!cleanUid) return;
+  const target =
+    storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!target) return;
+  try {
+    target.setItem(`${POST_SIGNUP_MANDATORY_PERMISSIONS_PREFIX}${cleanUid}`, 'pending');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function markPostSignupPermissionsCompleted(
+  uid: string,
+  storage?: StorageLike | null
+): void {
+  const cleanUid = uid.trim();
+  if (!cleanUid) return;
+  const target =
+    storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!target) return;
+  try {
+    target.setItem(`${POST_SIGNUP_MANDATORY_PERMISSIONS_PREFIX}${cleanUid}`, 'completed');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function isPostSignupPermissionsPending(
+  uid: string | null | undefined,
+  storage?: StorageLike | null
+): boolean {
+  const cleanUid = (uid || '').trim();
+  if (!cleanUid) return false;
+  const target =
+    storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!target) return false;
+  try {
+    return (
+      target.getItem(`${POST_SIGNUP_MANDATORY_PERMISSIONS_PREFIX}${cleanUid}`) ===
+      'pending'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Evaluates whether the customer MUST complete the mandatory Android permissions gate
+ * before continuing into the app.
+ * - Never blocks Web browsers (`!hasNativeInterface` or `!status.supported`).
+ * - Never blocks Admin accounts (`isCloudAdmin === true`).
+ * - Blocks newly registered Android customers until BOTH `usageAccessGranted`
+ *   AND `notificationsGranted` are true.
+ */
+export function shouldEnforceMandatoryPostSignupPermissions(params: {
+  uid: string | null | undefined;
+  isCloudAdmin: boolean;
+  hasNativeAndroidBridge: boolean;
+  status: NativePermissionsStatus;
+  storage?: StorageLike | null;
+}): boolean {
+  const cleanUid = (params.uid || '').trim();
+  if (!cleanUid || params.isCloudAdmin) return false;
+  if (!params.hasNativeAndroidBridge || !params.status.supported) return false;
+  if (!isPostSignupPermissionsPending(cleanUid, params.storage)) return false;
+  return !hasMandatoryPostSignupPermissionsGranted(params.status);
 }
 
 export function hasSeenFirstLaunchPermissions(storage?: StorageLike | null): boolean {
@@ -111,3 +232,4 @@ export function shouldAutoShowFirstLaunchPermissions(params: {
   }
   return params.isNativeAndroid || !params.status.supported;
 }
+

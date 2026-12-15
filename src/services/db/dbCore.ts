@@ -9,7 +9,7 @@ import type {
 } from '../../types/nitroFeatures';
 
 export const DB_NAME = 'nitro_hotspot_local_v1';
-export const DB_VERSION = 7;
+export const DB_VERSION = 8;
 export const MIGRATION_FLAG_KEY = 'nitro_local_idb_migrated_v1';
 export const SYNC_CHANNEL_NAME = 'nitro_local_sync_v1';
 
@@ -116,6 +116,8 @@ export function openNitroDb(): Promise<IDBDatabase> {
         { name: 'admin_stock_alerts', keyPath: 'alertId' },
         // v7 store for per-customer Wi-Fi SSID/BSSID device history
         { name: 'customer_wifi_devices', keyPath: 'storageKey' },
+        // v8 store for Admin local-only customer app usage reports (purged from Firestore after fetch)
+        { name: 'admin_customer_app_usage', keyPath: 'uid' },
       ];
       for (const s of stores) {
         if (!db.objectStoreNames.contains(s.name)) {

@@ -141,3 +141,110 @@ test('Android native layer declares REQUEST_IGNORE_BATTERY_OPTIMIZATIONS and rou
   assert.match(webBridge, /fun getPermissionsStatusJson/);
   assert.match(mainActivity, /nitro:permissions-updated/);
 });
+
+test('mandatory post-signup permissions gate requires Usage Access + Notifications on Android only (battery recommended)', async () => {
+  const mod = await import('./permissionsOnboardingLogic');
+  const storage = createMemoryStorage();
+  const baseStatus: NativePermissionsStatus = {
+    supported: true,
+    sdkInt: 34,
+    notificationsGranted: false,
+    batteryOptimizationDisabled: false,
+    usageAccessGranted: false,
+    cameraGranted: false,
+    allCriticalGranted: false,
+    allGranted: false,
+  };
+
+  const postSignupList = mod.buildPermissionsChecklist(baseStatus, {
+    mandatoryPostSignup: true,
+  });
+  assert.deepEqual(
+    postSignupList.map((item) => [item.id, item.required]),
+    [
+      ['usage_access', true],
+      ['notifications', true],
+      ['battery', false],
+    ]
+  );
+
+  // Before signup pending marker -> not enforced
+  assert.equal(
+    mod.shouldEnforceMandatoryPostSignupPermissions({
+      uid: 'new_cust_1',
+      isCloudAdmin: false,
+      hasNativeAndroidBridge: true,
+      status: baseStatus,
+      storage,
+    }),
+    false
+  );
+
+  // Mark pending after registration -> strictly enforced on Android for non-admin
+  mod.markPostSignupPermissionsPending('new_cust_1', storage);
+  assert.equal(
+    mod.shouldEnforceMandatoryPostSignupPermissions({
+      uid: 'new_cust_1',
+      isCloudAdmin: false,
+      hasNativeAndroidBridge: true,
+      status: baseStatus,
+      storage,
+    }),
+    true
+  );
+
+  // Never blocks Web browsers or Admin accounts
+  assert.equal(
+    mod.shouldEnforceMandatoryPostSignupPermissions({
+      uid: 'new_cust_1',
+      isCloudAdmin: false,
+      hasNativeAndroidBridge: false,
+      status: { ...baseStatus, supported: false },
+      storage,
+    }),
+    false
+  );
+  assert.equal(
+    mod.shouldEnforceMandatoryPostSignupPermissions({
+      uid: 'new_cust_1',
+      isCloudAdmin: true,
+      hasNativeAndroidBridge: true,
+      status: baseStatus,
+      storage,
+    }),
+    false
+  );
+
+  // Only Usage Access granted -> still blocked (Notifications missing)
+  assert.equal(
+    mod.shouldEnforceMandatoryPostSignupPermissions({
+      uid: 'new_cust_1',
+      isCloudAdmin: false,
+      hasNativeAndroidBridge: true,
+      status: { ...baseStatus, usageAccessGranted: true },
+      storage,
+    }),
+    true
+  );
+
+  // Both Usage Access + Notifications granted (even with Battery still off) -> UNLOCKED!
+  assert.equal(
+    mod.shouldEnforceMandatoryPostSignupPermissions({
+      uid: 'new_cust_1',
+      isCloudAdmin: false,
+      hasNativeAndroidBridge: true,
+      status: {
+        ...baseStatus,
+        usageAccessGranted: true,
+        notificationsGranted: true,
+        batteryOptimizationDisabled: false,
+      },
+      storage,
+    }),
+    false
+  );
+
+  mod.markPostSignupPermissionsCompleted('new_cust_1', storage);
+  assert.equal(mod.isPostSignupPermissionsPending('new_cust_1', storage), false);
+});
+

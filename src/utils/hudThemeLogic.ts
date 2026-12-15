@@ -1,4 +1,4 @@
-import { normalizeCardInput } from './hotspotLogic';
+import { normalizeCardInput, toArabicBytes } from './hotspotLogic';
 
 export type VoucherHudGlowState = 'error' | 'valid' | 'typing' | 'focused' | 'idle';
 
@@ -59,6 +59,46 @@ export function buildSegmentedVoucherSlots(
       isPulsing: lastPulsedIndex !== null && idx === lastPulsedIndex && isFilled,
     };
   });
+}
+
+export type TacticalKeypadInputMode = 'numbers' | 'letters';
+export type TacticalLetterCase = 'lower' | 'upper';
+
+export interface TacticalLetterRows {
+  row1: readonly string[];
+  row2: readonly string[];
+  row3: readonly string[];
+}
+
+const QWERTY_ROW_1_LOWER: readonly string[] = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
+const QWERTY_ROW_2_LOWER: readonly string[] = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'];
+const QWERTY_ROW_3_LOWER: readonly string[] = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
+
+export function getTacticalLetterRows(letterCase: TacticalLetterCase): TacticalLetterRows {
+  if (letterCase === 'upper') {
+    return {
+      row1: QWERTY_ROW_1_LOWER.map((ch) => ch.toUpperCase()),
+      row2: QWERTY_ROW_2_LOWER.map((ch) => ch.toUpperCase()),
+      row3: QWERTY_ROW_3_LOWER.map((ch) => ch.toUpperCase()),
+    };
+  }
+  return {
+    row1: QWERTY_ROW_1_LOWER,
+    row2: QWERTY_ROW_2_LOWER,
+    row3: QWERTY_ROW_3_LOWER,
+  };
+}
+
+export function toggleTacticalKeypadMode(
+  mode: TacticalKeypadInputMode
+): TacticalKeypadInputMode {
+  return mode === 'numbers' ? 'letters' : 'numbers';
+}
+
+export function toggleTacticalLetterCase(
+  letterCase: TacticalLetterCase
+): TacticalLetterCase {
+  return letterCase === 'lower' ? 'upper' : 'lower';
 }
 
 export type TacticalKeypadAction =
@@ -226,6 +266,8 @@ export type HudToastCategory =
   | 'TIME_EXPIRED'
   | 'SYSTEM_NOTICE';
 
+export type CardExpirationReason = 'quota' | 'time' | 'disconnected';
+
 export interface HudToastItem {
   id: string;
   category: HudToastCategory;
@@ -235,7 +277,23 @@ export interface HudToastItem {
   badgeEn: string;
   metricBadge?: string;
   actionLabelAr?: string;
+  consumedBytes?: number;
+  consumedLabelAr?: string;
+  expirationReason?: CardExpirationReason;
+  quickLoginEnabled?: boolean;
+  voucherCode?: string;
   createdAtMillis: number;
+}
+
+export function formatConsumedDataAr(consumedBytes?: number): string | undefined {
+  if (
+    typeof consumedBytes !== 'number' ||
+    !Number.isFinite(consumedBytes) ||
+    consumedBytes < 0
+  ) {
+    return undefined;
+  }
+  return toArabicBytes(consumedBytes);
 }
 
 /**
@@ -245,6 +303,7 @@ export interface HudToastItem {
 export function evaluateSessionToastThresholds(params: {
   remainBytes: number;
   totalBytes: number;
+  consumedBytes?: number;
   remainSeconds: number;
   voucherCode: string;
   triggeredKeys: string[];
@@ -253,6 +312,7 @@ export function evaluateSessionToastThresholds(params: {
   timeWarningMinutes?: number;
   quotaAlertEnabled?: boolean;
   timeAlertEnabled?: boolean;
+  hasDataQuota?: boolean;
   hasTimeLimit?: boolean;
 }): {
   newToasts: HudToastItem[];
@@ -263,11 +323,21 @@ export function evaluateSessionToastThresholds(params: {
   const newToasts: HudToastItem[] = [];
   const code = params.voucherCode || 'ACTIVE';
 
-  const hasDataQuota = params.totalBytes > 0;
+  const safeRemainBytes = Math.max(0, params.remainBytes);
+  const resolvedConsumedBytes =
+    typeof params.consumedBytes === 'number' && Number.isFinite(params.consumedBytes)
+      ? Math.max(0, params.consumedBytes)
+      : Math.max(0, params.totalBytes - safeRemainBytes);
+  const consumedLabel = toArabicBytes(resolvedConsumedBytes);
+
+  const hasDataQuota =
+    params.hasDataQuota !== undefined
+      ? params.hasDataQuota && params.totalBytes > 0
+      : params.totalBytes > 0;
   const safeTotal = Math.max(1, params.totalBytes);
   const remainPct = Math.max(
     0,
-    Math.min(100, Math.round((Math.max(0, params.remainBytes) / safeTotal) * 100))
+    Math.min(100, Math.round((safeRemainBytes / safeTotal) * 100))
   );
   const targetQuotaPct = Math.max(
     5,
@@ -295,10 +365,15 @@ export function evaluateSessionToastThresholds(params: {
       category: 'QUOTA_EXHAUSTED',
       severity: 'critical',
       titleAr: 'انتهى رصيد الكرت بالكامل',
-      messageAr: `تم استهلاك كامل باقة البيانات للكرت (${code}). يرجى تفعيل كرت جديد من الخزنة أو إدخال رقم كرت آخر.`,
+      messageAr: `تم استهلاك ${consumedLabel} من باقة البيانات للكرت (${code}). أدخل كرتاً آخر من نافذة الدخول السريع أسفل الإشعار لتجديد الباقة.`,
       badgeEn: 'QUOTA 0 MB · EXHAUSTED',
-      metricBadge: '0 MB متبقي',
-      actionLabelAr: 'فتح خزنة الكروت',
+      metricBadge: `تم استهلاك ${consumedLabel}`,
+      actionLabelAr: 'الدخول السريع',
+      consumedBytes: resolvedConsumedBytes,
+      consumedLabelAr: consumedLabel,
+      expirationReason: 'quota',
+      quickLoginEnabled: true,
+      voucherCode: code,
       createdAtMillis: now,
     });
   } else if (hasDataQuota && quotaAlertEnabled) {
@@ -334,15 +409,25 @@ export function evaluateSessionToastThresholds(params: {
     !seen.has(timeExpiredKey)
   ) {
     seen.add(timeExpiredKey);
+    const hasPositiveConsumed = resolvedConsumedBytes > 0;
     newToasts.push({
       id: `toast-time-expired-${now}`,
       category: 'TIME_EXPIRED',
       severity: 'critical',
-      titleAr: 'انتهى وقت الجلسة',
-      messageAr: `انتهت الصلاحية الزمنية للكرت (${code}). أعد تسجيل الدخول بكرت فعال لاستمرار الاتصال.`,
+      titleAr: 'انتهت المدة المحددة للكرت',
+      messageAr: hasPositiveConsumed
+        ? `انتهت المدة المحددة للكرت (${code}) بعد استهلاك ${consumedLabel}. أدخل كرتاً آخر من نافذة الدخول السريع أسفل الإشعار لتجديد الباقة.`
+        : `انتهت المدة المحددة للكرت (${code}). أدخل كرتاً آخر من نافذة الدخول السريع أسفل الإشعار لتجديد الباقة.`,
       badgeEn: 'SESSION EXPIRED',
-      metricBadge: '00:00 متبقي',
-      actionLabelAr: 'تسجيل كرت جديد',
+      metricBadge: hasPositiveConsumed
+        ? `انتهت المدة · تم استهلاك ${consumedLabel}`
+        : 'انتهت المدة',
+      actionLabelAr: 'الدخول السريع',
+      consumedBytes: resolvedConsumedBytes,
+      consumedLabelAr: hasPositiveConsumed ? consumedLabel : undefined,
+      expirationReason: 'time',
+      quickLoginEnabled: true,
+      voucherCode: code,
       createdAtMillis: now,
     });
   } else if (hasTimeLimit && timeAlertEnabled) {
@@ -372,6 +457,182 @@ export function evaluateSessionToastThresholds(params: {
   return {
     newToasts,
     nextTriggeredKeys: Array.from(seen),
+  };
+}
+
+/**
+ * Evaluates an unexpected router session drop (e.g. MikroTik terminates the hotspot card
+ * between 5s polls due to quota exhaustion or session timeout) and emits a critical notice
+ * preserving the last-known consumed amount and/or "انتهت المدة".
+ */
+export function evaluateUnexpectedDisconnectExpiration(params: {
+  voucherCode: string;
+  consumedBytes: number;
+  remainBytes: number;
+  hasDataQuota: boolean;
+  hasTimeLimit: boolean;
+  remainSeconds: number;
+  expirationHint?: 'quota' | 'time' | null;
+  triggeredKeys: string[];
+  nowMillis?: number;
+  quotaAlertEnabled?: boolean;
+  timeAlertEnabled?: boolean;
+}): {
+  newToasts: HudToastItem[];
+  nextTriggeredKeys: string[];
+} {
+  const now = params.nowMillis ?? Date.now();
+  const seen = new Set(params.triggeredKeys);
+  const code = params.voucherCode || 'ACTIVE';
+  const quotaAlertEnabled = params.quotaAlertEnabled !== false;
+  const timeAlertEnabled = params.timeAlertEnabled !== false;
+
+  const isTimeExpired =
+    params.expirationHint === 'time' ||
+    (params.hasTimeLimit && params.remainSeconds <= 60);
+
+  const isQuotaExhausted =
+    params.expirationHint === 'quota' ||
+    (params.hasDataQuota && params.remainBytes <= 5 * 1024 * 1024);
+
+  if (isTimeExpired && !timeAlertEnabled && !isQuotaExhausted) {
+    return { newToasts: [], nextTriggeredKeys: Array.from(seen) };
+  }
+  if (!isTimeExpired && !quotaAlertEnabled) {
+    return { newToasts: [], nextTriggeredKeys: Array.from(seen) };
+  }
+
+  const quotaExhaustedKey = `${code}:QUOTA_EXHAUSTED`;
+  const timeExpiredKey = `${code}:TIME_EXPIRED`;
+  const disconnectKey = `${code}:DISCONNECT_EXPIRED`;
+
+  if (
+    seen.has(disconnectKey) ||
+    (isTimeExpired && seen.has(timeExpiredKey)) ||
+    (!isTimeExpired && seen.has(quotaExhaustedKey))
+  ) {
+    return { newToasts: [], nextTriggeredKeys: Array.from(seen) };
+  }
+
+  seen.add(disconnectKey);
+  const safeConsumed = Number.isFinite(params.consumedBytes)
+    ? Math.max(0, params.consumedBytes)
+    : 0;
+  const consumedLabel = toArabicBytes(safeConsumed);
+  const hasPositiveConsumed = safeConsumed > 0;
+
+  if (isTimeExpired) {
+    seen.add(timeExpiredKey);
+    return {
+      newToasts: [
+        {
+          id: `toast-time-expired-disconnect-${now}`,
+          category: 'TIME_EXPIRED',
+          severity: 'critical',
+          titleAr: 'انتهت المدة المحددة للكرت',
+          messageAr: hasPositiveConsumed
+            ? `انتهت المدة المحددة للكرت (${code}) وتم فصل الاتصال بعد استهلاك ${consumedLabel}. أدخل كرتاً آخر من الدخول السريع لتجديد الباقة.`
+            : `انتهت المدة المحددة للكرت (${code}) وتم فصل الاتصال. أدخل كرتاً آخر من الدخول السريع لتجديد الباقة.`,
+          badgeEn: 'TIME EXPIRED · DISCONNECTED',
+          metricBadge: hasPositiveConsumed
+            ? `انتهت المدة · تم استهلاك ${consumedLabel}`
+            : 'انتهت المدة',
+          actionLabelAr: 'الدخول السريع',
+          consumedBytes: safeConsumed,
+          consumedLabelAr: hasPositiveConsumed ? consumedLabel : undefined,
+          expirationReason: 'time',
+          quickLoginEnabled: true,
+          voucherCode: code,
+          createdAtMillis: now,
+        },
+      ],
+      nextTriggeredKeys: Array.from(seen),
+    };
+  }
+
+  seen.add(quotaExhaustedKey);
+  return {
+    newToasts: [
+      {
+        id: `toast-quota-exhausted-disconnect-${now}`,
+        category: 'QUOTA_EXHAUSTED',
+        severity: 'critical',
+        titleAr: isQuotaExhausted
+          ? 'انتهى رصيد الكرت بالكامل'
+          : 'انتهت صلاحية الكرت المتصل',
+        messageAr: `تم استهلاك ${consumedLabel} من باقة البيانات للكرت (${code}) وانقطع الاتصال. أدخل كرتاً آخر من الدخول السريع لتجديد الباقة.`,
+        badgeEn: 'QUOTA EXHAUSTED',
+        metricBadge: `تم استهلاك ${consumedLabel}`,
+        actionLabelAr: 'الدخول السريع',
+        consumedBytes: safeConsumed,
+        consumedLabelAr: consumedLabel,
+        expirationReason: isQuotaExhausted ? 'quota' : 'disconnected',
+        quickLoginEnabled: true,
+        voucherCode: code,
+        createdAtMillis: now,
+      },
+    ],
+    nextTriggeredKeys: Array.from(seen),
+  };
+}
+
+export function buildManualQuickLoginToast(params?: {
+  reason?: 'quota_exhausted' | 'time_expired' | null;
+  consumedBytes?: number;
+  voucherCode?: string;
+  nowMillis?: number;
+}): HudToastItem {
+  const now = params?.nowMillis ?? Date.now();
+  const isTime = params?.reason === 'time_expired';
+  const safeConsumed =
+    typeof params?.consumedBytes === 'number' && Number.isFinite(params.consumedBytes)
+      ? Math.max(0, params.consumedBytes)
+      : 0;
+  const hasPositiveConsumed = safeConsumed > 0;
+  const consumedLabel = hasPositiveConsumed ? toArabicBytes(safeConsumed) : undefined;
+  const code = params?.voucherCode?.trim() || '';
+  const codeSegment = code ? ` (${code})` : '';
+
+  if (isTime) {
+    return {
+      id: `toast-quick-login-time-${now}`,
+      category: 'TIME_EXPIRED',
+      severity: 'critical',
+      titleAr: 'انتهت المدة المحددة للكرت',
+      messageAr: consumedLabel
+        ? `انتهت المدة المحددة للكرت${codeSegment} بعد استهلاك ${consumedLabel}. أدخل كرتاً آخر من الدخول السريع لتجديد الباقة.`
+        : `انتهت المدة المحددة للكرت${codeSegment}. أدخل كرتاً آخر من الدخول السريع لتجديد الباقة.`,
+      badgeEn: 'TIME EXPIRED',
+      metricBadge: consumedLabel
+        ? `انتهت المدة · تم استهلاك ${consumedLabel}`
+        : 'انتهت المدة',
+      actionLabelAr: 'الدخول السريع',
+      consumedBytes: safeConsumed,
+      consumedLabelAr: consumedLabel,
+      expirationReason: 'time',
+      quickLoginEnabled: true,
+      voucherCode: code || undefined,
+      createdAtMillis: now,
+    };
+  }
+
+  return {
+    id: `toast-quick-login-quota-${now}`,
+    category: 'QUOTA_EXHAUSTED',
+    severity: 'critical',
+    titleAr: 'انتهى الكرت المتصل',
+    messageAr: consumedLabel
+      ? `تم استهلاك ${consumedLabel} من الكرت${codeSegment}. أدخل كرتاً آخر من نافذة الدخول السريع أسفل الإشعار لتجديد الباقة.`
+      : `انتهت صلاحية الكرت${codeSegment}. أدخل كرتاً آخر من نافذة الدخول السريع أسفل الإشعار لتجديد الباقة.`,
+    badgeEn: 'CARD EXPIRED',
+    metricBadge: consumedLabel ? `تم استهلاك ${consumedLabel}` : 'انتهى الكرت',
+    actionLabelAr: 'الدخول السريع',
+    consumedBytes: safeConsumed,
+    consumedLabelAr: consumedLabel,
+    expirationReason: 'quota',
+    quickLoginEnabled: true,
+    voucherCode: code || undefined,
+    createdAtMillis: now,
   };
 }
 

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import com.nitro.hotspot.NitroApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +33,9 @@ class AppUsageMonitorService : Service() {
             NitroNotificationHelper.NOTIFICATION_ID_USAGE_MONITOR,
             NitroNotificationHelper.buildMonitorForegroundNotification(this, thresholdMb)
         )
+        runCatching {
+            (application as? NitroApplication)?.container?.captivePortalManager?.startObserving()
+        }
 
         if (monitorJob?.isActive != true) {
             monitorJob = serviceScope.launch {

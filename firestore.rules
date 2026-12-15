@@ -417,6 +417,134 @@ service cloud.firestore {
         data.updated_at is timestamp;
     }
 
+    function isValidAppUsageEntry(item) {
+      return item is map &&
+        item.keys().hasAll([
+          'app_name',
+          'package_name',
+          'rx_bytes',
+          'tx_bytes',
+          'total_bytes',
+          'share_percent'
+        ]) &&
+        item.keys().hasOnly([
+          'app_name',
+          'package_name',
+          'rx_bytes',
+          'tx_bytes',
+          'total_bytes',
+          'share_percent'
+        ]) &&
+        item.app_name is string &&
+        item.app_name.size() >= 1 &&
+        item.app_name.size() <= 100 &&
+        item.package_name is string &&
+        item.package_name.size() >= 1 &&
+        item.package_name.size() <= 140 &&
+        item.rx_bytes is int &&
+        item.rx_bytes >= 0 &&
+        item.rx_bytes <= 10000000000000 &&
+        item.tx_bytes is int &&
+        item.tx_bytes >= 0 &&
+        item.tx_bytes <= 10000000000000 &&
+        item.total_bytes is int &&
+        item.total_bytes >= 0 &&
+        item.total_bytes <= 20000000000000 &&
+        item.share_percent is number &&
+        item.share_percent >= 0 &&
+        item.share_percent <= 100;
+    }
+
+    function isValidCustomerAppUsageSnapshot(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'schema_version',
+          'captured_at_millis',
+          'today_total_rx_bytes',
+          'today_total_tx_bytes',
+          'today_total_bytes',
+          'today_apps',
+          'week_total_rx_bytes',
+          'week_total_tx_bytes',
+          'week_total_bytes',
+          'week_apps',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'schema_version',
+          'captured_at_millis',
+          'today_total_rx_bytes',
+          'today_total_tx_bytes',
+          'today_total_bytes',
+          'today_apps',
+          'week_total_rx_bytes',
+          'week_total_tx_bytes',
+          'week_total_bytes',
+          'week_apps',
+          'updated_at'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.schema_version is int &&
+        data.schema_version == 1 &&
+        data.captured_at_millis is int &&
+        data.captured_at_millis >= 0 &&
+        data.captured_at_millis <= 4102444800000 &&
+        data.today_total_rx_bytes is int &&
+        data.today_total_rx_bytes >= 0 &&
+        data.today_total_rx_bytes <= 10000000000000 &&
+        data.today_total_tx_bytes is int &&
+        data.today_total_tx_bytes >= 0 &&
+        data.today_total_tx_bytes <= 10000000000000 &&
+        data.today_total_bytes is int &&
+        data.today_total_bytes >= 0 &&
+        data.today_total_bytes <= 20000000000000 &&
+        data.today_apps is list &&
+        data.today_apps.size() <= 15 &&
+        (data.today_apps.size() == 0 || isValidAppUsageEntry(data.today_apps[0])) &&
+        data.week_total_rx_bytes is int &&
+        data.week_total_rx_bytes >= 0 &&
+        data.week_total_rx_bytes <= 10000000000000 &&
+        data.week_total_tx_bytes is int &&
+        data.week_total_tx_bytes >= 0 &&
+        data.week_total_tx_bytes <= 10000000000000 &&
+        data.week_total_bytes is int &&
+        data.week_total_bytes >= 0 &&
+        data.week_total_bytes <= 20000000000000 &&
+        data.week_apps is list &&
+        data.week_apps.size() <= 15 &&
+        (data.week_apps.size() == 0 || isValidAppUsageEntry(data.week_apps[0])) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidCustomerAppUsagePullRequest(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'status',
+          'requested_by_uid',
+          'requested_at_millis',
+          'requested_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'status',
+          'requested_by_uid',
+          'requested_at_millis',
+          'requested_at'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.status is string &&
+        data.status == 'PENDING' &&
+        isValidId(data.requested_by_uid) &&
+        data.requested_by_uid == request.auth.uid &&
+        data.requested_at_millis is int &&
+        data.requested_at_millis >= 0 &&
+        data.requested_at_millis <= 4102444800000 &&
+        data.requested_at is timestamp;
+    }
+
     function isValidGameWinner(data) {
       return data.keys().hasAll([
           'uid',
@@ -1135,6 +1263,76 @@ service cloud.firestore {
           incoming().updated_at == request.time;
 
         allow delete: if isValidId(userId) && isValidId(deviceId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      }
+
+      match /app_usage_inbox/{docId} {
+        allow get: if isValidId(userId) &&
+          (docId == 'latest_snapshot' || docId == 'pull_request') &&
+          isSignedIn() &&
+          (isOwner(userId) || isAdmin());
+
+        allow list: if isValidId(userId) && isSignedIn() && isAdmin();
+
+        allow create: if isValidId(userId) && (
+          (
+            docId == 'latest_snapshot' &&
+            isOwner(userId) &&
+            isEmailVerified() &&
+            isActiveUserDoc(userId) &&
+            isValidCustomerAppUsageSnapshot(incoming(), userId) &&
+            incoming().updated_at == request.time
+          ) ||
+          (
+            docId == 'pull_request' &&
+            isAdmin() &&
+            isValidCustomerAppUsagePullRequest(incoming(), userId) &&
+            incoming().requested_at == request.time
+          )
+        );
+
+        allow update: if isValidId(userId) && (
+          (
+            docId == 'latest_snapshot' &&
+            isOwner(userId) &&
+            isEmailVerified() &&
+            isActiveUserDoc(userId) &&
+            isValidCustomerAppUsageSnapshot(incoming(), userId) &&
+            incoming().uid == existing().uid &&
+            incoming().schema_version == existing().schema_version &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'captured_at_millis',
+              'today_total_rx_bytes',
+              'today_total_tx_bytes',
+              'today_total_bytes',
+              'today_apps',
+              'week_total_rx_bytes',
+              'week_total_tx_bytes',
+              'week_total_bytes',
+              'week_apps',
+              'updated_at'
+            ]) &&
+            incoming().updated_at == request.time
+          ) ||
+          (
+            docId == 'pull_request' &&
+            isAdmin() &&
+            isValidCustomerAppUsagePullRequest(incoming(), userId) &&
+            incoming().uid == existing().uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'requested_by_uid',
+              'requested_at_millis',
+              'requested_at'
+            ]) &&
+            incoming().requested_at == request.time
+          )
+        );
+
+        allow delete: if isValidId(userId) &&
+          isSignedIn() && (
+            (docId == 'latest_snapshot' && isAdmin()) ||
+            (docId == 'pull_request' && (isAdmin() || (isOwner(userId) && isEmailVerified())))
+          );
       }
     }
 

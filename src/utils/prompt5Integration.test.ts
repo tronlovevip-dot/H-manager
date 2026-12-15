@@ -549,15 +549,20 @@ test('Admin bottom bar keeps ONLY الرئيسية + لوحة التحكم while
   assert.ok(controlHub.includes('data-testid="admin-control-hub"'));
   assert.ok(controlHub.includes('ADMIN_CONTROL_CENTER_SECTIONS'));
 
-  // Web: top Admin dropdown keeps ONLY profile & logout (and drawer trigger/theme mode stay intact)
+  // Web: top Admin dropdown keeps ONLY profile, theme mode, & logout while subscriber dark-mode toggle lives in Settings
   const utilityDrawer = fs.readFileSync(
     path.join(srcRoot, 'components/portal/UtilitySideDrawer.tsx'),
+    'utf8'
+  );
+  const subscriberSettings = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/SubscriberMoreAndSettings.tsx'),
     'utf8'
   );
   assert.ok(utilityDrawer.includes('data-testid="admin-quick-dropdown"'));
   assert.ok(utilityDrawer.includes('data-testid="admin-dropdown-profile-btn"'));
   assert.ok(utilityDrawer.includes('data-testid="admin-dropdown-logout-btn"'));
-  assert.ok(utilityDrawer.includes('data-testid="theme-mode-toggle-btn"'));
+  assert.ok(utilityDrawer.includes('data-testid="admin-dropdown-theme-toggle-btn"'));
+  assert.ok(subscriberSettings.includes('testId="theme-mode-toggle-btn"'));
   assert.ok(utilityDrawer.includes('data-testid="side-drawer-trigger"'));
   assert.ok(!utilityDrawer.includes('admin-dropdown-customers'));
   assert.ok(!utilityDrawer.includes('admin-dropdown-ads-control'));

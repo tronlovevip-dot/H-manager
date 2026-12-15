@@ -2,6 +2,9 @@ package com.nitro.hotspot.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.google.firebase.auth.FirebaseAuth
 import com.nitro.hotspot.data.local.CustomerVoucherUsageEntity
 import com.nitro.hotspot.data.local.DailyUsageDao
@@ -20,6 +23,12 @@ import com.nitro.hotspot.utils.HybridSyncMath
 import com.nitro.hotspot.utils.NormalizeInputOptions
 import com.nitro.hotspot.utils.UsageAnalyticsMath
 import com.nitro.hotspot.utils.UsageDeltaCheckpoint
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +70,10 @@ class MikrotikUsageRepository(
     private var hybridSyncRepository: HybridSyncRepository? = null
     @Volatile
     private var lastRelayPushAtMillis: Long = 0L
+    @Volatile
+    private var lastPollExplicitLogout: Boolean = false
+    @Volatile
+    private var lastPollExpirationHint: String? = null
 
     private val _liveRouterStatus = MutableStateFlow<MikrotikApiStatus?>(null)
     val liveRouterStatus: StateFlow<MikrotikApiStatus?> = _liveRouterStatus.asStateFlow()
@@ -102,27 +115,153 @@ class MikrotikUsageRepository(
         pollingJob = null
     }
 
-    suspend fun pollRouterStatusOnce(): MikrotikApiStatus? = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(MIKROTIK_STATUS_URL)
-            .get()
-            .build()
+    fun updateLiveStatusFromWeb(
+        loggedIn: Boolean,
+        username: String,
+        bytesIn: Long,
+        bytesOut: Long,
+        remainBytes: Long,
+        uptimeRaw: String,
+        timeLeftRaw: String
+    ) {
+        if (!loggedIn) {
+            _liveRouterStatus.value = null
+            return
+        }
+        val status = MikrotikApiStatus(
+            loggedIn = true,
+            username = username.trim(),
+            mac = _liveRouterStatus.value?.mac.orEmpty(),
+            bytesIn = bytesIn.coerceAtLeast(0L),
+            bytesOut = bytesOut.coerceAtLeast(0L),
+            remainBytes = remainBytes.coerceAtLeast(0L),
+            uptimeRaw = uptimeRaw.trim(),
+            uptimeSeconds = UsageAnalyticsMath.parseFlexibleDuration(uptimeRaw),
+            timeLeftRaw = timeLeftRaw.trim(),
+            timeLeftSeconds = UsageAnalyticsMath.parseFlexibleDuration(timeLeftRaw)
+        )
+        _routerReachable.value = true
+        _liveRouterStatus.value = status
+        if (status.username.isNotBlank()) {
+            persistActiveVoucherSnapshot(status)
+        }
+    }
 
-        val parsed: MikrotikApiStatus? = try {
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    null
-                } else {
-                    val raw = response.body?.string().orEmpty()
-                    UsageAnalyticsMath.parseMikrotikApiStatusJson(raw)
-                }
+    fun clearLiveStatus(manualLogout: Boolean = true) {
+        _liveRouterStatus.value = null
+        if (manualLogout) {
+            clearActiveVoucherSnapshot(explicitManualLogout = true)
+        }
+    }
+
+    private fun findActiveWifiNetwork(cm: ConnectivityManager): Network? {
+        return runCatching {
+            val active = cm.activeNetwork
+            if (active != null && cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                return@runCatching active
             }
+            cm.allNetworks.firstOrNull { net ->
+                cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+        }.getOrNull()
+    }
+
+    private fun detectWifiGatewayHost(cm: ConnectivityManager, wifiNetwork: Network): String? {
+        return runCatching {
+            val linkProps = cm.getLinkProperties(wifiNetwork) ?: return@runCatching null
+            linkProps.routes
+                .firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+                ?.gateway?.hostAddress
+                ?.takeIf { it.isNotBlank() && it != "0.0.0.0" }
+        }.getOrNull()
+    }
+
+    private fun fetchUrlOverWifi(wifiNetwork: Network, urlStr: String): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (wifiNetwork.openConnection(URL(urlStr)) as? HttpURLConnection) ?: return null
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 2200
+            conn.readTimeout = 2500
+            conn.instanceFollowRedirects = true
+            conn.useCaches = false
+            conn.setRequestProperty("Cache-Control", "no-cache")
+            if (conn.responseCode !in 200..299) return null
+            BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8)).use { it.readText() }
         } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
+    suspend fun pollRouterStatusOnce(): MikrotikApiStatus? = withContext(Dispatchers.IO) {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val wifiNetwork = cm?.let { findActiveWifiNetwork(it) }
+        val gatewayHost = if (cm != null && wifiNetwork != null) {
+            detectWifiGatewayHost(cm, wifiNetwork)
+        } else {
             null
         }
 
+        val hostCandidates = linkedSetOf<String>().apply {
+            if (!gatewayHost.isNullOrBlank()) add(gatewayHost)
+            add("10.0.0.1")
+        }
+        val pathCandidates = listOf("/api_status.html", "/status?var=callBack")
+
+        lastPollExplicitLogout = false
+        lastPollExpirationHint = null
+
+        var parsed: MikrotikApiStatus? = null
+        var sawHtmlLogout = false
+        var detectedHint: String? = null
+
+        outer@ for (host in hostCandidates) {
+            for (path in pathCandidates) {
+                val url = "http://$host$path"
+                val raw = if (wifiNetwork != null) {
+                    fetchUrlOverWifi(wifiNetwork, url)
+                } else {
+                    try {
+                        val request = Request.Builder().url(url).get().build()
+                        httpClient.newCall(request).execute().use { response ->
+                            if (response.isSuccessful) response.body?.string().orEmpty() else null
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                if (!raw.isNullOrBlank()) {
+                    val lower = raw.lowercase()
+                    val routerErr = HotspotLogic.extractMikrotikRouterError(raw)
+                    if (detectedHint == null) {
+                        detectedHint = detectExpirationHint(lower, routerErr)
+                    }
+                    val candidate = UsageAnalyticsMath.parseMikrotikApiStatusJson(raw)
+                    if (candidate != null) {
+                        parsed = candidate
+                        if (!candidate.loggedIn) {
+                            sawHtmlLogout = true
+                        }
+                        break@outer
+                    }
+                    if (HotspotLogic.hasMikrotikLoginForm(raw) || routerErr != null) {
+                        sawHtmlLogout = true
+                    }
+                }
+            }
+        }
+
         if (parsed == null) {
-            _routerReachable.value = false
+            if (sawHtmlLogout) {
+                lastPollExplicitLogout = true
+                lastPollExpirationHint = detectedHint
+                _routerReachable.value = true
+                _liveRouterStatus.value = null
+            } else {
+                _routerReachable.value = false
+            }
             return@withContext null
         }
 
@@ -130,11 +269,98 @@ class MikrotikUsageRepository(
         _liveRouterStatus.value = parsed
 
         if (parsed.loggedIn && parsed.username.isNotBlank()) {
+            persistActiveVoucherSnapshot(parsed)
             applyStatusAndPersist(parsed)
+        } else {
+            lastPollExplicitLogout = true
+            lastPollExpirationHint = detectedHint
         }
 
         parsed
     }
+
+    private fun detectExpirationHint(lowerRaw: String, arabicError: String?): String? {
+        val err = arabicError.orEmpty()
+        return when {
+            lowerRaw.contains("uptime limit") ||
+                lowerRaw.contains("no more online time") ||
+                err.contains("انتهى الوقت") -> "time"
+            lowerRaw.contains("traffic limit") ||
+                lowerRaw.contains("transfer limit") ||
+                err.contains("انتهى رصيد") -> "quota"
+            else -> null
+        }
+    }
+
+    private fun persistActiveVoucherSnapshot(status: MikrotikApiStatus) {
+        val code = status.username.trim()
+        if (code.isEmpty()) return
+        val prevCode = prefs.getString(KEY_ACTIVE_VOUCHER_CODE, "").orEmpty()
+        val prevHadQuota = prevCode == code && prefs.getBoolean(KEY_ACTIVE_HAS_QUOTA, false)
+        val hasQuota = status.remainBytes > 0L || prevHadQuota
+        val hasTime = status.timeLeftRaw.isNotBlank() || status.timeLeftSeconds > 0L
+        prefs.edit()
+            .putString(KEY_ACTIVE_VOUCHER_CODE, code)
+            .putLong(KEY_ACTIVE_CONSUMED_BYTES, status.totalSessionBytes.coerceAtLeast(0L))
+            .putLong(KEY_ACTIVE_REMAIN_BYTES, status.remainBytes.coerceAtLeast(0L))
+            .putBoolean(KEY_ACTIVE_HAS_QUOTA, hasQuota)
+            .putBoolean(KEY_ACTIVE_HAS_TIME, hasTime)
+            .putLong(KEY_ACTIVE_TIME_LEFT_SECS, status.timeLeftSeconds.coerceAtLeast(0L))
+            .putLong(KEY_ACTIVE_UPDATED_AT, System.currentTimeMillis())
+            .putBoolean(KEY_EXPLICIT_MANUAL_LOGOUT, false)
+            .putBoolean(KEY_UNEXPECTED_DISCONNECT_HANDLED, false)
+            .apply()
+    }
+
+    private fun clearActiveVoucherSnapshot(explicitManualLogout: Boolean) {
+        prefs.edit()
+            .remove(KEY_ACTIVE_VOUCHER_CODE)
+            .remove(KEY_ACTIVE_CONSUMED_BYTES)
+            .remove(KEY_ACTIVE_REMAIN_BYTES)
+            .remove(KEY_ACTIVE_HAS_QUOTA)
+            .remove(KEY_ACTIVE_HAS_TIME)
+            .remove(KEY_ACTIVE_TIME_LEFT_SECS)
+            .remove(KEY_ACTIVE_UPDATED_AT)
+            .putBoolean(KEY_EXPLICIT_MANUAL_LOGOUT, explicitManualLogout)
+            .putBoolean(KEY_UNEXPECTED_DISCONNECT_HANDLED, explicitManualLogout)
+            .apply()
+    }
+
+    fun getLastActiveVoucherSnapshot(): ActiveVoucherSnapshot? {
+        if (prefs.getBoolean(KEY_EXPLICIT_MANUAL_LOGOUT, false)) return null
+        if (prefs.getBoolean(KEY_UNEXPECTED_DISCONNECT_HANDLED, false)) return null
+        val code = prefs.getString(KEY_ACTIVE_VOUCHER_CODE, null)?.trim().orEmpty()
+        if (code.isEmpty()) return null
+        val updatedAt = prefs.getLong(KEY_ACTIVE_UPDATED_AT, 0L)
+        if (updatedAt <= 0L) return null
+        return ActiveVoucherSnapshot(
+            voucherCode = code,
+            consumedBytes = prefs.getLong(KEY_ACTIVE_CONSUMED_BYTES, 0L).coerceAtLeast(0L),
+            remainBytes = prefs.getLong(KEY_ACTIVE_REMAIN_BYTES, 0L).coerceAtLeast(0L),
+            hasDataQuota = prefs.getBoolean(KEY_ACTIVE_HAS_QUOTA, false),
+            hasTimeLimit = prefs.getBoolean(KEY_ACTIVE_HAS_TIME, false),
+            timeLeftSeconds = prefs.getLong(KEY_ACTIVE_TIME_LEFT_SECS, 0L).coerceAtLeast(0L),
+            updatedAtMillis = updatedAt
+        )
+    }
+
+    fun wasLastPollExplicitLogout(): Boolean = lastPollExplicitLogout
+
+    fun getLastPollExpirationHint(): String? = lastPollExpirationHint
+
+    fun markUnexpectedDisconnectHandled() {
+        prefs.edit().putBoolean(KEY_UNEXPECTED_DISCONNECT_HANDLED, true).apply()
+    }
+
+    data class ActiveVoucherSnapshot(
+        val voucherCode: String,
+        val consumedBytes: Long,
+        val remainBytes: Long,
+        val hasDataQuota: Boolean,
+        val hasTimeLimit: Boolean,
+        val timeLeftSeconds: Long,
+        val updatedAtMillis: Long
+    )
 
     /**
      * Records a voucher inside Room `used_vouchers` and `used_voucher_sessions` ONLY after
@@ -480,5 +706,14 @@ class MikrotikUsageRepository(
         private const val KEY_LAST_VOUCHER = "last_voucher"
         private const val KEY_LAST_BYTES = "last_total_bytes"
         private const val KEY_LAST_SECONDS = "last_uptime_seconds"
+        private const val KEY_ACTIVE_VOUCHER_CODE = "active_snap_voucher_code"
+        private const val KEY_ACTIVE_CONSUMED_BYTES = "active_snap_consumed_bytes"
+        private const val KEY_ACTIVE_REMAIN_BYTES = "active_snap_remain_bytes"
+        private const val KEY_ACTIVE_HAS_QUOTA = "active_snap_has_quota"
+        private const val KEY_ACTIVE_HAS_TIME = "active_snap_has_time"
+        private const val KEY_ACTIVE_TIME_LEFT_SECS = "active_snap_time_left_secs"
+        private const val KEY_ACTIVE_UPDATED_AT = "active_snap_updated_at"
+        private const val KEY_EXPLICIT_MANUAL_LOGOUT = "active_snap_explicit_manual_logout"
+        private const val KEY_UNEXPECTED_DISCONNECT_HANDLED = "active_snap_disconnect_handled"
     }
 }

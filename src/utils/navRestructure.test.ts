@@ -14,6 +14,7 @@ import {
 import {
   createClearedVoucherSession,
   resolveHeaderAccountLabel,
+  resolveHeaderProfileButtonLabel,
 } from './hotspotLogic';
 import type { SimulatedSession } from '../types/hotspot';
 
@@ -80,9 +81,10 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(!moreBlock.includes('معلومات الشبكة'));
   assert.ok(!moreBlock.includes('usage-analytics'));
 
-  // 3 & 4: SubscriberSettingsView removes moved App Usage + Card Usage sections & keeps Permissions + Specialized Alerts
+  // 3 & 4: SubscriberSettingsView removes moved App Usage + Card Usage sections & keeps Dark Mode + Permissions + Specialized Alerts
   const settingsBlock = moreAndSettings.slice(settingsStart);
-  assert.ok(!settingsBlock.includes('مظهر الواجهة'));
+  assert.ok(settingsBlock.includes('data-testid="settings-theme-mode-section"'));
+  assert.ok(settingsBlock.includes('testId="theme-mode-toggle-btn"'));
   assert.ok(!settingsBlock.includes('توفير الرصيد وإيقاف تحديثات جوجل'));
   assert.ok(!settingsBlock.includes('مزامنة السحابة'));
   assert.ok(!settingsBlock.includes('settings-open-app-usage-btn'));
@@ -140,13 +142,21 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(!profileView.includes('profile-specialized-alerts-section'));
   assert.ok(!profileView.includes('profile-open-usage-analytics-btn'));
 
-  // 5: Top Header (UtilitySideDrawerTrigger) includes Profile button
+  // 5: Top Header (UtilitySideDrawerTrigger) shows Splash logo alone, dynamic username/إنشاء حساب button, and no theme toggle
   const utilityDrawer = fs.readFileSync(
     path.join(srcRoot, 'components/portal/UtilitySideDrawer.tsx'),
     'utf8'
   );
-  assert.ok(utilityDrawer.includes('data-testid="header-profile-btn"'));
-  assert.ok(utilityDrawer.includes('حسابي'));
+  const drawerStart = utilityDrawer.indexOf('export function UtilitySideDrawer(');
+  const topHeaderBlock = utilityDrawer.slice(0, drawerStart);
+  assert.ok(topHeaderBlock.includes('data-testid="header-brand-logo"'));
+  assert.ok(topHeaderBlock.includes('SPLASH_LOGO_SRC'));
+  assert.ok(!topHeaderBlock.includes('5G-NET'));
+  assert.ok(!topHeaderBlock.includes('header-brand-title'));
+  assert.ok(topHeaderBlock.includes('data-testid="header-profile-btn"'));
+  assert.ok(topHeaderBlock.includes('resolveHeaderProfileButtonLabel'));
+  assert.ok(!topHeaderBlock.includes('حسابي'));
+  assert.ok(!topHeaderBlock.includes('theme-mode-toggle-btn'));
 
   // 6: Draggable FloatingSupportButton exists & wired in PortalPreview
   const floatingSupport = fs.readFileSync(
@@ -315,5 +325,41 @@ test('Voucher logout clears session username and resets header label to disconne
       isAdmin: false,
     }),
     'متصل'
+  );
+});
+
+test('Header profile button displays user name when logged in and إنشاء حساب for guests or missing names', () => {
+  assert.equal(
+    resolveHeaderProfileButtonLabel({
+      isVerifiedSession: false,
+      customerName: 'Mohammed Taha',
+      isAdmin: false,
+    }),
+    'إنشاء حساب'
+  );
+  assert.equal(
+    resolveHeaderProfileButtonLabel({
+      isVerifiedSession: true,
+      customerName: '   ',
+      isAdmin: false,
+    }),
+    'إنشاء حساب'
+  );
+  assert.equal(
+    resolveHeaderProfileButtonLabel({
+      isVerifiedSession: true,
+      customerName: '  Mohammed Taha  ',
+      isAdmin: false,
+    }),
+    'Mohammed Taha'
+  );
+  assert.equal(
+    resolveHeaderProfileButtonLabel({
+      isVerifiedSession: true,
+      customerName: '',
+      isAdmin: true,
+      adminDisplayName: 'MT',
+    }),
+    'MT'
   );
 });

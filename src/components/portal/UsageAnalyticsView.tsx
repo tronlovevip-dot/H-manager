@@ -256,7 +256,7 @@ export function UsageAnalyticsView({
           </div>
           <div className="min-w-0">
             <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-              بوابة الهوتسبوت 10.0.0.1
+              بيانات آخر استهلاك
             </div>
             <div className="text-[11px] text-violet-700 dark:text-[#C4B5FD] font-mono tabular-nums truncate">
               {activeVoucherCode

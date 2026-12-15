@@ -2145,6 +2145,108 @@
         "created_at",
         "updated_at"
       ]
+    },
+    "CustomerAppUsageSnapshot": {
+      "title": "CustomerAppUsageSnapshot",
+      "description": "Ephemeral top-15 Wi-Fi app usage snapshot (Today + Last 7 Days) uploaded by the customer's Android app and deleted immediately from Firestore after Admin fetches and commits it to local device storage.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schema_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "captured_at_millis": {
+          "type": "integer"
+        },
+        "today_total_rx_bytes": {
+          "type": "integer"
+        },
+        "today_total_tx_bytes": {
+          "type": "integer"
+        },
+        "today_total_bytes": {
+          "type": "integer"
+        },
+        "today_apps": {
+          "type": "array",
+          "description": "Bounded native list of up to 15 compact Wi-Fi app usage maps for today."
+        },
+        "week_total_rx_bytes": {
+          "type": "integer"
+        },
+        "week_total_tx_bytes": {
+          "type": "integer"
+        },
+        "week_total_bytes": {
+          "type": "integer"
+        },
+        "week_apps": {
+          "type": "array",
+          "description": "Bounded native list of up to 15 compact Wi-Fi app usage maps for the last 7 days."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "schema_version",
+        "captured_at_millis",
+        "today_total_rx_bytes",
+        "today_total_tx_bytes",
+        "today_total_bytes",
+        "today_apps",
+        "week_total_rx_bytes",
+        "week_total_tx_bytes",
+        "week_total_bytes",
+        "week_apps",
+        "updated_at"
+      ]
+    },
+    "CustomerAppUsagePullRequest": {
+      "title": "CustomerAppUsagePullRequest",
+      "description": "Lightweight Admin-issued refresh signal asking a specific customer Android device to upload its latest Wi-Fi app usage snapshot on next open/resume.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING"]
+        },
+        "requested_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requested_at_millis": {
+          "type": "integer"
+        },
+        "requested_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "status",
+        "requested_by_uid",
+        "requested_at_millis",
+        "requested_at"
+      ]
     }
   },
   "firestore": {
@@ -2171,6 +2273,12 @@
         "$ref": "#/entities/CustomerWifiDevice"
       },
       "description": "Per-customer Wi-Fi SSID/BSSID connection history isolated strictly to the owning subscriber UID and Admin."
+    },
+    "/users/{userId}/app_usage_inbox/{docId}": {
+      "schema": {
+        "$ref": "#/entities/CustomerAppUsageSnapshot"
+      },
+      "description": "Ephemeral per-customer app usage inbox holding latest_snapshot (deleted immediately upon Admin local commit) and pull_request."
     },
     "/game_winners/{winnerId}": {
       "schema": {
