@@ -517,7 +517,7 @@ object AndroidSystemBridge {
     fun buildPermissionsSnapshotJson(context: Context): String {
         val notificationsGranted = hasPostNotificationsPermission(context)
         val batteryDisabled = isIgnoringBatteryOptimizations(context)
-        val usageAccessGranted = hasUsageAccessPermission(context)
+        val usageAccessGranted = hasUsageStatsPermission(context)
         val cameraGranted = hasCameraPermission(context)
         return JSONObject().apply {
             put("supported", true)
