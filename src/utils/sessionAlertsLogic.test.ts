@@ -794,6 +794,41 @@ test('evaluateUnexpectedDisconnectExpiration ignores disconnects on open unlimit
   assert.equal(res.newToasts.length, 0);
 });
 
+test('NitroNotificationHelper implements notifySupportMessage and notifyMultiUseOwnerAlert required by NitroFirebaseMessagingService', () => {
+  const androidRoot = path.resolve(process.cwd(), 'app/src/main/java/com/nitro/hotspot');
+  const helper = fs.readFileSync(
+    path.join(androidRoot, 'alerts/NitroNotificationHelper.kt'),
+    'utf8'
+  );
+  const fcmService = fs.readFileSync(
+    path.join(androidRoot, 'alerts/NitroFirebaseMessagingService.kt'),
+    'utf8'
+  );
+
+  assert.ok(fcmService.includes('NitroNotificationHelper.notifySupportMessage('));
+  assert.ok(fcmService.includes('NitroNotificationHelper.notifyMultiUseOwnerAlert('));
+
+  assert.ok(helper.includes('fun notifySupportMessage('));
+  assert.ok(helper.includes('messageId: String'));
+  assert.ok(helper.includes('actorName: String'));
+  assert.ok(helper.includes('NitroRoutes.SUPPORT_CHAT'));
+
+  assert.ok(helper.includes('fun notifyMultiUseOwnerAlert('));
+  assert.ok(helper.includes('incidentId: String'));
+  assert.ok(helper.includes('voucherMasked: String'));
+  assert.ok(helper.includes('ROUTE_MULTI_USE = "multi_use"'));
+
+  assert.deepEqual(
+    resolveNotificationDeepLinkTarget({ route: 'multi_use', alertType: 'multi_use_alert' }),
+    { portalRoute: 'more', openMultiUseSection: true }
+  );
+  assert.deepEqual(
+    resolveNotificationDeepLinkTarget({ route: 'support_chat', alertType: 'support_message' }),
+    { portalRoute: 'chat' }
+  );
+});
+
+
 
 
 

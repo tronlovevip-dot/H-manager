@@ -29,6 +29,7 @@ object NitroNotificationHelper {
     const val ROUTE_QUICK_LOGIN = "quick_login"
     const val ROUTE_PORTAL_LOGIN = "portal_login"
     const val ROUTE_CONNECTION_STATUS = "connection_status"
+    const val ROUTE_MULTI_USE = "multi_use"
     const val SNOOZE_DURATION_HOURS = 12
 
     const val CHANNEL_USAGE_ALERTS = "nitro_usage_alerts"
@@ -310,6 +311,146 @@ object NitroNotificationHelper {
         return runCatching {
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
             markBroadcastNotificationShown(context, cleanId)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun notifySupportMessage(
+        context: Context,
+        messageId: String,
+        title: String = "NITRO SUPPORT",
+        body: String,
+        actorName: String = ""
+    ): Boolean {
+        val cleanId = messageId.trim()
+        val cleanBody = body.trim()
+        if (cleanBody.isEmpty()) return false
+        if (isNotificationsSnoozed(context)) return false
+
+        val dedupeKey = if (cleanId.isNotEmpty()) "support_$cleanId" else ""
+        if (dedupeKey.isNotEmpty() && hasShownBroadcastNotification(context, dedupeKey)) {
+            return false
+        }
+
+        ensureChannels(context)
+        if (!AndroidSystemBridge.hasPostNotificationsPermission(context)) return false
+
+        val baseTitle = title.trim().ifEmpty { "NITRO SUPPORT" }
+        val cleanActor = actorName.trim()
+        val displayTitle = if (cleanActor.isNotEmpty() && !baseTitle.contains(cleanActor, ignoreCase = true)) {
+            "$baseTitle • $cleanActor"
+        } else {
+            baseTitle
+        }
+
+        val hashSeed = (dedupeKey.ifEmpty { "$displayTitle:$cleanBody" }).hashCode() and 0x7fffffff
+        val notifId = 60_000 + (hashSeed % 20_000)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_ROUTE, NitroRoutes.SUPPORT_CHAT)
+            putExtra(EXTRA_NOTIFICATION_ID, notifId)
+            putExtra(EXTRA_ALERT_TYPE, "support_message")
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notifId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_BROADCAST_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+
+        applyBrandedLayoutAndActions(
+            context = context,
+            builder = builder,
+            notifId = notifId,
+            alertTitle = displayTitle,
+            alertBody = cleanBody
+        )
+
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            if (dedupeKey.isNotEmpty()) {
+                markBroadcastNotificationShown(context, dedupeKey)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun notifyMultiUseOwnerAlert(
+        context: Context,
+        incidentId: String,
+        actorName: String = "",
+        voucherMasked: String = ""
+    ): Boolean {
+        val cleanId = incidentId.trim()
+        if (isNotificationsSnoozed(context)) return false
+
+        val dedupeKey = if (cleanId.isNotEmpty()) "multi_use_$cleanId" else ""
+        if (dedupeKey.isNotEmpty() && hasShownBroadcastNotification(context, dedupeKey)) {
+            return false
+        }
+
+        ensureChannels(context)
+        if (!AndroidSystemBridge.hasPostNotificationsPermission(context)) return false
+
+        val cleanActor = actorName.trim().ifEmpty { "مستخدم آخر" }
+        val cleanMasked = voucherMasked.trim()
+        val alertTitle = "تنبيه حماية الكرت — استخدام متعدد"
+        val alertBody = if (cleanMasked.isNotEmpty()) {
+            "قام $cleanActor باستخدام كرتك ($cleanMasked) على جهاز آخر. اضغط للمراجعة أو الطرد والحظر."
+        } else {
+            "قام $cleanActor باستخدام كرتك على جهاز آخر. اضغط للمراجعة أو الطرد والحظر."
+        }
+
+        val hashSeed = (dedupeKey.ifEmpty { "$cleanActor:$cleanMasked" }).hashCode() and 0x7fffffff
+        val notifId = 80_000 + (hashSeed % 20_000)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_ROUTE, ROUTE_MULTI_USE)
+            putExtra(EXTRA_NOTIFICATION_ID, notifId)
+            putExtra(EXTRA_ALERT_TYPE, "multi_use_alert")
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notifId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_BROADCAST_ALERTS)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+
+        applyBrandedLayoutAndActions(
+            context = context,
+            builder = builder,
+            notifId = notifId,
+            alertTitle = alertTitle,
+            alertBody = alertBody
+        )
+
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            if (dedupeKey.isNotEmpty()) {
+                markBroadcastNotificationShown(context, dedupeKey)
+            }
             true
         }.getOrDefault(false)
     }
