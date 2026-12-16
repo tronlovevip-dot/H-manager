@@ -61,10 +61,11 @@ class NitroLiveConnectionRestoreWorker(
                 context = applicationContext,
                 loggedIn = true,
                 username = polled.username,
-                remainBytes = polled.remainBytes,
-                hasDataQuota = polled.remainBytes > 0L,
-                timeLeftSeconds = polled.timeLeftSeconds,
-                hasTimeLimit = polled.timeLeftRaw.isNotBlank() || polled.timeLeftSeconds > 0L,
+                remainBytes = if (polled.remainBytesProvided) polled.remainBytes else null,
+                hasDataQuota = polled.hasDataQuota,
+                timeLeftSeconds = if (polled.timeLeftProvided && polled.hasTimeLimit) polled.timeLeftSeconds else null,
+                hasTimeLimit = polled.hasTimeLimit,
+                telemetryKnown = polled.remainBytesProvided || polled.timeLeftProvided || polled.hasTelemetryPayload,
                 validityRaw = polled.validityRaw.ifBlank { null }
             )
         } else if (container.mikrotikUsageRepository.wasLastPollExplicitLogout()) {

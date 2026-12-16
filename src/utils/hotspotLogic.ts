@@ -105,6 +105,10 @@ export function createClearedVoucherSession(
     remainBytesTotal: 0,
     sessionTimeLeft: '',
     uptime: '0h0m0s',
+    validity: undefined,
+    hasDataQuota: false,
+    remainBytesKnown: false,
+    timeLeftKnown: false,
   };
 }
 

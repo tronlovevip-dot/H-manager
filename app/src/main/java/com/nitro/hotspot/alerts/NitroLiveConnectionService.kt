@@ -17,6 +17,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.nitro.hotspot.NitroApplication
+import com.nitro.hotspot.data.model.MikrotikApiStatus
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
@@ -235,6 +236,89 @@ class NitroLiveConnectionService : Service() {
         }
     }
 
+    private fun applyPolledStatusToSnapshot(status: MikrotikApiStatus): Boolean {
+        val prev = currentSnapshot.value
+        val cleanUser = NitroLiveNotificationMath.sanitizeVoucherCode(status.username)
+        val sameVoucher = cleanUser.isEmpty() || prev.voucherCode.isEmpty() || cleanUser == prev.voucherCode
+
+        val finalVoucher = if (sameVoucher) {
+            cleanUser.ifBlank { prev.voucherCode }
+        } else {
+            cleanUser
+        }
+
+        val resolvedRemain = when {
+            status.remainBytesProvided -> status.remainBytes.coerceAtLeast(0L)
+            sameVoucher -> prev.remainBytes
+            else -> null
+        }
+        val resolvedHasQuota = when {
+            status.remainBytesProvided -> status.hasDataQuota ||
+                status.remainBytes > 0L ||
+                (sameVoucher && prev.hasDataQuota && !status.hasUnlimitedDataExplicit)
+            sameVoucher -> prev.hasDataQuota
+            else -> false
+        }
+        val resolvedTimeLeft: Long? = when {
+            status.timeLeftProvided && status.hasTimeLimit -> status.timeLeftSeconds.coerceAtLeast(0L)
+            status.timeLeftProvided && !status.hasTimeLimit -> null
+            sameVoucher -> prev.timeLeftSeconds
+            else -> null
+        }
+        val resolvedHasTime = when {
+            status.timeLeftProvided -> status.hasTimeLimit
+            sameVoucher -> prev.hasTimeLimit
+            else -> false
+        }
+        val resolvedTelemetryKnown = status.remainBytesProvided ||
+            status.timeLeftProvided ||
+            status.hasTelemetryPayload ||
+            (sameVoucher && prev.telemetryKnown)
+
+        val cleanIncomingValidity = status.validityRaw.trim().takeIf {
+            it.isNotEmpty() && it !in setOf("غير محددة", "غير متوفر", "--")
+        }
+        val resolvedValidity = cleanIncomingValidity ?: if (sameVoucher) prev.validityRaw else null
+        val resolvedExpires = if (sameVoucher) prev.expiresAtMillis else null
+
+        val wifiNow = AndroidSystemBridge.findTargetWifiNetwork(applicationContext, activeWifiNetwork) != null
+        val now = System.currentTimeMillis()
+        val updated = prev.copy(
+            wifiConnected = wifiNow,
+            hotspotLoggedIn = true,
+            voucherCode = finalVoucher,
+            remainBytes = resolvedRemain,
+            hasDataQuota = resolvedHasQuota,
+            timeLeftSeconds = resolvedTimeLeft,
+            hasTimeLimit = resolvedHasTime,
+            telemetryKnown = resolvedTelemetryKnown,
+            validityRaw = resolvedValidity,
+            expiresAtMillis = resolvedExpires,
+            lastTelemetrySyncAtMillis = if (resolvedTelemetryKnown) now else prev.lastTelemetrySyncAtMillis,
+            lastUpdatedAtMillis = now
+        )
+        _currentSnapshot.value = updated
+        NitroLiveNotificationPrefs.persistActiveSession(
+            context = applicationContext,
+            voucherCode = updated.voucherCode,
+            remainBytes = updated.remainBytes,
+            hasDataQuota = updated.hasDataQuota,
+            timeLeftSeconds = updated.timeLeftSeconds,
+            hasTimeLimit = updated.hasTimeLimit,
+            telemetryKnown = updated.telemetryKnown,
+            validityRaw = updated.validityRaw,
+            expiresAtMillis = updated.expiresAtMillis
+        )
+        return prev.voucherCode != updated.voucherCode ||
+            prev.remainBytes != updated.remainBytes ||
+            prev.hasDataQuota != updated.hasDataQuota ||
+            prev.hasTimeLimit != updated.hasTimeLimit ||
+            prev.timeLeftSeconds != updated.timeLeftSeconds ||
+            prev.telemetryKnown != updated.telemetryKnown ||
+            prev.validityRaw != updated.validityRaw ||
+            prev.wifiConnected != updated.wifiConnected
+    }
+
     private fun observeMikrotikRepository() {
         val container = (application as? NitroApplication)?.container ?: return
         routerObserveJob?.cancel()
@@ -260,34 +344,9 @@ class NitroLiveConnectionService : Service() {
                     return@collect
                 }
 
-                val hasQuota = status.remainBytes > 0L || currentSnapshot.value.hasDataQuota
-                val hasTime = status.timeLeftRaw.isNotBlank() || status.timeLeftSeconds > 0L
-                val now = System.currentTimeMillis()
-                val updated = currentSnapshot.value.copy(
-                    wifiConnected = AndroidSystemBridge.findTargetWifiNetwork(applicationContext, activeWifiNetwork) != null,
-                    hotspotLoggedIn = true,
-                    voucherCode = status.username.ifBlank { currentSnapshot.value.voucherCode },
-                    remainBytes = status.remainBytes,
-                    hasDataQuota = hasQuota,
-                    timeLeftSeconds = if (hasTime) status.timeLeftSeconds else null,
-                    hasTimeLimit = hasTime,
-                    validityRaw = status.validityRaw.ifBlank { currentSnapshot.value.validityRaw.orEmpty() }.ifBlank { null },
-                    lastTelemetrySyncAtMillis = now,
-                    lastUpdatedAtMillis = now
-                )
-                _currentSnapshot.value = updated
-                NitroLiveNotificationPrefs.persistActiveSession(
-                    context = applicationContext,
-                    voucherCode = updated.voucherCode,
-                    remainBytes = updated.remainBytes,
-                    hasDataQuota = updated.hasDataQuota,
-                    timeLeftSeconds = updated.timeLeftSeconds,
-                    hasTimeLimit = updated.hasTimeLimit,
-                    validityRaw = updated.validityRaw,
-                    expiresAtMillis = updated.expiresAtMillis
-                )
+                val changed = applyPolledStatusToSnapshot(status)
                 val settings = NitroLiveNotificationPrefs.loadSettings(applicationContext)
-                renderAndPostNotification(settings, force = false)
+                renderAndPostNotification(settings, force = changed)
                 broadcastRuntimeState(applicationContext)
             }
         }
@@ -407,16 +466,30 @@ class NitroLiveConnectionService : Service() {
                     )
                 }
 
-                // 2) Lightweight background MikroTik session refresh ONLY if Web hasn't synced in >= 60s
+                // 2) Lightweight background MikroTik session refresh when telemetry is still incomplete,
+                // manual/login refresh was requested, or Web hasn't synced in >= 60s.
                 val container = (application as? NitroApplication)?.container
-                val shouldRefreshRouter = container != null &&
-                    (refreshRequested.getAndSet(false) || (now - lastBackgroundRouterSyncAt) >= BACKGROUND_ROUTER_SYNC_INTERVAL_MS)
+                val snapNow = currentSnapshot.value
+                val needsMissingTelemetryRetry = !snapNow.telemetryKnown &&
+                    (now - lastBackgroundRouterSyncAt) >= MISSING_TELEMETRY_RETRY_INTERVAL_MS
+                val shouldRefreshRouter = container != null && (
+                    refreshRequested.getAndSet(false) ||
+                        needsMissingTelemetryRetry ||
+                        (now - lastBackgroundRouterSyncAt) >= BACKGROUND_ROUTER_SYNC_INTERVAL_MS
+                    )
                 if (shouldRefreshRouter && container != null) {
                     lastBackgroundRouterSyncAt = now
                     val polled = runCatching { container.mikrotikUsageRepository.pollRouterStatusOnce() }.getOrNull()
                     if (polled == null && container.mikrotikUsageRepository.wasLastPollExplicitLogout()) {
                         stopMonitoringAndDismiss(clearSession = true)
                         break
+                    }
+                    if (polled != null) {
+                        if (!polled.loggedIn) {
+                            stopMonitoringAndDismiss(clearSession = true)
+                            break
+                        }
+                        applyPolledStatusToSnapshot(polled)
                     }
                 }
 
@@ -538,6 +611,7 @@ class NitroLiveConnectionService : Service() {
         const val EXTRA_CLEAR_SESSION = "extra_clear_session"
 
         private const val BACKGROUND_ROUTER_SYNC_INTERVAL_MS = 60_000L
+        private const val MISSING_TELEMETRY_RETRY_INTERVAL_MS = 8_000L
         private const val MIN_RENDER_DEBOUNCE_MS = 1_500L
         private const val REPOST_COOLDOWN_MS = 1_500L
 
@@ -554,10 +628,11 @@ class NitroLiveConnectionService : Service() {
             context: Context,
             loggedIn: Boolean,
             username: String,
-            remainBytes: Long,
+            remainBytes: Long?,
             hasDataQuota: Boolean,
-            timeLeftSeconds: Long,
+            timeLeftSeconds: Long?,
             hasTimeLimit: Boolean,
+            telemetryKnown: Boolean = remainBytes != null || hasDataQuota || timeLeftSeconds != null || hasTimeLimit,
             validityRaw: String? = null,
             expiresAtMillis: Long? = null
         ) {
@@ -570,23 +645,59 @@ class NitroLiveConnectionService : Service() {
             val wifiConnected = AndroidSystemBridge.findTargetWifiNetwork(appCtx) != null
             val prev = _currentSnapshot.value
             val now = System.currentTimeMillis()
-            val cleanVoucher = username.trim().ifBlank { prev.voucherCode }
-            val resolvedHasQuota = hasDataQuota || remainBytes > 0L || (prev.voucherCode == cleanVoucher && prev.hasDataQuota)
-            val resolvedValidity = validityRaw?.trim()?.takeIf { it.isNotEmpty() } ?: prev.validityRaw
-            val resolvedExpires = expiresAtMillis?.takeIf { it > 0L } ?: prev.expiresAtMillis
+            val incomingVoucher = NitroLiveNotificationMath.sanitizeVoucherCode(username)
+            val voucherChanged = incomingVoucher.isNotEmpty() && prev.voucherCode.isNotEmpty() && incomingVoucher != prev.voucherCode
+            val cleanVoucher = if (voucherChanged) incomingVoucher else incomingVoucher.ifBlank { prev.voucherCode }
+            val sameVoucher = !voucherChanged
+
+            val resolvedRemain: Long? = when {
+                remainBytes != null -> remainBytes.coerceAtLeast(0L)
+                sameVoucher -> prev.remainBytes
+                else -> null
+            }
+            val resolvedHasQuota = when {
+                remainBytes != null -> hasDataQuota || remainBytes > 0L || (sameVoucher && prev.hasDataQuota)
+                sameVoucher -> prev.hasDataQuota
+                else -> false
+            }
+            val resolvedTimeLeft: Long? = when {
+                hasTimeLimit && timeLeftSeconds != null -> timeLeftSeconds.coerceAtLeast(0L)
+                telemetryKnown && !hasTimeLimit -> null
+                sameVoucher -> prev.timeLeftSeconds
+                else -> null
+            }
+            val resolvedHasTime = when {
+                hasTimeLimit -> true
+                telemetryKnown -> false
+                sameVoucher -> prev.hasTimeLimit
+                else -> false
+            }
+            val resolvedTelemetryKnown = telemetryKnown ||
+                resolvedRemain != null ||
+                resolvedTimeLeft != null ||
+                resolvedHasTime ||
+                resolvedHasQuota ||
+                (sameVoucher && prev.telemetryKnown)
+
+            val cleanValidity = validityRaw?.trim()?.takeIf {
+                it.isNotEmpty() && it !in setOf("غير محددة", "غير متوفر", "--")
+            }
+            val resolvedValidity = cleanValidity ?: if (sameVoucher) prev.validityRaw else null
+            val resolvedExpires = expiresAtMillis?.takeIf { it > 0L } ?: if (sameVoucher) prev.expiresAtMillis else null
 
             val updated = prev.copy(
                 wifiConnected = wifiConnected,
                 hotspotLoggedIn = true,
                 voucherCode = cleanVoucher,
-                remainBytes = remainBytes.coerceAtLeast(0L),
+                remainBytes = resolvedRemain,
                 hasDataQuota = resolvedHasQuota,
-                timeLeftSeconds = if (hasTimeLimit) timeLeftSeconds.coerceAtLeast(0L) else null,
-                hasTimeLimit = hasTimeLimit,
+                timeLeftSeconds = resolvedTimeLeft,
+                hasTimeLimit = resolvedHasTime,
+                telemetryKnown = resolvedTelemetryKnown,
                 validityRaw = resolvedValidity,
                 expiresAtMillis = resolvedExpires,
                 isChecking = prev.lastPingAtMillis == null && wifiConnected,
-                lastTelemetrySyncAtMillis = now,
+                lastTelemetrySyncAtMillis = if (resolvedTelemetryKnown) now else 0L,
                 lastUpdatedAtMillis = now
             )
             _currentSnapshot.value = updated
@@ -598,13 +709,14 @@ class NitroLiveConnectionService : Service() {
                 hasDataQuota = updated.hasDataQuota,
                 timeLeftSeconds = updated.timeLeftSeconds,
                 hasTimeLimit = updated.hasTimeLimit,
+                telemetryKnown = updated.telemetryKnown,
                 validityRaw = updated.validityRaw,
                 expiresAtMillis = updated.expiresAtMillis
             )
 
             val settings = NitroLiveNotificationPrefs.loadSettings(appCtx)
             if (settings.enabled && AndroidSystemBridge.hasPostNotificationsPermission(appCtx)) {
-                startOrUpdate(appCtx, ACTION_START_OR_UPDATE)
+                startOrUpdate(appCtx, if (!resolvedTelemetryKnown) ACTION_REFRESH_NOW else ACTION_START_OR_UPDATE)
             } else {
                 broadcastRuntimeState(appCtx)
             }
@@ -615,14 +727,27 @@ class NitroLiveConnectionService : Service() {
             val wifiConnected = AndroidSystemBridge.findTargetWifiNetwork(appCtx) != null
             val prev = _currentSnapshot.value
             val now = System.currentTimeMillis()
-            val updated = prev.copy(
-                wifiConnected = wifiConnected,
-                hotspotLoggedIn = true,
-                voucherCode = username.trim().ifBlank { prev.voucherCode },
-                consecutivePingFailures = 0,
-                isChecking = wifiConnected,
-                lastUpdatedAtMillis = now
-            )
+            val incomingVoucher = NitroLiveNotificationMath.sanitizeVoucherCode(username)
+            val voucherChanged = incomingVoucher.isNotEmpty() && prev.voucherCode.isNotEmpty() && incomingVoucher != prev.voucherCode
+            val updated = if (voucherChanged) {
+                LiveTelemetrySnapshot(
+                    wifiConnected = wifiConnected,
+                    hotspotLoggedIn = true,
+                    voucherCode = incomingVoucher,
+                    consecutivePingFailures = 0,
+                    isChecking = wifiConnected,
+                    lastUpdatedAtMillis = now
+                )
+            } else {
+                prev.copy(
+                    wifiConnected = wifiConnected,
+                    hotspotLoggedIn = true,
+                    voucherCode = incomingVoucher.ifBlank { prev.voucherCode },
+                    consecutivePingFailures = 0,
+                    isChecking = wifiConnected,
+                    lastUpdatedAtMillis = now
+                )
+            }
             _currentSnapshot.value = updated
             NitroLiveNotificationPrefs.persistActiveSession(
                 context = appCtx,
@@ -631,12 +756,13 @@ class NitroLiveConnectionService : Service() {
                 hasDataQuota = updated.hasDataQuota,
                 timeLeftSeconds = updated.timeLeftSeconds,
                 hasTimeLimit = updated.hasTimeLimit,
+                telemetryKnown = updated.telemetryKnown,
                 validityRaw = updated.validityRaw,
                 expiresAtMillis = updated.expiresAtMillis
             )
             val settings = NitroLiveNotificationPrefs.loadSettings(appCtx)
             if (settings.enabled && AndroidSystemBridge.hasPostNotificationsPermission(appCtx)) {
-                startOrUpdate(appCtx, ACTION_START_OR_UPDATE)
+                startOrUpdate(appCtx, if (!updated.telemetryKnown) ACTION_REFRESH_NOW else ACTION_START_OR_UPDATE)
             } else {
                 broadcastRuntimeState(appCtx)
             }
@@ -831,7 +957,8 @@ class NitroLiveConnectionService : Service() {
                 explicitValidityRaw = snap.validityRaw,
                 expiresAtMillis = snap.expiresAtMillis,
                 timeLeftSeconds = snap.timeLeftSeconds,
-                hasTimeLimit = snap.hasTimeLimit
+                hasTimeLimit = snap.hasTimeLimit,
+                telemetryKnown = snap.telemetryKnown
             )
 
             return JSONObject().apply {
@@ -845,11 +972,12 @@ class NitroLiveConnectionService : Service() {
                 put("consecutivePingFailures", snap.consecutivePingFailures)
                 put("wifiConnected", snap.wifiConnected)
                 put("hotspotLoggedIn", snap.hotspotLoggedIn)
-                put("voucherCode", snap.voucherCode)
+                put("voucherCode", NitroLiveNotificationMath.sanitizeVoucherCode(snap.voucherCode))
                 if (snap.remainBytes != null) put("remainBytes", snap.remainBytes) else put("remainBytes", JSONObject.NULL)
                 put("hasDataQuota", snap.hasDataQuota)
                 if (snap.timeLeftSeconds != null) put("timeLeftSeconds", snap.timeLeftSeconds) else put("timeLeftSeconds", JSONObject.NULL)
                 put("hasTimeLimit", snap.hasTimeLimit)
+                put("telemetryKnown", snap.telemetryKnown)
                 put("validityLabelAr", validityLabel)
                 if (snap.lastPingAtMillis != null) put("lastPingAtMillis", snap.lastPingAtMillis) else put("lastPingAtMillis", JSONObject.NULL)
                 put("lastUpdatedAtMillis", snap.lastUpdatedAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis())

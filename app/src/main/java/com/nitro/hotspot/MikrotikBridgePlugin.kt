@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.nitro.hotspot.utils.HotspotLogic
+import com.nitro.hotspot.utils.UsageAnalyticsMath
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -33,11 +34,24 @@ import org.json.JSONObject
 class MikrotikBridgePlugin(
     context: Context,
     private val webViewProvider: () -> WebView?,
-    private val preferredNetworkProvider: () -> Network? = { null }
+    private val preferredNetworkProvider: () -> Network? = { null },
+    private val networkGuardAllowedProvider: () -> Boolean = { true }
 ) {
 
     private val appContext = context.applicationContext
     private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun isNetworkGuardAllowed(): Boolean {
+        return runCatching { networkGuardAllowedProvider() }.getOrDefault(false)
+    }
+
+    private fun networkGuardBlockedJson(): JSONObject {
+        return errorJson(
+            wifiConnected = isWifiConnected(),
+            errorCode = "NETWORK_GUARD_BLOCKED",
+            errorMessage = "أنت غير متصل بشبكة NITRO المعتمدة. يرجى الاتصال بشبكة NITRO Wi-Fi أولاً."
+        )
+    }
 
     @JavascriptInterface
     fun isWifiConnected(): Boolean {
@@ -62,6 +76,9 @@ class MikrotikBridgePlugin(
         domain: String,
         timeoutMs: Int
     ): String {
+        if (!isNetworkGuardAllowed()) {
+            return networkGuardBlockedJson().toString()
+        }
         return executeVerifiedLoginOverWifi(
             loginUrl = loginUrl,
             username = username,
@@ -73,6 +90,9 @@ class MikrotikBridgePlugin(
 
     @JavascriptInterface
     fun status(statusUrl: String, timeoutMs: Int): String {
+        if (!isNetworkGuardAllowed()) {
+            return networkGuardBlockedJson().toString()
+        }
         return executeGetOverWifiWithGatewayFallback(
             rawUrl = statusUrl,
             fallbackUrl = "http://10.0.0.1/status?var=callBack",
@@ -82,6 +102,9 @@ class MikrotikBridgePlugin(
 
     @JavascriptInterface
     fun logout(logoutUrl: String, timeoutMs: Int): String {
+        if (!isNetworkGuardAllowed()) {
+            return networkGuardBlockedJson().toString()
+        }
         return executeGetOverWifiWithGatewayFallback(
             rawUrl = logoutUrl,
             fallbackUrl = "http://10.0.0.1/logout",
@@ -95,6 +118,12 @@ class MikrotikBridgePlugin(
         if (cleanId.isEmpty()) return
 
         bridgeScope.launch {
+            if (!isNetworkGuardAllowed()) {
+                val blocked = networkGuardBlockedJson()
+                blocked.put("requestId", cleanId)
+                dispatchResultToWebView(blocked)
+                return@launch
+            }
             val payload = runCatching { JSONObject(payloadJson) }.getOrNull() ?: JSONObject()
             val responseJson = when (action.trim().lowercase()) {
                 "login" -> {
@@ -296,50 +325,11 @@ class MikrotikBridgePlugin(
         val directStatusUrl = "$baseUrl/status"
         val statusTimeout = clampedTimeout.coerceIn(1500, 6000)
 
-        var statusResp = executeOverWifi(
-            method = "GET",
-            targetUrl = directStatusUrl,
-            formBody = null,
-            timeoutMs = statusTimeout
-        )
-        var statusHttpCode = statusResp.optInt("statusCode", 0)
-        var statusBody = statusResp.optString("body", "")
-        var statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusHttpCode)
-
-        // If the router uses NITRO's `status.html` template where `$(if var == "")` redirects to index.html,
-        // query `/status?var=callBack` (and `/api_status.html` if needed) without skipping strict validation.
-        if (statusEval.isRedirectStub && statusEval.routerError == null) {
-            val varStatusResp = executeOverWifi(
-                method = "GET",
-                targetUrl = "$baseUrl/status?var=callBack",
-                formBody = null,
-                timeoutMs = statusTimeout
-            )
-            if (varStatusResp.optInt("statusCode", 0) in 200..399) {
-                statusResp = varStatusResp
-                statusHttpCode = statusResp.optInt("statusCode", 0)
-                statusBody = statusResp.optString("body", "")
-                statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusHttpCode)
-            }
-            if (!statusEval.verifiedLoggedIn && statusEval.routerError == null && !statusEval.hasLoginForm) {
-                val apiStatusResp = executeOverWifi(
-                    method = "GET",
-                    targetUrl = "$baseUrl/api_status.html",
-                    formBody = null,
-                    timeoutMs = statusTimeout
-                )
-                if (apiStatusResp.optInt("statusCode", 0) in 200..399) {
-                    val apiBody = apiStatusResp.optString("body", "")
-                    val apiEval = HotspotLogic.evaluateMikrotikStatusBody(apiBody, apiStatusResp.optInt("statusCode", 0))
-                    if (apiEval.verifiedLoggedIn || apiEval.routerError != null) {
-                        statusResp = apiStatusResp
-                        statusHttpCode = apiStatusResp.optInt("statusCode", 0)
-                        statusBody = apiBody
-                        statusEval = apiEval
-                    }
-                }
-            }
-        }
+        val confirmed = confirmGatewayStatusAfterLogin(baseUrl, statusTimeout)
+        val statusResp = confirmed.resp
+        val statusHttpCode = confirmed.httpCode
+        val statusBody = confirmed.body
+        val statusEval = confirmed.eval
 
         if (!statusResp.optBoolean("wifiConnected", true) || statusHttpCode == 0) {
             return JSONObject().apply {
@@ -391,6 +381,90 @@ class MikrotikBridgePlugin(
         }
     }
 
+    private data class ConfirmedGatewayStatus(
+        val resp: JSONObject,
+        val httpCode: Int,
+        val body: String,
+        val eval: HotspotLogic.MikrotikStatusEvaluation
+    )
+
+    private fun telemetryRichnessScore(body: String): Int {
+        val parsed = UsageAnalyticsMath.parseMikrotikStatusPayload(body) ?: return 0
+        var score = 1
+        if (parsed.username.isNotBlank()) score += 1
+        if (parsed.remainBytesProvided) score += 2
+        if (parsed.timeLeftProvided) score += 2
+        if (parsed.validityRaw.isNotBlank()) score += 1
+        return score
+    }
+
+    private fun confirmGatewayStatusAfterLogin(
+        baseUrl: String,
+        statusTimeout: Int
+    ): ConfirmedGatewayStatus {
+        val ts = System.currentTimeMillis()
+        var statusResp = executeOverWifi(
+            method = "GET",
+            targetUrl = "$baseUrl/status?t=$ts",
+            formBody = null,
+            timeoutMs = statusTimeout
+        )
+        var statusHttpCode = statusResp.optInt("statusCode", 0)
+        var statusBody = statusResp.optString("body", "")
+        var statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusHttpCode)
+        var bestScore = telemetryRichnessScore(statusBody)
+
+        val needsEnrichment = statusEval.isRedirectStub ||
+            (statusEval.routerError == null && !statusEval.hasLoginForm && (!statusEval.verifiedLoggedIn || bestScore < 5))
+
+        if (needsEnrichment) {
+            val extraPaths = listOf(
+                "$baseUrl/status?var=callBack&t=${System.currentTimeMillis()}",
+                "$baseUrl/api_status.html?t=${System.currentTimeMillis()}"
+            )
+            for (extraUrl in extraPaths) {
+                val extraResp = executeOverWifi(
+                    method = "GET",
+                    targetUrl = extraUrl,
+                    formBody = null,
+                    timeoutMs = statusTimeout
+                )
+                val extraCode = extraResp.optInt("statusCode", 0)
+                if (extraCode !in 200..399) continue
+                val extraBody = extraResp.optString("body", "")
+                val extraEval = HotspotLogic.evaluateMikrotikStatusBody(extraBody, extraCode)
+                if (extraEval.routerError != null) {
+                    statusResp = extraResp
+                    statusHttpCode = extraCode
+                    statusBody = extraBody
+                    statusEval = extraEval
+                    break
+                }
+                val extraScore = telemetryRichnessScore(extraBody)
+                val shouldAdopt = (statusEval.isRedirectStub && !extraEval.isRedirectStub) ||
+                    (!statusEval.verifiedLoggedIn && extraEval.verifiedLoggedIn) ||
+                    (extraEval.verifiedLoggedIn && extraScore > bestScore)
+                if (shouldAdopt) {
+                    statusResp = extraResp
+                    statusHttpCode = extraCode
+                    statusBody = extraBody
+                    statusEval = extraEval
+                    bestScore = extraScore
+                }
+                if (statusEval.verifiedLoggedIn && bestScore >= 5) {
+                    break
+                }
+            }
+        }
+
+        return ConfirmedGatewayStatus(
+            resp = statusResp,
+            httpCode = statusHttpCode,
+            body = statusBody,
+            eval = statusEval
+        )
+    }
+
     private fun executeVerifiedLoginOverWifiDirect(
         safeLoginUrl: String,
         effectiveGatewayHost: String,
@@ -440,15 +514,11 @@ class MikrotikBridgePlugin(
             }
         }
         val baseUrl = deriveGatewayBaseUrl(safeLoginUrl)
-        val statusResp = executeOverWifi(
-            method = "GET",
-            targetUrl = "$baseUrl/status",
-            formBody = null,
-            timeoutMs = clampedTimeout.coerceIn(1500, 6000)
-        )
-        val statusCode = statusResp.optInt("statusCode", 0)
-        val statusBody = statusResp.optString("body", "")
-        val statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusCode)
+        val confirmed = confirmGatewayStatusAfterLogin(baseUrl, clampedTimeout.coerceIn(1500, 6000))
+        val statusResp = confirmed.resp
+        val statusCode = confirmed.httpCode
+        val statusBody = confirmed.body
+        val statusEval = confirmed.eval
         val verified = statusEval.routerError.isNullOrBlank() && statusEval.verifiedLoggedIn
         return JSONObject().apply {
             put("ok", verified)

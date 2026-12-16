@@ -1334,6 +1334,81 @@ service cloud.firestore {
             (docId == 'pull_request' && (isAdmin() || (isOwner(userId) && isEmailVerified())))
           );
       }
+
+      match /support_inbox/{noticeId} {
+        allow get, list: if isValidId(userId) &&
+          isSignedIn() &&
+          (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) &&
+          isValidId(noticeId) &&
+          isEmailVerified() &&
+          (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+          incoming().keys().hasAll([
+            'id',
+            'recipient_uid',
+            'kind',
+            'title_ar',
+            'body_ar',
+            'voucher_hash',
+            'masked_code',
+            'owner_uid',
+            'owner_name',
+            'created_at_millis',
+            'is_read',
+            'created_at'
+          ]) &&
+          incoming().keys().hasOnly([
+            'id',
+            'recipient_uid',
+            'kind',
+            'title_ar',
+            'body_ar',
+            'voucher_hash',
+            'masked_code',
+            'owner_uid',
+            'owner_name',
+            'created_at_millis',
+            'is_read',
+            'created_at'
+          ]) &&
+          incoming().id == noticeId &&
+          incoming().recipient_uid == userId &&
+          incoming().kind in ['MULTI_USE_KICKED', 'MULTI_USE_BLOCKED', 'MULTI_USE_BLOCK_DENIED'] &&
+          incoming().title_ar is string &&
+          incoming().title_ar.size() >= 1 &&
+          incoming().title_ar.size() <= 160 &&
+          incoming().body_ar is string &&
+          incoming().body_ar.size() >= 1 &&
+          incoming().body_ar.size() <= 800 &&
+          isValidVoucherHashHex(incoming().voucher_hash) &&
+          incoming().masked_code is string &&
+          incoming().masked_code.size() <= 64 &&
+          isValidId(incoming().owner_uid) &&
+          incoming().owner_name is string &&
+          incoming().owner_name.size() <= 120 &&
+          incoming().created_at_millis is int &&
+          incoming().created_at_millis > 0 &&
+          incoming().is_read == false &&
+          incoming().created_at == request.time &&
+          (isAdmin() || isOwner(userId) || incoming().owner_uid == request.auth.uid);
+
+        allow update: if isValidId(userId) &&
+          isValidId(noticeId) &&
+          isSignedIn() && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['is_read']) &&
+              incoming().is_read is bool
+            )
+          );
+
+        allow delete: if isValidId(userId) &&
+          isValidId(noticeId) &&
+          isSignedIn() &&
+          (isOwner(userId) || isAdmin());
+      }
     }
 
     match /uniqueness_index/{indexId} {
@@ -3736,6 +3811,345 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isValidId(notificationId) && isOtaAdminClaim();
+    }
+
+    // =========================================================================
+    // MULTI-USE VOUCHER PROTECTION & PER-ACCOUNT USAGE GUARD
+    // =========================================================================
+    function isValidVoucherGuardDoc(data, voucherHash) {
+      return data.keys().hasAll([
+          'voucher_hash',
+          'masked_code',
+          'owner_uid',
+          'owner_name',
+          'first_claimed_at_millis',
+          'updated_at_millis',
+          'active_session_id',
+          'active_actor_uid',
+          'active_actor_name',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'voucher_hash',
+          'masked_code',
+          'owner_uid',
+          'owner_name',
+          'first_claimed_at_millis',
+          'updated_at_millis',
+          'active_session_id',
+          'active_actor_uid',
+          'active_actor_name',
+          'updated_at'
+        ]) &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        data.voucher_hash == voucherHash &&
+        data.masked_code is string &&
+        data.masked_code.size() >= 1 &&
+        data.masked_code.size() <= 64 &&
+        isValidId(data.owner_uid) &&
+        data.owner_name is string &&
+        data.owner_name.size() >= 1 &&
+        data.owner_name.size() <= 120 &&
+        data.first_claimed_at_millis is int &&
+        data.first_claimed_at_millis > 0 &&
+        data.updated_at_millis is int &&
+        data.updated_at_millis >= 0 &&
+        data.active_session_id is string &&
+        data.active_session_id.size() <= 128 &&
+        data.active_actor_uid is string &&
+        data.active_actor_uid.size() <= 128 &&
+        data.active_actor_name is string &&
+        data.active_actor_name.size() <= 120 &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidVoucherGuardSessionDoc(data, voucherHash, sessionId) {
+      return data.keys().hasAll([
+          'session_id',
+          'voucher_hash',
+          'actor_uid',
+          'actor_name',
+          'device_id',
+          'status',
+          'started_at_millis',
+          'last_seen_at_millis',
+          'ended_at_millis',
+          'kicked_by_uid',
+          'kicked_by_name',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'session_id',
+          'voucher_hash',
+          'actor_uid',
+          'actor_name',
+          'device_id',
+          'status',
+          'started_at_millis',
+          'last_seen_at_millis',
+          'ended_at_millis',
+          'kicked_by_uid',
+          'kicked_by_name',
+          'updated_at'
+        ]) &&
+        isValidId(data.session_id) &&
+        data.session_id == sessionId &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        data.voucher_hash == voucherHash &&
+        isValidId(data.actor_uid) &&
+        data.actor_name is string &&
+        data.actor_name.size() >= 1 &&
+        data.actor_name.size() <= 120 &&
+        data.device_id is string &&
+        data.device_id.size() <= 128 &&
+        data.status in ['ACTIVE', 'LOGGED_OUT', 'KICKED_BY_OWNER', 'BLOCKED'] &&
+        data.started_at_millis is int &&
+        data.started_at_millis > 0 &&
+        data.last_seen_at_millis is int &&
+        data.last_seen_at_millis >= 0 &&
+        (data.ended_at_millis == null || (data.ended_at_millis is int && data.ended_at_millis >= 0)) &&
+        (data.kicked_by_uid == null || isValidId(data.kicked_by_uid)) &&
+        (data.kicked_by_name == null || (data.kicked_by_name is string && data.kicked_by_name.size() <= 120)) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidVoucherGuardBlockDoc(data, voucherHash, blockId) {
+      return data.keys().hasAll([
+          'id',
+          'voucher_hash',
+          'masked_code',
+          'blocked_actor_uid',
+          'blocked_actor_name',
+          'blocked_device_id',
+          'blocked_by_uid',
+          'blocked_by_name',
+          'is_active',
+          'created_at_millis',
+          'unblocked_at_millis',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'voucher_hash',
+          'masked_code',
+          'blocked_actor_uid',
+          'blocked_actor_name',
+          'blocked_device_id',
+          'blocked_by_uid',
+          'blocked_by_name',
+          'is_active',
+          'created_at_millis',
+          'unblocked_at_millis',
+          'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == blockId &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        data.voucher_hash == voucherHash &&
+        data.masked_code is string &&
+        data.masked_code.size() <= 64 &&
+        isValidId(data.blocked_actor_uid) &&
+        data.blocked_actor_name is string &&
+        data.blocked_actor_name.size() <= 120 &&
+        data.blocked_device_id is string &&
+        data.blocked_device_id.size() <= 128 &&
+        isValidId(data.blocked_by_uid) &&
+        data.blocked_by_name is string &&
+        data.blocked_by_name.size() <= 120 &&
+        data.is_active is bool &&
+        data.created_at_millis is int &&
+        data.created_at_millis > 0 &&
+        (data.unblocked_at_millis == null || (data.unblocked_at_millis is int && data.unblocked_at_millis >= 0)) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidVoucherGuardUsageDoc(data, voucherHash, actorUid) {
+      return data.keys().hasAll([
+          'uid',
+          'voucher_hash',
+          'account_name',
+          'bytes_used',
+          'seconds_used',
+          'remain_bytes',
+          'sessions_count',
+          'last_used_at_millis',
+          'updated_at_millis',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'voucher_hash',
+          'account_name',
+          'bytes_used',
+          'seconds_used',
+          'remain_bytes',
+          'sessions_count',
+          'last_used_at_millis',
+          'updated_at_millis',
+          'updated_at'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == actorUid &&
+        isValidVoucherHashHex(data.voucher_hash) &&
+        data.voucher_hash == voucherHash &&
+        data.account_name is string &&
+        data.account_name.size() >= 1 &&
+        data.account_name.size() <= 120 &&
+        data.bytes_used is int &&
+        data.bytes_used >= 0 &&
+        data.seconds_used is int &&
+        data.seconds_used >= 0 &&
+        data.remain_bytes is int &&
+        data.remain_bytes >= 0 &&
+        data.sessions_count is int &&
+        data.sessions_count >= 0 &&
+        data.sessions_count <= 100000 &&
+        data.last_used_at_millis is int &&
+        data.last_used_at_millis >= 0 &&
+        data.updated_at_millis is int &&
+        data.updated_at_millis >= 0 &&
+        data.updated_at is timestamp;
+    }
+
+    function isVoucherGuardOwner(voucherHash) {
+      return exists(/databases/$(database)/documents/voucher_guards/$(voucherHash)) &&
+        get(/databases/$(database)/documents/voucher_guards/$(voucherHash)).data.owner_uid == request.auth.uid;
+    }
+
+    match /voucher_guards/{voucherHash} {
+      allow get: if isValidVoucherHashHex(voucherHash) && isEmailVerified();
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.owner_uid == request.auth.uid
+      );
+
+      allow create: if isValidVoucherHashHex(voucherHash) &&
+        !exists(/databases/$(database)/documents/voucher_guards/$(voucherHash)) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidVoucherGuardDoc(incoming(), voucherHash) &&
+        incoming().owner_uid == request.auth.uid &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidVoucherHashHex(voucherHash) &&
+        isEmailVerified() &&
+        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isValidVoucherGuardDoc(incoming(), voucherHash) &&
+        incoming().voucher_hash == existing().voucher_hash &&
+        incoming().owner_uid == existing().owner_uid &&
+        incoming().first_claimed_at_millis == existing().first_claimed_at_millis &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          existing().owner_uid == request.auth.uid ||
+          (
+            incoming().active_actor_uid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'active_session_id',
+              'active_actor_uid',
+              'active_actor_name',
+              'updated_at_millis',
+              'updated_at'
+            ])
+          )
+        );
+
+      allow delete: if isValidVoucherHashHex(voucherHash) && isAdmin();
+
+      match /sessions/{sessionId} {
+        allow get: if isValidVoucherHashHex(voucherHash) &&
+          isValidId(sessionId) &&
+          isEmailVerified();
+
+        allow list: if isValidVoucherHashHex(voucherHash) &&
+          isEmailVerified() && (
+            isAdmin() ||
+            isVoucherGuardOwner(voucherHash) ||
+            resource.data.actor_uid == request.auth.uid
+          );
+
+        allow create: if isValidVoucherHashHex(voucherHash) &&
+          isValidId(sessionId) &&
+          isEmailVerified() &&
+          (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+          isValidVoucherGuardSessionDoc(incoming(), voucherHash, sessionId) &&
+          incoming().actor_uid == request.auth.uid &&
+          incoming().status == 'ACTIVE' &&
+          incoming().updated_at == request.time;
+
+        allow update: if isValidVoucherHashHex(voucherHash) &&
+          isValidId(sessionId) &&
+          isEmailVerified() &&
+          (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+          isValidVoucherGuardSessionDoc(incoming(), voucherHash, sessionId) &&
+          incoming().session_id == existing().session_id &&
+          incoming().voucher_hash == existing().voucher_hash &&
+          incoming().actor_uid == existing().actor_uid &&
+          incoming().started_at_millis == existing().started_at_millis &&
+          incoming().updated_at == request.time && (
+            isAdmin() ||
+            (
+              existing().actor_uid == request.auth.uid &&
+              incoming().status in ['ACTIVE', 'LOGGED_OUT']
+            ) ||
+            (
+              isVoucherGuardOwner(voucherHash) &&
+              incoming().status in ['KICKED_BY_OWNER', 'BLOCKED'] &&
+              incoming().kicked_by_uid == request.auth.uid
+            )
+          );
+
+        allow delete: if isValidVoucherHashHex(voucherHash) && isAdmin();
+      }
+
+      match /blocks/{blockId} {
+        allow get: if isValidVoucherHashHex(voucherHash) &&
+          isValidId(blockId) &&
+          isEmailVerified();
+
+        allow list: if isValidVoucherHashHex(voucherHash) &&
+          isEmailVerified() && (
+            isAdmin() ||
+            isVoucherGuardOwner(voucherHash) ||
+            (request.query.limit != null && request.query.limit <= 20)
+          );
+
+        allow create, update: if isValidVoucherHashHex(voucherHash) &&
+          isValidId(blockId) &&
+          isEmailVerified() &&
+          isValidVoucherGuardBlockDoc(incoming(), voucherHash, blockId) &&
+          incoming().updated_at == request.time && (
+            isAdmin() ||
+            (
+              isVoucherGuardOwner(voucherHash) &&
+              incoming().blocked_by_uid == request.auth.uid
+            )
+          );
+
+        allow delete: if isValidVoucherHashHex(voucherHash) && isAdmin();
+      }
+
+      match /usages/{actorUid} {
+        allow get: if isValidVoucherHashHex(voucherHash) &&
+          isValidId(actorUid) &&
+          isEmailVerified();
+
+        allow list: if isValidVoucherHashHex(voucherHash) &&
+          isEmailVerified() && (
+            isAdmin() ||
+            (request.query.limit != null && request.query.limit <= 20)
+          );
+
+        allow create, update: if isValidVoucherHashHex(voucherHash) &&
+          isValidId(actorUid) &&
+          isEmailVerified() &&
+          isValidVoucherGuardUsageDoc(incoming(), voucherHash, actorUid) &&
+          incoming().updated_at == request.time && (
+            isAdmin() ||
+            (isOwner(actorUid) && isActiveUserDoc(actorUid))
+          );
+
+        allow delete: if isValidVoucherHashHex(voucherHash) && isAdmin();
+      }
     }
 
     match /test/connection {

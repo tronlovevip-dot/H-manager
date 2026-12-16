@@ -97,7 +97,14 @@ data class MikrotikApiStatus(
     val uptimeSeconds: Long = 0L,
     val timeLeftRaw: String = "",
     val timeLeftSeconds: Long = 0L,
-    val validityRaw: String = ""
+    val validityRaw: String = "",
+    val remainBytesProvided: Boolean = false,
+    val hasDataQuota: Boolean = remainBytes > 0L,
+    val hasUnlimitedDataExplicit: Boolean = false,
+    val timeLeftProvided: Boolean = false,
+    val hasTimeLimit: Boolean = timeLeftRaw.isNotBlank() || timeLeftSeconds > 0L,
+    val hasUnlimitedTimeExplicit: Boolean = false,
+    val hasTelemetryPayload: Boolean = false
 ) {
     val totalSessionBytes: Long
         get() = (bytesIn + bytesOut).coerceAtLeast(0L)

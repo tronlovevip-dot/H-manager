@@ -38,6 +38,7 @@ export interface LiveNotificationRuntimeSnapshot {
   hasDataQuota: boolean;
   timeLeftSeconds: number | null;
   hasTimeLimit: boolean;
+  telemetryKnown?: boolean;
   validityLabelAr: string | null;
   lastPingAtMillis: number | null;
   lastUpdatedAtMillis: number;
@@ -317,7 +318,15 @@ export function formatLiveRemainBytesLabel(params: {
 export function formatLiveSessionTimeLeftLabel(params: {
   timeLeftSeconds: number | null;
   hasTimeLimit: boolean;
+  telemetryKnown?: boolean;
 }): string {
+  if (
+    params.telemetryKnown === false &&
+    !params.hasTimeLimit &&
+    (params.timeLeftSeconds === null || !Number.isFinite(params.timeLeftSeconds))
+  ) {
+    return 'غير متوفر';
+  }
   if (!params.hasTimeLimit) {
     return 'مفتوح';
   }
@@ -351,15 +360,40 @@ export function formatArabicDaysCount(days: number): string {
   return `${safe} يوماً`;
 }
 
+export function sanitizeNotificationVoucherCode(raw?: string | null): string {
+  const clean = (raw ?? '').trim();
+  if (!clean) return '';
+  if (/^\$\([^)]+\)$/.test(clean)) return '';
+  const lower = clean.toLowerCase();
+  if (
+    clean === 'متصل' ||
+    clean === 'غير متوفر' ||
+    clean === 'غير معروف' ||
+    lower === 'active' ||
+    lower === 'connected' ||
+    lower === 'null' ||
+    lower === 'undefined'
+  ) {
+    return '';
+  }
+  return clean;
+}
+
 export function resolveLiveCardValidityLabel(params: {
   explicitValidityRaw?: string | null;
   expiresAtMillis?: number | null;
   timeLeftSeconds?: number | null;
   hasTimeLimit?: boolean;
+  telemetryKnown?: boolean;
   nowMillis?: number;
 }): string {
   const explicit = (params.explicitValidityRaw ?? '').trim();
-  if (explicit && !/^\$\([^)]+\)$/.test(explicit)) {
+  if (
+    explicit &&
+    !/^\$\([^)]+\)$/.test(explicit) &&
+    explicit !== 'غير محددة' &&
+    explicit !== 'غير متوفر'
+  ) {
     return explicit;
   }
 
@@ -388,6 +422,10 @@ export function resolveLiveCardValidityLabel(params: {
       return formatArabicDaysCount(Math.floor(params.timeLeftSeconds / 86_400));
     }
     return 'أقل من يوم';
+  }
+
+  if (params.telemetryKnown === false) {
+    return 'غير متوفر';
   }
 
   return 'غير محددة';

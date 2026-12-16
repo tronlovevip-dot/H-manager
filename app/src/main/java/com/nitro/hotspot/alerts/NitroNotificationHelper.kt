@@ -680,7 +680,8 @@ object NitroNotificationHelper {
         val timeLeftText = wrapLtrMetricForRtl(
             NitroLiveNotificationMath.formatSessionTimeLeftLabel(
                 timeLeftSeconds = snapshot.timeLeftSeconds,
-                hasTimeLimit = snapshot.hasTimeLimit
+                hasTimeLimit = snapshot.hasTimeLimit,
+                telemetryKnown = snapshot.telemetryKnown
             )
         )
         val validityText = NitroLiveNotificationMath.resolveValidityLabel(
@@ -688,6 +689,7 @@ object NitroNotificationHelper {
             expiresAtMillis = snapshot.expiresAtMillis,
             timeLeftSeconds = snapshot.timeLeftSeconds,
             hasTimeLimit = snapshot.hasTimeLimit,
+            telemetryKnown = snapshot.telemetryKnown,
             nowMillis = now
         )
         val maskedVoucher = NitroLiveNotificationMath.maskVoucherForNotification(snapshot.voucherCode)

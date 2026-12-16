@@ -1498,6 +1498,47 @@ a.glass-pill:hover,
   }
 }
 
+/* ====================== NITRO NETWORK GUARD ====================== */
+
+@keyframes nitro-guard-orbit-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nitro-guard-signal-breathe {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.42;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+.nitro-guard-orbit {
+  will-change: transform;
+  animation: nitro-guard-orbit-spin 18s linear infinite;
+}
+
+.nitro-guard-pulse {
+  will-change: transform, opacity;
+  animation: nitro-guard-signal-breathe 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nitro-guard-orbit,
+  .nitro-guard-pulse {
+    animation: none !important;
+  }
+}
+
+
 
 
 

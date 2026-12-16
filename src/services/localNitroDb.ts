@@ -106,3 +106,16 @@ export {
   updateWinnerTombstoneCloudState,
   upsertLocalCustomer,
 } from './db/adminVaultStore';
+
+export {
+  deleteLocalRejectedVoucherNotice,
+  loadLocalMultiUseBlocks,
+  loadLocalMultiUseIncidents,
+  loadLocalRejectedVoucherNotices,
+  loadLocalSupportInboxNotices,
+  saveLocalMultiUseBlock,
+  saveLocalMultiUseIncident,
+  saveLocalRejectedVoucherNotice,
+  saveLocalSupportInboxNotice,
+} from './db/multiUseStore';
+

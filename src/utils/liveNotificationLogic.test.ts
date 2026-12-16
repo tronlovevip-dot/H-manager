@@ -22,6 +22,7 @@ import {
   resolveLiveCardValidityLabel,
   resolveLiveMonitorRuntimeState,
   sanitizeGatewayHost,
+  sanitizeNotificationVoucherCode,
 } from './liveNotificationLogic';
 import {
   loadSmartLiveNotificationSettings,
@@ -366,6 +367,10 @@ test('telemetry formatters and card validity handle real data and missing fields
   );
 
   assert.equal(formatLiveSessionTimeLeftLabel({ timeLeftSeconds: 3600, hasTimeLimit: false }), 'مفتوح');
+  assert.equal(
+    formatLiveSessionTimeLeftLabel({ timeLeftSeconds: null, hasTimeLimit: false, telemetryKnown: false }),
+    'غير متوفر'
+  );
   assert.equal(formatLiveSessionTimeLeftLabel({ timeLeftSeconds: null, hasTimeLimit: true }), 'غير متوفر');
   assert.equal(formatLiveSessionTimeLeftLabel({ timeLeftSeconds: 5400, hasTimeLimit: true }), '01:30');
   assert.equal(formatLiveSessionTimeLeftLabel({ timeLeftSeconds: 90_000, hasTimeLimit: true }), '1ي 01:00');
@@ -376,10 +381,20 @@ test('telemetry formatters and card validity handle real data and missing fields
   assert.equal(formatArabicDaysCount(5), '5 أيام');
   assert.equal(formatArabicDaysCount(30), '30 يوماً');
 
-  // Validity ignores router placeholders and returns غير محددة when unavailable
+  // Voucher sanitization rejects placeholder strings like متصل or $(username)
+  assert.equal(sanitizeNotificationVoucherCode('متصل'), '');
+  assert.equal(sanitizeNotificationVoucherCode('ACTIVE'), '');
+  assert.equal(sanitizeNotificationVoucherCode('$(username)'), '');
+  assert.equal(sanitizeNotificationVoucherCode(' 88224466 '), '88224466');
+
+  // Validity ignores router placeholders and returns غير محددة when telemetry is known or غير متوفر when pending
   assert.equal(
     resolveLiveCardValidityLabel({ explicitValidityRaw: '$(validity)', hasTimeLimit: false }),
     'غير محددة'
+  );
+  assert.equal(
+    resolveLiveCardValidityLabel({ explicitValidityRaw: 'غير محددة', hasTimeLimit: false, telemetryKnown: false }),
+    'غير متوفر'
   );
   assert.equal(
     resolveLiveCardValidityLabel({ explicitValidityRaw: '30 يوماً' }),
@@ -469,6 +484,11 @@ test('Android native architecture files and Android 13/14/15 safeguards are wire
   assert.match(service, /fun repostIfActive/);
   assert.match(service, /postFallbackNotificationIfEligible/);
   assert.match(service, /isInitialEmission/);
+  assert.match(service, /applyPolledStatusToSnapshot/);
+  assert.match(service, /telemetryKnown/);
+
+  const math = read('app/src/main/java/com/nitro/hotspot/alerts/NitroLiveNotificationMath.kt');
+  assert.match(math, /fun sanitizeVoucherCode/);
 
   const receiver = read('app/src/main/java/com/nitro/hotspot/alerts/NitroNotificationActionReceiver.kt');
   assert.match(receiver, /ACTION_REFRESH_LIVE_CONNECTION/);
@@ -494,9 +514,16 @@ test('Android native architecture files and Android 13/14/15 safeguards are wire
   assert.match(bridge, /resetExplicitLogoutFlag/);
   assert.match(bridge, /NitroLiveConnectionService\.onHotspotLoginSuccess/);
   assert.match(bridge, /NitroLiveConnectionService\.stop/);
+  assert.match(bridge, /sanitizeVoucherCode/);
 
   const repo = read('app/src/main/java/com/nitro/hotspot/data/repository/MikrotikUsageRepository.kt');
   assert.match(repo, /fun resetExplicitLogoutFlag/);
+  assert.match(repo, /\/status\?var=callBack/);
+  assert.match(repo, /parseMikrotikStatusPayload/);
+
+  const sessionDomain = read('src/state/useHotspotSessionDomain.ts');
+  assert.doesNotMatch(sessionDomain, /transition\.resolvedVoucher \|\| 'متصل'/);
+  assert.match(sessionDomain, /sanitizeNotificationVoucherCode/);
 
   const mainActivity = read('app/src/main/java/com/nitro/hotspot/MainActivity.kt');
   assert.match(mainActivity, /NitroLiveConnectionService\.ACTION_STATE_CHANGED/);

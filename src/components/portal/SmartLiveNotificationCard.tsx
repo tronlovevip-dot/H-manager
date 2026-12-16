@@ -214,15 +214,26 @@ export function SmartLiveNotificationCard({
   );
 
   // Real telemetry values ONLY (sourced from native runtime or live session — zero fake numbers)
+  const sessionHasRemainKnown = Boolean(
+    session?.loggedIn &&
+      (session?.remainBytesKnown ||
+        session?.hasDataQuota ||
+        (session?.remainBytesTotal ?? 0) > 0)
+  );
+  const sessionHasTimeKnown = Boolean(
+    session?.loggedIn &&
+      (session?.timeLeftKnown || Boolean(session?.sessionTimeLeft?.trim()))
+  );
   const effectiveRemainBytes =
     runtime.remainBytes !== null
       ? runtime.remainBytes
-      : session?.loggedIn
+      : sessionHasRemainKnown && session
       ? session.remainBytesTotal
       : null;
   const effectiveHasQuota =
     runtime.hasDataQuota ||
-    (Boolean(session?.loggedIn) && (session?.remainBytesTotal ?? 0) > 0);
+    (Boolean(session?.loggedIn) &&
+      (Boolean(session?.hasDataQuota) || (session?.remainBytesTotal ?? 0) > 0));
   const effectiveTimeLeftSec =
     runtime.timeLeftSeconds !== null
       ? runtime.timeLeftSeconds
@@ -232,12 +243,17 @@ export function SmartLiveNotificationCard({
   const effectiveHasTimeLimit =
     runtime.hasTimeLimit ||
     (Boolean(session?.loggedIn) && Boolean(session?.sessionTimeLeft?.trim()));
+  const effectiveTelemetryKnown =
+    Boolean(runtime.telemetryKnown) ||
+    sessionHasRemainKnown ||
+    sessionHasTimeKnown;
   const effectiveValidity =
     runtime.validityLabelAr ??
     resolveLiveCardValidityLabel({
       explicitValidityRaw: session?.validity,
       timeLeftSeconds: effectiveTimeLeftSec,
       hasTimeLimit: effectiveHasTimeLimit,
+      telemetryKnown: effectiveTelemetryKnown,
     });
 
   const pingReadout = formatLivePingLabel({
@@ -253,6 +269,7 @@ export function SmartLiveNotificationCard({
   const timeLeftReadout = formatLiveSessionTimeLeftLabel({
     timeLeftSeconds: effectiveTimeLeftSec,
     hasTimeLimit: effectiveHasTimeLimit,
+    telemetryKnown: effectiveTelemetryKnown,
   });
 
   const bannerToneClasses =

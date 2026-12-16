@@ -24,6 +24,7 @@ object NitroLiveNotificationPrefs {
     private const val KEY_SESSION_HAS_QUOTA = "session_has_quota"
     private const val KEY_SESSION_TIME_LEFT_SEC = "session_time_left_sec"
     private const val KEY_SESSION_HAS_TIME = "session_has_time"
+    private const val KEY_SESSION_TELEMETRY_KNOWN = "session_telemetry_known"
     private const val KEY_SESSION_VALIDITY_RAW = "session_validity_raw"
     private const val KEY_SESSION_EXPIRES_AT = "session_expires_at"
     private const val KEY_SESSION_UPDATED_AT = "session_updated_at"
@@ -100,17 +101,20 @@ object NitroLiveNotificationPrefs {
         hasDataQuota: Boolean,
         timeLeftSeconds: Long?,
         hasTimeLimit: Boolean,
+        telemetryKnown: Boolean = remainBytes != null || hasDataQuota || timeLeftSeconds != null || hasTimeLimit,
         validityRaw: String?,
         expiresAtMillis: Long?
     ) {
         val now = System.currentTimeMillis()
+        val cleanVoucher = NitroLiveNotificationMath.sanitizeVoucherCode(voucherCode)
         prefs(context).edit()
             .putBoolean(KEY_SESSION_ACTIVE, true)
-            .putString(KEY_SESSION_VOUCHER, voucherCode.trim())
+            .putString(KEY_SESSION_VOUCHER, cleanVoucher)
             .putLong(KEY_SESSION_REMAIN_BYTES, remainBytes ?: -1L)
             .putBoolean(KEY_SESSION_HAS_QUOTA, hasDataQuota)
             .putLong(KEY_SESSION_TIME_LEFT_SEC, timeLeftSeconds ?: -1L)
             .putBoolean(KEY_SESSION_HAS_TIME, hasTimeLimit)
+            .putBoolean(KEY_SESSION_TELEMETRY_KNOWN, telemetryKnown)
             .putString(KEY_SESSION_VALIDITY_RAW, validityRaw?.trim().orEmpty())
             .putLong(KEY_SESSION_EXPIRES_AT, expiresAtMillis ?: 0L)
             .putLong(KEY_SESSION_UPDATED_AT, now)
@@ -125,6 +129,7 @@ object NitroLiveNotificationPrefs {
             .remove(KEY_SESSION_HAS_QUOTA)
             .remove(KEY_SESSION_TIME_LEFT_SEC)
             .remove(KEY_SESSION_HAS_TIME)
+            .remove(KEY_SESSION_TELEMETRY_KNOWN)
             .remove(KEY_SESSION_VALIDITY_RAW)
             .remove(KEY_SESSION_EXPIRES_AT)
             .remove(KEY_SESSION_UPDATED_AT)
@@ -147,6 +152,12 @@ object NitroLiveNotificationPrefs {
         val expiresRaw = sp.getLong(KEY_SESSION_EXPIRES_AT, 0L)
         val validityRaw = sp.getString(KEY_SESSION_VALIDITY_RAW, "")?.trim().orEmpty()
         val updatedAt = sp.getLong(KEY_SESSION_UPDATED_AT, System.currentTimeMillis())
+        val hasQuota = sp.getBoolean(KEY_SESSION_HAS_QUOTA, false)
+        val hasTime = sp.getBoolean(KEY_SESSION_HAS_TIME, false)
+        val telemetryKnown = sp.getBoolean(
+            KEY_SESSION_TELEMETRY_KNOWN,
+            remainRaw >= 0L || hasQuota || timeRaw >= 0L || hasTime
+        )
 
         // Adjust remaining session time by elapsed wall time if available
         val elapsedSec = ((System.currentTimeMillis() - updatedAt) / 1000L).coerceAtLeast(0L)
@@ -155,11 +166,14 @@ object NitroLiveNotificationPrefs {
         return LiveTelemetrySnapshot(
             wifiConnected = false,
             hotspotLoggedIn = true,
-            voucherCode = sp.getString(KEY_SESSION_VOUCHER, "").orEmpty(),
+            voucherCode = NitroLiveNotificationMath.sanitizeVoucherCode(
+                sp.getString(KEY_SESSION_VOUCHER, "")
+            ),
             remainBytes = if (remainRaw >= 0L) remainRaw else null,
-            hasDataQuota = sp.getBoolean(KEY_SESSION_HAS_QUOTA, false),
+            hasDataQuota = hasQuota,
             timeLeftSeconds = adjustedTimeLeft,
-            hasTimeLimit = sp.getBoolean(KEY_SESSION_HAS_TIME, false),
+            hasTimeLimit = hasTime,
+            telemetryKnown = telemetryKnown,
             validityRaw = validityRaw.ifEmpty { null },
             expiresAtMillis = if (expiresRaw > 0L) expiresRaw else null,
             pingMs = null,

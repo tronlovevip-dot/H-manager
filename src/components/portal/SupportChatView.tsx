@@ -8,7 +8,10 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import type { ChatMessage } from '../../types/nitroFeatures';
+import type {
+  ChatMessage,
+  SupportInboxNotificationRecord,
+} from '../../types/nitroFeatures';
 import { supportDeliveryStatusLabelAr } from '../../utils/adminHubLogic';
 import { AndroidBridge } from '../../utils/androidBridge';
 
@@ -17,6 +20,8 @@ interface SupportChatViewProps {
   isCloudSynced: boolean;
   isSending: boolean;
   onSendMessage: (text: string) => Promise<void> | void;
+  supportInboxNotices?: SupportInboxNotificationRecord[];
+  onMarkSupportNoticeRead?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
 }
 
 const QUICK_TOPICS = [
@@ -41,6 +46,8 @@ export function SupportChatView({
   isCloudSynced,
   isSending,
   onSendMessage,
+  supportInboxNotices = [],
+  onMarkSupportNoticeRead,
 }: SupportChatViewProps) {
   const [draft, setDraft] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -108,6 +115,50 @@ export function SupportChatView({
           </button>
         ))}
       </div>
+
+      {supportInboxNotices.length > 0 && (
+        <section
+          data-testid="nitro-support-inbox-notices"
+          className="rounded-[22px] hud-glass-panel border border-amber-500/35 dark:border-amber-400/35 p-3.5 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-black text-slate-900 dark:text-white">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-300" />
+              <span>إشعارات NITRO SUPPORT</span>
+            </span>
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+              {supportInboxNotices.length} إشعار
+            </span>
+          </div>
+          <div className="space-y-2 max-h-48 overflow-y-auto">
+            {supportInboxNotices.map((notice) => (
+              <div
+                key={notice.id}
+                className="rounded-xl hud-subpanel border border-slate-900/10 dark:border-white/[0.08] p-3 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px] font-black text-amber-800 dark:text-amber-300">
+                  <span>{notice.titleAr}</span>
+                  <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                    {formatMessageTime(notice.createdAtMillis)}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed">
+                  {notice.bodyAr}
+                </p>
+                {!notice.isRead && onMarkSupportNoticeRead && (
+                  <button
+                    type="button"
+                    onClick={() => void onMarkSupportNoticeRead(notice)}
+                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/5 hover:bg-slate-900/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-[11px] font-black text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    تمت القراءة
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="rounded-[26px] hud-glass-panel p-3.5 sm:p-4 flex flex-col gap-3 min-h-[340px] max-h-[440px] overflow-hidden">
         <div

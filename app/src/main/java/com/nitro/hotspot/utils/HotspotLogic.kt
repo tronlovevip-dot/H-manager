@@ -1,6 +1,7 @@
 package com.nitro.hotspot.utils
 
 import com.nitro.hotspot.data.model.HotspotConfig
+import com.nitro.hotspot.data.model.MikrotikApiStatus
 import com.nitro.hotspot.data.model.SpeedOption
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -614,6 +615,269 @@ object HotspotLogic {
             body.contains("index.html", ignoreCase = true)
     }
 
+    fun isExplicitUnlimitedValue(raw: String?): Boolean {
+        val cleaned = cleanRouterValue(raw)?.lowercase() ?: return false
+        return cleaned in setOf(
+            "unlimited",
+            "unlim",
+            "inf",
+            "infinity",
+            "∞",
+            "غير محدود",
+            "مفتوح",
+            "لا نهائي",
+            "لانهائي",
+            "غير محدودة",
+            "لا يوجد حد",
+            "بدون حد"
+        )
+    }
+
+    private fun normalizeDigitsToAscii(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            when (ch) {
+                in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                '٫' -> sb.append('.')
+                '٬' -> {}
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun parseMikrotikByteValue(raw: Any?): Long? {
+        if (raw == null || raw === JSONObject.NULL) return null
+        if (raw is Number) {
+            val d = raw.toDouble()
+            return if (d.isFinite() && d >= 0.0) d.toLong() else null
+        }
+        val str = cleanRouterValue(raw.toString()) ?: return null
+        if (isExplicitUnlimitedValue(str)) return null
+        val normalized = normalizeDigitsToAscii(str).replace(",", "").trim()
+        val lower = normalized.lowercase()
+        if (lower in setOf("--", "n/a", "na", "none", "null", "undefined")) return null
+
+        val plainNum = normalized.toDoubleOrNull()
+        if (plainNum != null && plainNum.isFinite() && plainNum >= 0.0) {
+            return plainNum.toLong()
+        }
+
+        val match = Regex(
+            "^([0-9]+(?:\\.[0-9]+)?)\\s*(b|bytes|k|kb|kib|m|mb|mib|g|gb|gib|t|tb|tib|بايت|ك\\.?ب|كيلوبايت|م\\.?ب|ميجابايت|ميغابايت|ج\\.?ب|جيجابايت|غيغابايت)$",
+            RegexOption.IGNORE_CASE
+        ).find(normalized) ?: return null
+
+        val amount = match.groupValues[1].toDoubleOrNull() ?: return null
+        if (!amount.isFinite() || amount < 0.0) return null
+        val unit = match.groupValues[2].lowercase()
+        val multiplier = when {
+            unit == "b" || unit == "bytes" || unit == "بايت" -> 1.0
+            unit.startsWith("k") || unit.startsWith("ك") -> 1024.0
+            unit.startsWith("m") || unit.startsWith("م") -> 1024.0 * 1024.0
+            unit.startsWith("g") || unit.startsWith("ج") || unit.startsWith("غ") -> 1024.0 * 1024.0 * 1024.0
+            unit.startsWith("t") -> 1024.0 * 1024.0 * 1024.0 * 1024.0
+            else -> 1.0
+        }
+        return (amount * multiplier).toLong().coerceAtLeast(0L)
+    }
+
+    private fun stripHtmlTags(raw: String): String {
+        return raw
+            .replace(Regex("<[^>]+>"), " ")
+            .replace("&nbsp;", " ", ignoreCase = true)
+            .replace("&amp;", "&", ignoreCase = true)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    fun parseMikrotikHtmlStatusSnapshot(rawBody: String?): MikrotikApiStatus? {
+        val body = rawBody?.trim().orEmpty()
+        if (body.isEmpty()) return null
+        if (extractNitroStatusJsonObject(body) != null) return null
+        if (isNitroTemplateRedirectStub(body)) return null
+        if (hasMikrotikLoginForm(body)) return null
+        if (extractMikrotikRouterError(body) != null) return null
+
+        val tableCells = mutableListOf<Pair<String, String>>()
+        val rowRegex = Regex("<tr\\b[^>]*>([\\s\\S]*?)</tr>", RegexOption.IGNORE_CASE)
+        val cellRegex = Regex("<t[dh]\\b[^>]*>([\\s\\S]*?)</t[dh]>", RegexOption.IGNORE_CASE)
+        for (rowMatch in rowRegex.findAll(body)) {
+            val cells = cellRegex.findAll(rowMatch.groupValues[1])
+                .map { stripHtmlTags(it.groupValues[1]) }
+                .filter { it.isNotEmpty() }
+                .toList()
+            if (cells.size >= 2) {
+                val label = cells[0].trimEnd(':', '：').trim().lowercase()
+                val value = cells[1].trim()
+                if (label.isNotEmpty() && value.isNotEmpty()) {
+                    tableCells.add(label to value)
+                }
+            }
+        }
+
+        fun extractHtmlCell(vararg labels: String): String? {
+            for ((cellLabel, cellVal) in tableCells) {
+                for (lbl in labels) {
+                    val target = lbl.lowercase()
+                    if (cellLabel == target || cellLabel.startsWith(target) || cellLabel.contains(target)) {
+                        cleanRouterValue(cellVal)?.let { return it }
+                    }
+                }
+            }
+            for (lbl in labels) {
+                val escaped = Regex.escape(lbl)
+                val regex = Regex(
+                    "<t[dh][^>]*>[\\s\\S]{0,60}?$escaped\\s*:?[\\s\\S]{0,60}?</t[dh]>\\s*<t[dh][^>]*>([\\s\\S]*?)</t[dh]>",
+                    RegexOption.IGNORE_CASE
+                )
+                val match = regex.find(body)
+                if (match != null) {
+                    val cleaned = cleanRouterValue(stripHtmlTags(match.groupValues[1]))
+                    if (cleaned != null) return cleaned
+                }
+            }
+            return null
+        }
+
+        fun extractJsVar(vararg names: String): String? {
+            for (name in names) {
+                val escaped = Regex.escape(name)
+                val regex = Regex(
+                    "(?:var|let|const)?\\s*\\b$escaped\\b\\s*[:=]\\s*(?:\"([^\"]*)\"|'([^']*)'|([0-9]+(?:\\.[0-9]+)?))",
+                    RegexOption.IGNORE_CASE
+                )
+                val match = regex.find(body) ?: continue
+                val candidate = match.groupValues[1].ifEmpty {
+                    match.groupValues[2].ifEmpty { match.groupValues[3] }
+                }
+                cleanRouterValue(candidate)?.let { return it }
+            }
+            return null
+        }
+
+        val welcomeUser = Regex(
+            "(?:Welcome|مرحباً|مرحبا|أهلاً(?:\\s+بك)?)\\s+([a-zA-Z0-9._-]{2,64})!?(?=\\s|<|\$)",
+            RegexOption.IGNORE_CASE
+        ).find(stripHtmlTags(body))?.groupValues?.getOrNull(1)
+
+        val rawUsername = extractJsVar("username", "user_name", "userName", "user")
+            ?: extractHtmlCell(
+                "user name", "username", "user", "voucher", "card",
+                "رقم الكرت", "اسم المستخدم", "الكرت", "البطاقة"
+            )
+            ?: cleanRouterValue(welcomeUser)
+            ?: ""
+
+        val username = if (rawUsername in setOf("متصل", "غير متوفر", "ACTIVE", "connected")) "" else rawUsername
+        val mac = extractJsVar("mac", "macAddress", "mac_address")
+            ?: extractHtmlCell("mac address", "mac", "عنوان mac")
+            ?: ""
+
+        var bytesIn = parseMikrotikByteValue(extractJsVar("bytes_in", "bytesIn", "bytes_in_nice", "bytesInNice"))
+        var bytesOut = parseMikrotikByteValue(extractJsVar("bytes_out", "bytesOut", "bytes_out_nice", "bytesOutNice"))
+
+        if (bytesIn == null || bytesOut == null) {
+            val slashVal = extractHtmlCell("bytes up / down", "bytes up/down", "bytes in / out", "bytes in/out", "bytes_up_down")
+            if (slashVal != null && slashVal.contains("/")) {
+                val parts = slashVal.split("/", limit = 2)
+                if (bytesIn == null) bytesIn = parseMikrotikByteValue(parts.getOrNull(0))
+                if (bytesOut == null) bytesOut = parseMikrotikByteValue(parts.getOrNull(1))
+            }
+        }
+        if (bytesIn == null) {
+            bytesIn = parseMikrotikByteValue(extractHtmlCell("bytes up", "upload", "الرفع", "بيانات مرسلة"))
+        }
+        if (bytesOut == null) {
+            bytesOut = parseMikrotikByteValue(extractHtmlCell("bytes down", "download", "التحميل", "بيانات مستلمة"))
+        }
+
+        val remainStr = extractJsVar(
+            "remain_bytes_total", "remainBytesTotal",
+            "remain_bytes", "remainBytes",
+            "remain_bytes_total_nice", "remainBytesTotalNice",
+            "remain_bytes_nice", "remainBytesNice",
+            "bytes_remain", "remaining_bytes", "traffic_left"
+        ) ?: extractHtmlCell(
+            "bytes left", "remaining bytes", "remaining data", "traffic left",
+            "quota left", "data left", "remain bytes",
+            "الرصيد المتبقي", "المتبقي من الرصيد", "البيانات المتبقية",
+            "الحصة المتبقية", "رصيد البيانات", "الرصيد"
+        )
+        val parsedRemain = parseMikrotikByteValue(remainStr)
+        val hasUnlimitedDataExplicit = parsedRemain == null && isExplicitUnlimitedValue(remainStr)
+        val remainBytesProvided = parsedRemain != null || hasUnlimitedDataExplicit
+
+        val uptimeRaw = (extractJsVar("uptime", "session_uptime", "sessionUptime")
+            ?: extractHtmlCell("connected", "uptime", "session uptime", "مدة الاتصال", "وقت الاتصال")
+            ?: "").trim()
+
+        val timeLeftRawCandidate = extractJsVar(
+            "session_time_left", "sessionTimeLeft",
+            "time_left", "timeLeft",
+            "uptime_left", "remaining_time", "session_time_left_nice"
+        ) ?: extractHtmlCell(
+            "time left", "session time left", "remaining time",
+            "الوقت المتبقي", "المدة المتبقية"
+        )
+        val hasUnlimitedTimeExplicit = isExplicitUnlimitedValue(timeLeftRawCandidate)
+        val timeLeftRaw = if (hasUnlimitedTimeExplicit || timeLeftRawCandidate == null) {
+            ""
+        } else {
+            timeLeftRawCandidate.trim()
+        }
+        val timeLeftProvided = timeLeftRaw.isNotBlank() || hasUnlimitedTimeExplicit
+
+        val rawValidity = (extractJsVar(
+            "validity", "card_validity", "cardValidity",
+            "valid_until", "validUntil", "expires_at", "expiresAt", "expire_date", "expireDate"
+        ) ?: extractHtmlCell(
+            "validity", "valid until", "expires", "expiration",
+            "صلاحية الكرت", "الصلاحية", "تاريخ الانتهاء", "صالح حتى"
+        ) ?: "").trim()
+        val validityRaw = if (rawValidity in setOf("غير محددة", "غير متوفر", "--")) "" else rawValidity
+
+        val hasLogoutIndicator = Regex(
+            "(?:\\blink-logout\\b|/logout\\b|openLogout\\s*\\()",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(body)
+
+        val hasAnySignal = username.isNotBlank() ||
+            hasLogoutIndicator ||
+            remainBytesProvided ||
+            timeLeftProvided ||
+            uptimeRaw.isNotBlank()
+        if (!hasAnySignal) return null
+
+        val finalRemain = (parsedRemain ?: 0L).coerceAtLeast(0L)
+        val uptimeSec = parseDurationToSeconds(uptimeRaw)
+        val timeLeftSec = parseDurationToSeconds(timeLeftRaw)
+
+        return MikrotikApiStatus(
+            loggedIn = true,
+            username = username,
+            mac = mac,
+            bytesIn = (bytesIn ?: 0L).coerceAtLeast(0L),
+            bytesOut = (bytesOut ?: 0L).coerceAtLeast(0L),
+            remainBytes = finalRemain,
+            uptimeRaw = uptimeRaw,
+            uptimeSeconds = uptimeSec,
+            timeLeftRaw = timeLeftRaw,
+            timeLeftSeconds = timeLeftSec,
+            validityRaw = validityRaw,
+            remainBytesProvided = remainBytesProvided,
+            hasDataQuota = parsedRemain != null && parsedRemain > 0L,
+            hasUnlimitedDataExplicit = hasUnlimitedDataExplicit,
+            timeLeftProvided = timeLeftProvided,
+            hasTimeLimit = timeLeftRaw.isNotBlank() || timeLeftSec > 0L,
+            hasUnlimitedTimeExplicit = hasUnlimitedTimeExplicit,
+            hasTelemetryPayload = remainBytesProvided || timeLeftProvided ||
+                (bytesIn ?: 0L) > 0L || (bytesOut ?: 0L) > 0L ||
+                uptimeRaw.isNotBlank() || validityRaw.isNotBlank()
+        )
+    }
+
     fun evaluateMikrotikStatusBody(
         rawBody: String?,
         httpCode: Int
@@ -625,21 +889,33 @@ object HotspotLogic {
 
         val json = extractNitroStatusJsonObject(body)
         val explicitLoggedIn = json?.let { obj ->
-            parseLoggedInFlag(obj.opt("loggedIn")) ?: parseLoggedInFlag(obj.opt("logged_in"))
+            parseLoggedInFlag(obj.opt("loggedIn"))
+                ?: parseLoggedInFlag(obj.opt("logged_in"))
+                ?: parseLoggedInFlag(obj.opt("logged-in"))
         }
 
         val hasValidTelemetry = json?.let { obj ->
             val user = cleanRouterValue(obj.optString("username", ""))
                 ?: cleanRouterValue(obj.optString("user", ""))
+                ?: cleanRouterValue(obj.optString("user_name", ""))
+                ?: cleanRouterValue(obj.optString("userName", ""))
             val ip = cleanRouterValue(obj.optString("ip", ""))
             val hasBytes = obj.has("remain_bytes_total") ||
                 obj.has("remainBytesTotal") ||
+                obj.has("remain_bytes") ||
+                obj.has("remainBytes") ||
+                obj.has("remain_bytes_nice") ||
+                obj.has("remainBytesNice") ||
                 obj.has("bytes_in") ||
                 obj.has("bytesIn") ||
                 obj.has("bytes_out") ||
-                obj.has("bytesOut")
+                obj.has("bytesOut") ||
+                obj.has("session_time_left") ||
+                obj.has("sessionTimeLeft") ||
+                obj.has("time_left") ||
+                obj.has("timeLeft")
             user != null || ip != null || hasBytes
-        } ?: false
+        } ?: (!hasLoginForm && !isStub && parseMikrotikHtmlStatusSnapshot(body)?.hasTelemetryPayload == true)
 
         val hasLogoutIndicator = Regex(
             "(?:\\blink-logout\\b|(?:href|action)\\s*=\\s*(?:[\"'][^\"']*(?:\\/|\\b)logout(?:\\b|\\?)|[^\\s\"'>]*(?:\\/|\\b)logout(?:\\b|\\?))|name\\s*=\\s*[\"']?logout\\b|on(?:click|submit)\\s*=\\s*[\"']?[^\"'>]*\\bopenLogout\\s*\\()",

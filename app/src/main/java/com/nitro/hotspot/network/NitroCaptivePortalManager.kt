@@ -23,7 +23,10 @@ import org.json.JSONObject
  * proactive MikroTik Wi-Fi drop-down notifications, and post-authentication validation reporting
  * strictly against the target `TRANSPORT_WIFI` network.
  */
-class NitroCaptivePortalManager(context: Context) {
+class NitroCaptivePortalManager(
+    context: Context,
+    private val isNetworkAuthorizedProvider: () -> Boolean = { true }
+) {
 
     private val appContext = context.applicationContext
     private val connectivityManager =
@@ -191,6 +194,13 @@ class NitroCaptivePortalManager(context: Context) {
         }
 
         validatedByOs = false
+        if (!isNetworkAuthorizedProvider()) {
+            captivePortalDetected = false
+            NitroNotificationHelper.cancelCaptivePortalNotification(appContext)
+            notifyListeners()
+            return
+        }
+
         val now = System.currentTimeMillis()
         val alreadyNotified = notifiedNetworkHandle == currentHandle
         val recentlyProbed = lastProbedHandle == currentHandle && (now - lastProbeAtMillis) < PROBE_COOLDOWN_MS
@@ -203,6 +213,7 @@ class NitroCaptivePortalManager(context: Context) {
         lastProbeAtMillis = now
 
         scope.launch {
+            if (!isNetworkAuthorizedProvider()) return@launch
             val probe = AndroidSystemBridge.probeMikrotikCaptivePortalOverWifi(appContext, network)
             if (!probe.wifiConnected) return@launch
             if (!probe.gatewayIp.isNullOrBlank()) {

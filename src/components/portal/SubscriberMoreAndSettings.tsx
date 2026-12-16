@@ -23,8 +23,13 @@ import type {
   SimulatedSession,
 } from '../../types/hotspot';
 import type {
+  MultiUseIncidentRecord,
+  RejectedVoucherAnalysisReport,
   SmartAlertSensitivity,
   SmartAlertSettings,
+  VoucherGuardBlockRecord,
+  VoucherGuardRecord,
+  VoucherGuardSessionRecord,
 } from '../../types/nitroFeatures';
 import { AndroidBridge } from '../../utils/androidBridge';
 import { parseDurationToSeconds } from '../../utils/hotspotLogic';
@@ -37,16 +42,37 @@ import {
   NOTIFICATION_ACTION_DISABLE_LABEL_AR,
 } from '../../utils/notificationSnoozeLogic';
 import type { ThemeMode } from '../../utils/themeMode';
+import { MultiUseProtectionView } from './MultiUseProtectionView';
 import { SmartLiveNotificationCard } from './SmartLiveNotificationCard';
+
+export interface SubscriberMoreMultiUseProps {
+  ownedGuards: VoucherGuardRecord[];
+  activeConnectedSessions: VoucherGuardSessionRecord[];
+  incidents: MultiUseIncidentRecord[];
+  blocks: VoucherGuardBlockRecord[];
+  archivedRejectedNotices: RejectedVoucherAnalysisReport[];
+  isBusy: boolean;
+  onIncidentAction: (
+    incident: MultiUseIncidentRecord,
+    action: 'KICKED' | 'BLOCKED' | 'UNBLOCKED'
+  ) => Promise<void> | void;
+  onToggleBlock: (
+    block: VoucherGuardBlockRecord,
+    nextIsActive: boolean
+  ) => Promise<void> | void;
+  onDeleteArchivedNotice: (id: string) => Promise<void> | void;
+}
 
 interface SubscriberMoreViewProps {
   config: HotspotConfig;
   cloudApps?: NitroAppItem[];
+  multiUseProps?: SubscriberMoreMultiUseProps;
 }
 
 export function SubscriberMoreView({
   config,
   cloudApps = [],
+  multiUseProps,
 }: SubscriberMoreViewProps) {
   const hasBroadcast = Boolean(config.moba?.trim());
   const hasBreak = Boolean(config.estr?.trim());
@@ -197,6 +223,7 @@ export function SubscriberMoreView({
           </div>
         </section>
       )}
+      {multiUseProps && <MultiUseProtectionView {...multiUseProps} />}
     </div>
   );
 }

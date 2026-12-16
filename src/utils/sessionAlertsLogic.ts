@@ -45,6 +45,7 @@ export interface ResolvedNotificationDeepLinkTarget {
   openQuickLogin?: boolean;
   openPortalLogin?: boolean;
   openConnectionStatus?: boolean;
+  openMultiUseSection?: boolean;
   quickLoginReason?: 'quota_exhausted' | 'time_expired';
 }
 
@@ -184,11 +185,30 @@ export function resolveNotificationDeepLinkTarget(
     };
   }
 
+  if (
+    rawRoute === 'multi_use' ||
+    rawRoute === 'multi-use' ||
+    rawAlertType === 'multi_use_alert' ||
+    rawAlertType === 'multi_use'
+  ) {
+    return {
+      portalRoute: 'more',
+      openMultiUseSection: true,
+    };
+  }
+
+  if (
+    rawRoute === 'support_chat' ||
+    rawRoute === 'chat' ||
+    rawRoute === 'support' ||
+    rawAlertType === 'support_message' ||
+    rawAlertType === 'nitro_support'
+  ) {
+    return { portalRoute: 'chat' };
+  }
+
   if (rawRoute === 'luck_games' || rawRoute === 'games') {
     return { portalRoute: 'games' };
-  }
-  if (rawRoute === 'support_chat' || rawRoute === 'chat') {
-    return { portalRoute: 'chat' };
   }
   if (rawRoute === 'settings') {
     return { portalRoute: 'settings' };

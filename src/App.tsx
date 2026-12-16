@@ -14,6 +14,7 @@ import { MandatoryUpdateGate } from './components/MandatoryUpdateGate';
 import { MobileGoogleOAuthHandoff } from './components/portal/MobileGoogleOAuthHandoff';
 import { PasswordResetActionView } from './components/portal/PasswordResetActionView';
 import { NitroSplashScreen } from './components/NitroSplashScreen';
+import { NitroNetworkGuardGate } from './components/NitroNetworkGuardGate';
 import { parseFirebaseActionUrl } from './utils/passwordResetLogic';
 import { shouldShowSplashScreen } from './utils/splashScreenLogic';
 
@@ -146,20 +147,24 @@ export default function App() {
   }
 
   return (
-    <MandatoryUpdateGate>
+    <>
       {showSplashScreen && (
         <NitroSplashScreen onComplete={handleSplashComplete} />
       )}
-      <div className="min-h-screen flex flex-col">
-        <main className="flex-1 flex flex-col">
-          <PortalPreview
-            config={config}
-            onUpdateConfig={handleUpdateConfig}
-            themeMode={themeMode}
-            onToggleThemeMode={handleToggleThemeMode}
-          />
-        </main>
-      </div>
-    </MandatoryUpdateGate>
+      <NitroNetworkGuardGate themeMode={themeMode}>
+        <MandatoryUpdateGate>
+          <div className="min-h-screen flex flex-col">
+            <main className="flex-1 flex flex-col">
+              <PortalPreview
+                config={config}
+                onUpdateConfig={handleUpdateConfig}
+                themeMode={themeMode}
+                onToggleThemeMode={handleToggleThemeMode}
+              />
+            </main>
+          </div>
+        </MandatoryUpdateGate>
+      </NitroNetworkGuardGate>
+    </>
   );
 }

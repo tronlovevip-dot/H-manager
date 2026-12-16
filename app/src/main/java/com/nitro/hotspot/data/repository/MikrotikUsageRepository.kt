@@ -6,6 +6,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import com.google.firebase.auth.FirebaseAuth
+import com.nitro.hotspot.alerts.NitroLiveNotificationMath
+import com.nitro.hotspot.alerts.NitroLiveNotificationPrefs
 import com.nitro.hotspot.data.local.CustomerVoucherUsageEntity
 import com.nitro.hotspot.data.local.DailyUsageDao
 import com.nitro.hotspot.data.local.DailyUsageEntity
@@ -74,6 +76,8 @@ class MikrotikUsageRepository(
     private var lastPollExplicitLogout: Boolean = false
     @Volatile
     private var lastPollExpirationHint: String? = null
+    @Volatile
+    private var preferredStatusPath: String? = null
 
     private val _liveRouterStatus = MutableStateFlow<MikrotikApiStatus?>(null)
     val liveRouterStatus: StateFlow<MikrotikApiStatus?> = _liveRouterStatus.asStateFlow()
@@ -120,10 +124,13 @@ class MikrotikUsageRepository(
         username: String,
         bytesIn: Long,
         bytesOut: Long,
-        remainBytes: Long,
+        remainBytes: Long?,
         uptimeRaw: String,
         timeLeftRaw: String,
-        validityRaw: String = ""
+        validityRaw: String = "",
+        hasDataQuota: Boolean = (remainBytes ?: 0L) > 0L,
+        hasTimeLimit: Boolean = timeLeftRaw.isNotBlank(),
+        telemetryKnown: Boolean = remainBytes != null || hasDataQuota || hasTimeLimit
     ) {
         if (!loggedIn) {
             _liveRouterStatus.value = null
@@ -131,18 +138,94 @@ class MikrotikUsageRepository(
         }
         lastPollExplicitLogout = false
         lastPollExpirationHint = null
+        val prev = _liveRouterStatus.value
+        val cleanVoucher = NitroLiveNotificationMath.sanitizeVoucherCode(username)
+        val finalVoucher = cleanVoucher.ifBlank { prev?.username.orEmpty() }
+        val sameVoucher = prev != null &&
+            (cleanVoucher.isEmpty() || prev.username.isEmpty() || prev.username == finalVoucher)
+
+        val resolvedRemainBytes: Long
+        val resolvedRemainProvided: Boolean
+        val resolvedHasDataQuota: Boolean
+        val resolvedUnlimitedData: Boolean
+        if (remainBytes != null) {
+            resolvedRemainBytes = remainBytes.coerceAtLeast(0L)
+            resolvedRemainProvided = true
+            resolvedHasDataQuota = hasDataQuota || resolvedRemainBytes > 0L ||
+                (sameVoucher && prev?.hasDataQuota == true)
+            resolvedUnlimitedData = resolvedRemainBytes == 0L && !resolvedHasDataQuota && telemetryKnown
+        } else if (sameVoucher && prev != null && prev.remainBytesProvided) {
+            resolvedRemainBytes = prev.remainBytes
+            resolvedRemainProvided = true
+            resolvedHasDataQuota = prev.hasDataQuota
+            resolvedUnlimitedData = prev.hasUnlimitedDataExplicit
+        } else {
+            resolvedRemainBytes = 0L
+            resolvedRemainProvided = false
+            resolvedHasDataQuota = false
+            resolvedUnlimitedData = false
+        }
+
+        val cleanTimeLeft = timeLeftRaw.trim()
+        val resolvedTimeLeftRaw: String
+        val resolvedTimeLeftSec: Long
+        val resolvedTimeProvided: Boolean
+        val resolvedHasTimeLimit: Boolean
+        val resolvedUnlimitedTime: Boolean
+        if (cleanTimeLeft.isNotEmpty()) {
+            resolvedTimeLeftRaw = cleanTimeLeft
+            resolvedTimeLeftSec = UsageAnalyticsMath.parseFlexibleDuration(cleanTimeLeft)
+            resolvedTimeProvided = true
+            resolvedHasTimeLimit = true
+            resolvedUnlimitedTime = false
+        } else if (telemetryKnown && !hasTimeLimit) {
+            resolvedTimeLeftRaw = ""
+            resolvedTimeLeftSec = 0L
+            resolvedTimeProvided = true
+            resolvedHasTimeLimit = false
+            resolvedUnlimitedTime = true
+        } else if (sameVoucher && prev != null && prev.timeLeftProvided) {
+            resolvedTimeLeftRaw = prev.timeLeftRaw
+            resolvedTimeLeftSec = prev.timeLeftSeconds
+            resolvedTimeProvided = true
+            resolvedHasTimeLimit = prev.hasTimeLimit
+            resolvedUnlimitedTime = prev.hasUnlimitedTimeExplicit
+        } else {
+            resolvedTimeLeftRaw = ""
+            resolvedTimeLeftSec = 0L
+            resolvedTimeProvided = false
+            resolvedHasTimeLimit = false
+            resolvedUnlimitedTime = false
+        }
+
+        val cleanValidity = validityRaw.trim().takeIf {
+            it.isNotEmpty() && it !in setOf("غير محددة", "غير متوفر", "--")
+        }.orEmpty()
+        val finalValidity = cleanValidity.ifBlank {
+            if (sameVoucher) prev?.validityRaw.orEmpty() else ""
+        }
+
         val status = MikrotikApiStatus(
             loggedIn = true,
-            username = username.trim(),
-            mac = _liveRouterStatus.value?.mac.orEmpty(),
+            username = finalVoucher,
+            mac = prev?.mac.orEmpty(),
             bytesIn = bytesIn.coerceAtLeast(0L),
             bytesOut = bytesOut.coerceAtLeast(0L),
-            remainBytes = remainBytes.coerceAtLeast(0L),
-            uptimeRaw = uptimeRaw.trim(),
-            uptimeSeconds = UsageAnalyticsMath.parseFlexibleDuration(uptimeRaw),
-            timeLeftRaw = timeLeftRaw.trim(),
-            timeLeftSeconds = UsageAnalyticsMath.parseFlexibleDuration(timeLeftRaw),
-            validityRaw = validityRaw.trim().ifBlank { _liveRouterStatus.value?.validityRaw.orEmpty() }
+            remainBytes = resolvedRemainBytes,
+            uptimeRaw = uptimeRaw.trim().ifBlank { if (sameVoucher) prev?.uptimeRaw.orEmpty() else "" },
+            uptimeSeconds = UsageAnalyticsMath.parseFlexibleDuration(uptimeRaw).takeIf { it > 0L }
+                ?: (if (sameVoucher) prev?.uptimeSeconds ?: 0L else 0L),
+            timeLeftRaw = resolvedTimeLeftRaw,
+            timeLeftSeconds = resolvedTimeLeftSec,
+            validityRaw = finalValidity,
+            remainBytesProvided = resolvedRemainProvided,
+            hasDataQuota = resolvedHasDataQuota,
+            hasUnlimitedDataExplicit = resolvedUnlimitedData,
+            timeLeftProvided = resolvedTimeProvided,
+            hasTimeLimit = resolvedHasTimeLimit,
+            hasUnlimitedTimeExplicit = resolvedUnlimitedTime,
+            hasTelemetryPayload = resolvedRemainProvided || resolvedTimeProvided ||
+                bytesIn > 0L || bytesOut > 0L || finalValidity.isNotEmpty()
         )
         _routerReachable.value = true
         _liveRouterStatus.value = status
@@ -185,6 +268,74 @@ class MikrotikUsageRepository(
         }.getOrNull()
     }
 
+    private fun mergeMikrotikStatuses(
+        base: MikrotikApiStatus?,
+        incoming: MikrotikApiStatus
+    ): MikrotikApiStatus {
+        if (base == null) return incoming
+        if (!incoming.loggedIn) return incoming
+
+        val incomingUser = NitroLiveNotificationMath.sanitizeVoucherCode(incoming.username)
+        val baseUser = NitroLiveNotificationMath.sanitizeVoucherCode(base.username)
+        val sameVoucher = incomingUser.isEmpty() || baseUser.isEmpty() || incomingUser == baseUser
+        if (!sameVoucher) return incoming
+
+        val mergedRemainProvided = incoming.remainBytesProvided || base.remainBytesProvided
+        val mergedRemainBytes = when {
+            incoming.remainBytesProvided -> incoming.remainBytes
+            else -> base.remainBytes
+        }
+        val mergedHasQuota = when {
+            incoming.remainBytesProvided -> incoming.hasDataQuota ||
+                (incoming.remainBytes > 0L) ||
+                (base.hasDataQuota && incoming.remainBytes == 0L && !incoming.hasUnlimitedDataExplicit)
+            else -> base.hasDataQuota
+        }
+        val mergedUnlimitedData = when {
+            incoming.remainBytesProvided -> incoming.hasUnlimitedDataExplicit
+            else -> base.hasUnlimitedDataExplicit
+        }
+
+        val mergedTimeProvided = incoming.timeLeftProvided || base.timeLeftProvided
+        val mergedTimeRaw = when {
+            incoming.timeLeftProvided -> incoming.timeLeftRaw
+            else -> base.timeLeftRaw
+        }
+        val mergedTimeSec = when {
+            incoming.timeLeftProvided -> incoming.timeLeftSeconds
+            else -> base.timeLeftSeconds
+        }
+        val mergedHasTime = when {
+            incoming.timeLeftProvided -> incoming.hasTimeLimit
+            else -> base.hasTimeLimit
+        }
+        val mergedUnlimitedTime = when {
+            incoming.timeLeftProvided -> incoming.hasUnlimitedTimeExplicit
+            else -> base.hasUnlimitedTimeExplicit
+        }
+
+        return MikrotikApiStatus(
+            loggedIn = true,
+            username = incomingUser.ifBlank { baseUser },
+            mac = incoming.mac.ifBlank { base.mac },
+            bytesIn = if (incoming.bytesIn > 0L) incoming.bytesIn else base.bytesIn,
+            bytesOut = if (incoming.bytesOut > 0L) incoming.bytesOut else base.bytesOut,
+            remainBytes = mergedRemainBytes,
+            uptimeRaw = incoming.uptimeRaw.ifBlank { base.uptimeRaw },
+            uptimeSeconds = if (incoming.uptimeSeconds > 0L) incoming.uptimeSeconds else base.uptimeSeconds,
+            timeLeftRaw = mergedTimeRaw,
+            timeLeftSeconds = mergedTimeSec,
+            validityRaw = incoming.validityRaw.ifBlank { base.validityRaw },
+            remainBytesProvided = mergedRemainProvided,
+            hasDataQuota = mergedHasQuota,
+            hasUnlimitedDataExplicit = mergedUnlimitedData,
+            timeLeftProvided = mergedTimeProvided,
+            hasTimeLimit = mergedHasTime,
+            hasUnlimitedTimeExplicit = mergedUnlimitedTime,
+            hasTelemetryPayload = incoming.hasTelemetryPayload || base.hasTelemetryPayload
+        )
+    }
+
     private fun fetchUrlOverWifi(wifiNetwork: Network, urlStr: String): String? {
         var conn: HttpURLConnection? = null
         return try {
@@ -195,6 +346,7 @@ class MikrotikUsageRepository(
             conn.instanceFollowRedirects = true
             conn.useCaches = false
             conn.setRequestProperty("Cache-Control", "no-cache")
+            conn.setRequestProperty("Pragma", "no-cache")
             if (conn.responseCode !in 200..299) return null
             BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8)).use { it.readText() }
         } catch (_: Exception) {
@@ -212,12 +364,18 @@ class MikrotikUsageRepository(
         } else {
             null
         }
+        val configuredHost = NitroLiveNotificationPrefs.loadSettings(appContext).gatewayHost
 
         val hostCandidates = linkedSetOf<String>().apply {
             if (!gatewayHost.isNullOrBlank()) add(gatewayHost)
+            if (configuredHost.isNotBlank()) add(configuredHost)
             add("10.0.0.1")
         }
-        val pathCandidates = listOf("/api_status.html", "/status?var=callBack")
+        val defaultPaths = listOf("/status?var=callBack", "/api_status.html", "/status")
+        val pathCandidates = linkedSetOf<String>().apply {
+            preferredStatusPath?.let { add(it) }
+            addAll(defaultPaths)
+        }.toList()
 
         lastPollExplicitLogout = false
         lastPollExpirationHint = null
@@ -226,14 +384,22 @@ class MikrotikUsageRepository(
         var sawHtmlLogout = false
         var detectedHint: String? = null
 
-        outer@ for (host in hostCandidates) {
+        for (host in hostCandidates) {
+            var hostLoggedInMerged: MikrotikApiStatus? = null
+            var hostSawLogout = false
             for (path in pathCandidates) {
-                val url = "http://$host$path"
+                val sep = if (path.contains("?")) "&" else "?"
+                val url = "http://$host$path${sep}t=${System.currentTimeMillis()}"
                 val raw = if (wifiNetwork != null) {
                     fetchUrlOverWifi(wifiNetwork, url)
                 } else {
                     try {
-                        val request = Request.Builder().url(url).get().build()
+                        val request = Request.Builder()
+                            .url(url)
+                            .header("Cache-Control", "no-cache")
+                            .header("Pragma", "no-cache")
+                            .get()
+                            .build()
                         httpClient.newCall(request).execute().use { response ->
                             if (response.isSuccessful) response.body?.string().orEmpty() else null
                         }
@@ -247,18 +413,43 @@ class MikrotikUsageRepository(
                     if (detectedHint == null) {
                         detectedHint = detectExpirationHint(lower, routerErr)
                     }
-                    val candidate = UsageAnalyticsMath.parseMikrotikApiStatusJson(raw)
-                    if (candidate != null) {
-                        parsed = candidate
-                        if (!candidate.loggedIn) {
-                            sawHtmlLogout = true
-                        }
-                        break@outer
+                    if (HotspotLogic.isNitroTemplateRedirectStub(raw)) {
+                        continue
                     }
-                    if (HotspotLogic.hasMikrotikLoginForm(raw) || routerErr != null) {
-                        sawHtmlLogout = true
+                    val candidate = UsageAnalyticsMath.parseMikrotikStatusPayload(raw)
+                    if (candidate != null) {
+                        if (!candidate.loggedIn) {
+                            hostSawLogout = true
+                            if (hostLoggedInMerged == null) {
+                                hostLoggedInMerged = candidate
+                            }
+                            continue
+                        }
+                        hostLoggedInMerged = mergeMikrotikStatuses(hostLoggedInMerged, candidate)
+                        if (candidate.remainBytesProvided || candidate.timeLeftProvided) {
+                            preferredStatusPath = path
+                        }
+                        if (hostLoggedInMerged.remainBytesProvided &&
+                            hostLoggedInMerged.timeLeftProvided &&
+                            hostLoggedInMerged.username.isNotBlank()
+                        ) {
+                            break
+                        }
+                    } else if (HotspotLogic.hasMikrotikLoginForm(raw) || routerErr != null) {
+                        hostSawLogout = true
                     }
                 }
+            }
+            if (hostLoggedInMerged != null) {
+                parsed = hostLoggedInMerged
+                if (!hostLoggedInMerged.loggedIn) {
+                    sawHtmlLogout = true
+                }
+                break
+            }
+            if (hostSawLogout) {
+                sawHtmlLogout = true
+                break
             }
         }
 
@@ -274,18 +465,24 @@ class MikrotikUsageRepository(
             return@withContext null
         }
 
-        _routerReachable.value = true
-        _liveRouterStatus.value = parsed
-
-        if (parsed.loggedIn && parsed.username.isNotBlank()) {
-            persistActiveVoucherSnapshot(parsed)
-            applyStatusAndPersist(parsed)
+        val finalStatus = if (parsed.loggedIn) {
+            mergeMikrotikStatuses(_liveRouterStatus.value, parsed)
         } else {
+            parsed
+        }
+
+        _routerReachable.value = true
+        _liveRouterStatus.value = finalStatus
+
+        if (finalStatus.loggedIn && finalStatus.username.isNotBlank()) {
+            persistActiveVoucherSnapshot(finalStatus)
+            applyStatusAndPersist(finalStatus)
+        } else if (!finalStatus.loggedIn) {
             lastPollExplicitLogout = true
             lastPollExpirationHint = detectedHint
         }
 
-        parsed
+        finalStatus
     }
 
     private fun detectExpirationHint(lowerRaw: String, arabicError: String?): String? {
@@ -302,19 +499,42 @@ class MikrotikUsageRepository(
     }
 
     private fun persistActiveVoucherSnapshot(status: MikrotikApiStatus) {
-        val code = status.username.trim()
+        val code = NitroLiveNotificationMath.sanitizeVoucherCode(status.username)
         if (code.isEmpty()) return
         val prevCode = prefs.getString(KEY_ACTIVE_VOUCHER_CODE, "").orEmpty()
-        val prevHadQuota = prevCode == code && prefs.getBoolean(KEY_ACTIVE_HAS_QUOTA, false)
-        val hasQuota = status.remainBytes > 0L || prevHadQuota
-        val hasTime = status.timeLeftRaw.isNotBlank() || status.timeLeftSeconds > 0L
+        val prevSame = prevCode == code
+        val prevHadQuota = prevSame && prefs.getBoolean(KEY_ACTIVE_HAS_QUOTA, false)
+        val hasQuota = if (status.remainBytesProvided) {
+            status.hasDataQuota || status.remainBytes > 0L || (prevHadQuota && !status.hasUnlimitedDataExplicit)
+        } else {
+            prevHadQuota
+        }
+        val remainToStore = if (status.remainBytesProvided) {
+            status.remainBytes.coerceAtLeast(0L)
+        } else if (prevSame) {
+            prefs.getLong(KEY_ACTIVE_REMAIN_BYTES, 0L).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val hasTime = if (status.timeLeftProvided) {
+            status.hasTimeLimit || status.timeLeftRaw.isNotBlank() || status.timeLeftSeconds > 0L
+        } else {
+            prevSame && prefs.getBoolean(KEY_ACTIVE_HAS_TIME, false)
+        }
+        val timeSecsToStore = if (status.timeLeftProvided) {
+            status.timeLeftSeconds.coerceAtLeast(0L)
+        } else if (prevSame) {
+            prefs.getLong(KEY_ACTIVE_TIME_LEFT_SECS, 0L).coerceAtLeast(0L)
+        } else {
+            0L
+        }
         prefs.edit()
             .putString(KEY_ACTIVE_VOUCHER_CODE, code)
             .putLong(KEY_ACTIVE_CONSUMED_BYTES, status.totalSessionBytes.coerceAtLeast(0L))
-            .putLong(KEY_ACTIVE_REMAIN_BYTES, status.remainBytes.coerceAtLeast(0L))
+            .putLong(KEY_ACTIVE_REMAIN_BYTES, remainToStore)
             .putBoolean(KEY_ACTIVE_HAS_QUOTA, hasQuota)
             .putBoolean(KEY_ACTIVE_HAS_TIME, hasTime)
-            .putLong(KEY_ACTIVE_TIME_LEFT_SECS, status.timeLeftSeconds.coerceAtLeast(0L))
+            .putLong(KEY_ACTIVE_TIME_LEFT_SECS, timeSecsToStore)
             .putLong(KEY_ACTIVE_UPDATED_AT, System.currentTimeMillis())
             .putBoolean(KEY_EXPLICIT_MANUAL_LOGOUT, false)
             .putBoolean(KEY_UNEXPECTED_DISCONNECT_HANDLED, false)

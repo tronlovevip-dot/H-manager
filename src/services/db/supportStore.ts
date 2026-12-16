@@ -24,6 +24,10 @@ export async function loadLocalSupportThreads(): Promise<AdminSupportThread[]> {
       timestampMillis: m.timestampMillis,
       deliveryStatus: m.deliveryStatus,
       syncState: m.syncState,
+      ...(m.senderLabel ? { senderLabel: m.senderLabel } : {}),
+      ...(m.category ? { category: m.category } : {}),
+      ...(m.actorName ? { actorName: m.actorName } : {}),
+      ...(m.voucherHash ? { voucherHash: m.voucherHash } : {}),
     });
     msgsByThread.set(key, arr);
   }
@@ -148,3 +152,79 @@ export async function ensureLocalSupportThreadForCustomer(params: {
   }
   return loadLocalSupportThreads();
 }
+
+export async function upsertSupportInboxMessagesLocally(params: {
+  threadUid: string;
+  userName: string;
+  userPhone: string;
+  messages: ChatMessage[];
+}): Promise<{
+  threads: AdminSupportThread[];
+  newlyInsertedIds: string[];
+}> {
+  if (!params.threadUid || params.messages.length === 0) {
+    return {
+      threads: await loadLocalSupportThreads(),
+      newlyInsertedIds: [],
+    };
+  }
+
+  const existingAll = await getAllFromStore<ChatMessage & { threadUid?: string }>(
+    'support_messages'
+  );
+  const existingIds = new Set(existingAll.map((m) => m.id));
+  const newlyInserted: Array<ChatMessage & { threadUid: string }> = [];
+
+  for (const msg of params.messages) {
+    if (!msg.id || existingIds.has(msg.id)) continue;
+    existingIds.add(msg.id);
+    newlyInserted.push({
+      ...msg,
+      threadUid: params.threadUid,
+    });
+  }
+
+  if (newlyInserted.length > 0) {
+    await putManyInStore('support_messages', newlyInserted);
+    const latest = [...newlyInserted].sort(
+      (a, b) => b.timestampMillis - a.timestampMillis
+    )[0];
+    const existingThread = await getOneFromStore<AdminSupportThread>(
+      'support_threads',
+      params.threadUid
+    );
+    const nextThread: AdminSupportThread = existingThread
+      ? {
+          ...existingThread,
+          userName: params.userName || existingThread.userName,
+          userPhone: params.userPhone || existingThread.userPhone,
+          lastMessage:
+            latest.timestampMillis >= existingThread.updatedAtMillis
+              ? latest.text
+              : existingThread.lastMessage,
+          updatedAtMillis: Math.max(
+            existingThread.updatedAtMillis,
+            latest.timestampMillis
+          ),
+          status: existingThread.status || 'OPEN',
+          messages: [],
+        }
+      : {
+          uid: params.threadUid,
+          userName: params.userName || 'مشترك نيترو',
+          userPhone: params.userPhone || '',
+          lastMessage: latest.text,
+          updatedAtMillis: latest.timestampMillis,
+          unreadByAdmin: 0,
+          status: 'OPEN',
+          messages: [],
+        };
+    await putOneInStore('support_threads', nextThread);
+  }
+
+  return {
+    threads: await loadLocalSupportThreads(),
+    newlyInsertedIds: newlyInserted.map((m) => m.id),
+  };
+}
+

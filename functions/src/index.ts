@@ -340,3 +340,263 @@ export const onPendingOtaUpdateCreated = onDocumentCreated(
     });
   }
 );
+
+async function fetchTokensForUser(
+  db: Firestore,
+  targetUid: string
+): Promise<string[]> {
+  const cleanUid = targetUid.trim();
+  if (!cleanUid) return [];
+  const snapshot = await db
+    .collection(DEVICE_TOKENS_COLLECTION)
+    .where('uid', '==', cleanUid)
+    .get();
+
+  const tokens: string[] = [];
+  const seen = new Set<string>();
+  for (const docSnap of snapshot.docs) {
+    const rawToken =
+      typeof docSnap.data()?.token === 'string'
+        ? docSnap.data().token.trim()
+        : docSnap.id.trim();
+    if (rawToken.length >= 20 && !seen.has(rawToken)) {
+      seen.add(rawToken);
+      tokens.push(rawToken);
+    }
+  }
+  return tokens;
+}
+
+async function dispatchDataOnlyFcmMulticast(params: {
+  db: Firestore;
+  tokens: string[];
+  data: Record<string, string>;
+}): Promise<{ sentCount: number; failureCount: number; cleanedTokens: number }> {
+  const { db, tokens, data } = params;
+  if (tokens.length === 0) {
+    return { sentCount: 0, failureCount: 0, cleanedTokens: 0 };
+  }
+
+  const messaging = getMessaging();
+  let sentCount = 0;
+  let failureCount = 0;
+  const staleTokens: string[] = [];
+
+  for (let i = 0; i < tokens.length; i += FCM_BATCH_SIZE) {
+    const batchTokens = tokens.slice(i, i + FCM_BATCH_SIZE);
+    const message: MulticastMessage = {
+      tokens: batchTokens,
+      data,
+      android: {
+        priority: 'high',
+        ttl: 300_000, // 5 minutes
+      },
+      apns: {
+        headers: {
+          'apns-priority': '10',
+        },
+        payload: {
+          aps: {
+            contentAvailable: true,
+          },
+        },
+      },
+    };
+
+    const batchResponse = await messaging.sendEachForMulticast(message);
+    sentCount += batchResponse.successCount;
+    failureCount += batchResponse.failureCount;
+
+    batchResponse.responses.forEach((resp, idx) => {
+      if (!resp.success && resp.error?.code && INVALID_TOKEN_ERROR_CODES.has(resp.error.code)) {
+        staleTokens.push(batchTokens[idx]);
+      }
+    });
+  }
+
+  let cleanedTokens = 0;
+  if (staleTokens.length > 0) {
+    const writeBatch = db.batch();
+    for (const stale of staleTokens) {
+      writeBatch.delete(db.collection(DEVICE_TOKENS_COLLECTION).doc(stale));
+      cleanedTokens += 1;
+    }
+    await writeBatch.commit();
+  }
+
+  return { sentCount, failureCount, cleanedTokens };
+}
+
+/**
+ * 4. Triggers when another subscriber uses an owner's voucher and creates a
+ *    multi-use incident under `users/{ownerUid}/multi_use_incidents/{incidentId}`.
+ *    Notifies the voucher owner via high-priority FCM opening the Multi-Use hub.
+ */
+export const onMultiUseIncidentCreated = onDocumentCreated(
+  {
+    document: 'users/{userId}/multi_use_incidents/{incidentId}',
+    database: TARGET_DATABASE_ID,
+    region: 'europe-west3',
+  },
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) return;
+
+    const ownerUid = event.params.userId;
+    const data = snapshot.data();
+    const actorName =
+      typeof data.actor_name === 'string' && data.actor_name.trim().length > 0
+        ? data.actor_name.trim()
+        : 'مستخدم آخر';
+    const voucherMasked =
+      typeof data.voucher_masked === 'string' && data.voucher_masked.trim().length > 0
+        ? data.voucher_masked.trim()
+        : 'البطاقة';
+
+    const db = getDb();
+    const tokens = await fetchTokensForUser(db, ownerUid);
+    if (tokens.length === 0) return;
+
+    const result = await dispatchDataOnlyFcmMulticast({
+      db,
+      tokens,
+      data: {
+        type: 'multi_use_alert',
+        route: 'more',
+        alertType: 'multi_use_alert',
+        incidentId: snapshot.id,
+        actorName,
+        voucherMasked,
+        title: 'تنبيه استخدام متعدد لبطاقتك',
+        body: `المستخدم ${actorName} يستخدم بطاقتك (${voucherMasked}) الآن. افتح قسم الاستخدام المتعدد للتحكم بالجلسة.`,
+      },
+    });
+
+    logger.info('[FCM] Multi-use owner alert dispatched', {
+      ownerUid,
+      incidentId: snapshot.id,
+      ...result,
+    });
+  }
+);
+
+/**
+ * 5. Triggers when a new NITRO SUPPORT message is written to
+ *    `users/{userId}/support_inbox/{messageId}` (kick, block, or blocked re-login).
+ *    Sends a high-priority data-only FCM payload so Android delivers it cleanly to
+ *    the Notification Drawer with title `NITRO SUPPORT` and strict messageId dedupe.
+ */
+export const onSupportInboxMessageCreated = onDocumentCreated(
+  {
+    document: 'users/{userId}/support_inbox/{messageId}',
+    database: TARGET_DATABASE_ID,
+    region: 'europe-west3',
+  },
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) return;
+
+    const recipientUid = event.params.userId;
+    const data = snapshot.data();
+    const title =
+      typeof data.sender_label === 'string' && data.sender_label.trim().length > 0
+        ? data.sender_label.trim()
+        : 'NITRO SUPPORT';
+    const body = typeof data.body === 'string' ? data.body.trim() : '';
+    if (!body) return;
+
+    const actorName =
+      typeof data.actor_name === 'string' ? data.actor_name.trim() : '';
+    const category =
+      typeof data.category === 'string' ? data.category.trim() : 'MULTI_USE_KICK';
+
+    const db = getDb();
+    const tokens = await fetchTokensForUser(db, recipientUid);
+    if (tokens.length === 0) return;
+
+    const result = await dispatchDataOnlyFcmMulticast({
+      db,
+      tokens,
+      data: {
+        type: 'support_message',
+        route: 'chat',
+        alertType: 'support_message',
+        messageId: snapshot.id,
+        category,
+        actorName,
+        title,
+        body,
+      },
+    });
+
+    logger.info('[FCM] NITRO SUPPORT message dispatched', {
+      recipientUid,
+      messageId: snapshot.id,
+      category,
+      ...result,
+    });
+  }
+);
+
+/**
+ * 6. Triggers when a voucher owner updates `enforcement_command` to
+ *    `FORCE_LOGOUT` or `FORCE_BLOCK` on a specific non-owner session document.
+ *    Dispatches a data-only high-priority FCM wake signal so the targeted
+ *    intruder Android device executes Wi-Fi `/logout` even when backgrounded.
+ */
+export const onVoucherSessionCommandUpdated = onDocumentWritten(
+  {
+    document: 'voucher_guards/{voucherHash}/sessions/{sessionKey}',
+    database: TARGET_DATABASE_ID,
+    region: 'europe-west3',
+  },
+  async (event) => {
+    const afterSnap = event.data?.after;
+    if (!afterSnap || !afterSnap.exists) return;
+
+    const beforeData = event.data?.before?.exists ? event.data.before.data() : null;
+    const afterData = afterSnap.data();
+
+    const prevCommand = typeof beforeData?.enforcement_command === 'string' ? beforeData.enforcement_command : 'NONE';
+    const nextCommand = typeof afterData?.enforcement_command === 'string' ? afterData.enforcement_command : 'NONE';
+
+    if (nextCommand === 'NONE' || nextCommand === prevCommand) {
+      return;
+    }
+
+    const actorUid = typeof afterData?.actor_uid === 'string' ? afterData.actor_uid.trim() : '';
+    const ownerUid = typeof afterData?.owner_uid === 'string' ? afterData.owner_uid.trim() : '';
+    if (!actorUid || actorUid === ownerUid) {
+      return;
+    }
+
+    const db = getDb();
+    const tokens = await fetchTokensForUser(db, actorUid);
+    if (tokens.length === 0) return;
+
+    const result = await dispatchDataOnlyFcmMulticast({
+      db,
+      tokens,
+      data: {
+        type: 'multi_use_force_logout',
+        command: nextCommand,
+        voucherHash: event.params.voucherHash,
+        sessionKey: event.params.sessionKey,
+        targetUid: actorUid,
+        ownerName:
+          typeof afterData?.command_issued_by_name === 'string'
+            ? afterData.command_issued_by_name.trim()
+            : '',
+      },
+    });
+
+    logger.info('[FCM] Targeted multi-use force-logout dispatched', {
+      voucherHash: event.params.voucherHash,
+      sessionKey: event.params.sessionKey,
+      actorUid,
+      command: nextCommand,
+      ...result,
+    });
+  }
+);
+

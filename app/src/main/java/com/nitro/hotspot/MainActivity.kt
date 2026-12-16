@@ -61,6 +61,7 @@ import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.data.repository.FirewallRepository
 import com.nitro.hotspot.di.AppContainer
 import com.nitro.hotspot.firewall.NitroAppFirewallVpnService
+import com.nitro.hotspot.network.NetworkGuardEvaluation
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import com.nitro.hotspot.web.NitroWebAssetHandler
 import com.nitro.hotspot.web.NitroWebBridge
@@ -137,6 +138,15 @@ class MainActivity : ComponentActivity() {
         dispatchCaptivePortalStateToWeb(stateJson)
     }
 
+    private val networkGuardStateListener: (NetworkGuardEvaluation) -> Unit = { evaluation ->
+        dispatchNetworkGuardStateToWeb(evaluation.toJsonObject().toString())
+        if (evaluation.authorized && ::appContainer.isInitialized) {
+            appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
+            NitroLiveConnectionService.promoteToForegroundIfNeeded(this)
+            dispatchPendingDeepLink()
+        }
+    }
+
     private var safeInsetTopCssPx: Int = 0
     private var safeInsetBottomCssPx: Int = 0
     private var safeInsetLeftCssPx: Int = 0
@@ -189,8 +199,12 @@ class MainActivity : ComponentActivity() {
     private val wifiLocationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ ->
+        if (::appContainer.isInitialized) {
+            appContainer.networkGuardManager.recheckNow(asyncGatewayProbe = true)
+        }
         dispatchPermissionsStatusToWeb()
         dispatchWifiStatusToWeb()
+        dispatchNetworkGuardStateToWeb()
     }
 
     private val vpnConsentLauncher = registerForActivityResult(
@@ -219,6 +233,8 @@ class MainActivity : ComponentActivity() {
         applySystemBars(isLight = false)
 
         appContainer = (application as NitroApplication).container
+        appContainer.networkGuardManager.startObserving()
+        appContainer.networkGuardManager.addStateListener(networkGuardStateListener)
         appContainer.captivePortalManager.startObserving()
         appContainer.captivePortalManager.addStateListener(captivePortalStateListener)
         handleCaptivePortalIntent(intent)
@@ -277,6 +293,9 @@ class MainActivity : ComponentActivity() {
             webViewProvider = { if (::webView.isInitialized) webView else null },
             preferredNetworkProvider = {
                 if (::appContainer.isInitialized) appContainer.captivePortalManager.getTargetWifiNetwork() else null
+            },
+            networkGuardAllowedProvider = {
+                if (::appContainer.isInitialized) appContainer.networkGuardManager.isAuthorizedNow() else false
             }
         )
         webView.addJavascriptInterface(mikrotikBridgePlugin, MikrotikBridgePlugin.INTERFACE_NAME)
@@ -316,6 +335,7 @@ class MainActivity : ComponentActivity() {
                 super.onPageFinished(view, url)
                 isWebLoaded = true
                 applySafeAreaInsetsToWeb()
+                dispatchNetworkGuardStateToWeb()
                 dispatchPendingDeepLink()
                 dispatchPendingGoogleAuthResult()
                 dispatchNetworkStatusToWeb(appContainer.networkMonitorRepository.isCurrentlyConnected())
@@ -465,9 +485,12 @@ class MainActivity : ComponentActivity() {
                         onBackPressedDispatcher.onBackPressed()
                         return
                     }
-                    // Respect mandatory full-screen ad modal and let Web handle Escape/Back first.
+                    // Respect Network Guard and mandatory full-screen ad modal, then let Web handle Back.
                     val jsCheck = """
                         (function() {
+                          if (document.querySelector('[data-testid="nitro-network-guard-gate"]')) {
+                            return 'BLOCKED_NETWORK_GUARD';
+                          }
                           if (document.querySelector('[data-testid="mandatory-fullscreen-ad-modal"]')) {
                             return 'BLOCKED_MANDATORY_AD';
                           }
@@ -479,7 +502,7 @@ class MainActivity : ComponentActivity() {
                     webView.evaluateJavascript(jsCheck) { rawResult ->
                         val result = rawResult?.trim('"').orEmpty()
                         when (result) {
-                            "BLOCKED_MANDATORY_AD", "CONSUMED" -> Unit
+                            "BLOCKED_NETWORK_GUARD", "BLOCKED_MANDATORY_AD", "CONSUMED" -> Unit
                             else -> {
                                 if (webView.canGoBack()) {
                                     webView.goBack()
@@ -545,13 +568,20 @@ class MainActivity : ComponentActivity() {
     private fun requestWifiLocationPermissionOnUi() {
         runOnUiThread {
             if (AndroidSystemBridge.hasWifiLocationPermission(this)) {
+                if (::appContainer.isInitialized) {
+                    appContainer.networkGuardManager.recheckNow(asyncGatewayProbe = true)
+                }
                 dispatchWifiStatusToWeb()
+                dispatchNetworkGuardStateToWeb()
                 return@runOnUiThread
             }
             val prefs = getSharedPreferences(PREFS_PERMISSIONS, MODE_PRIVATE)
             val alreadyRequested = prefs.getBoolean(KEY_ASKED_WIFI_LOCATION, false)
-            if (alreadyRequested) {
-                dispatchWifiStatusToWeb()
+            val canShowRationale = shouldShowRequestPermissionRationale(
+                Manifest.permission.ACCESS_FINE_LOCATION
+            )
+            if (alreadyRequested && !canShowRationale) {
+                AndroidSystemBridge.openAppDetailsSettings(this, packageName)
                 return@runOnUiThread
             }
             prefs.edit().putBoolean(KEY_ASKED_WIFI_LOCATION, true).apply()
@@ -994,6 +1024,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun dispatchNetworkGuardStateToWeb(explicitJson: String? = null) {
+        if (!isWebLoaded || !::webView.isInitialized || !::appContainer.isInitialized) return
+        val detailJson = explicitJson ?: appContainer.networkGuardManager.buildStateJson()
+        val script = "window.dispatchEvent(new CustomEvent('nitro:network-guard-state', { detail: $detailJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
     private fun dispatchAppResumeToWeb() {
         if (!isWebLoaded || !::webView.isInitialized) return
         val detailJson = JSONObject().apply {
@@ -1041,12 +1080,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        var isNetworkAuthorized = false
         if (::appContainer.isInitialized) {
-            appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
+            isNetworkAuthorized = appContainer.networkGuardManager
+                .recheckNow(asyncGatewayProbe = true)
+                .authorized
+            if (isNetworkAuthorized) {
+                appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
+            }
         }
-        NitroLiveConnectionService.promoteToForegroundIfNeeded(this)
+        if (isNetworkAuthorized) {
+            NitroLiveConnectionService.promoteToForegroundIfNeeded(this)
+        }
         if (::webView.isInitialized) {
             webView.onResume()
+            dispatchNetworkGuardStateToWeb()
             dispatchPermissionsStatusToWeb()
             dispatchFirewallStateToWeb(consentCancelled = false)
             dispatchNotificationSnoozeStateToWeb()
@@ -1108,6 +1156,7 @@ class MainActivity : ComponentActivity() {
             liveNotificationReceiverRegistered = false
         }
         if (::appContainer.isInitialized) {
+            appContainer.networkGuardManager.removeStateListener(networkGuardStateListener)
             appContainer.captivePortalManager.removeStateListener(captivePortalStateListener)
         }
         pendingFirewallPackageToBlock = null
@@ -1202,6 +1251,9 @@ class MainActivity : ComponentActivity() {
 
     private fun dispatchPendingDeepLink() {
         if (!isWebLoaded || !::webView.isInitialized) return
+        if (::appContainer.isInitialized && !appContainer.networkGuardManager.isAuthorizedNow()) {
+            return
+        }
         val route = pendingDeepLinkRoute ?: return
         val pkg = pendingDeepLinkPackage.orEmpty()
         val alertType = pendingDeepLinkAlertType.orEmpty()

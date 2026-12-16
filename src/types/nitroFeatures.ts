@@ -353,6 +353,10 @@ export interface ChatMessage {
   timestampMillis: number;
   deliveryStatus?: SupportMessageDeliveryStatus;
   syncState?: 'LOCAL' | 'SYNCED';
+  senderLabel?: string;
+  category?: string;
+  actorName?: string;
+  voucherHash?: string;
 }
 
 export type AuthSessionState =
@@ -1294,5 +1298,161 @@ export interface AdminLocalCustomerAppUsageRecord {
   last7Days: CustomerAppUsagePeriodSummary;
 }
 
+// ====================== MULTI-USE VOUCHER PROTECTION & REJECTED VOUCHER ANALYSIS ======================
 
+export type VoucherExpirationReason =
+  | 'QUOTA_EXHAUSTED'
+  | 'TIME_EXPIRED'
+  | 'VALIDITY_EXPIRED'
+  | 'UNKNOWN_REJECTED';
 
+export interface VoucherDailyUsageHistoryRow {
+  dateYmd: string;
+  bytesUsed: number;
+  downloadBytes: number;
+  uploadBytes: number;
+  secondsUsed: number;
+  sessionsCount: number;
+}
+
+export interface VoucherAccountUsageShare {
+  uid: string;
+  accountName: string;
+  bytesUsed: number;
+  secondsUsed: number;
+  percentOfTotal: number;
+  hasMeasuredUsage: boolean;
+  isCurrentUser: boolean;
+  lastUsedAtMillis: number;
+}
+
+export interface RejectedVoucherAnalysisReport {
+  id: string;
+  voucherCode: string;
+  maskedCode: string;
+  voucherHash: string;
+  previouslyUsedByCurrentUser: boolean;
+  expirationReason: VoucherExpirationReason;
+  expirationReasonTitleAr: string;
+  expirationReasonDetailAr: string;
+  mikrotikRawError: string;
+  totalBytesUsed: number;
+  remainBytes: number;
+  sessionTimeLeft: string;
+  firstUsedAtMillis: number;
+  lastUsedAtMillis: number;
+  sessionsCount: number;
+  dailyUsageHistory: VoucherDailyUsageHistoryRow[];
+  accountShares: VoucherAccountUsageShare[];
+  otherAccountsUsed: boolean;
+  totalCombinedBytesAcrossAccounts: number;
+  analyzedAtMillis: number;
+  archivedToMultiUseAtMillis: number | null;
+  source: 'REJECTED_LOGIN' | 'MULTI_USE_ALERT';
+}
+
+export type VoucherGuardSessionStatus =
+  | 'ACTIVE'
+  | 'LOGGED_OUT'
+  | 'KICKED_BY_OWNER'
+  | 'BLOCKED';
+
+export interface VoucherGuardRecord {
+  voucherHash: string;
+  maskedCode: string;
+  ownerUid: string;
+  ownerName: string;
+  firstClaimedAtMillis: number;
+  updatedAtMillis: number;
+  activeSessionId: string;
+  activeActorUid: string;
+  activeActorName: string;
+}
+
+export interface VoucherGuardSessionRecord {
+  sessionId: string;
+  voucherHash: string;
+  actorUid: string;
+  actorName: string;
+  deviceId: string;
+  status: VoucherGuardSessionStatus;
+  startedAtMillis: number;
+  lastSeenAtMillis: number;
+  endedAtMillis: number | null;
+  kickedByUid: string | null;
+  kickedByName: string | null;
+}
+
+export interface VoucherGuardBlockRecord {
+  id: string;
+  voucherHash: string;
+  maskedCode: string;
+  blockedActorUid: string;
+  blockedActorName: string;
+  blockedDeviceId: string;
+  blockedByUid: string;
+  blockedByName: string;
+  isActive: boolean;
+  createdAtMillis: number;
+  unblockedAtMillis: number | null;
+}
+
+export interface VoucherGuardAccountUsageRecord {
+  uid: string;
+  voucherHash: string;
+  accountName: string;
+  bytesUsed: number;
+  secondsUsed: number;
+  remainBytes: number;
+  sessionsCount: number;
+  lastUsedAtMillis: number;
+  updatedAtMillis: number;
+}
+
+export type MultiUseIncidentAction =
+  | 'PENDING'
+  | 'DISMISSED'
+  | 'KICKED'
+  | 'BLOCKED'
+  | 'UNBLOCKED';
+
+export interface MultiUseIncidentRecord {
+  id: string;
+  voucherHash: string;
+  voucherCode: string;
+  maskedCode: string;
+  ownerUid: string;
+  ownerName: string;
+  otherActorUid: string;
+  otherActorName: string;
+  otherDeviceId: string;
+  sessionId: string;
+  actionTaken: MultiUseIncidentAction;
+  statusLabelAr: string;
+  detectedAtMillis: number;
+  resolvedAtMillis: number | null;
+  isRead: boolean;
+  ownerBytesUsed: number;
+  otherBytesUsed: number;
+  ownerPercent: number;
+  otherPercent: number;
+}
+
+export type SupportInboxNoticeKind =
+  | 'MULTI_USE_KICKED'
+  | 'MULTI_USE_BLOCKED'
+  | 'MULTI_USE_BLOCK_DENIED';
+
+export interface SupportInboxNotificationRecord {
+  id: string;
+  recipientUid: string;
+  kind: SupportInboxNoticeKind;
+  titleAr: string;
+  bodyAr: string;
+  voucherHash: string;
+  maskedCode: string;
+  ownerUid: string;
+  ownerName: string;
+  createdAtMillis: number;
+  isRead: boolean;
+}

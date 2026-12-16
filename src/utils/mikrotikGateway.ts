@@ -36,6 +36,9 @@ export interface MikrotikStatusSnapshot {
   sessionTimeLeft?: string;
   uptime?: string;
   validity?: string;
+  hasUnlimitedData?: boolean;
+  hasUnlimitedTime?: boolean;
+  hasTelemetryMetrics?: boolean;
 }
 
 export interface GatewayAuthResult {
@@ -121,6 +124,20 @@ function cleanRouterValue(val: unknown): string | undefined {
   const trimmed = val.trim();
   if (!trimmed || ROUTER_PLACEHOLDER_RE.test(trimmed)) return undefined;
   return trimmed;
+}
+
+function isExplicitUnlimitedValue(val: unknown): boolean {
+  const cleaned = cleanRouterValue(val)?.toLowerCase();
+  if (!cleaned) return false;
+  return (
+    cleaned === 'unlimited' ||
+    cleaned === 'unmetered' ||
+    cleaned === 'open' ||
+    cleaned === '∞' ||
+    cleaned === 'غير محدود' ||
+    cleaned === 'غير محدودة' ||
+    cleaned === 'مفتوح'
+  );
 }
 
 function parseLoggedInFlag(val: unknown): boolean | undefined {
@@ -213,47 +230,181 @@ export function parseMikrotikByteValue(val: unknown): number | undefined {
 function buildStatusSnapshotFromJson(
   data: Record<string, unknown>
 ): MikrotikStatusSnapshot | null {
-  const explicitLoggedIn = parseLoggedInFlag(data.loggedIn ?? data.logged_in);
+  const explicitLoggedIn = parseLoggedInFlag(
+    data.loggedIn ?? data.logged_in ?? data['logged-in']
+  );
   if (explicitLoggedIn === false) return null;
+
+  const rawRemain =
+    data.remain_bytes_total ??
+    data.remainBytesTotal ??
+    data.remain_bytes_total_nice ??
+    data.remainBytesTotalNice ??
+    data.remain_bytes ??
+    data.remainBytes ??
+    data.remain_bytes_nice ??
+    data.remainBytesNice ??
+    data['remain-bytes-total'] ??
+    data['remain-bytes-total-nice'] ??
+    data['remain-bytes'] ??
+    data['remain-bytes-nice'] ??
+    data.bytes_remain ??
+    data.bytesRemain ??
+    data.traffic_left ??
+    data.trafficLeft ??
+    data.remaining_bytes ??
+    data.remainingBytes;
+  const hasUnlimitedData = isExplicitUnlimitedValue(rawRemain);
+  const remainBytesTotal = hasUnlimitedData
+    ? undefined
+    : parseMikrotikByteValue(rawRemain);
+
+  const rawTimeLeft =
+    data.session_time_left ??
+    data.sessionTimeLeft ??
+    data['session-time-left'] ??
+    data.time_left ??
+    data.timeLeft ??
+    data['time-left'] ??
+    data.remaining_time ??
+    data.remainingTime ??
+    data.uptime_left ??
+    data.uptimeLeft;
+  const hasUnlimitedTime = isExplicitUnlimitedValue(rawTimeLeft);
+  const sessionTimeLeft = hasUnlimitedTime
+    ? undefined
+    : cleanRouterValue(rawTimeLeft);
+
+  const bytesIn = parseMikrotikByteValue(
+    data.bytes_in ??
+      data.bytesIn ??
+      data.bytes_in_nice ??
+      data.bytesInNice ??
+      data['bytes-in'] ??
+      data['bytes-in-nice']
+  );
+  const bytesOut = parseMikrotikByteValue(
+    data.bytes_out ??
+      data.bytesOut ??
+      data.bytes_out_nice ??
+      data.bytesOutNice ??
+      data['bytes-out'] ??
+      data['bytes-out-nice']
+  );
+  const uptime = cleanRouterValue(
+    data.uptime ?? data.session_uptime ?? data.sessionUptime
+  );
+  const validity = cleanRouterValue(
+    data.validity ??
+      data.card_validity ??
+      data.cardValidity ??
+      data.valid_until ??
+      data.validUntil ??
+      data.expires_at ??
+      data.expiresAt ??
+      data.expire_date ??
+      data.expireDate
+  );
+  const hasTelemetryMetrics = Boolean(
+    bytesIn !== undefined ||
+      bytesOut !== undefined ||
+      remainBytesTotal !== undefined ||
+      hasUnlimitedData ||
+      sessionTimeLeft ||
+      hasUnlimitedTime ||
+      uptime ||
+      validity
+  );
 
   const snapshot: MikrotikStatusSnapshot = {
     loggedIn: explicitLoggedIn,
-    username: cleanRouterValue(data.username ?? data.user),
-    ip: cleanRouterValue(data.ip),
-    bytesIn: parseMikrotikByteValue(
-      data.bytes_in ?? data.bytesIn ?? data.bytes_in_nice ?? data.bytesInNice
+    username: cleanRouterValue(
+      data.username ??
+        data.userName ??
+        data.user_name ??
+        data.user ??
+        data.card ??
+        data.voucher ??
+        data['user-name']
     ),
-    bytesOut: parseMikrotikByteValue(
-      data.bytes_out ?? data.bytesOut ?? data.bytes_out_nice ?? data.bytesOutNice
-    ),
-    remainBytesTotal: parseMikrotikByteValue(
-      data.remain_bytes_total ??
-        data.remainBytesTotal ??
-        data.remain_bytes_total_nice ??
-        data.remainBytesTotalNice
-    ),
-    sessionTimeLeft: cleanRouterValue(data.session_time_left ?? data.sessionTimeLeft),
-    uptime: cleanRouterValue(data.uptime),
-    validity: cleanRouterValue(
-      data.validity ??
-        data.card_validity ??
-        data.valid_until ??
-        data.expires_at ??
-        data.expire_date
-    ),
+    ip: cleanRouterValue(data.ip ?? data['client-ip']),
+    bytesIn,
+    bytesOut,
+    remainBytesTotal,
+    sessionTimeLeft,
+    uptime,
+    validity,
+    hasUnlimitedData,
+    hasUnlimitedTime,
+    hasTelemetryMetrics,
   };
 
   const hasAnyTelemetry = Boolean(
     explicitLoggedIn === true ||
       snapshot.username ||
       snapshot.ip ||
-      snapshot.bytesIn !== undefined ||
-      snapshot.bytesOut !== undefined ||
-      snapshot.remainBytesTotal !== undefined ||
-      snapshot.sessionTimeLeft ||
-      snapshot.uptime
+      hasTelemetryMetrics
   );
   return hasAnyTelemetry ? snapshot : null;
+}
+
+function mergeMikrotikStatusSnapshots(
+  primary: MikrotikStatusSnapshot | null | undefined,
+  secondary: MikrotikStatusSnapshot | null | undefined
+): MikrotikStatusSnapshot | null {
+  if (!primary) return secondary ?? null;
+  if (!secondary) return primary;
+  const remainBytesTotal = primary.hasUnlimitedData
+    ? undefined
+    : primary.remainBytesTotal ?? secondary.remainBytesTotal;
+  const hasUnlimitedData =
+    remainBytesTotal === undefined &&
+    Boolean(primary.hasUnlimitedData || secondary.hasUnlimitedData);
+  const sessionTimeLeft = primary.hasUnlimitedTime
+    ? undefined
+    : primary.sessionTimeLeft || secondary.sessionTimeLeft;
+  const hasUnlimitedTime =
+    !sessionTimeLeft &&
+    Boolean(primary.hasUnlimitedTime || secondary.hasUnlimitedTime);
+  const bytesIn = primary.bytesIn ?? secondary.bytesIn;
+  const bytesOut = primary.bytesOut ?? secondary.bytesOut;
+  const uptime = primary.uptime || secondary.uptime;
+  const validity = primary.validity || secondary.validity;
+  const hasTelemetryMetrics = Boolean(
+    bytesIn !== undefined ||
+      bytesOut !== undefined ||
+      remainBytesTotal !== undefined ||
+      hasUnlimitedData ||
+      sessionTimeLeft ||
+      hasUnlimitedTime ||
+      uptime ||
+      validity
+  );
+  return {
+    loggedIn: primary.loggedIn ?? secondary.loggedIn,
+    username: primary.username || secondary.username,
+    ip: primary.ip || secondary.ip,
+    bytesIn,
+    bytesOut,
+    remainBytesTotal,
+    sessionTimeLeft,
+    uptime,
+    validity,
+    hasUnlimitedData,
+    hasUnlimitedTime,
+    hasTelemetryMetrics,
+  };
+}
+
+function isSnapshotTelemetryComplete(
+  snapshot: MikrotikStatusSnapshot | null | undefined
+): boolean {
+  if (!snapshot) return false;
+  const hasQuotaInfo =
+    snapshot.remainBytesTotal !== undefined || Boolean(snapshot.hasUnlimitedData);
+  const hasTimeInfo =
+    Boolean(snapshot.sessionTimeLeft) || Boolean(snapshot.hasUnlimitedTime);
+  return Boolean(snapshot.username && (hasQuotaInfo || hasTimeInfo));
 }
 
 const LOGOUT_INDICATOR_RE =
@@ -274,9 +425,28 @@ export function parseMikrotikHtmlStatusSnapshot(
   const hasLogoutIndicator = LOGOUT_INDICATOR_RE.test(body);
   if (!hasLogoutIndicator) return null;
 
+  const tableRowPairs: Array<{ label: string; value: string }> = [];
+  const trRegex =
+    /<tr[^>]*>\s*<(?:td|th)[^>]*>([\s\S]*?)<\/(?:td|th)>\s*<(?:td|th)[^>]*>([\s\S]*?)<\/(?:td|th)>/gi;
+  let trMatch: RegExpExecArray | null;
+  while ((trMatch = trRegex.exec(body)) !== null) {
+    const labelText = trMatch[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const valText = trMatch[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (labelText && valText) {
+      tableRowPairs.push({ label: labelText, value: valText });
+    }
+  }
+
   const extractCellAfterLabel = (labelPattern: string): string | undefined => {
+    const labelRe = new RegExp(`(?:${labelPattern})`, 'i');
+    for (const pair of tableRowPairs) {
+      if (labelRe.test(pair.label)) {
+        const cleaned = cleanRouterValue(pair.value);
+        if (cleaned) return cleaned;
+      }
+    }
     const regex = new RegExp(
-      `<(?:td|th|div|span|dt)[^>]*>(?:(?!</(?:td|th|div|span|dt)>)[\\s\\S]){0,100}?(?:${labelPattern})(?:(?!</(?:td|th|div|span|dt)>)[\\s\\S]){0,60}?</(?:td|th|div|span|dt)>\\s*<(?:td|div|span|dd)[^>]*>([\\s\\S]*?)</(?:td|div|span|dd)>`,
+      `<(?:td|th|div|span|dt|li|label)[^>]*>(?:(?!</(?:td|th|div|span|dt|li|label)>)[\\s\\S]){0,120}?(?:${labelPattern})(?:(?!</(?:td|th|div|span|dt|li|label)>)[\\s\\S]){0,80}?</(?:td|th|div|span|dt|li|label)>\\s*<(?:td|div|span|dd|strong|b)[^>]*>([\\s\\S]*?)</(?:td|div|span|dd|strong|b)>`,
       'i'
     );
     const match = body.match(regex);
@@ -297,11 +467,17 @@ export function parseMikrotikHtmlStatusSnapshot(
   };
 
   const extractJsVar = (varPattern: string): string | undefined => {
-    const regex = new RegExp(
-      `(?:var|let|const)\\s+(?:${varPattern})\\s*=\\s*["']([^"']+)["']`,
+    const quotedRegex = new RegExp(
+      `(?:(?:var|let|const)\\s+)?(?:${varPattern})\\s*(?:=|:)\\s*["']([^"']+)["']`,
       'i'
     );
-    return cleanRouterValue(body.match(regex)?.[1]);
+    const quoted = cleanRouterValue(body.match(quotedRegex)?.[1]);
+    if (quoted) return quoted;
+    const numericRegex = new RegExp(
+      `(?:(?:var|let|const)\\s+)?\\b(?:${varPattern})\\b\\s*(?:=|:)\\s*(\\d+(?:\\.\\d+)?)\\b`,
+      'i'
+    );
+    return cleanRouterValue(body.match(numericRegex)?.[1]);
   };
 
   if (parseLoggedInFlag(extractJsVar('logged_in|loggedIn')) === false) {
@@ -326,7 +502,7 @@ export function parseMikrotikHtmlStatusSnapshot(
   };
 
   const username =
-    extractByIdOrAttr('username|user|card-code|voucher') ||
+    extractByIdOrAttr('username|user|card[-_]code|voucher') ||
     extractJsVar('username|user') ||
     extractCellAfterLabel('username|user|اسم المستخدم|رقم الكرت') ||
     extractWelcomeUsername();
@@ -334,7 +510,7 @@ export function parseMikrotikHtmlStatusSnapshot(
   const ipRaw =
     extractByIdOrAttr('ip|ip-address') ||
     extractJsVar('ip|clientIp') ||
-    extractCellAfterLabel('ip\\s*address|عنوان\\s*ip|ip');
+    extractCellAfterLabel('ip\\s*address|عنوان\\s*ip|\\bip\\b');
   const ip = ipRaw && /\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(ipRaw)
     ? ipRaw.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/)?.[0]
     : undefined;
@@ -368,11 +544,16 @@ export function parseMikrotikHtmlStatusSnapshot(
     );
   }
 
-  const remainBytesTotal = parseMikrotikByteValue(
+  const rawRemainCell =
     extractByIdOrAttr('remain[-_]bytes[-_]total|remain[-_]bytes|remaining[-_]bytes') ||
-      extractJsVar('remain_bytes_total|remainBytesTotal') ||
-      extractCellAfterLabel('remain(?:ing)?\\s*bytes|traffic\\s*left|الرصيد\\s*المتبقي|المتبقي')
-  );
+    extractJsVar('remain_bytes_total|remainBytesTotal|remain_bytes|remainBytes') ||
+    extractCellAfterLabel(
+      'bytes\\s*left|remain(?:ing)?\\s*bytes|traffic\\s*left|data\\s*left|remaining\\s*quota|الرصيد\\s*المتبقي|الرصيد\\s*المتاح|رصيد\\s*الكرت|البيانات\\s*المتبقية|المتبقي'
+    );
+  const hasUnlimitedData = isExplicitUnlimitedValue(rawRemainCell);
+  const remainBytesTotal = hasUnlimitedData
+    ? undefined
+    : parseMikrotikByteValue(rawRemainCell);
 
   const uptimeCell =
     extractByIdOrAttr('uptime|connected[-_]time') ||
@@ -380,24 +561,45 @@ export function parseMikrotikHtmlStatusSnapshot(
     extractCellAfterLabel('connected\\s*\\/\\s*left|uptime|connected|مدة\\s*الاتصال');
 
   let uptime = uptimeCell;
-  let sessionTimeLeft =
+  const rawTimeLeftCell =
     extractByIdOrAttr('session[-_]time[-_]left|time[-_]left') ||
-    extractJsVar('session_time_left|sessionTimeLeft') ||
-    extractCellAfterLabel('session\\s*time\\s*left|time\\s*left|الوقت\\s*المتبقي');
+    extractJsVar('session_time_left|sessionTimeLeft|time_left|timeLeft') ||
+    extractCellAfterLabel(
+      'session\\s*time\\s*left|time\\s*left|remaining\\s*time|الوقت\\s*المتبقي|الوقت\\s*المتاح|مدة\\s*الكرت'
+    );
+  let hasUnlimitedTime = isExplicitUnlimitedValue(rawTimeLeftCell);
+  let sessionTimeLeft = hasUnlimitedTime ? undefined : rawTimeLeftCell;
 
   // Standard RouterOS row: "connected / left:" -> "12m30s / 1d23h47m"
   if (uptimeCell && uptimeCell.includes('/')) {
     const [upPart, leftPart] = uptimeCell.split('/').map((s) => s.trim());
     uptime = cleanRouterValue(upPart);
-    if (!sessionTimeLeft) {
-      sessionTimeLeft = cleanRouterValue(leftPart);
+    if (!sessionTimeLeft && !hasUnlimitedTime) {
+      if (isExplicitUnlimitedValue(leftPart)) {
+        hasUnlimitedTime = true;
+      } else {
+        sessionTimeLeft = cleanRouterValue(leftPart);
+      }
     }
   }
 
   const validity =
     extractByIdOrAttr('validity|card[-_]validity|valid[-_]until|expires[-_]at') ||
     extractJsVar('validity|card_validity|valid_until') ||
-    extractCellAfterLabel('validity|valid\\s*until|expire(?:s|d)?\\s*(?:at|date)?|صلاحية\\s*الكرت|تاريخ\\s*الانتهاء');
+    extractCellAfterLabel(
+      'validity|valid\\s*until|expire(?:s|d)?\\s*(?:at|date)?|صلاحية\\s*الكرت|صلاحية\\s*البطاقة|تاريخ\\s*الانتهاء|انتهاء\\s*الصلاحية|الصلاحية'
+    );
+
+  const hasTelemetryMetrics = Boolean(
+    bytesIn !== undefined ||
+      bytesOut !== undefined ||
+      remainBytesTotal !== undefined ||
+      hasUnlimitedData ||
+      sessionTimeLeft ||
+      hasUnlimitedTime ||
+      uptime ||
+      validity
+  );
 
   const snapshot: MikrotikStatusSnapshot = {
     loggedIn: true,
@@ -409,14 +611,13 @@ export function parseMikrotikHtmlStatusSnapshot(
     sessionTimeLeft,
     uptime,
     validity,
+    hasUnlimitedData,
+    hasUnlimitedTime,
+    hasTelemetryMetrics,
   };
 
   const hasLiveNumbers = Boolean(
-    snapshot.bytesIn !== undefined ||
-      snapshot.bytesOut !== undefined ||
-      snapshot.remainBytesTotal !== undefined ||
-      snapshot.uptime ||
-      snapshot.sessionTimeLeft ||
+    hasTelemetryMetrics ||
       (snapshot.username && snapshot.ip) ||
       hasLogoutIndicator
   );
@@ -710,28 +911,44 @@ export async function authenticateWithMikrotikGateway(params: {
 
       let statusEval = evaluateMikrotikStatusBody(statusBody, statusCode);
       let winningStatusPath: MikrotikStatusEndpointPath = '/status';
+      let mergedSnapshot = statusEval.snapshot;
 
-      if (statusEval.isRedirectStub && !statusEval.routerError) {
+      const needsSecondaryProbe =
+        (statusEval.isRedirectStub && !statusEval.routerError) ||
+        (statusEval.verifiedLoggedIn &&
+          !statusEval.routerError &&
+          !isSnapshotTelemetryComplete(mergedSnapshot));
+
+      if (needsSecondaryProbe) {
         const varRes = await nativeMikrotikStatus(`${directStatusUrl}?var=callBack`, 3500);
         if (varRes?.wifiConnected && varRes.statusCode >= 200 && varRes.statusCode < 400) {
-          statusBody = varRes.body;
-          statusCode = varRes.statusCode;
-          statusEval = evaluateMikrotikStatusBody(statusBody, statusCode);
-          if (statusEval.verifiedLoggedIn) {
-            winningStatusPath = '/status?var=callBack';
+          const varEval = evaluateMikrotikStatusBody(varRes.body, varRes.statusCode);
+          if (varEval.routerError && !statusEval.verifiedLoggedIn) {
+            statusEval = varEval;
+          } else if (varEval.verifiedLoggedIn || varEval.snapshot) {
+            mergedSnapshot = mergeMikrotikStatusSnapshots(varEval.snapshot, mergedSnapshot);
+            if (!statusEval.verifiedLoggedIn) {
+              statusEval = { ...varEval, snapshot: mergedSnapshot };
+            }
+            if (varEval.snapshot?.hasTelemetryMetrics) {
+              winningStatusPath = '/status?var=callBack';
+            }
           }
         }
         if (
-          !statusEval.verifiedLoggedIn &&
           !statusEval.routerError &&
-          !statusEval.hasLoginForm
+          !statusEval.hasLoginForm &&
+          (!statusEval.verifiedLoggedIn || !isSnapshotTelemetryComplete(mergedSnapshot))
         ) {
           const apiRes = await nativeMikrotikStatus(urls.statusApiUrl, 3500);
           if (apiRes?.wifiConnected && apiRes.statusCode >= 200 && apiRes.statusCode < 400) {
             const apiEval = evaluateMikrotikStatusBody(apiRes.body, apiRes.statusCode);
-            if (apiEval.verifiedLoggedIn || apiEval.routerError) {
+            if (apiEval.routerError && !statusEval.verifiedLoggedIn) {
               statusEval = apiEval;
-              if (apiEval.verifiedLoggedIn) {
+            } else if (apiEval.verifiedLoggedIn || apiEval.snapshot) {
+              mergedSnapshot = mergeMikrotikStatusSnapshots(mergedSnapshot, apiEval.snapshot);
+              if (!statusEval.verifiedLoggedIn && apiEval.verifiedLoggedIn) {
+                statusEval = { ...apiEval, snapshot: mergedSnapshot };
                 winningStatusPath = '/api_status.html';
               }
             }
@@ -753,13 +970,13 @@ export async function authenticateWithMikrotikGateway(params: {
         statusEval.verifiedLoggedIn &&
         (nativeRes.loggedIn === undefined || nativeRes.loggedIn === true)
       ) {
-        if (statusEval.snapshot) {
+        if (mergedSnapshot?.hasTelemetryMetrics) {
           workingStatusEndpointByBaseUrl.set(urls.baseUrl, winningStatusPath);
         }
         return {
           ok: true,
           liveRouterConnected: true,
-          statusSnapshot: statusEval.snapshot ?? undefined,
+          statusSnapshot: mergedSnapshot ?? undefined,
         };
       }
 
@@ -853,37 +1070,65 @@ export async function authenticateWithMikrotikGateway(params: {
     });
     const statusBody = await statusRes.text();
     let statusEval = evaluateMikrotikStatusBody(statusBody, statusRes.status);
+    let mergedSnapshot = statusEval.snapshot;
 
-    if (statusEval.isRedirectStub && !statusEval.routerError) {
-      const varStatusRes = await fetch(`${directStatusUrl}?var=callBack`, {
-        method: 'GET',
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      if (varStatusRes.ok) {
-        statusEval = evaluateMikrotikStatusBody(
-          await varStatusRes.text(),
-          varStatusRes.status
-        );
-      }
-      if (
-        !statusEval.verifiedLoggedIn &&
+    const needsSecondaryWebProbe =
+      (statusEval.isRedirectStub && !statusEval.routerError) ||
+      (statusEval.verifiedLoggedIn &&
         !statusEval.routerError &&
-        !statusEval.hasLoginForm
-      ) {
-        const apiStatusRes = await fetch(urls.statusApiUrl, {
+        !isSnapshotTelemetryComplete(mergedSnapshot));
+
+    if (needsSecondaryWebProbe) {
+      try {
+        const varStatusRes = await fetch(`${directStatusUrl}?var=callBack`, {
           method: 'GET',
           cache: 'no-store',
           signal: controller.signal,
         });
-        if (apiStatusRes.ok) {
-          const apiEval = evaluateMikrotikStatusBody(
-            await apiStatusRes.text(),
-            apiStatusRes.status
+        if (varStatusRes.ok) {
+          const varEval = evaluateMikrotikStatusBody(
+            await varStatusRes.text(),
+            varStatusRes.status
           );
-          if (apiEval.verifiedLoggedIn || apiEval.routerError) {
-            statusEval = apiEval;
+          if (varEval.routerError && !statusEval.verifiedLoggedIn) {
+            statusEval = varEval;
+          } else if (varEval.verifiedLoggedIn || varEval.snapshot) {
+            mergedSnapshot = mergeMikrotikStatusSnapshots(varEval.snapshot, mergedSnapshot);
+            if (!statusEval.verifiedLoggedIn) {
+              statusEval = { ...varEval, snapshot: mergedSnapshot };
+            }
           }
+        }
+      } catch {
+        // Ignore secondary telemetry probe error if primary already verified
+      }
+      if (
+        !statusEval.routerError &&
+        !statusEval.hasLoginForm &&
+        (!statusEval.verifiedLoggedIn || !isSnapshotTelemetryComplete(mergedSnapshot))
+      ) {
+        try {
+          const apiStatusRes = await fetch(urls.statusApiUrl, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: controller.signal,
+          });
+          if (apiStatusRes.ok) {
+            const apiEval = evaluateMikrotikStatusBody(
+              await apiStatusRes.text(),
+              apiStatusRes.status
+            );
+            if (apiEval.routerError && !statusEval.verifiedLoggedIn) {
+              statusEval = apiEval;
+            } else if (apiEval.verifiedLoggedIn || apiEval.snapshot) {
+              mergedSnapshot = mergeMikrotikStatusSnapshots(mergedSnapshot, apiEval.snapshot);
+              if (!statusEval.verifiedLoggedIn && apiEval.verifiedLoggedIn) {
+                statusEval = { ...apiEval, snapshot: mergedSnapshot };
+              }
+            }
+          }
+        } catch {
+          // Ignore secondary telemetry probe error if primary already verified
         }
       }
     }
@@ -901,7 +1146,7 @@ export async function authenticateWithMikrotikGateway(params: {
       return {
         ok: true,
         liveRouterConnected: true,
-        statusSnapshot: statusEval.snapshot ?? undefined,
+        statusSnapshot: mergedSnapshot ?? undefined,
       };
     }
 
@@ -1081,6 +1326,7 @@ export async function probeMikrotikGatewayStatusDetailed(
 
   if (hasNativeMikrotikBridge()) {
     let bridgeResponded = false;
+    let bestSnapshot: MikrotikStatusSnapshot | null = null;
     for (const path of candidates) {
       const targetUrl = appendCacheBuster(`${urls.baseUrl}${path}`, nonce);
       const nativeRes = await nativeMikrotikStatus(targetUrl, 3200);
@@ -1100,14 +1346,17 @@ export async function probeMikrotikGatewayStatusDetailed(
       if (nativeRes.ok && nativeRes.body) {
         const inspected = inspectPolledStatusBody(nativeRes.body);
         if (inspected.snapshot) {
-          workingStatusEndpointByBaseUrl.set(urls.baseUrl, path);
-          return {
-            snapshot: inspected.snapshot,
-            explicitlyLoggedOut: false,
-            expirationErrorHint: null,
-            wifiConnected: true,
-            bridgeResponded: true,
-          };
+          bestSnapshot = mergeMikrotikStatusSnapshots(bestSnapshot, inspected.snapshot);
+          if (inspected.snapshot.hasTelemetryMetrics || isSnapshotTelemetryComplete(bestSnapshot)) {
+            workingStatusEndpointByBaseUrl.set(urls.baseUrl, path);
+            return {
+              snapshot: bestSnapshot,
+              explicitlyLoggedOut: false,
+              expirationErrorHint: null,
+              wifiConnected: true,
+              bridgeResponded: true,
+            };
+          }
         }
         if (inspected.explicitlyLoggedOut) {
           sawExplicitLogout = true;
@@ -1116,6 +1365,15 @@ export async function probeMikrotikGatewayStatusDetailed(
           }
         }
       }
+    }
+    if (bestSnapshot) {
+      return {
+        snapshot: bestSnapshot,
+        explicitlyLoggedOut: false,
+        expirationErrorHint: null,
+        wifiConnected: true,
+        bridgeResponded: true,
+      };
     }
     if (bridgeResponded) {
       return {
@@ -1138,6 +1396,7 @@ export async function probeMikrotikGatewayStatusDetailed(
     };
   }
 
+  let bestWebSnapshot: MikrotikStatusSnapshot | null = null;
   for (const path of candidates) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 2200);
@@ -1152,14 +1411,17 @@ export async function probeMikrotikGatewayStatusDetailed(
       const raw = await res.text();
       const inspected = inspectPolledStatusBody(raw);
       if (inspected.snapshot) {
-        workingStatusEndpointByBaseUrl.set(urls.baseUrl, path);
-        return {
-          snapshot: inspected.snapshot,
-          explicitlyLoggedOut: false,
-          expirationErrorHint: null,
-          wifiConnected: true,
-          bridgeResponded: true,
-        };
+        bestWebSnapshot = mergeMikrotikStatusSnapshots(bestWebSnapshot, inspected.snapshot);
+        if (inspected.snapshot.hasTelemetryMetrics || isSnapshotTelemetryComplete(bestWebSnapshot)) {
+          workingStatusEndpointByBaseUrl.set(urls.baseUrl, path);
+          return {
+            snapshot: bestWebSnapshot,
+            explicitlyLoggedOut: false,
+            expirationErrorHint: null,
+            wifiConnected: true,
+            bridgeResponded: true,
+          };
+        }
       }
       if (inspected.explicitlyLoggedOut) {
         sawExplicitLogout = true;
@@ -1172,6 +1434,16 @@ export async function probeMikrotikGatewayStatusDetailed(
     } finally {
       window.clearTimeout(timer);
     }
+  }
+
+  if (bestWebSnapshot) {
+    return {
+      snapshot: bestWebSnapshot,
+      explicitlyLoggedOut: false,
+      expirationErrorHint: null,
+      wifiConnected: true,
+      bridgeResponded: true,
+    };
   }
 
   return {

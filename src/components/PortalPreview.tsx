@@ -176,6 +176,7 @@ import { useCustomerAppUsageSync } from '../hooks/useCustomerAppUsageSync';
 import { useAdsAndRewardsDomain } from '../state/useAdsAndRewardsDomain';
 import { useHotspotSessionDomain } from '../state/useHotspotSessionDomain';
 import { useWeeklyRewardsDomain } from '../state/useWeeklyRewardsDomain';
+import { useMultiUseProtection } from '../hooks/useMultiUseProtection';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NeonParticleField } from './portal/NeonParticleField';
 import { VoucherCommandDeck } from './portal/VoucherCommandDeck';
@@ -202,6 +203,8 @@ import { BottomNavBar } from './portal/BottomNavBar';
 import { FloatingSupportButton } from './portal/FloatingSupportButton';
 import { HudToastStack } from './portal/HudToastStack';
 import { DisableNotificationsGuideModal } from './portal/DisableNotificationsGuideModal';
+import { RejectedVoucherNoticeModal } from './portal/RejectedVoucherNoticeModal';
+import { MultiUseAlertModal } from './portal/MultiUseAlertModal';
 import {
   isDisableNotificationsGuideDeepLink,
   isNotificationsSnoozed,
@@ -759,6 +762,10 @@ export function PortalPreview({
     handleLoginSubmit,
     handleQuickLoginSubmit,
     handleVoucherLogout,
+    handleForceVoucherLogoutByOwner,
+    activeSessionId,
+    rejectedVoucherNotice,
+    setRejectedVoucherNotice,
     handleRemoveSavedCard,
     handleToggleSessionDataSaver,
     handleQrVoucherDetected,
@@ -777,6 +784,7 @@ export function PortalPreview({
     setUsedVouchers,
     voucherSessions,
     setVoucherSessions,
+    customerVoucherUsages,
     setCustomerVoucherUsages,
     adminCustomers,
     setAdminCustomers,
@@ -784,6 +792,32 @@ export function PortalPreview({
     setActiveCardVoucherHash,
     setActiveRoute,
     hydrateFromLocalStore,
+    onBriefNotice: showBriefNotice,
+  });
+
+  const {
+    ownedGuards,
+    activeConnectedSessions,
+    incidents: multiUseIncidents,
+    blocks: multiUseBlocks,
+    archivedRejectedNotices,
+    supportInboxNotices,
+    activeMultiUseAlert,
+    isActionBusy: isMultiUseBusy,
+    handleOwnerAlertAction,
+    handleActionOnLoggedIncident,
+    handleToggleBlock,
+    archiveRejectedReportToPhone,
+    removeArchivedRejectedNotice,
+    markNoticeAsRead,
+  } = useMultiUseProtection({
+    actorUid: localActorUid,
+    actorName: userProfile?.fullName || 'مشترك نيترو',
+    isVerifiedSession,
+    activeVoucherCode: session.username || '',
+    activeSessionId,
+    isVoucherLoggedIn: session.loggedIn,
+    onForceVoucherLogoutByOwner: handleForceVoucherLogoutByOwner,
     onBriefNotice: showBriefNotice,
   });
 
@@ -2270,6 +2304,8 @@ export function PortalPreview({
                 isCloudSynced={authState === 'verified'}
                 isSending={isChatSending}
                 onSendMessage={handleSendSupportMessage}
+                supportInboxNotices={supportInboxNotices}
+                onMarkSupportNoticeRead={markNoticeAsRead}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2280,7 +2316,21 @@ export function PortalPreview({
             <Suspense
               fallback={<SectionLoadingFallback label="جاري تحميل الخدمات..." />}
             >
-              <SubscriberMoreView config={config} cloudApps={cloudApps} />
+              <SubscriberMoreView
+                config={config}
+                cloudApps={cloudApps}
+                multiUseProps={{
+                  ownedGuards,
+                  activeConnectedSessions,
+                  incidents: multiUseIncidents,
+                  blocks: multiUseBlocks,
+                  archivedRejectedNotices,
+                  isBusy: isMultiUseBusy,
+                  onIncidentAction: handleActionOnLoggedIncident,
+                  onToggleBlock: handleToggleBlock,
+                  onDeleteArchivedNotice: removeArchivedRejectedNotice,
+                }}
+              />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -2744,7 +2794,7 @@ export function PortalPreview({
               : countUnreadAdminSupportMessages(
                   subscriberChatMessages,
                   supportChatLastReadMillis
-                )
+                ) + supportInboxNotices.filter((n) => !n.isRead).length
           }
           onToggleChat={() => {
             setActiveRoute((prev) => (prev === 'chat' ? 'home' : 'chat'));
@@ -2858,6 +2908,20 @@ export function PortalPreview({
           />
         </Suspense>
       )}
+
+      <RejectedVoucherNoticeModal
+        report={rejectedVoucherNotice}
+        onDismiss={(report) => {
+          setRejectedVoucherNotice(null);
+          void archiveRejectedReportToPhone(report);
+        }}
+      />
+
+      <MultiUseAlertModal
+        incident={activeMultiUseAlert}
+        isBusy={isMultiUseBusy}
+        onAction={handleOwnerAlertAction}
+      />
     </div>
   );
 }

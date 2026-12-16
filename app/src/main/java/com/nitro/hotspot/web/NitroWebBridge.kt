@@ -10,6 +10,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.nitro.hotspot.BuildConfig
 import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
 import com.nitro.hotspot.alerts.NitroLiveConnectionService
+import com.nitro.hotspot.alerts.NitroLiveNotificationMath
 import com.nitro.hotspot.alerts.NitroLiveNotificationPrefs
 import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.alerts.UsageAlertWorker
@@ -107,7 +108,7 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun onLoginSuccess(username: String, speedValue: String) {
-        val cleanCode = username.trim()
+        val cleanCode = NitroLiveNotificationMath.sanitizeVoucherCode(username)
         val cleanSpeed = speedValue.trim()
         container.mikrotikUsageRepository.resetExplicitLogoutFlag()
         NitroLiveConnectionService.onHotspotLoginSuccess(appContext, cleanCode)
@@ -194,6 +195,50 @@ class NitroWebBridge(
     fun requestWifiLocationPermission(): Boolean {
         onRequestWifiLocationPermission()
         return true
+    }
+
+    @JavascriptInterface
+    fun getNetworkGuardStateJson(): String {
+        return runCatching {
+            container.networkGuardManager.buildStateJson()
+        }.getOrElse {
+            JSONObject().apply {
+                put("supported", true)
+                put("status", "WIFI_DISCONNECTED")
+                put("authorized", false)
+                put("wifiConnected", false)
+                put("wifiEnabled", false)
+                put("checkedAtMillis", System.currentTimeMillis())
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun recheckNetworkGuard(): String {
+        return runCatching {
+            container.networkGuardManager.recheckNow(asyncGatewayProbe = true)
+                .toJsonObject()
+                .toString()
+        }.getOrElse {
+            getNetworkGuardStateJson()
+        }
+    }
+
+    @JavascriptInterface
+    fun isNetworkGuardAuthorized(): Boolean {
+        return runCatching {
+            container.networkGuardManager.isAuthorizedNow()
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
+    fun openWifiSettings(): Boolean {
+        return AndroidSystemBridge.openWifiSettings(appContext)
+    }
+
+    @JavascriptInterface
+    fun openLocationSettings(): Boolean {
+        return AndroidSystemBridge.openLocationSourceSettings(appContext)
     }
 
     @JavascriptInterface
@@ -656,17 +701,27 @@ class NitroWebBridge(
         return runCatching {
             val obj = JSONObject(json)
             val loggedIn = obj.optBoolean("loggedIn", false)
-            val username = obj.optString("username", "")
-            val bytesIn = obj.optLong("bytesIn", 0L)
-            val bytesOut = obj.optLong("bytesOut", 0L)
-            val remainBytes = obj.optLong("remainBytes", 0L)
+            val username = NitroLiveNotificationMath.sanitizeVoucherCode(obj.optString("username", ""))
+            val bytesIn = obj.optLong("bytesIn", 0L).coerceAtLeast(0L)
+            val bytesOut = obj.optLong("bytesOut", 0L).coerceAtLeast(0L)
+            val remainProvided = obj.has("remainBytes") && !obj.isNull("remainBytes")
+            val remainBytes: Long? = if (remainProvided) obj.optLong("remainBytes", 0L).coerceAtLeast(0L) else null
             val uptimeRaw = obj.optString("uptime", "")
-            val timeLeftRaw = obj.optString("timeLeft", "")
+            val timeLeftRaw = obj.optString("timeLeft", "").trim()
             val validityRaw = obj.optString("validity", "").trim()
             val expiresAtMillis = obj.optLong("expiresAtMillis", 0L).takeIf { it > 0L }
-            val hasDataQuota = obj.optBoolean("hasDataQuota", remainBytes > 0L)
+            val hasDataQuota = obj.optBoolean("hasDataQuota", (remainBytes ?: 0L) > 0L)
             val timeLeftSec = UsageAnalyticsMath.parseFlexibleDuration(timeLeftRaw)
-            val hasTimeLimit = timeLeftRaw.isNotBlank() || timeLeftSec > 0L
+            val hasTimeLimit = if (obj.has("hasTimeLimit")) {
+                obj.optBoolean("hasTimeLimit", timeLeftRaw.isNotBlank() || timeLeftSec > 0L)
+            } else {
+                timeLeftRaw.isNotBlank() || timeLeftSec > 0L
+            }
+            val telemetryKnown = if (obj.has("telemetryKnown")) {
+                obj.optBoolean("telemetryKnown", false)
+            } else {
+                remainProvided || hasDataQuota || hasTimeLimit || timeLeftRaw.isNotBlank()
+            }
 
             container.mikrotikUsageRepository.updateLiveStatusFromWeb(
                 loggedIn = loggedIn,
@@ -676,7 +731,10 @@ class NitroWebBridge(
                 remainBytes = remainBytes,
                 uptimeRaw = uptimeRaw,
                 timeLeftRaw = timeLeftRaw,
-                validityRaw = validityRaw
+                validityRaw = validityRaw,
+                hasDataQuota = hasDataQuota,
+                hasTimeLimit = hasTimeLimit,
+                telemetryKnown = telemetryKnown
             )
             NitroLiveConnectionService.onHotspotTelemetrySynced(
                 context = appContext,
@@ -684,8 +742,9 @@ class NitroWebBridge(
                 username = username,
                 remainBytes = remainBytes,
                 hasDataQuota = hasDataQuota,
-                timeLeftSeconds = timeLeftSec,
+                timeLeftSeconds = if (hasTimeLimit) timeLeftSec else null,
                 hasTimeLimit = hasTimeLimit,
+                telemetryKnown = telemetryKnown,
                 validityRaw = validityRaw.ifBlank { null },
                 expiresAtMillis = expiresAtMillis
             )

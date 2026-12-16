@@ -67,6 +67,9 @@ export interface SimulatedSession {
   sessionTimeLeft: string;
   uptime: string;
   validity?: string;
+  hasDataQuota?: boolean;
+  remainBytesKnown?: boolean;
+  timeLeftKnown?: boolean;
 }
 
 export type HotspotScreen =

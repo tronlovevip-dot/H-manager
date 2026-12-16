@@ -32,6 +32,55 @@ class UsageAnalyticsMathTest {
         assertEquals(1073741824L, status.remainBytes)
         assertEquals(4510L, status.uptimeSeconds)
         assertEquals(187200L, status.timeLeftSeconds)
+        assertTrue(status.remainBytesProvided)
+        assertTrue(status.timeLeftProvided)
+    }
+
+    @Test
+    fun `parseMikrotikStatusPayload supports camelCase nice bytes unlimited values and nested html tables`() {
+        val camelRaw = """
+            {"loggedIn": true, "userName": "99887766", "remain_bytes_nice": "2.0 GiB", "timeLeft": "3h0m0s", "validity": "7 أيام"}
+        """.trimIndent()
+        val camel = UsageAnalyticsMath.parseMikrotikStatusPayload(camelRaw)
+        assertNotNull(camel)
+        camel!!
+        assertEquals("99887766", camel.username)
+        assertEquals(2L * 1024L * 1024L * 1024L, camel.remainBytes)
+        assertEquals(10800L, camel.timeLeftSeconds)
+        assertEquals("7 أيام", camel.validityRaw)
+        assertTrue(camel.remainBytesProvided)
+        assertTrue(camel.hasDataQuota)
+
+        val unlimRaw = """
+            {"logged_in": "yes", "username": "VIP100", "remain_bytes_total": "unlimited", "time_left": "غير محدود"}
+        """.trimIndent()
+        val unlim = UsageAnalyticsMath.parseMikrotikStatusPayload(unlimRaw)
+        assertNotNull(unlim)
+        unlim!!
+        assertTrue(unlim.remainBytesProvided)
+        assertFalse(unlim.hasDataQuota)
+        assertTrue(unlim.hasUnlimitedDataExplicit)
+        assertTrue(unlim.hasUnlimitedTimeExplicit)
+
+        val htmlRaw = """
+            <html><body>
+              <table>
+                <tr><td><span><b>رقم الكرت:</b></span></td><td>11223344</td></tr>
+                <tr><td><span>الرصيد المتبقي</span></td><td>512 MiB</td></tr>
+                <tr><td><span>الوقت المتبقي</span></td><td>1h30m</td></tr>
+              </table>
+              <a href="/logout">out</a>
+            </body></html>
+        """.trimIndent()
+        val htmlParsed = UsageAnalyticsMath.parseMikrotikStatusPayload(htmlRaw)
+        assertNotNull(htmlParsed)
+        htmlParsed!!
+        assertTrue(htmlParsed.loggedIn)
+        assertEquals("11223344", htmlParsed.username)
+        assertEquals(512L * 1024L * 1024L, htmlParsed.remainBytes)
+        assertEquals(5400L, htmlParsed.timeLeftSeconds)
+        assertTrue(htmlParsed.remainBytesProvided)
+        assertTrue(htmlParsed.timeLeftProvided)
     }
 
     @Test

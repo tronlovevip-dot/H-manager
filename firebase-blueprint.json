@@ -2247,6 +2247,187 @@
         "requested_at_millis",
         "requested_at"
       ]
+    },
+    "VoucherGuard": {
+      "title": "VoucherGuard",
+      "description": "Tracks canonical SHA-256 voucher ownership and active multi-use session state without storing plaintext codes.",
+      "type": "object",
+      "properties": {
+        "voucher_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "masked_code": {
+          "type": "string"
+        },
+        "owner_uid": {
+          "type": "string"
+        },
+        "owner_name": {
+          "type": "string"
+        },
+        "first_claimed_at_millis": {
+          "type": "integer"
+        },
+        "updated_at_millis": {
+          "type": "integer"
+        },
+        "active_session_id": {
+          "type": "string"
+        },
+        "active_actor_uid": {
+          "type": "string"
+        },
+        "active_actor_name": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "voucher_hash",
+        "masked_code",
+        "owner_uid",
+        "owner_name",
+        "first_claimed_at_millis",
+        "updated_at_millis",
+        "active_session_id",
+        "active_actor_uid",
+        "active_actor_name",
+        "updated_at"
+      ]
+    },
+    "VoucherGuardSession": {
+      "title": "VoucherGuardSession",
+      "description": "Tracks an individual user/device session connected with a guarded voucher.",
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" },
+        "voucher_hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "actor_uid": { "type": "string" },
+        "actor_name": { "type": "string" },
+        "device_id": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "LOGGED_OUT", "KICKED_BY_OWNER", "BLOCKED"]
+        },
+        "started_at_millis": { "type": "integer" },
+        "last_seen_at_millis": { "type": "integer" },
+        "ended_at_millis": { "type": "integer" },
+        "kicked_by_uid": { "type": "string" },
+        "kicked_by_name": { "type": "string" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "session_id",
+        "voucher_hash",
+        "actor_uid",
+        "actor_name",
+        "device_id",
+        "status",
+        "started_at_millis",
+        "last_seen_at_millis",
+        "updated_at"
+      ]
+    },
+    "VoucherGuardBlock": {
+      "title": "VoucherGuardBlock",
+      "description": "Owner-enforced block preventing a specific user or device from reusing a guarded voucher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "voucher_hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "masked_code": { "type": "string" },
+        "blocked_actor_uid": { "type": "string" },
+        "blocked_actor_name": { "type": "string" },
+        "blocked_device_id": { "type": "string" },
+        "blocked_by_uid": { "type": "string" },
+        "blocked_by_name": { "type": "string" },
+        "is_active": { "type": "boolean" },
+        "created_at_millis": { "type": "integer" },
+        "unblocked_at_millis": { "type": "integer" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "voucher_hash",
+        "masked_code",
+        "blocked_actor_uid",
+        "blocked_actor_name",
+        "blocked_device_id",
+        "blocked_by_uid",
+        "blocked_by_name",
+        "is_active",
+        "created_at_millis",
+        "updated_at"
+      ]
+    },
+    "VoucherGuardAccountUsage": {
+      "title": "VoucherGuardAccountUsage",
+      "description": "Per-account usage ledger on a voucher code for accurate cross-account percentage breakdown.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "voucher_hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "account_name": { "type": "string" },
+        "bytes_used": { "type": "integer" },
+        "seconds_used": { "type": "integer" },
+        "remain_bytes": { "type": "integer" },
+        "sessions_count": { "type": "integer" },
+        "last_used_at_millis": { "type": "integer" },
+        "updated_at_millis": { "type": "integer" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "voucher_hash",
+        "account_name",
+        "bytes_used",
+        "seconds_used",
+        "remain_bytes",
+        "sessions_count",
+        "last_used_at_millis",
+        "updated_at_millis",
+        "updated_at"
+      ]
+    },
+    "SupportInboxNotice": {
+      "title": "SupportInboxNotice",
+      "description": "Official NITRO SUPPORT notice delivered to a subscriber on multi-use kick, block, or blocked login attempt.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "recipient_uid": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["MULTI_USE_KICKED", "MULTI_USE_BLOCKED", "MULTI_USE_BLOCK_DENIED"]
+        },
+        "title_ar": { "type": "string" },
+        "body_ar": { "type": "string" },
+        "voucher_hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "masked_code": { "type": "string" },
+        "owner_uid": { "type": "string" },
+        "owner_name": { "type": "string" },
+        "created_at_millis": { "type": "integer" },
+        "is_read": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "recipient_uid",
+        "kind",
+        "title_ar",
+        "body_ar",
+        "voucher_hash",
+        "masked_code",
+        "owner_uid",
+        "owner_name",
+        "created_at_millis",
+        "is_read",
+        "created_at"
+      ]
     }
   },
   "firestore": {
@@ -2483,6 +2664,36 @@
         "$ref": "#/entities/PushNotificationBroadcast"
       },
       "description": "Admin-queued broadcast push notifications dispatched by Firebase Cloud Functions via high-priority FCM."
+    },
+    "/voucher_guards/{voucherHash}": {
+      "schema": {
+        "$ref": "#/entities/VoucherGuard"
+      },
+      "description": "Canonical non-PII voucher ownership and active multi-use tracking keyed by SHA-256 hex16 voucherHash."
+    },
+    "/voucher_guards/{voucherHash}/sessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/VoucherGuardSession"
+      },
+      "description": "Active and historical user/device sessions associated with a guarded voucher."
+    },
+    "/voucher_guards/{voucherHash}/blocks/{blockId}": {
+      "schema": {
+        "$ref": "#/entities/VoucherGuardBlock"
+      },
+      "description": "Persistent block list restricting specific accounts/devices from reusing a guarded voucher."
+    },
+    "/voucher_guards/{voucherHash}/usages/{actorUid}": {
+      "schema": {
+        "$ref": "#/entities/VoucherGuardAccountUsage"
+      },
+      "description": "Per-account usage counters on a voucher card for cross-account consumption breakdown."
+    },
+    "/users/{userId}/support_inbox/{noticeId}": {
+      "schema": {
+        "$ref": "#/entities/SupportInboxNotice"
+      },
+      "description": "NITRO SUPPORT notification inbox for multi-use session kicks, blocks, and denied re-entry attempts."
     },
     "/test/connection": {
       "schema": {

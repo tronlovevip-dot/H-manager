@@ -42,69 +42,187 @@ object UsageAnalyticsMath {
         return sdf.format(cal.time)
     }
 
+    private fun extractStatusJsonObject(rawBody: String): JSONObject? {
+        val tagRegex = Regex(
+            "<(?:script|div|span|pre)[^>]*id=[\"']?nitro-status-json[\"']?[^>]*>([\\s\\S]*?)</(?:script|div|span|pre)>",
+            RegexOption.IGNORE_CASE
+        )
+        val tagMatch = tagRegex.find(rawBody)
+        if (tagMatch != null) {
+            val inner = tagMatch.groupValues[1].trim()
+            val start = inner.indexOf('{')
+            val end = inner.lastIndexOf('}')
+            if (start in 0 until end) {
+                runCatching { return JSONObject(inner.substring(start, end + 1)) }
+            }
+        }
+        val trimmed = rawBody.trim()
+        val start = trimmed.indexOf('{')
+        val end = trimmed.lastIndexOf('}')
+        if (start in 0 until end) {
+            runCatching { return JSONObject(trimmed.substring(start, end + 1)) }
+        }
+        return null
+    }
+
+    private fun cleanJsonString(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        if (Regex("^\\$\\([^)]+\\)$").matches(trimmed)) return null
+        return trimmed
+    }
+
+    private fun firstCleanJsonString(obj: JSONObject, vararg keys: String): String {
+        for (key in keys) {
+            if (!obj.has(key) || obj.isNull(key)) continue
+            val candidate = cleanJsonString(obj.optString(key, ""))
+            if (!candidate.isNullOrBlank()) return candidate
+        }
+        return ""
+    }
+
     /**
-     * Parses `http://10.0.0.1/api_status.html` payload (JSON or HTML wrapping JSON).
+     * Parses `http://10.0.0.1/status?var=callBack` / `/api_status.html` JSON payloads
+     * (including HTML wrapping `#nitro-status-json`).
      */
     fun parseMikrotikApiStatusJson(rawBody: String): MikrotikApiStatus? {
         val trimmed = rawBody.trim()
         if (trimmed.isEmpty()) return null
 
-        val jsonCandidate = if (trimmed.startsWith("{")) {
-            trimmed
-        } else {
-            val start = trimmed.indexOf('{')
-            val end = trimmed.lastIndexOf('}')
-            if (start in 0 until end) trimmed.substring(start, end + 1) else return null
+        val obj = extractStatusJsonObject(trimmed) ?: return null
+
+        val rawLoggedIn = when {
+            obj.has("logged_in") -> obj.opt("logged_in")
+            obj.has("loggedIn") -> obj.opt("loggedIn")
+            obj.has("logged-in") -> obj.opt("logged-in")
+            else -> null
         }
 
-        return try {
-            val obj = JSONObject(jsonCandidate)
-            val loggedIn = when (val raw = obj.opt("logged_in")) {
-                is Boolean -> raw
-                is Number -> raw.toInt() == 1
-                is String -> raw.equals("true", ignoreCase = true) ||
-                    raw.equals("yes", ignoreCase = true) ||
-                    raw == "1"
-                else -> obj.optString("username", "").isNotBlank()
+        val rawUsername = firstCleanJsonString(
+            obj,
+            "username",
+            "user",
+            "user_name",
+            "userName",
+            "user-name"
+        )
+        val username = if (rawUsername in setOf("متصل", "غير متوفر", "ACTIVE", "connected")) "" else rawUsername
+
+        val loggedIn = when (rawLoggedIn) {
+            is Boolean -> rawLoggedIn
+            is Number -> rawLoggedIn.toInt() == 1
+            is String -> {
+                val lower = cleanJsonString(rawLoggedIn)?.lowercase().orEmpty()
+                when (lower) {
+                    "true", "yes", "1", "on", "active" -> true
+                    "false", "no", "0", "off" -> false
+                    else -> username.isNotBlank()
+                }
             }
-
-            val username = obj.optString("username", "").trim()
-            val mac = obj.optString("mac", "").trim()
-            val bytesIn = obj.optLong("bytes_in", 0L).coerceAtLeast(0L)
-            val bytesOut = obj.optLong("bytes_out", 0L).coerceAtLeast(0L)
-            val remainBytes = when {
-                obj.has("remain_bytes") -> obj.optLong("remain_bytes", 0L)
-                obj.has("remain_bytes_total") -> obj.optLong("remain_bytes_total", 0L)
-                else -> 0L
-            }.coerceAtLeast(0L)
-
-            val uptimeRaw = obj.optString("uptime", "").trim()
-            val timeLeftRaw = (obj.optString("time_left", "").ifBlank {
-                obj.optString("session_time_left", "")
-            }).trim()
-
-            val uptimeSeconds = parseFlexibleDuration(uptimeRaw)
-            val timeLeftSeconds = parseFlexibleDuration(timeLeftRaw)
-            val validityRaw = listOf("validity", "card_validity", "valid_until", "expires_at", "expire_date")
-                .firstNotNullOfOrNull { key -> obj.optString(key, "").trim().takeIf { it.isNotEmpty() } }
-                .orEmpty()
-
-            MikrotikApiStatus(
-                loggedIn = loggedIn,
-                username = username,
-                mac = mac,
-                bytesIn = bytesIn,
-                bytesOut = bytesOut,
-                remainBytes = remainBytes,
-                uptimeRaw = uptimeRaw,
-                uptimeSeconds = uptimeSeconds,
-                timeLeftRaw = timeLeftRaw,
-                timeLeftSeconds = timeLeftSeconds,
-                validityRaw = validityRaw
-            )
-        } catch (_: Exception) {
-            null
+            else -> username.isNotBlank()
         }
+
+        val mac = firstCleanJsonString(obj, "mac", "mac_address", "macAddress", "mac-address")
+
+        val bytesIn = listOf("bytes_in", "bytesIn", "bytes-in", "bytes_in_nice", "bytesInNice")
+            .firstNotNullOfOrNull { key ->
+                if (obj.has(key) && !obj.isNull(key)) HotspotLogic.parseMikrotikByteValue(obj.opt(key)) else null
+            } ?: 0L
+        val bytesOut = listOf("bytes_out", "bytesOut", "bytes-out", "bytes_out_nice", "bytesOutNice")
+            .firstNotNullOfOrNull { key ->
+                if (obj.has(key) && !obj.isNull(key)) HotspotLogic.parseMikrotikByteValue(obj.opt(key)) else null
+            } ?: 0L
+
+        val remainKeys = listOf(
+            "remain_bytes_total",
+            "remainBytesTotal",
+            "remain-bytes-total",
+            "remain_bytes",
+            "remainBytes",
+            "remain-bytes",
+            "bytes_remain",
+            "remaining_bytes",
+            "traffic_left",
+            "remain_bytes_total_nice",
+            "remainBytesTotalNice",
+            "remain_bytes_nice",
+            "remainBytesNice"
+        )
+        var parsedRemain: Long? = null
+        var hasUnlimitedDataExplicit = false
+        for (key in remainKeys) {
+            if (!obj.has(key) || obj.isNull(key)) continue
+            val rawVal = obj.opt(key)
+            val parsedVal = HotspotLogic.parseMikrotikByteValue(rawVal)
+            if (parsedVal != null) {
+                parsedRemain = parsedVal
+                break
+            }
+            if (rawVal is String && HotspotLogic.isExplicitUnlimitedValue(rawVal)) {
+                hasUnlimitedDataExplicit = true
+            }
+        }
+        val remainBytesProvided = parsedRemain != null || hasUnlimitedDataExplicit
+        val remainBytes = (parsedRemain ?: 0L).coerceAtLeast(0L)
+
+        val uptimeRaw = firstCleanJsonString(obj, "uptime", "session_uptime", "sessionUptime")
+        val rawTimeLeftCandidate = firstCleanJsonString(
+            obj,
+            "time_left",
+            "timeLeft",
+            "time-left",
+            "session_time_left",
+            "sessionTimeLeft",
+            "session-time-left",
+            "remaining_time",
+            "uptime_left",
+            "session_time_left_nice"
+        )
+        val hasUnlimitedTimeExplicit = HotspotLogic.isExplicitUnlimitedValue(rawTimeLeftCandidate)
+        val timeLeftRaw = if (hasUnlimitedTimeExplicit) "" else rawTimeLeftCandidate
+        val timeLeftProvided = timeLeftRaw.isNotBlank() || hasUnlimitedTimeExplicit
+
+        val uptimeSeconds = parseFlexibleDuration(uptimeRaw)
+        val timeLeftSeconds = parseFlexibleDuration(timeLeftRaw)
+        val rawValidity = firstCleanJsonString(
+            obj,
+            "validity",
+            "card_validity",
+            "cardValidity",
+            "valid_until",
+            "validUntil",
+            "expires_at",
+            "expiresAt",
+            "expire_date",
+            "expireDate"
+        )
+        val validityRaw = if (rawValidity in setOf("غير محددة", "غير متوفر", "--")) "" else rawValidity
+
+        return MikrotikApiStatus(
+            loggedIn = loggedIn,
+            username = username,
+            mac = mac,
+            bytesIn = bytesIn.coerceAtLeast(0L),
+            bytesOut = bytesOut.coerceAtLeast(0L),
+            remainBytes = remainBytes,
+            uptimeRaw = uptimeRaw,
+            uptimeSeconds = uptimeSeconds,
+            timeLeftRaw = timeLeftRaw,
+            timeLeftSeconds = timeLeftSeconds,
+            validityRaw = validityRaw,
+            remainBytesProvided = remainBytesProvided,
+            hasDataQuota = parsedRemain != null && parsedRemain > 0L,
+            hasUnlimitedDataExplicit = hasUnlimitedDataExplicit,
+            timeLeftProvided = timeLeftProvided,
+            hasTimeLimit = timeLeftRaw.isNotBlank() || timeLeftSeconds > 0L,
+            hasUnlimitedTimeExplicit = hasUnlimitedTimeExplicit,
+            hasTelemetryPayload = remainBytesProvided || timeLeftProvided ||
+                bytesIn > 0L || bytesOut > 0L || uptimeRaw.isNotBlank() || validityRaw.isNotBlank()
+        )
+    }
+
+    fun parseMikrotikStatusPayload(rawBody: String): MikrotikApiStatus? {
+        return parseMikrotikApiStatusJson(rawBody) ?: HotspotLogic.parseMikrotikHtmlStatusSnapshot(rawBody)
     }
 
     fun parseFlexibleDuration(raw: String): Long {

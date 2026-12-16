@@ -41,6 +41,12 @@ import {
   type LiveNotificationRuntimeSnapshot,
   type SmartLiveNotificationSettings,
 } from './liveNotificationLogic';
+import {
+  evaluateNetworkGuardSnapshot,
+  type NetworkGuardMatchedKeyword,
+  type NetworkGuardSnapshot,
+  type NetworkGuardStatus,
+} from './networkGuardLogic';
 
 export type HapticStyle = 'light' | 'medium' | 'heavy' | 'success' | 'error';
 
@@ -56,6 +62,11 @@ export interface NativeAndroidBridge {
   getNativeAppInfoJson?: () => string;
   getConnectedWifiInfoJson?: () => string;
   requestWifiLocationPermission?: () => boolean;
+  getNetworkGuardStateJson?: () => string;
+  recheckNetworkGuard?: () => string;
+  isNetworkGuardAuthorized?: () => boolean;
+  openWifiSettings?: () => boolean;
+  openLocationSettings?: () => boolean;
   closeCaptivePortal?: () => void;
   getCaptivePortalStateJson?: () => string;
   recheckCaptivePortal?: () => boolean;
@@ -480,6 +491,181 @@ export const AndroidBridge = {
     }
   },
 
+  parseNetworkGuardSnapshotJson(
+    rawJson: string | null | undefined
+  ): NetworkGuardSnapshot {
+    const validStatuses = new Set<NetworkGuardStatus>([
+      'VERIFYING',
+      'AUTHORIZED',
+      'UNAUTHORIZED_NETWORK',
+      'WIFI_DISCONNECTED',
+      'LOCATION_PERMISSION_REQUIRED',
+      'LOCATION_SERVICES_DISABLED',
+      'SSID_HIDDEN_OR_UNAVAILABLE',
+      'UNSUPPORTED_BROWSER',
+    ]);
+
+    const fallbackBrowser = evaluateNetworkGuardSnapshot({
+      supported: false,
+      wifiConnected: false,
+      locationPermissionGranted: false,
+      locationServicesEnabled: false,
+    });
+
+    if (!rawJson || !rawJson.trim()) {
+      return typeof window !== 'undefined' &&
+        window.AndroidBridge?.getNetworkGuardStateJson
+        ? evaluateNetworkGuardSnapshot({
+            supported: true,
+            wifiConnected: false,
+            locationPermissionGranted: false,
+            locationServicesEnabled: false,
+          })
+        : fallbackBrowser;
+    }
+
+    try {
+      const parsed = JSON.parse(rawJson) as Partial<NetworkGuardSnapshot>;
+      const supported = Boolean(parsed.supported ?? true);
+      if (!supported) {
+        return {
+          ...fallbackBrowser,
+          checkedAtMillis:
+            typeof parsed.checkedAtMillis === 'number' &&
+            Number.isFinite(parsed.checkedAtMillis)
+              ? parsed.checkedAtMillis
+              : Date.now(),
+        };
+      }
+
+      const rawStatus = parsed.status;
+      const status: NetworkGuardStatus =
+        typeof rawStatus === 'string' &&
+        validStatuses.has(rawStatus as NetworkGuardStatus)
+          ? (rawStatus as NetworkGuardStatus)
+          : 'WIFI_DISCONNECTED';
+
+      const matchedKeyword: NetworkGuardMatchedKeyword =
+        parsed.matchedKeyword === 'nitro' || parsed.matchedKeyword === 'نيترو'
+          ? parsed.matchedKeyword
+          : null;
+
+      return {
+        supported: true,
+        status,
+        authorized: status === 'AUTHORIZED' && Boolean(parsed.authorized),
+        wifiConnected: Boolean(parsed.wifiConnected),
+        wifiEnabled: Boolean(parsed.wifiEnabled ?? parsed.wifiConnected),
+        ssid:
+          typeof parsed.ssid === 'string' && parsed.ssid.trim()
+            ? parsed.ssid
+            : null,
+        normalizedSsid:
+          typeof parsed.normalizedSsid === 'string' ? parsed.normalizedSsid : '',
+        matchedKeyword,
+        hiddenSsid: Boolean(parsed.hiddenSsid),
+        locationPermissionGranted: Boolean(parsed.locationPermissionGranted),
+        approximateLocationOnly: Boolean(parsed.approximateLocationOnly),
+        locationServicesEnabled: Boolean(parsed.locationServicesEnabled),
+        gatewayIp:
+          typeof parsed.gatewayIp === 'string' && parsed.gatewayIp.trim()
+            ? parsed.gatewayIp.trim()
+            : null,
+        gatewayIsNitroSubnet: Boolean(parsed.gatewayIsNitroSubnet),
+        mikrotikGatewayConfirmed: Boolean(parsed.mikrotikGatewayConfirmed),
+        sdkInt:
+          typeof parsed.sdkInt === 'number' && Number.isFinite(parsed.sdkInt)
+            ? parsed.sdkInt
+            : 0,
+        checkedAtMillis:
+          typeof parsed.checkedAtMillis === 'number' &&
+          Number.isFinite(parsed.checkedAtMillis)
+            ? parsed.checkedAtMillis
+            : Date.now(),
+      };
+    } catch {
+      return evaluateNetworkGuardSnapshot({
+        supported: true,
+        wifiConnected: false,
+        locationPermissionGranted: false,
+        locationServicesEnabled: false,
+      });
+    }
+  },
+
+  getNetworkGuardState(): NetworkGuardSnapshot {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.getNetworkGuardStateJson
+    ) {
+      return evaluateNetworkGuardSnapshot({
+        supported: false,
+        wifiConnected: false,
+        locationPermissionGranted: false,
+        locationServicesEnabled: false,
+      });
+    }
+    try {
+      const raw = window.AndroidBridge.getNetworkGuardStateJson();
+      return this.parseNetworkGuardSnapshotJson(raw);
+    } catch {
+      return evaluateNetworkGuardSnapshot({
+        supported: true,
+        wifiConnected: false,
+        locationPermissionGranted: false,
+        locationServicesEnabled: false,
+      });
+    }
+  },
+
+  recheckNetworkGuard(): NetworkGuardSnapshot {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.recheckNetworkGuard
+    ) {
+      return this.getNetworkGuardState();
+    }
+    try {
+      const raw = window.AndroidBridge.recheckNetworkGuard();
+      return this.parseNetworkGuardSnapshotJson(raw);
+    } catch {
+      return evaluateNetworkGuardSnapshot({
+        supported: true,
+        wifiConnected: false,
+        locationPermissionGranted: false,
+        locationServicesEnabled: false,
+      });
+    }
+  },
+
+  openWifiSettings(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.openWifiSettings
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.openWifiSettings());
+    } catch {
+      return false;
+    }
+  },
+
+  openLocationSettings(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.openLocationSettings
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.openLocationSettings());
+    } catch {
+      return false;
+    }
+  },
+
   getAppIntelligenceSnapshot(
     period: AppUsagePeriod,
     customRange?: CustomDateRange | null
@@ -882,11 +1068,14 @@ export const AndroidBridge = {
     username: string;
     bytesIn: number;
     bytesOut: number;
-    remainBytes: number;
+    remainBytes: number | null;
     uptime: string;
     timeLeft: string;
     validity?: string;
     hasDataQuota?: boolean;
+    hasTimeLimit?: boolean;
+    telemetryKnown?: boolean;
+    expiresAtMillis?: number;
   }): boolean {
     if (
       typeof window === 'undefined' ||
@@ -929,6 +1118,7 @@ export const AndroidBridge = {
       hasDataQuota: false,
       timeLeftSeconds: null,
       hasTimeLimit: false,
+      telemetryKnown: false,
       validityLabelAr: null,
       lastPingAtMillis: null,
       lastUpdatedAtMillis: Date.now(),
@@ -980,6 +1170,26 @@ export const AndroidBridge = {
           ? parsed.connectionHealth
           : 'DISCONNECTED';
 
+      const parsedRemainBytes =
+        typeof parsed.remainBytes === 'number' &&
+        Number.isFinite(parsed.remainBytes)
+          ? Math.max(0, parsed.remainBytes)
+          : null;
+      const parsedHasDataQuota = Boolean(parsed.hasDataQuota);
+      const parsedTimeLeftSec =
+        typeof parsed.timeLeftSeconds === 'number' &&
+        Number.isFinite(parsed.timeLeftSeconds)
+          ? Math.max(0, parsed.timeLeftSeconds)
+          : null;
+      const parsedHasTimeLimit = Boolean(parsed.hasTimeLimit);
+      const parsedTelemetryKnown =
+        typeof parsed.telemetryKnown === 'boolean'
+          ? parsed.telemetryKnown
+          : parsedRemainBytes !== null ||
+            parsedHasDataQuota ||
+            parsedTimeLeftSec !== null ||
+            parsedHasTimeLimit;
+
       return {
         supported,
         permissionGranted: permGranted,
@@ -1002,18 +1212,11 @@ export const AndroidBridge = {
         wifiConnected,
         hotspotLoggedIn,
         voucherCode: typeof parsed.voucherCode === 'string' ? parsed.voucherCode : '',
-        remainBytes:
-          typeof parsed.remainBytes === 'number' &&
-          Number.isFinite(parsed.remainBytes)
-            ? Math.max(0, parsed.remainBytes)
-            : null,
-        hasDataQuota: Boolean(parsed.hasDataQuota),
-        timeLeftSeconds:
-          typeof parsed.timeLeftSeconds === 'number' &&
-          Number.isFinite(parsed.timeLeftSeconds)
-            ? Math.max(0, parsed.timeLeftSeconds)
-            : null,
-        hasTimeLimit: Boolean(parsed.hasTimeLimit),
+        remainBytes: parsedRemainBytes,
+        hasDataQuota: parsedHasDataQuota,
+        timeLeftSeconds: parsedTimeLeftSec,
+        hasTimeLimit: parsedHasTimeLimit,
+        telemetryKnown: parsedTelemetryKnown,
         validityLabelAr:
           typeof parsed.validityLabelAr === 'string' &&
           parsed.validityLabelAr.trim()

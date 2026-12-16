@@ -526,6 +526,9 @@ export interface MergeLiveTelemetryParams {
     sessionTimeLeft: string;
     uptime: string;
     validity?: string;
+    hasDataQuota?: boolean;
+    remainBytesKnown?: boolean;
+    timeLeftKnown?: boolean;
   };
   snapshot: {
     username?: string;
@@ -536,6 +539,9 @@ export interface MergeLiveTelemetryParams {
     sessionTimeLeft?: string;
     uptime?: string;
     validity?: string;
+    hasUnlimitedData?: boolean;
+    hasUnlimitedTime?: boolean;
+    hasTelemetryMetrics?: boolean;
   };
   todayKey: string;
   activeSessionId: string;
@@ -573,24 +579,68 @@ export function mergeLiveSessionTelemetry(
     removeWhiteSpaces: true,
     toArabicNumbers: true,
   }).trim();
+  const normalizedCurrentVoucher = normalizeCardInput(currentSession.username || '', {
+    removeWhiteSpaces: true,
+    toArabicNumbers: true,
+  }).trim();
+  const sameVoucherSession =
+    !activeVoucher ||
+    !normalizedCurrentVoucher ||
+    normalizedCurrentVoucher === activeVoucher;
+
+  const snapshotHasQuota =
+    typeof snapshot.remainBytesTotal === 'number' ||
+    Boolean(snapshot.hasUnlimitedData);
+  const nextRemainKnown =
+    snapshotHasQuota ||
+    (sameVoucherSession && Boolean(currentSession.remainBytesKnown));
+
+  const snapshotHasTimeInfo =
+    Boolean(snapshot.sessionTimeLeft?.trim()) ||
+    Boolean(snapshot.hasUnlimitedTime);
+  const nextTimeLeftKnown =
+    snapshotHasTimeInfo ||
+    (sameVoucherSession && Boolean(currentSession.timeLeftKnown));
 
   const nextRemain =
     snapshot.remainBytesTotal !== undefined
       ? Math.max(0, Math.floor(snapshot.remainBytesTotal))
-      : Math.max(0, Math.floor(currentSession.remainBytesTotal));
+      : snapshot.hasUnlimitedData
+      ? 0
+      : sameVoucherSession
+      ? Math.max(0, Math.floor(currentSession.remainBytesTotal))
+      : 0;
+
+  const nextSessionTimeLeft = snapshot.hasUnlimitedTime
+    ? ''
+    : snapshot.sessionTimeLeft ??
+      (sameVoucherSession ? currentSession.sessionTimeLeft : '');
+
+  const nextHasDataQuota =
+    snapshot.remainBytesTotal !== undefined
+      ? snapshot.remainBytesTotal > 0 ||
+        (sameVoucherSession && Boolean(currentSession.hasDataQuota))
+      : snapshot.hasUnlimitedData
+      ? false
+      : sameVoucherSession && Boolean(currentSession.hasDataQuota);
 
   let liveRx =
     snapshot.bytesOut !== undefined
       ? Math.max(0, Math.floor(snapshot.bytesOut))
-      : Math.max(0, Math.floor(currentSession.bytesOut));
+      : sameVoucherSession
+      ? Math.max(0, Math.floor(currentSession.bytesOut))
+      : 0;
   const liveTx =
     snapshot.bytesIn !== undefined
       ? Math.max(0, Math.floor(snapshot.bytesIn))
-      : Math.max(0, Math.floor(currentSession.bytesIn));
+      : sameVoucherSession
+      ? Math.max(0, Math.floor(currentSession.bytesIn))
+      : 0;
 
   // If a minimal router only returns decreasing remainBytesTotal without bytes_in/bytes_out,
   // reflect the real quota consumption delta into download bytes so telemetry never freezes.
   if (
+    sameVoucherSession &&
     snapshot.bytesOut === undefined &&
     snapshot.bytesIn === undefined &&
     snapshot.remainBytesTotal !== undefined &&
@@ -610,9 +660,12 @@ export function mergeLiveSessionTelemetry(
     bytesIn: liveTx,
     bytesOut: liveRx,
     remainBytesTotal: nextRemain,
-    sessionTimeLeft: snapshot.sessionTimeLeft ?? currentSession.sessionTimeLeft,
-    uptime: snapshot.uptime ?? currentSession.uptime,
-    validity: snapshot.validity ?? currentSession.validity,
+    sessionTimeLeft: nextSessionTimeLeft,
+    uptime: snapshot.uptime ?? (sameVoucherSession ? currentSession.uptime : '0h0m1s'),
+    validity: snapshot.validity ?? (sameVoucherSession ? currentSession.validity : undefined),
+    hasDataQuota: nextHasDataQuota,
+    remainBytesKnown: nextRemainKnown,
+    timeLeftKnown: nextTimeLeftKnown,
   };
 
   const sameSessionWatermark =

@@ -147,4 +147,39 @@ class NitroLiveNotificationMathTest {
         )
         assertEquals("15 ms  •  512 MB", line)
     }
+
+    @Test
+    fun pendingTelemetryShowsUnavailableInsteadOfUnlimitedAndFiltersPlaceholderVouchers() {
+        assertEquals("", NitroLiveNotificationMath.sanitizeVoucherCode("متصل"))
+        assertEquals("", NitroLiveNotificationMath.sanitizeVoucherCode("\$(username)"))
+        assertEquals("", NitroLiveNotificationMath.maskVoucherForNotification("متصل"))
+        assertEquals("1234••", NitroLiveNotificationMath.maskVoucherForNotification("12345678"))
+
+        assertEquals(
+            "غير متوفر",
+            NitroLiveNotificationMath.formatSessionTimeLeftLabel(
+                timeLeftSeconds = null,
+                hasTimeLimit = false,
+                telemetryKnown = false
+            )
+        )
+        assertEquals(
+            "مفتوح",
+            NitroLiveNotificationMath.formatSessionTimeLeftLabel(
+                timeLeftSeconds = null,
+                hasTimeLimit = false,
+                telemetryKnown = true
+            )
+        )
+        assertEquals(
+            "غير متوفر",
+            NitroLiveNotificationMath.resolveValidityLabel(
+                explicitValidityRaw = "غير محددة",
+                expiresAtMillis = null,
+                timeLeftSeconds = null,
+                hasTimeLimit = false,
+                telemetryKnown = false
+            )
+        )
+    }
 }

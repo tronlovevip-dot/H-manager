@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.CaptivePortal
 import android.net.ConnectivityManager
 import android.net.Network
@@ -22,7 +23,9 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.nitro.hotspot.data.model.HapticStyle
+import com.nitro.hotspot.network.NitroNetworkGuardMatcher
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -423,18 +426,37 @@ object AndroidSystemBridge {
         return false
     }
 
+    fun isApproximateLocationOnly(context: Context): Boolean {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (fineGranted) return false
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return coarseGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    }
+
+    fun isLocationServicesEnabled(context: Context): Boolean {
+        return runCatching {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                ?: return@runCatching false
+            LocationManagerCompat.isLocationEnabled(lm)
+        }.getOrDefault(false)
+    }
+
+    fun isWifiRadioEnabled(context: Context): Boolean {
+        return runCatching {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                ?: return@runCatching false
+            wm.isWifiEnabled
+        }.getOrDefault(false)
+    }
+
     fun sanitizeWifiSsid(rawSsid: String?): String? {
-        if (rawSsid.isNullOrBlank()) return null
-        var cleaned = rawSsid.trim()
-        if (cleaned.length >= 2 && cleaned.startsWith("\"") && cleaned.endsWith("\"")) {
-            cleaned = cleaned.substring(1, cleaned.length - 1).trim()
-        }
-        if (cleaned.isEmpty()) return null
-        val lower = cleaned.lowercase()
-        if (lower == "<unknown ssid>" || lower == "unknown ssid" || lower == "<unknown>" || lower == "0x") {
-            return null
-        }
-        return cleaned.take(128)
+        return NitroNetworkGuardMatcher.decodeRawSsid(rawSsid)
     }
 
     fun sanitizeWifiBssid(rawBssid: String?): String? {
@@ -452,12 +474,16 @@ object AndroidSystemBridge {
 
     fun extractWifiSnapshot(
         context: Context,
-        callbackWifiInfo: WifiInfo? = null
+        callbackWifiInfo: WifiInfo? = null,
+        explicitWifiNetwork: Network? = null
     ): JSONObject {
         val now = System.currentTimeMillis()
         val permGranted = hasWifiLocationPermission(context)
+        val approxOnly = isApproximateLocationOnly(context)
+        val locationEnabled = isLocationServicesEnabled(context)
+        val wifiEnabled = isWifiRadioEnabled(context)
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val wifiNetwork = findTargetWifiNetwork(context)
+        val wifiNetwork = findTargetWifiNetwork(context, explicitWifiNetwork)
         val caps = if (wifiNetwork != null && cm != null) {
             runCatching { cm.getNetworkCapabilities(wifiNetwork) }.getOrNull()
         } else {
@@ -469,17 +495,21 @@ object AndroidSystemBridge {
             return JSONObject().apply {
                 put("supported", true)
                 put("wifiConnected", false)
+                put("wifiEnabled", wifiEnabled)
                 put("ssid", JSONObject.NULL)
                 put("bssid", JSONObject.NULL)
+                put("hiddenSsid", false)
                 put("permissionGranted", permGranted)
+                put("approximateLocationOnly", approxOnly)
+                put("locationServicesEnabled", locationEnabled)
                 put("timestampMillis", now)
             }
         }
 
-        val transportWifiInfo: WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            (caps?.transportInfo as? WifiInfo) ?: callbackWifiInfo
+        val syncTransportWifiInfo: WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            caps?.transportInfo as? WifiInfo
         } else {
-            callbackWifiInfo
+            null
         }
 
         @Suppress("DEPRECATION")
@@ -488,16 +518,33 @@ object AndroidSystemBridge {
             wm?.connectionInfo
         }.getOrNull()
 
-        val resolvedInfo = transportWifiInfo ?: legacyWifiInfo
-        val cleanSsid = sanitizeWifiSsid(resolvedInfo?.ssid) ?: sanitizeWifiSsid(legacyWifiInfo?.ssid)
-        val cleanBssid = sanitizeWifiBssid(resolvedInfo?.bssid) ?: sanitizeWifiBssid(legacyWifiInfo?.bssid)
+        // Android 12-15 critical fix:
+        // Synchronous `cm.getNetworkCapabilities(net)?.transportInfo` returns a non-null REDACTED
+        // WifiInfo (`"<unknown ssid>"`), whereas `callbackWifiInfo` obtained via
+        // `NetworkCallback(FLAG_INCLUDE_LOCATION_INFO)` carries the unredacted SSID.
+        // Always prioritize unredacted `callbackWifiInfo` first!
+        val cleanSsid = sanitizeWifiSsid(callbackWifiInfo?.ssid)
+            ?: sanitizeWifiSsid(syncTransportWifiInfo?.ssid)
+            ?: sanitizeWifiSsid(legacyWifiInfo?.ssid)
+
+        val cleanBssid = sanitizeWifiBssid(callbackWifiInfo?.bssid)
+            ?: sanitizeWifiBssid(syncTransportWifiInfo?.bssid)
+            ?: sanitizeWifiBssid(legacyWifiInfo?.bssid)
+
+        val hiddenSsid = (callbackWifiInfo?.hiddenSSID == true) ||
+            (syncTransportWifiInfo?.hiddenSSID == true) ||
+            (legacyWifiInfo?.hiddenSSID == true)
 
         return JSONObject().apply {
             put("supported", true)
             put("wifiConnected", true)
+            put("wifiEnabled", true)
             put("ssid", cleanSsid ?: JSONObject.NULL)
             put("bssid", cleanBssid ?: JSONObject.NULL)
+            put("hiddenSsid", hiddenSsid)
             put("permissionGranted", permGranted)
+            put("approximateLocationOnly", approxOnly)
+            put("locationServicesEnabled", locationEnabled)
             put("timestampMillis", now)
         }
     }
@@ -614,6 +661,42 @@ object AndroidSystemBridge {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         } catch (_: Exception) {
+        }
+    }
+
+    fun openWifiSettings(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val panelIntent = Intent(Settings.Panel.ACTION_WIFI).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (panelIntent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(panelIntent)
+                    return true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return try {
+            val wifiIntent = Intent(Settings.ACTION_WIFI_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(wifiIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun openLocationSourceSettings(context: Context): Boolean {
+        return try {
+            val locIntent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(locIntent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

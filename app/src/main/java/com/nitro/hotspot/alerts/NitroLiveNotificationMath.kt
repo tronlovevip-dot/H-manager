@@ -42,6 +42,7 @@ data class LiveTelemetrySnapshot(
     val hasDataQuota: Boolean = false,
     val timeLeftSeconds: Long? = null,
     val hasTimeLimit: Boolean = false,
+    val telemetryKnown: Boolean = false,
     val validityRaw: String? = null,
     val expiresAtMillis: Long? = null,
     val pingMs: Int? = null,
@@ -223,7 +224,32 @@ object NitroLiveNotificationMath {
         }
     }
 
-    fun formatSessionTimeLeftLabel(timeLeftSeconds: Long?, hasTimeLimit: Boolean): String {
+    fun sanitizeVoucherCode(raw: String?): String {
+        val clean = raw?.trim().orEmpty()
+        if (clean.isEmpty()) return ""
+        if (ROUTER_PLACEHOLDER_REGEX.matches(clean)) return ""
+        val lower = clean.lowercase()
+        if (clean == "متصل" ||
+            clean == "غير متوفر" ||
+            clean == "غير معروف" ||
+            lower == "active" ||
+            lower == "connected" ||
+            lower == "null" ||
+            lower == "undefined"
+        ) {
+            return ""
+        }
+        return clean
+    }
+
+    fun formatSessionTimeLeftLabel(
+        timeLeftSeconds: Long?,
+        hasTimeLimit: Boolean,
+        telemetryKnown: Boolean = true
+    ): String {
+        if (!telemetryKnown && !hasTimeLimit && timeLeftSeconds == null) {
+            return "غير متوفر"
+        }
         if (!hasTimeLimit) return "مفتوح"
         if (timeLeftSeconds == null) return "غير متوفر"
         val safe = max(0L, timeLeftSeconds)
@@ -259,10 +285,16 @@ object NitroLiveNotificationMath {
         expiresAtMillis: Long?,
         timeLeftSeconds: Long?,
         hasTimeLimit: Boolean,
+        telemetryKnown: Boolean = true,
         nowMillis: Long = System.currentTimeMillis()
     ): String {
         val cleanExplicit = explicitValidityRaw?.trim().orEmpty()
-        if (cleanExplicit.isNotEmpty() && !ROUTER_PLACEHOLDER_REGEX.matches(cleanExplicit)) {
+        if (cleanExplicit.isNotEmpty() &&
+            !ROUTER_PLACEHOLDER_REGEX.matches(cleanExplicit) &&
+            cleanExplicit != "غير محددة" &&
+            cleanExplicit != "غير متوفر" &&
+            cleanExplicit != "--"
+        ) {
             return cleanExplicit
         }
         if (expiresAtMillis != null && expiresAtMillis > 0L) {
@@ -284,6 +316,9 @@ object NitroLiveNotificationMath {
                 return formatArabicDaysCount(timeLeftSeconds / 86_400L)
             }
             return "أقل من يوم"
+        }
+        if (!telemetryKnown) {
+            return "غير متوفر"
         }
         return "غير محددة"
     }
@@ -312,7 +347,13 @@ object NitroLiveNotificationMath {
             parts.add(formatRemainBytesLabel(snapshot.remainBytes, snapshot.hasDataQuota))
         }
         if (settings.showTimeLeft) {
-            parts.add(formatSessionTimeLeftLabel(snapshot.timeLeftSeconds, snapshot.hasTimeLimit))
+            parts.add(
+                formatSessionTimeLeftLabel(
+                    timeLeftSeconds = snapshot.timeLeftSeconds,
+                    hasTimeLimit = snapshot.hasTimeLimit,
+                    telemetryKnown = snapshot.telemetryKnown
+                )
+            )
         }
         if (settings.showValidity && parts.size < 3) {
             parts.add(
@@ -321,6 +362,7 @@ object NitroLiveNotificationMath {
                     expiresAtMillis = snapshot.expiresAtMillis,
                     timeLeftSeconds = snapshot.timeLeftSeconds,
                     hasTimeLimit = snapshot.hasTimeLimit,
+                    telemetryKnown = snapshot.telemetryKnown,
                     nowMillis = nowMillis
                 )
             )
@@ -332,7 +374,7 @@ object NitroLiveNotificationMath {
     }
 
     fun maskVoucherForNotification(raw: String): String {
-        val clean = raw.trim()
+        val clean = sanitizeVoucherCode(raw)
         if (clean.isEmpty()) return ""
         if (clean.length <= 4) return clean
         return "${clean.take(4)}••"

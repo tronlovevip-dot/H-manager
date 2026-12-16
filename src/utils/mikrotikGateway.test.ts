@@ -15,6 +15,7 @@ import {
   parseMikrotikByteValue,
   parseMikrotikHtmlStatusSnapshot,
   pollMikrotikGatewayStatus,
+  probeMikrotikGatewayStatusDetailed,
   resetMikrotikStatusEndpointCache,
   resolveHotspotGatewayUrls,
 } from './mikrotikGateway';
@@ -781,6 +782,115 @@ test('canProbeMikrotikGateway and session resume hooks cover Android native, HTT
     }
   }
 });
+
+test('parseMikrotikApiStatusPayload and HTML parser extract real quota/time/validity across alternate keys and nested markup', async () => {
+  // 1) Alternate JSON keys + RouterOS nice units + validity
+  const altJson = parseMikrotikApiStatusPayload(
+    JSON.stringify({
+      'logged-in': 'yes',
+      userName: '55443322',
+      remain_bytes_nice: '1.5 GiB',
+      timeLeft: '2h30m0s',
+      card_validity: '30 يوماً',
+      bytes_in_nice: '12 MiB',
+      bytes_out_nice: '140 MiB',
+    })
+  );
+  assert.ok(altJson);
+  assert.equal(altJson?.username, '55443322');
+  assert.equal(altJson?.remainBytesTotal, Math.round(1.5 * 1024 * 1024 * 1024));
+  assert.equal(altJson?.sessionTimeLeft, '2h30m0s');
+  assert.equal(altJson?.validity, '30 يوماً');
+  assert.equal(altJson?.hasTelemetryMetrics, true);
+
+  // 2) Explicit unlimited vs genuinely missing telemetry
+  const unlimJson = parseMikrotikApiStatusPayload(
+    JSON.stringify({
+      logged_in: true,
+      username: 'VIP999',
+      remain_bytes_total: 'unlimited',
+      session_time_left: 'غير محدود',
+    })
+  );
+  assert.ok(unlimJson);
+  assert.equal(unlimJson?.hasUnlimitedData, true);
+  assert.equal(unlimJson?.hasUnlimitedTime, true);
+  assert.equal(unlimJson?.remainBytesTotal, undefined);
+  assert.equal(unlimJson?.sessionTimeLeft, undefined);
+
+  const missingJson = parseMikrotikApiStatusPayload('{"logged_in":true,"ip":"10.0.0.22"}');
+  assert.ok(missingJson);
+  assert.equal(missingJson?.remainBytesTotal, undefined);
+  assert.equal(missingJson?.hasUnlimitedData, false);
+  assert.equal(missingJson?.hasUnlimitedTime, false);
+  assert.equal(missingJson?.hasTelemetryMetrics, false);
+
+  // 3) Nested HTML inside <td> + unquoted JS number vars
+  const nestedHtml = `
+    <html><body>
+      <table>
+        <tr><td><span class="lbl"><b>رقم الكرت:</b></span></td><td><span>77665544</span></td></tr>
+        <tr><td><span>الرصيد المتبقي</span></td><td><strong>750 MiB</strong></td></tr>
+        <tr><td><span>الوقت المتبقي</span></td><td><span>5h15m</span></td></tr>
+        <tr><td><span>صلاحية الكرت</span></td><td><span>7 أيام</span></td></tr>
+      </table>
+      <a href="/logout">خروج</a>
+    </body></html>
+  `;
+  const parsedNested = parseMikrotikHtmlStatusSnapshot(nestedHtml);
+  assert.ok(parsedNested);
+  assert.equal(parsedNested?.username, '77665544');
+  assert.equal(parsedNested?.remainBytesTotal, Math.round(750 * 1024 * 1024));
+  assert.equal(parsedNested?.sessionTimeLeft, '5h15m');
+  assert.equal(parsedNested?.validity, '7 أيام');
+
+  // 4) probeMikrotikGatewayStatusDetailed enriches partial /status stub using /status?var=callBack
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  resetMikrotikStatusEndpointCache();
+  try {
+    (globalThis as { window?: unknown }).window = {
+      MikrotikBridge: {
+        isWifiConnected: () => true,
+        status: (url: string) => {
+          if (url.includes('/status?var=callBack')) {
+            return JSON.stringify({
+              ok: true,
+              wifiConnected: true,
+              statusCode: 200,
+              body: JSON.stringify({
+                loggedIn: true,
+                username: '99887766',
+                remain_bytes_total: 524288000,
+                session_time_left: '4h0m0s',
+                validity: '14 يوماً',
+              }),
+            });
+          }
+          return JSON.stringify({
+            ok: true,
+            wifiConnected: true,
+            statusCode: 200,
+            body: '<html><body><a href="/logout">logout</a></body></html>',
+          });
+        },
+      },
+    };
+    const detailed = await probeMikrotikGatewayStatusDetailed('http://10.0.0.1/login');
+    assert.ok(detailed.snapshot);
+    assert.equal(detailed.snapshot?.username, '99887766');
+    assert.equal(detailed.snapshot?.remainBytesTotal, 524288000);
+    assert.equal(detailed.snapshot?.sessionTimeLeft, '4h0m0s');
+    assert.equal(detailed.snapshot?.validity, '14 يوماً');
+  } finally {
+    resetMikrotikStatusEndpointCache();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
 
 
 
