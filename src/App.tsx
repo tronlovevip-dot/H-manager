@@ -97,7 +97,11 @@ export default function App() {
         route === 'captive-portal' ||
         route === 'quick_login' ||
         route === 'quick-login' ||
-        alertType === 'captive_portal'
+        route === 'connection_status' ||
+        route === 'connection-status' ||
+        route === 'live_connection' ||
+        alertType === 'captive_portal' ||
+        alertType === 'live_connection'
       ) {
         setShowSplashScreen(false);
       }

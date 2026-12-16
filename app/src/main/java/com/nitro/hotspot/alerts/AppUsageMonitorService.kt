@@ -3,8 +3,10 @@ package com.nitro.hotspot.alerts
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.ServiceCompat
 import com.nitro.hotspot.NitroApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,10 +31,23 @@ class AppUsageMonitorService : Service() {
         }
 
         val thresholdMb = intent?.getIntExtra(EXTRA_THRESHOLD_MB, 250) ?: 250
-        startForeground(
-            NitroNotificationHelper.NOTIFICATION_ID_USAGE_MONITOR,
-            NitroNotificationHelper.buildMonitorForegroundNotification(this, thresholdMb)
-        )
+        val fgStarted = runCatching {
+            val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(
+                this,
+                NitroNotificationHelper.NOTIFICATION_ID_USAGE_MONITOR,
+                NitroNotificationHelper.buildMonitorForegroundNotification(this, thresholdMb),
+                fgType
+            )
+        }.isSuccess
+        if (!fgStarted) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         runCatching {
             (application as? NitroApplication)?.container?.captivePortalManager?.startObserving()
         }
@@ -75,10 +90,12 @@ class AppUsageMonitorService : Service() {
             val intent = Intent(context.applicationContext, AppUsageMonitorService::class.java).apply {
                 putExtra(EXTRA_THRESHOLD_MB, thresholdMb)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.applicationContext.startForegroundService(intent)
-            } else {
-                context.applicationContext.startService(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.applicationContext.startForegroundService(intent)
+                } else {
+                    context.applicationContext.startService(intent)
+                }
             }
         }
 

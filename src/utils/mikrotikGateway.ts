@@ -35,6 +35,7 @@ export interface MikrotikStatusSnapshot {
   remainBytesTotal?: number;
   sessionTimeLeft?: string;
   uptime?: string;
+  validity?: string;
 }
 
 export interface GatewayAuthResult {
@@ -233,6 +234,13 @@ function buildStatusSnapshotFromJson(
     ),
     sessionTimeLeft: cleanRouterValue(data.session_time_left ?? data.sessionTimeLeft),
     uptime: cleanRouterValue(data.uptime),
+    validity: cleanRouterValue(
+      data.validity ??
+        data.card_validity ??
+        data.valid_until ??
+        data.expires_at ??
+        data.expire_date
+    ),
   };
 
   const hasAnyTelemetry = Boolean(
@@ -386,6 +394,11 @@ export function parseMikrotikHtmlStatusSnapshot(
     }
   }
 
+  const validity =
+    extractByIdOrAttr('validity|card[-_]validity|valid[-_]until|expires[-_]at') ||
+    extractJsVar('validity|card_validity|valid_until') ||
+    extractCellAfterLabel('validity|valid\\s*until|expire(?:s|d)?\\s*(?:at|date)?|صلاحية\\s*الكرت|تاريخ\\s*الانتهاء');
+
   const snapshot: MikrotikStatusSnapshot = {
     loggedIn: true,
     username,
@@ -395,6 +408,7 @@ export function parseMikrotikHtmlStatusSnapshot(
     remainBytesTotal,
     sessionTimeLeft,
     uptime,
+    validity,
   };
 
   const hasLiveNumbers = Boolean(

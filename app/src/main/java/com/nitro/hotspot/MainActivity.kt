@@ -54,6 +54,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.messaging.FirebaseMessaging
 import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
+import com.nitro.hotspot.alerts.NitroLiveConnectionService
+import com.nitro.hotspot.alerts.NitroLiveNotificationPrefs
 import com.nitro.hotspot.alerts.NitroNotificationActionReceiver
 import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.data.repository.FirewallRepository
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var appContainer: AppContainer
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
+    private lateinit var nativeBridge: NitroWebBridge
     private lateinit var mikrotikBridgePlugin: MikrotikBridgePlugin
     @Volatile
     private var isWebLoaded: Boolean = false
@@ -100,6 +103,7 @@ class MainActivity : ComponentActivity() {
     private var pendingFirewallPackageToBlock: String? = null
     private var firewallReceiverRegistered: Boolean = false
     private var snoozeReceiverRegistered: Boolean = false
+    private var liveNotificationReceiverRegistered: Boolean = false
 
     private val firewallStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -117,6 +121,14 @@ class MainActivity : ComponentActivity() {
                     NitroNotificationHelper.getNotificationSnoozeUntilMillis(this@MainActivity)
                 )
                 dispatchNotificationSnoozeStateToWeb(untilMillis)
+            }
+        }
+    }
+
+    private val liveNotificationStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == NitroLiveConnectionService.ACTION_STATE_CHANGED) {
+                dispatchLiveNotificationStateToWeb()
             }
         }
     }
@@ -166,7 +178,12 @@ class MainActivity : ComponentActivity() {
         dispatchPermissionsStatusToWeb()
         if (granted) {
             fetchAndDispatchFcmToken()
+            NitroLiveConnectionService.onSettingsChanged(
+                this,
+                NitroLiveNotificationPrefs.loadSettings(this)
+            )
         }
+        dispatchLiveNotificationStateToWeb()
     }
 
     private val wifiLocationPermissionLauncher = registerForActivityResult(
@@ -229,7 +246,7 @@ class MainActivity : ComponentActivity() {
 
         configureWebViewSettings(webView)
 
-        val nativeBridge = NitroWebBridge(
+        nativeBridge = NitroWebBridge(
             context = this,
             container = appContainer,
             onRequestNotificationsPermission = { requestNotificationsPermissionOnUi() },
@@ -257,7 +274,10 @@ class MainActivity : ComponentActivity() {
         webView.addJavascriptInterface(nativeBridge, NitroWebBridge.INTERFACE_NAME)
         mikrotikBridgePlugin = MikrotikBridgePlugin(
             context = this,
-            webViewProvider = { if (::webView.isInitialized) webView else null }
+            webViewProvider = { if (::webView.isInitialized) webView else null },
+            preferredNetworkProvider = {
+                if (::appContainer.isInitialized) appContainer.captivePortalManager.getTargetWifiNetwork() else null
+            }
         )
         webView.addJavascriptInterface(mikrotikBridgePlugin, MikrotikBridgePlugin.INTERFACE_NAME)
 
@@ -303,6 +323,7 @@ class MainActivity : ComponentActivity() {
                 dispatchCaptivePortalStateToWeb()
                 dispatchPermissionsStatusToWeb()
                 dispatchFirewallStateToWeb(consentCancelled = false)
+                dispatchLiveNotificationStateToWeb()
                 fetchAndDispatchFcmToken()
             }
         }
@@ -382,13 +403,15 @@ class MainActivity : ComponentActivity() {
         observeNetworkChanges()
         registerFirewallReceiver()
         registerNotificationSnoozeReceiver()
+        registerLiveNotificationReceiver()
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
             val initialUrl = if (
                 pendingDeepLinkRoute == NitroNotificationHelper.ROUTE_PORTAL_LOGIN ||
-                pendingDeepLinkRoute == NitroNotificationHelper.ROUTE_QUICK_LOGIN
+                pendingDeepLinkRoute == NitroNotificationHelper.ROUTE_QUICK_LOGIN ||
+                pendingDeepLinkRoute == NitroNotificationHelper.ROUTE_CONNECTION_STATUS
             ) {
                 "${NitroWebAssetHandler.ENTRY_URL}?skipSplash=1"
             } else {
@@ -584,6 +607,30 @@ class MainActivity : ComponentActivity() {
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
             snoozeReceiverRegistered = true
+        }
+    }
+
+    private fun registerLiveNotificationReceiver() {
+        if (liveNotificationReceiverRegistered) return
+        val filter = IntentFilter(NitroLiveConnectionService.ACTION_STATE_CHANGED)
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                liveNotificationStateReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            liveNotificationReceiverRegistered = true
+        }
+    }
+
+    private fun dispatchLiveNotificationStateToWeb() {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val stateJson = NitroLiveConnectionService.buildRuntimeStateJson(this)
+        val script =
+            "window.dispatchEvent(new CustomEvent('nitro:live-notification-state', { detail: $stateJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
         }
     }
 
@@ -997,11 +1044,13 @@ class MainActivity : ComponentActivity() {
         if (::appContainer.isInitialized) {
             appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
         }
+        NitroLiveConnectionService.promoteToForegroundIfNeeded(this)
         if (::webView.isInitialized) {
             webView.onResume()
             dispatchPermissionsStatusToWeb()
             dispatchFirewallStateToWeb(consentCancelled = false)
             dispatchNotificationSnoozeStateToWeb()
+            dispatchLiveNotificationStateToWeb()
             dispatchNetworkStatusToWeb(appContainer.networkMonitorRepository.isCurrentlyConnected())
             dispatchWifiStatusToWeb()
             dispatchCaptivePortalStateToWeb()
@@ -1054,6 +1103,10 @@ class MainActivity : ComponentActivity() {
             runCatching { unregisterReceiver(notificationSnoozeReceiver) }
             snoozeReceiverRegistered = false
         }
+        if (liveNotificationReceiverRegistered) {
+            runCatching { unregisterReceiver(liveNotificationStateReceiver) }
+            liveNotificationReceiverRegistered = false
+        }
         if (::appContainer.isInitialized) {
             appContainer.captivePortalManager.removeStateListener(captivePortalStateListener)
         }
@@ -1062,6 +1115,9 @@ class MainActivity : ComponentActivity() {
         pendingFilePathCallback = null
         pendingCameraPermissionRequest?.deny()
         pendingCameraPermissionRequest = null
+        if (::nativeBridge.isInitialized) {
+            nativeBridge.destroy()
+        }
         if (::mikrotikBridgePlugin.isInitialized) {
             mikrotikBridgePlugin.destroy()
         }
@@ -1125,7 +1181,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotificationIntent(intent: Intent?) {
         val notifId = intent?.getIntExtra(NitroNotificationHelper.EXTRA_NOTIFICATION_ID, -1) ?: -1
-        if (notifId > 0) {
+        if (notifId > 0 && notifId != NitroNotificationHelper.NOTIFICATION_ID_LIVE_CONNECTION) {
             runCatching {
                 NotificationManagerCompat.from(this).cancel(notifId)
             }

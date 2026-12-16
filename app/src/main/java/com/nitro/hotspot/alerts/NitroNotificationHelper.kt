@@ -7,13 +7,18 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.nitro.hotspot.MainActivity
 import com.nitro.hotspot.R
 import com.nitro.hotspot.navigation.NitroRoutes
 import com.nitro.hotspot.utils.AndroidSystemBridge
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object NitroNotificationHelper {
 
@@ -23,6 +28,7 @@ object NitroNotificationHelper {
     const val ROUTE_DISABLE_NOTIFICATIONS_GUIDE = "disable_notifications_guide"
     const val ROUTE_QUICK_LOGIN = "quick_login"
     const val ROUTE_PORTAL_LOGIN = "portal_login"
+    const val ROUTE_CONNECTION_STATUS = "connection_status"
     const val SNOOZE_DURATION_HOURS = 12
 
     const val CHANNEL_USAGE_ALERTS = "nitro_usage_alerts"
@@ -30,9 +36,11 @@ object NitroNotificationHelper {
     const val CHANNEL_FIREWALL_VPN = "nitro_firewall_vpn"
     const val CHANNEL_BROADCAST_ALERTS = "high_importance_channel"
     const val CHANNEL_CAPTIVE_PORTAL = "nitro_captive_portal"
+    const val CHANNEL_LIVE_CONNECTION = "nitro_live_connection_v1"
 
     const val NOTIFICATION_ID_USAGE_MONITOR = 4102
     const val NOTIFICATION_ID_FIREWALL_VPN = 4108
+    const val NOTIFICATION_ID_LIVE_CONNECTION = 4115
     const val NOTIFICATION_ID_CAPTIVE_PORTAL = 5210
 
     const val EXTRA_OPEN_ROUTE = "nitro_open_route"
@@ -101,9 +109,23 @@ object NitroNotificationHelper {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        val liveConnectionChannel = NotificationChannel(
+            CHANNEL_LIVE_CONNECTION,
+            "معلومات الاتصال الذكي المباشر",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "إشعار مستمر وصامت يعرض حالة اتصال الهوتسبوت وقياس Ping والرصيد والوقت المتبقي"
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
         nm.createNotificationChannel(broadcastChannel)
         nm.createNotificationChannel(alertsChannel)
         nm.createNotificationChannel(captivePortalChannel)
+        nm.createNotificationChannel(liveConnectionChannel)
         nm.createNotificationChannel(monitorChannel)
         nm.createNotificationChannel(firewallChannel)
     }
@@ -558,5 +580,214 @@ object NitroNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_CAPTIVE_PORTAL)
         }
+    }
+
+    fun buildSmartLiveConnectionNotification(
+        context: Context,
+        settings: SmartLiveNotificationSettings,
+        snapshot: LiveTelemetrySnapshot,
+        health: LiveConnectionHealth
+    ): Notification {
+        ensureChannels(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_ROUTE, ROUTE_CONNECTION_STATUS)
+            putExtra(EXTRA_ALERT_TYPE, "live_connection")
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_LIVE_CONNECTION,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val refreshIntent = Intent(context, NitroNotificationActionReceiver::class.java).apply {
+            action = NitroNotificationActionReceiver.ACTION_REFRESH_LIVE_CONNECTION
+        }
+        val refreshPendingIntent = PendingIntent.getBroadcast(
+            context,
+            NOTIFICATION_ID_LIVE_CONNECTION + 19,
+            refreshIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Android 14/15 swipe-away recovery: re-posts ongoing notification silently if session is still active
+        val repostIntent = Intent(context, NitroNotificationActionReceiver::class.java).apply {
+            action = NitroNotificationActionReceiver.ACTION_REPOST_LIVE_CONNECTION
+        }
+        val repostPendingIntent = PendingIntent.getBroadcast(
+            context,
+            NOTIFICATION_ID_LIVE_CONNECTION + 23,
+            repostIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val (pillBgRes, dotRes, textColorRes) = when (health) {
+            LiveConnectionHealth.CONNECTED -> Triple(
+                R.drawable.bg_live_status_green,
+                R.drawable.ic_live_dot_green,
+                R.color.nitro_live_status_green_text
+            )
+            LiveConnectionHealth.UNSTABLE -> Triple(
+                R.drawable.bg_live_status_amber,
+                R.drawable.ic_live_dot_amber,
+                R.color.nitro_live_status_amber_text
+            )
+            LiveConnectionHealth.GATEWAY_UNREACHABLE -> Triple(
+                R.drawable.bg_live_status_red,
+                R.drawable.ic_live_dot_red,
+                R.color.nitro_live_status_red_text
+            )
+            LiveConnectionHealth.CHECKING -> Triple(
+                R.drawable.bg_live_status_cyan,
+                R.drawable.ic_live_dot_cyan,
+                R.color.nitro_live_status_cyan_text
+            )
+            LiveConnectionHealth.DISCONNECTED -> Triple(
+                R.drawable.bg_live_status_slate,
+                R.drawable.ic_live_dot_slate,
+                R.color.nitro_live_status_slate_text
+            )
+        }
+        val pillTextColor = ContextCompat.getColor(context, textColorRes)
+
+        val now = System.currentTimeMillis()
+        val summaryLine = wrapLtrSegmentsForRtl(
+            NitroLiveNotificationMath.buildCollapsedSummaryLine(
+                settings = settings,
+                snapshot = snapshot,
+                health = health,
+                nowMillis = now
+            )
+        )
+        val pingText = wrapLtrMetricForRtl(
+            NitroLiveNotificationMath.formatPingLabel(
+                pingEnabled = settings.pingEnabled,
+                wifiConnected = snapshot.wifiConnected,
+                pingMs = snapshot.pingMs,
+                consecutiveFailures = snapshot.consecutivePingFailures
+            )
+        )
+        val balanceText = wrapLtrMetricForRtl(
+            NitroLiveNotificationMath.formatRemainBytesLabel(
+                remainBytes = snapshot.remainBytes,
+                hasDataQuota = snapshot.hasDataQuota
+            )
+        )
+        val timeLeftText = wrapLtrMetricForRtl(
+            NitroLiveNotificationMath.formatSessionTimeLeftLabel(
+                timeLeftSeconds = snapshot.timeLeftSeconds,
+                hasTimeLimit = snapshot.hasTimeLimit
+            )
+        )
+        val validityText = NitroLiveNotificationMath.resolveValidityLabel(
+            explicitValidityRaw = snapshot.validityRaw,
+            expiresAtMillis = snapshot.expiresAtMillis,
+            timeLeftSeconds = snapshot.timeLeftSeconds,
+            hasTimeLimit = snapshot.hasTimeLimit,
+            nowMillis = now
+        )
+        val maskedVoucher = NitroLiveNotificationMath.maskVoucherForNotification(snapshot.voucherCode)
+        val updatedClock = runCatching {
+            SimpleDateFormat("HH:mm", Locale.US).format(
+                Date(snapshot.lastUpdatedAtMillis.takeIf { it > 0L } ?: now)
+            )
+        }.getOrDefault("")
+        val ltrGateway = "\u200E${settings.gatewayHost}\u200E"
+        val footerText = if (updatedClock.isNotEmpty()) {
+            "بوابة $ltrGateway • آخر تحديث \u200E$updatedClock\u200E"
+        } else {
+            "بوابة $ltrGateway • اضغط لفتح حالة الاتصال"
+        }
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_LIVE_CONNECTION)
+            .setSmallIcon(R.drawable.ic_notif_nitro_live)
+            .setContentTitle("NITRO NETWORK • ${health.shortLabelAr}")
+            .setContentText(summaryLine)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setContentIntent(contentPendingIntent)
+            .setDeleteIntent(repostPendingIntent)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .addAction(
+                android.R.drawable.stat_notify_sync,
+                "تحديث الآن",
+                refreshPendingIntent
+            )
+
+        runCatching {
+            val collapsedViews = RemoteViews(context.packageName, R.layout.notification_nitro_live_collapsed).apply {
+                setTextViewText(R.id.nitro_live_collapsed_brand, "NITRO NETWORK")
+                setInt(R.id.nitro_live_collapsed_status_pill, "setBackgroundResource", pillBgRes)
+                setImageViewResource(R.id.nitro_live_collapsed_status_dot, dotRes)
+                setTextViewText(R.id.nitro_live_collapsed_status_text, health.shortLabelAr)
+                setTextColor(R.id.nitro_live_collapsed_status_text, pillTextColor)
+                setTextViewText(R.id.nitro_live_collapsed_summary, summaryLine)
+            }
+
+            val showRow1 = settings.pingEnabled || settings.showBalance
+            val showRow2 = settings.showTimeLeft || settings.showValidity
+
+            val expandedViews = RemoteViews(context.packageName, R.layout.notification_nitro_live_expanded).apply {
+                setTextViewText(R.id.nitro_live_expanded_brand, "NITRO NETWORK")
+                if (maskedVoucher.isNotEmpty()) {
+                    setTextViewText(R.id.nitro_live_expanded_voucher, "كرت \u200E$maskedVoucher\u200E")
+                    setViewVisibility(R.id.nitro_live_expanded_voucher, View.VISIBLE)
+                } else {
+                    setViewVisibility(R.id.nitro_live_expanded_voucher, View.GONE)
+                }
+
+                setInt(R.id.nitro_live_expanded_status_pill, "setBackgroundResource", pillBgRes)
+                setImageViewResource(R.id.nitro_live_expanded_status_dot, dotRes)
+                setTextViewText(R.id.nitro_live_expanded_status_text, health.labelAr)
+                setTextColor(R.id.nitro_live_expanded_status_text, pillTextColor)
+
+                setViewVisibility(R.id.nitro_live_row_1, if (showRow1) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.nitro_live_tile_ping, if (settings.pingEnabled) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.nitro_live_tile_balance, if (settings.showBalance) View.VISIBLE else View.GONE)
+
+                setViewVisibility(R.id.nitro_live_row_2, if (showRow2) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.nitro_live_tile_timer, if (settings.showTimeLeft) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.nitro_live_tile_validity, if (settings.showValidity) View.VISIBLE else View.GONE)
+
+                setTextViewText(R.id.nitro_live_val_ping, pingText)
+                setTextViewText(R.id.nitro_live_val_balance, balanceText)
+                setTextViewText(R.id.nitro_live_val_timer, timeLeftText)
+                setTextViewText(R.id.nitro_live_val_validity, validityText)
+                setTextViewText(R.id.nitro_live_expanded_footer, footerText)
+            }
+
+            builder
+                .setCustomContentView(collapsedViews)
+                .setCustomBigContentView(expandedViews)
+        }
+
+        return builder.build()
+    }
+
+    private fun wrapLtrMetricForRtl(value: String): String {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return trimmed
+        val startsNumeric = trimmed[0].isDigit()
+        val hasLatinUnit = trimmed.contains("ms") || trimmed.contains("GB") ||
+            trimmed.contains("MB") || trimmed.contains("KB") || trimmed.contains(":")
+        return if (startsNumeric && hasLatinUnit && !trimmed.contains('ي')) {
+            "\u200E$trimmed\u200E"
+        } else {
+            trimmed
+        }
+    }
+
+    private fun wrapLtrSegmentsForRtl(summary: String): String {
+        if (!summary.contains("  •  ")) return wrapLtrMetricForRtl(summary)
+        return summary.split("  •  ").joinToString("  •  ") { wrapLtrMetricForRtl(it) }
     }
 }

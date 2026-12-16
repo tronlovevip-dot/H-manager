@@ -522,6 +522,7 @@ export function UsageAnalyticsView({
         {/* Consuming Apps Professional Chart at Bottom of Usage Summary */}
         <ConsumingAppsChart
           selectedPeriod={selectedPeriod}
+          onSelectPeriod={onSelectPeriod}
           refreshSignal={appsRefreshSignal}
         />
       </section>

@@ -27,6 +27,16 @@ if (existsSync(distDir)) {
   });
 }
 
+app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('[NITRO server error]', err);
+  if (res.headersSent) return;
+  if (req.path.startsWith('/api/')) {
+    res.status(500).json({ error: 'حدث خطأ غير متوقع في الخادم. يرجى المحاولة لاحقاً.' });
+    return;
+  }
+  res.status(500).send('Internal Server Error');
+});
+
 app.listen(port, '0.0.0.0', () => {
   console.log(`NITRO server listening on port ${port}`);
 });

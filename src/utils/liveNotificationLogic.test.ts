@@ -1,0 +1,552 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  DEFAULT_LIVE_NOTIFICATION_GATEWAY,
+  DEFAULT_SMART_LIVE_NOTIFICATION_SETTINGS,
+  LIVE_PING_BASE_INTERVAL_MS,
+  LIVE_PING_INITIAL_STAGGER_MAX_MS,
+  LIVE_PING_MAX_BACKOFF_MS,
+  LIVE_PING_SCREEN_OFF_INTERVAL_MS,
+  computeInitialStaggerDelayMs,
+  computeNextPingDelayMs,
+  evaluateLiveConnectionHealth,
+  formatArabicDaysCount,
+  formatLivePingLabel,
+  formatLiveRemainBytesLabel,
+  formatLiveSessionTimeLeftLabel,
+  getLiveConnectionHealthPresentation,
+  getRuntimeStateSummaryAr,
+  normalizeSmartLiveNotificationSettings,
+  resolveLiveCardValidityLabel,
+  resolveLiveMonitorRuntimeState,
+  sanitizeGatewayHost,
+} from './liveNotificationLogic';
+import {
+  loadSmartLiveNotificationSettings,
+  saveSmartLiveNotificationSettings,
+  type StorageLike,
+} from './androidBridge';
+import { resolveNotificationDeepLinkTarget } from './sessionAlertsLogic';
+
+function createMemoryStorage(): StorageLike {
+  const map = new Map<string, string>();
+  return {
+    getItem(key: string) {
+      return map.has(key) ? map.get(key)! : null;
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
+
+test('evaluateLiveConnectionHealth combines Wi-Fi, session, and Ping without ever logging out on Ping timeout', () => {
+  // Stable connection
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+      pingEnabled: true,
+      pingMs: 14,
+      consecutivePingFailures: 0,
+    }),
+    'CONNECTED'
+  );
+
+  // High latency >= 150ms -> UNSTABLE
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+      pingEnabled: true,
+      pingMs: 185,
+      consecutivePingFailures: 0,
+    }),
+    'UNSTABLE'
+  );
+
+  // 1 Ping timeout -> UNSTABLE (never DISCONNECTED)
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+      pingEnabled: true,
+      pingMs: null,
+      consecutivePingFailures: 1,
+    }),
+    'UNSTABLE'
+  );
+
+  // 2+ consecutive Ping timeouts -> GATEWAY_UNREACHABLE (never DISCONNECTED / never logout)
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+      pingEnabled: true,
+      pingMs: null,
+      consecutivePingFailures: 2,
+    }),
+    'GATEWAY_UNREACHABLE'
+  );
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+      pingEnabled: true,
+      pingMs: null,
+      consecutivePingFailures: 7,
+    }),
+    'GATEWAY_UNREACHABLE'
+  );
+
+  // Ping disabled while logged in on Wi-Fi -> CONNECTED
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+      pingEnabled: false,
+      pingMs: null,
+      consecutivePingFailures: 4,
+    }),
+    'CONNECTED'
+  );
+
+  // Checking state
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+      pingEnabled: true,
+      pingMs: null,
+      consecutivePingFailures: 0,
+      isChecking: true,
+    }),
+    'CHECKING'
+  );
+
+  // First reading pending
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+      pingEnabled: true,
+      pingMs: null,
+      consecutivePingFailures: 0,
+    }),
+    'CHECKING'
+  );
+
+  // Wi-Fi disconnected -> DISCONNECTED
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: false,
+      hotspotLoggedIn: true,
+      pingEnabled: true,
+      pingMs: 12,
+      consecutivePingFailures: 0,
+    }),
+    'DISCONNECTED'
+  );
+
+  // Hotspot not logged in -> DISCONNECTED
+  assert.equal(
+    evaluateLiveConnectionHealth({
+      wifiConnected: true,
+      hotspotLoggedIn: false,
+      pingEnabled: true,
+      pingMs: 12,
+      consecutivePingFailures: 0,
+    }),
+    'DISCONNECTED'
+  );
+});
+
+test('resolveLiveMonitorRuntimeState reports truthful runtime state and never marks PERMISSION_DENIED as active', () => {
+  assert.equal(
+    resolveLiveMonitorRuntimeState({
+      supported: false,
+      enabled: true,
+      permissionGranted: true,
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+    }),
+    'UNSUPPORTED_WEB'
+  );
+
+  assert.equal(
+    resolveLiveMonitorRuntimeState({
+      supported: true,
+      enabled: false,
+      permissionGranted: true,
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+    }),
+    'DISABLED'
+  );
+
+  // Permission denied MUST NOT report ACTIVE even when logged in on Wi-Fi
+  assert.equal(
+    resolveLiveMonitorRuntimeState({
+      supported: true,
+      enabled: true,
+      permissionGranted: false,
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+    }),
+    'PERMISSION_DENIED'
+  );
+
+  assert.equal(
+    resolveLiveMonitorRuntimeState({
+      supported: true,
+      enabled: true,
+      permissionGranted: true,
+      wifiConnected: true,
+      hotspotLoggedIn: false,
+    }),
+    'WAITING_LOGIN'
+  );
+
+  assert.equal(
+    resolveLiveMonitorRuntimeState({
+      supported: true,
+      enabled: true,
+      permissionGranted: true,
+      wifiConnected: false,
+      hotspotLoggedIn: true,
+    }),
+    'PAUSED_NO_WIFI'
+  );
+
+  assert.equal(
+    resolveLiveMonitorRuntimeState({
+      supported: true,
+      enabled: true,
+      permissionGranted: true,
+      wifiConnected: true,
+      hotspotLoggedIn: true,
+    }),
+    'ACTIVE'
+  );
+});
+
+test('150-client scalability math distributes initial stagger evenly and applies backoff + screen-off throttling', () => {
+  const buckets = [0, 0, 0, 0];
+  for (let i = 1; i <= 150; i += 1) {
+    const delay = computeInitialStaggerDelayMs(`nitro-android-device-${i}-hw`);
+    assert.ok(
+      delay >= 0 && delay < LIVE_PING_INITIAL_STAGGER_MAX_MS,
+      `Delay out of range: ${delay}`
+    );
+    buckets[Math.floor(delay / 1_000)] += 1;
+  }
+  // Ensure deterministic and reasonably distributed across all 4 seconds (no thundering herd)
+  for (const count of buckets) {
+    assert.ok(count >= 15, `Expected spread across all 4 stagger buckets, got ${JSON.stringify(buckets)}`);
+  }
+  assert.equal(
+    computeInitialStaggerDelayMs('nitro-android-device-42-hw'),
+    computeInitialStaggerDelayMs('nitro-android-device-42-hw')
+  );
+
+  // Base 10s interval with zero jitter
+  assert.equal(
+    computeNextPingDelayMs({
+      consecutiveFailures: 0,
+      screenInteractive: true,
+      jitterUnit: 0,
+    }),
+    LIVE_PING_BASE_INTERVAL_MS
+  );
+
+  // Failure backoff escalates 12s -> 18s -> 30s
+  const f1 = computeNextPingDelayMs({
+    consecutiveFailures: 1,
+    screenInteractive: true,
+    jitterUnit: 0,
+  });
+  const f2 = computeNextPingDelayMs({
+    consecutiveFailures: 2,
+    screenInteractive: true,
+    jitterUnit: 0,
+  });
+  const f3 = computeNextPingDelayMs({
+    consecutiveFailures: 3,
+    screenInteractive: true,
+    jitterUnit: 0,
+  });
+  assert.equal(f1, 12_000);
+  assert.equal(f2, 18_000);
+  assert.equal(f3, LIVE_PING_MAX_BACKOFF_MS);
+
+  // Screen off or battery saver throttles to ~30s
+  assert.equal(
+    computeNextPingDelayMs({
+      consecutiveFailures: 0,
+      screenInteractive: false,
+      jitterUnit: 0,
+    }),
+    LIVE_PING_SCREEN_OFF_INTERVAL_MS
+  );
+  assert.equal(
+    computeNextPingDelayMs({
+      consecutiveFailures: 0,
+      screenInteractive: true,
+      powerSaveMode: true,
+      jitterUnit: 0,
+    }),
+    LIVE_PING_SCREEN_OFF_INTERVAL_MS
+  );
+});
+
+test('telemetry formatters and card validity handle real data and missing fields honestly', () => {
+  assert.equal(sanitizeGatewayHost('http://10.0.0.1/status'), '10.0.0.1');
+  assert.equal(sanitizeGatewayHost('192.168.88.1:80'), '192.168.88.1');
+  assert.equal(sanitizeGatewayHost('invalid-host'), DEFAULT_LIVE_NOTIFICATION_GATEWAY);
+  assert.equal(sanitizeGatewayHost('999.0.0.1'), DEFAULT_LIVE_NOTIFICATION_GATEWAY);
+
+  assert.equal(
+    formatLivePingLabel({
+      pingEnabled: false,
+      wifiConnected: true,
+      pingMs: 12,
+      consecutiveFailures: 0,
+    }),
+    'معطّل'
+  );
+  assert.equal(
+    formatLivePingLabel({
+      pingEnabled: true,
+      wifiConnected: false,
+      pingMs: 12,
+      consecutiveFailures: 0,
+    }),
+    'غير متصل'
+  );
+  assert.equal(
+    formatLivePingLabel({
+      pingEnabled: true,
+      wifiConnected: true,
+      pingMs: null,
+      consecutiveFailures: 2,
+    }),
+    'لا يستجيب'
+  );
+  assert.equal(
+    formatLivePingLabel({
+      pingEnabled: true,
+      wifiConnected: true,
+      pingMs: 18,
+      consecutiveFailures: 0,
+    }),
+    '18 ms'
+  );
+  assert.equal(
+    formatLivePingLabel({
+      pingEnabled: true,
+      wifiConnected: true,
+      pingMs: null,
+      consecutiveFailures: 0,
+    }),
+    'جارٍ القياس'
+  );
+
+  assert.equal(formatLiveRemainBytesLabel({ remainBytes: null, hasDataQuota: true }), 'غير متوفر');
+  assert.equal(formatLiveRemainBytesLabel({ remainBytes: 0, hasDataQuota: false }), 'غير محدود');
+  assert.equal(formatLiveRemainBytesLabel({ remainBytes: 0, hasDataQuota: true }), '0 B');
+  assert.equal(
+    formatLiveRemainBytesLabel({ remainBytes: 2.5 * 1024 * 1024 * 1024, hasDataQuota: true }),
+    '2.5 GB'
+  );
+  assert.equal(
+    formatLiveRemainBytesLabel({ remainBytes: 420 * 1024 * 1024, hasDataQuota: true }),
+    '420 MB'
+  );
+
+  assert.equal(formatLiveSessionTimeLeftLabel({ timeLeftSeconds: 3600, hasTimeLimit: false }), 'مفتوح');
+  assert.equal(formatLiveSessionTimeLeftLabel({ timeLeftSeconds: null, hasTimeLimit: true }), 'غير متوفر');
+  assert.equal(formatLiveSessionTimeLeftLabel({ timeLeftSeconds: 5400, hasTimeLimit: true }), '01:30');
+  assert.equal(formatLiveSessionTimeLeftLabel({ timeLeftSeconds: 90_000, hasTimeLimit: true }), '1ي 01:00');
+
+  assert.equal(formatArabicDaysCount(0), 'أقل من يوم');
+  assert.equal(formatArabicDaysCount(1), 'يوم واحد');
+  assert.equal(formatArabicDaysCount(2), 'يومان');
+  assert.equal(formatArabicDaysCount(5), '5 أيام');
+  assert.equal(formatArabicDaysCount(30), '30 يوماً');
+
+  // Validity ignores router placeholders and returns غير محددة when unavailable
+  assert.equal(
+    resolveLiveCardValidityLabel({ explicitValidityRaw: '$(validity)', hasTimeLimit: false }),
+    'غير محددة'
+  );
+  assert.equal(
+    resolveLiveCardValidityLabel({ explicitValidityRaw: '30 يوماً' }),
+    '30 يوماً'
+  );
+  assert.equal(
+    resolveLiveCardValidityLabel({
+      expiresAtMillis: 1_700_000_000_000 + 3 * 86_400_000,
+      nowMillis: 1_700_000_000_000,
+    }),
+    '3 أيام'
+  );
+  assert.equal(
+    resolveLiveCardValidityLabel({ hasTimeLimit: true, timeLeftSeconds: 4 * 86_400 }),
+    '4 أيام'
+  );
+
+  // Arabic presentations exist for all states
+  assert.equal(getLiveConnectionHealthPresentation('CONNECTED').tone, 'emerald');
+  assert.equal(getLiveConnectionHealthPresentation('GATEWAY_UNREACHABLE').tone, 'rose');
+  assert.equal(getRuntimeStateSummaryAr('PERMISSION_DENIED').tone, 'rose');
+  assert.equal(getRuntimeStateSummaryAr('ACTIVE').tone, 'emerald');
+});
+
+test('smart live notification settings persist cleanly and deep-link opens connection status screen', () => {
+  const storage = createMemoryStorage();
+  assert.deepEqual(
+    loadSmartLiveNotificationSettings(storage),
+    DEFAULT_SMART_LIVE_NOTIFICATION_SETTINGS
+  );
+
+  const saved = saveSmartLiveNotificationSettings(
+    normalizeSmartLiveNotificationSettings({
+      enabled: true,
+      pingEnabled: false,
+      showBalance: true,
+      showTimeLeft: false,
+      showValidity: true,
+      gatewayHost: 'http://10.0.0.1/',
+    }),
+    storage
+  );
+  assert.equal(saved.pingEnabled, false);
+  assert.equal(saved.showTimeLeft, false);
+  assert.equal(saved.gatewayHost, '10.0.0.1');
+
+  const reloaded = loadSmartLiveNotificationSettings(storage);
+  assert.deepEqual(reloaded, saved);
+
+  // Notification tap deep-link routes to home + opens connection status screen
+  assert.deepEqual(resolveNotificationDeepLinkTarget({ route: 'connection_status' }), {
+    portalRoute: 'home',
+    openConnectionStatus: true,
+  });
+  assert.deepEqual(resolveNotificationDeepLinkTarget({ route: 'live_connection' }), {
+    portalRoute: 'home',
+    openConnectionStatus: true,
+  });
+});
+
+test('Android native architecture files and Android 13/14/15 safeguards are wired cleanly', () => {
+  const root = process.cwd();
+  const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+  const manifest = read('app/src/main/AndroidManifest.xml');
+  assert.match(manifest, /android\.permission\.POST_NOTIFICATIONS/);
+  assert.match(manifest, /android\.permission\.FOREGROUND_SERVICE_SPECIAL_USE/);
+  assert.match(manifest, /android\.permission\.RECEIVE_BOOT_COMPLETED/);
+  assert.match(manifest, /NitroLiveConnectionService/);
+  assert.match(manifest, /PROPERTY_SPECIAL_USE_FGS_SUBTYPE/);
+  assert.match(manifest, /NitroBootReceiver/);
+
+  const pinger = read('app/src/main/java/com/nitro/hotspot/alerts/NitroGatewayPinger.kt');
+  assert.match(pinger, /TRANSPORT_WIFI/);
+  assert.match(pinger, /wifiNetwork\.socketFactory\.createSocket/);
+  assert.match(pinger, /AtomicBoolean/);
+  assert.match(pinger, /PING_TIMEOUT_MS/);
+
+  const service = read('app/src/main/java/com/nitro/hotspot/alerts/NitroLiveConnectionService.kt');
+  assert.match(service, /override fun onTimeout/);
+  assert.match(service, /FOREGROUND_SERVICE_TYPE_SPECIAL_USE/);
+  assert.doesNotMatch(service, /FOREGROUND_SERVICE_TYPE_DATA_SYNC/);
+  assert.match(service, /ACTION_SCREEN_ON/);
+  assert.match(service, /mikrotikUsageRepository\.liveRouterStatus/);
+  assert.match(service, /computeInitialStaggerDelayMs/);
+  assert.match(service, /fun promoteToForegroundIfNeeded/);
+  assert.match(service, /fun repostIfActive/);
+  assert.match(service, /postFallbackNotificationIfEligible/);
+  assert.match(service, /isInitialEmission/);
+
+  const receiver = read('app/src/main/java/com/nitro/hotspot/alerts/NitroNotificationActionReceiver.kt');
+  assert.match(receiver, /ACTION_REFRESH_LIVE_CONNECTION/);
+  assert.match(receiver, /ACTION_REPOST_LIVE_CONNECTION/);
+  assert.match(receiver, /NitroLiveConnectionService\.repostIfActive/);
+
+  const helper = read('app/src/main/java/com/nitro/hotspot/alerts/NitroNotificationHelper.kt');
+  assert.match(helper, /CHANNEL_LIVE_CONNECTION/);
+  assert.match(helper, /NOTIFICATION_ID_LIVE_CONNECTION/);
+  assert.match(helper, /notification_nitro_live_collapsed/);
+  assert.match(helper, /notification_nitro_live_expanded/);
+  assert.match(helper, /DecoratedCustomViewStyle/);
+  assert.match(helper, /ROUTE_CONNECTION_STATUS/);
+  assert.match(helper, /setDeleteIntent\(repostPendingIntent\)/);
+  assert.match(helper, /ACTION_REPOST_LIVE_CONNECTION/);
+  assert.match(helper, /wrapLtrMetricForRtl/);
+
+  const bridge = read('app/src/main/java/com/nitro/hotspot/web/NitroWebBridge.kt');
+  assert.match(bridge, /fun getLiveNotificationSettingsJson/);
+  assert.match(bridge, /fun saveLiveNotificationSettingsJson/);
+  assert.match(bridge, /fun getLiveNotificationStateJson/);
+  assert.match(bridge, /fun refreshLiveNotificationNow/);
+  assert.match(bridge, /resetExplicitLogoutFlag/);
+  assert.match(bridge, /NitroLiveConnectionService\.onHotspotLoginSuccess/);
+  assert.match(bridge, /NitroLiveConnectionService\.stop/);
+
+  const repo = read('app/src/main/java/com/nitro/hotspot/data/repository/MikrotikUsageRepository.kt');
+  assert.match(repo, /fun resetExplicitLogoutFlag/);
+
+  const mainActivity = read('app/src/main/java/com/nitro/hotspot/MainActivity.kt');
+  assert.match(mainActivity, /NitroLiveConnectionService\.ACTION_STATE_CHANGED/);
+  assert.match(mainActivity, /NitroLiveConnectionService\.promoteToForegroundIfNeeded/);
+  assert.match(mainActivity, /nitro:live-notification-state/);
+  assert.match(mainActivity, /NOTIFICATION_ID_LIVE_CONNECTION/);
+
+  const collapsedXml = read('app/src/main/res/layout/notification_nitro_live_collapsed.xml');
+  const expandedXml = read('app/src/main/res/layout/notification_nitro_live_expanded.xml');
+  assert.match(collapsedXml, /nitro_live_collapsed_status_pill/);
+  assert.match(expandedXml, /nitro_live_tile_ping/);
+  assert.match(expandedXml, /nitro_live_tile_balance/);
+  assert.match(expandedXml, /nitro_live_tile_timer/);
+  assert.match(expandedXml, /nitro_live_tile_validity/);
+
+  // Verify every app R.layout.*, R.drawable.*, R.color.*, and R.id.* in NitroNotificationHelper exists on disk
+  const appLayouts = [...new Set([...helper.matchAll(/(?<!android\.)R\.layout\.([a-zA-Z0-9_]+)/g)].map((m) => m[1]))];
+  const appDrawables = [...new Set([...helper.matchAll(/(?<!android\.)R\.drawable\.([a-zA-Z0-9_]+)/g)].map((m) => m[1]))];
+  const appColors = [...new Set([...helper.matchAll(/(?<!android\.)R\.color\.([a-zA-Z0-9_]+)/g)].map((m) => m[1]))];
+  const appIds = [...new Set([...helper.matchAll(/(?<!android\.)R\.id\.([a-zA-Z0-9_]+)/g)].map((m) => m[1]))];
+
+  const allLayoutXml = appLayouts
+    .map((name) => {
+      const p = path.join(root, `app/src/main/res/layout/${name}.xml`);
+      assert.ok(fs.existsSync(p), `Missing layout XML: ${name}`);
+      return fs.readFileSync(p, 'utf8');
+    })
+    .join('\n');
+
+  for (const drawableName of appDrawables) {
+    assert.ok(
+      fs.existsSync(path.join(root, `app/src/main/res/drawable/${drawableName}.xml`)),
+      `Missing drawable XML: ${drawableName}`
+    );
+  }
+  const dayColors = read('app/src/main/res/values/colors.xml');
+  const nightColors = read('app/src/main/res/values-night/colors.xml');
+  for (const colorName of appColors) {
+    assert.ok(dayColors.includes(`name="${colorName}"`), `Missing day color: ${colorName}`);
+    assert.ok(nightColors.includes(`name="${colorName}"`), `Missing night color: ${colorName}`);
+  }
+  for (const idName of appIds) {
+    assert.ok(allLayoutXml.includes(`@+id/${idName}`), `Missing layout view id: ${idName}`);
+  }
+
+  const settingsUi = read('src/components/portal/SmartLiveNotificationCard.tsx');
+  assert.match(settingsUi, /إشعار معلومات الاتصال الذكي/);
+  assert.match(settingsUi, /smart-live-notif-master-toggle/);
+  assert.match(settingsUi, /smart-live-notif-ping-toggle/);
+  assert.match(settingsUi, /smart-live-notif-balance-toggle/);
+  assert.match(settingsUi, /smart-live-notif-time-toggle/);
+  assert.match(settingsUi, /smart-live-notif-validity-toggle/);
+});

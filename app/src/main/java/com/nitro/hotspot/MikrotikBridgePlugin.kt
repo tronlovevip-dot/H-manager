@@ -32,7 +32,8 @@ import org.json.JSONObject
  */
 class MikrotikBridgePlugin(
     context: Context,
-    private val webViewProvider: () -> WebView?
+    private val webViewProvider: () -> WebView?,
+    private val preferredNetworkProvider: () -> Network? = { null }
 ) {
 
     private val appContext = context.applicationContext
@@ -782,6 +783,16 @@ class MikrotikBridgePlugin(
 
     @Suppress("DEPRECATION")
     private fun findActiveWifiNetwork(cm: ConnectivityManager): Network? {
+        val preferred = runCatching { preferredNetworkProvider() }.getOrNull()
+        if (preferred != null) {
+            val preferredCaps = runCatching { cm.getNetworkCapabilities(preferred) }.getOrNull()
+            if (preferredCaps != null &&
+                preferredCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !preferredCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            ) {
+                return preferred
+            }
+        }
         val all = cm.allNetworks
         var fallbackWifi: Network? = null
         for (network in all) {

@@ -122,12 +122,15 @@ class MikrotikUsageRepository(
         bytesOut: Long,
         remainBytes: Long,
         uptimeRaw: String,
-        timeLeftRaw: String
+        timeLeftRaw: String,
+        validityRaw: String = ""
     ) {
         if (!loggedIn) {
             _liveRouterStatus.value = null
             return
         }
+        lastPollExplicitLogout = false
+        lastPollExpirationHint = null
         val status = MikrotikApiStatus(
             loggedIn = true,
             username = username.trim(),
@@ -138,13 +141,19 @@ class MikrotikUsageRepository(
             uptimeRaw = uptimeRaw.trim(),
             uptimeSeconds = UsageAnalyticsMath.parseFlexibleDuration(uptimeRaw),
             timeLeftRaw = timeLeftRaw.trim(),
-            timeLeftSeconds = UsageAnalyticsMath.parseFlexibleDuration(timeLeftRaw)
+            timeLeftSeconds = UsageAnalyticsMath.parseFlexibleDuration(timeLeftRaw),
+            validityRaw = validityRaw.trim().ifBlank { _liveRouterStatus.value?.validityRaw.orEmpty() }
         )
         _routerReachable.value = true
         _liveRouterStatus.value = status
         if (status.username.isNotBlank()) {
             persistActiveVoucherSnapshot(status)
         }
+    }
+
+    fun resetExplicitLogoutFlag() {
+        lastPollExplicitLogout = false
+        lastPollExpirationHint = null
     }
 
     fun clearLiveStatus(manualLogout: Boolean = true) {

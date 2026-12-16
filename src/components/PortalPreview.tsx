@@ -367,6 +367,8 @@ export function PortalPreview({
   >(null);
   const [pendingPortalLoginRedirect, setPendingPortalLoginRedirect] =
     useState(false);
+  const [pendingConnectionStatusRedirect, setPendingConnectionStatusRedirect] =
+    useState(false);
   const [fallbackSessionStartMillis, setFallbackSessionStartMillis] = useState<number | null>(null);
   const [adminChatTarget, setAdminChatTarget] = useState<{
     uid: string;
@@ -554,6 +556,23 @@ export function PortalPreview({
       return;
     }
 
+    if (target?.openConnectionStatus) {
+      if (typeof window !== 'undefined') {
+        const win = window as Window & {
+          __NITRO_PENDING_DEEP_LINK__?: NotificationDeepLinkPayload | null;
+        };
+        win.__NITRO_PENDING_DEEP_LINK__ = null;
+      }
+      setPendingDeepLink(null);
+      setForegroundPushNotice(null);
+      setSideDrawerOpen(false);
+      setQrModalOpen(false);
+      setShowPermissionsModal(false);
+      setPendingConnectionStatusRedirect(true);
+      setActiveRoute('home');
+      return;
+    }
+
     if (!isVerifiedSession || needsGoogleProfileCompletion) return;
 
     if (typeof window !== 'undefined') {
@@ -724,6 +743,7 @@ export function PortalPreview({
     hudToasts,
     captivePortalState,
     openPortalLoginScreen,
+    openConnectionStatusScreen,
     handleRecheckCaptivePortalValidation,
     handleCancelCaptivePortalSession,
     sessionSpeedObj,
@@ -783,6 +803,12 @@ export function PortalPreview({
     openPortalLoginScreen();
     setPendingPortalLoginRedirect(false);
   }, [pendingPortalLoginRedirect, openPortalLoginScreen]);
+
+  useEffect(() => {
+    if (!pendingConnectionStatusRedirect) return;
+    openConnectionStatusScreen();
+    setPendingConnectionStatusRedirect(false);
+  }, [pendingConnectionStatusRedirect, openConnectionStatusScreen]);
 
   const activeQuickLoginSpeedLabel = useMemo(() => {
     const found = config.speedOptions.find(

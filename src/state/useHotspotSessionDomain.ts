@@ -543,6 +543,10 @@ export function useHotspotSessionDomain({
           remainBytes: merged.nextSession.remainBytesTotal,
           uptime: merged.nextSession.uptime,
           timeLeft: merged.nextSession.sessionTimeLeft,
+          validity: merged.nextSession.validity ?? liveSnapshot.validity ?? '',
+          hasDataQuota:
+            sawFiniteQuotaForVoucherRef.current === resolvedQuotaKey ||
+            merged.nextSession.remainBytesTotal > 0,
         });
 
         if (merged.activeVoucher) {
@@ -1018,6 +1022,7 @@ export function useHotspotSessionDomain({
       remainBytesTotal: freshRemain,
       uptime: liveStatus?.uptime ?? '0h0m1s',
       sessionTimeLeft: timeLeftStr,
+      validity: liveStatus?.validity,
     };
     sessionRef.current = nextSess;
     setSession(nextSess);
@@ -1030,6 +1035,8 @@ export function useHotspotSessionDomain({
       remainBytes: freshRemain,
       uptime: liveStatus?.uptime ?? '0h0m1s',
       timeLeft: timeLeftStr,
+      validity: liveStatus?.validity ?? '',
+      hasDataQuota: hasFiniteQuota,
     });
 
     if (liveRouterConnected) {
@@ -1383,6 +1390,15 @@ export function useHotspotSessionDomain({
     }
   }, [setActiveRoute]);
 
+  const openConnectionStatusScreen = useCallback(() => {
+    setQuickLoginOpen(false);
+    setActiveRoute('home');
+    if (sessionRef.current.loggedIn) {
+      setScreen('status');
+    }
+    void syncLiveGatewayTelemetry();
+  }, [setActiveRoute, syncLiveGatewayTelemetry]);
+
   const handleRecheckCaptivePortalValidation = useCallback(() => {
     AndroidBridge.haptic('medium');
     const started = AndroidBridge.recheckCaptivePortal();
@@ -1432,6 +1448,7 @@ export function useHotspotSessionDomain({
     hudToasts,
     captivePortalState,
     openPortalLoginScreen,
+    openConnectionStatusScreen,
     handleRecheckCaptivePortalValidation,
     handleCancelCaptivePortalSession,
     sessionSpeedObj,

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Monochrome NITRO signal + bolt icon for Android status bar -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,4C7.31,4 3.07,5.9 0,8.98L2.12,11.1C4.65,8.57 8.14,7 12,7C15.86,7 19.35,8.57 21.88,11.1L24,8.98C20.93,5.9 16.69,4 12,4Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,9C8.96,9 6.21,10.23 4.22,12.22L6.34,14.34C7.79,12.89 9.79,12 12,12C14.21,12 16.21,12.89 17.66,14.34L19.78,12.22C17.79,10.23 15.04,9 12,9Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M13,13.5L9.5,18.2H12L11,22L14.5,17.3H12L13,13.5Z" />
+</vector>

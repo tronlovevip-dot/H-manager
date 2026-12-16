@@ -17,12 +17,24 @@ class NitroNotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_SNOOZE_12H = "com.nitro.hotspot.ACTION_NOTIFICATION_SNOOZE_12H"
         const val ACTION_SNOOZE_STATE_CHANGED = "com.nitro.hotspot.ACTION_NOTIFICATION_SNOOZE_CHANGED"
+        const val ACTION_REFRESH_LIVE_CONNECTION = "com.nitro.hotspot.ACTION_REFRESH_LIVE_CONNECTION"
+        const val ACTION_REPOST_LIVE_CONNECTION = "com.nitro.hotspot.ACTION_REPOST_LIVE_CONNECTION"
         const val EXTRA_SNOOZE_UNTIL_MILLIS = "nitro_snooze_until_millis"
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         val notifId = intent.getIntExtra(NitroNotificationHelper.EXTRA_NOTIFICATION_ID, -1)
+
+        if (action == ACTION_REFRESH_LIVE_CONNECTION) {
+            NitroLiveConnectionService.triggerRefresh(context.applicationContext)
+            return
+        }
+
+        if (action == ACTION_REPOST_LIVE_CONNECTION) {
+            NitroLiveConnectionService.repostIfActive(context.applicationContext)
+            return
+        }
 
         if (action == ACTION_SNOOZE_12H) {
             val snoozeUntilMillis = NitroNotificationHelper.snoozeAllNotificationsForHours(

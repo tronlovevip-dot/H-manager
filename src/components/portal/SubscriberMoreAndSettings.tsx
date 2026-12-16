@@ -37,6 +37,7 @@ import {
   NOTIFICATION_ACTION_DISABLE_LABEL_AR,
 } from '../../utils/notificationSnoozeLogic';
 import type { ThemeMode } from '../../utils/themeMode';
+import { SmartLiveNotificationCard } from './SmartLiveNotificationCard';
 
 interface SubscriberMoreViewProps {
   config: HotspotConfig;
@@ -420,6 +421,12 @@ export function SubscriberSettingsView({
           </button>
         </section>
       )}
+
+      {/* إشعار معلومات الاتصال الذكي */}
+      <SmartLiveNotificationCard
+        session={session}
+        onOpenPermissionsModal={onOpenPermissionsModal}
+      />
 
       {/* التنبيهات المتخصصة */}
       <section

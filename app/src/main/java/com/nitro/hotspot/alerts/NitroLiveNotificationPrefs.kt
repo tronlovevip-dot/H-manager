@@ -1,0 +1,173 @@
+package com.nitro.hotspot.alerts
+
+import android.content.Context
+import org.json.JSONObject
+
+/**
+ * Persistent storage for NITRO Smart Live Notification user settings and
+ * lightweight last-known hotspot session context (survives app restart & reboot).
+ */
+object NitroLiveNotificationPrefs {
+
+    private const val PREFS_NAME = "nitro_smart_live_notif_prefs_v1"
+
+    private const val KEY_ENABLED = "enabled"
+    private const val KEY_PING_ENABLED = "ping_enabled"
+    private const val KEY_SHOW_BALANCE = "show_balance"
+    private const val KEY_SHOW_TIME_LEFT = "show_time_left"
+    private const val KEY_SHOW_VALIDITY = "show_validity"
+    private const val KEY_GATEWAY_HOST = "gateway_host"
+
+    private const val KEY_SESSION_ACTIVE = "session_active"
+    private const val KEY_SESSION_VOUCHER = "session_voucher"
+    private const val KEY_SESSION_REMAIN_BYTES = "session_remain_bytes"
+    private const val KEY_SESSION_HAS_QUOTA = "session_has_quota"
+    private const val KEY_SESSION_TIME_LEFT_SEC = "session_time_left_sec"
+    private const val KEY_SESSION_HAS_TIME = "session_has_time"
+    private const val KEY_SESSION_VALIDITY_RAW = "session_validity_raw"
+    private const val KEY_SESSION_EXPIRES_AT = "session_expires_at"
+    private const val KEY_SESSION_UPDATED_AT = "session_updated_at"
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadSettings(context: Context): SmartLiveNotificationSettings {
+        val sp = prefs(context)
+        return SmartLiveNotificationSettings(
+            enabled = sp.getBoolean(KEY_ENABLED, true),
+            pingEnabled = sp.getBoolean(KEY_PING_ENABLED, true),
+            showBalance = sp.getBoolean(KEY_SHOW_BALANCE, true),
+            showTimeLeft = sp.getBoolean(KEY_SHOW_TIME_LEFT, true),
+            showValidity = sp.getBoolean(KEY_SHOW_VALIDITY, true),
+            gatewayHost = NitroLiveNotificationMath.sanitizeGatewayHost(
+                sp.getString(KEY_GATEWAY_HOST, NitroLiveNotificationMath.DEFAULT_GATEWAY_HOST)
+            )
+        )
+    }
+
+    fun saveSettings(
+        context: Context,
+        settings: SmartLiveNotificationSettings
+    ): SmartLiveNotificationSettings {
+        val clean = settings.copy(
+            gatewayHost = NitroLiveNotificationMath.sanitizeGatewayHost(settings.gatewayHost)
+        )
+        prefs(context).edit()
+            .putBoolean(KEY_ENABLED, clean.enabled)
+            .putBoolean(KEY_PING_ENABLED, clean.pingEnabled)
+            .putBoolean(KEY_SHOW_BALANCE, clean.showBalance)
+            .putBoolean(KEY_SHOW_TIME_LEFT, clean.showTimeLeft)
+            .putBoolean(KEY_SHOW_VALIDITY, clean.showValidity)
+            .putString(KEY_GATEWAY_HOST, clean.gatewayHost)
+            .apply()
+        return clean
+    }
+
+    fun settingsToJson(settings: SmartLiveNotificationSettings): JSONObject {
+        return JSONObject().apply {
+            put("enabled", settings.enabled)
+            put("pingEnabled", settings.pingEnabled)
+            put("showBalance", settings.showBalance)
+            put("showTimeLeft", settings.showTimeLeft)
+            put("showValidity", settings.showValidity)
+            put("gatewayHost", settings.gatewayHost)
+        }
+    }
+
+    fun parseSettingsFromJson(
+        rawJson: String,
+        fallback: SmartLiveNotificationSettings
+    ): SmartLiveNotificationSettings {
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            SmartLiveNotificationSettings(
+                enabled = obj.optBoolean("enabled", fallback.enabled),
+                pingEnabled = obj.optBoolean("pingEnabled", fallback.pingEnabled),
+                showBalance = obj.optBoolean("showBalance", fallback.showBalance),
+                showTimeLeft = obj.optBoolean("showTimeLeft", fallback.showTimeLeft),
+                showValidity = obj.optBoolean("showValidity", fallback.showValidity),
+                gatewayHost = NitroLiveNotificationMath.sanitizeGatewayHost(
+                    obj.optString("gatewayHost", fallback.gatewayHost)
+                )
+            )
+        }.getOrDefault(fallback)
+    }
+
+    fun persistActiveSession(
+        context: Context,
+        voucherCode: String,
+        remainBytes: Long?,
+        hasDataQuota: Boolean,
+        timeLeftSeconds: Long?,
+        hasTimeLimit: Boolean,
+        validityRaw: String?,
+        expiresAtMillis: Long?
+    ) {
+        val now = System.currentTimeMillis()
+        prefs(context).edit()
+            .putBoolean(KEY_SESSION_ACTIVE, true)
+            .putString(KEY_SESSION_VOUCHER, voucherCode.trim())
+            .putLong(KEY_SESSION_REMAIN_BYTES, remainBytes ?: -1L)
+            .putBoolean(KEY_SESSION_HAS_QUOTA, hasDataQuota)
+            .putLong(KEY_SESSION_TIME_LEFT_SEC, timeLeftSeconds ?: -1L)
+            .putBoolean(KEY_SESSION_HAS_TIME, hasTimeLimit)
+            .putString(KEY_SESSION_VALIDITY_RAW, validityRaw?.trim().orEmpty())
+            .putLong(KEY_SESSION_EXPIRES_AT, expiresAtMillis ?: 0L)
+            .putLong(KEY_SESSION_UPDATED_AT, now)
+            .apply()
+    }
+
+    fun clearActiveSession(context: Context) {
+        prefs(context).edit()
+            .putBoolean(KEY_SESSION_ACTIVE, false)
+            .remove(KEY_SESSION_VOUCHER)
+            .remove(KEY_SESSION_REMAIN_BYTES)
+            .remove(KEY_SESSION_HAS_QUOTA)
+            .remove(KEY_SESSION_TIME_LEFT_SEC)
+            .remove(KEY_SESSION_HAS_TIME)
+            .remove(KEY_SESSION_VALIDITY_RAW)
+            .remove(KEY_SESSION_EXPIRES_AT)
+            .remove(KEY_SESSION_UPDATED_AT)
+            .apply()
+    }
+
+    fun hasPersistedActiveSession(context: Context): Boolean {
+        val sp = prefs(context)
+        if (!sp.getBoolean(KEY_SESSION_ACTIVE, false)) return false
+        val updatedAt = sp.getLong(KEY_SESSION_UPDATED_AT, 0L)
+        // Treat very stale (> 72h) persisted markers as inactive until verified with MikroTik
+        return updatedAt > 0L && (System.currentTimeMillis() - updatedAt) <= 72L * 60L * 60L * 1000L
+    }
+
+    fun loadPersistedSessionSnapshot(context: Context): LiveTelemetrySnapshot? {
+        val sp = prefs(context)
+        if (!hasPersistedActiveSession(context)) return null
+        val remainRaw = sp.getLong(KEY_SESSION_REMAIN_BYTES, -1L)
+        val timeRaw = sp.getLong(KEY_SESSION_TIME_LEFT_SEC, -1L)
+        val expiresRaw = sp.getLong(KEY_SESSION_EXPIRES_AT, 0L)
+        val validityRaw = sp.getString(KEY_SESSION_VALIDITY_RAW, "")?.trim().orEmpty()
+        val updatedAt = sp.getLong(KEY_SESSION_UPDATED_AT, System.currentTimeMillis())
+
+        // Adjust remaining session time by elapsed wall time if available
+        val elapsedSec = ((System.currentTimeMillis() - updatedAt) / 1000L).coerceAtLeast(0L)
+        val adjustedTimeLeft = if (timeRaw >= 0L) (timeRaw - elapsedSec).coerceAtLeast(0L) else null
+
+        return LiveTelemetrySnapshot(
+            wifiConnected = false,
+            hotspotLoggedIn = true,
+            voucherCode = sp.getString(KEY_SESSION_VOUCHER, "").orEmpty(),
+            remainBytes = if (remainRaw >= 0L) remainRaw else null,
+            hasDataQuota = sp.getBoolean(KEY_SESSION_HAS_QUOTA, false),
+            timeLeftSeconds = adjustedTimeLeft,
+            hasTimeLimit = sp.getBoolean(KEY_SESSION_HAS_TIME, false),
+            validityRaw = validityRaw.ifEmpty { null },
+            expiresAtMillis = if (expiresRaw > 0L) expiresRaw else null,
+            pingMs = null,
+            consecutivePingFailures = 0,
+            isChecking = true,
+            lastPingAtMillis = null,
+            lastTelemetrySyncAtMillis = updatedAt,
+            lastUpdatedAtMillis = System.currentTimeMillis()
+        )
+    }
+}

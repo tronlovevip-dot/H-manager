@@ -525,6 +525,7 @@ export interface MergeLiveTelemetryParams {
     remainBytesTotal: number;
     sessionTimeLeft: string;
     uptime: string;
+    validity?: string;
   };
   snapshot: {
     username?: string;
@@ -534,6 +535,7 @@ export interface MergeLiveTelemetryParams {
     remainBytesTotal?: number;
     sessionTimeLeft?: string;
     uptime?: string;
+    validity?: string;
   };
   todayKey: string;
   activeSessionId: string;
@@ -610,6 +612,7 @@ export function mergeLiveSessionTelemetry(
     remainBytesTotal: nextRemain,
     sessionTimeLeft: snapshot.sessionTimeLeft ?? currentSession.sessionTimeLeft,
     uptime: snapshot.uptime ?? currentSession.uptime,
+    validity: snapshot.validity ?? currentSession.validity,
   };
 
   const sameSessionWatermark =

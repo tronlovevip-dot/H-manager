@@ -3,4 +3,18 @@
     <color name="nitro_notif_brand_title">#F8FAFC</color>
     <color name="nitro_notif_alert_title">#E2E8F0</color>
     <color name="nitro_notif_alert_body">#CBD5E1</color>
+
+    <!-- NITRO Smart Live Notification (Dark Shade) -->
+    <color name="nitro_live_title">#F8FAFC</color>
+    <color name="nitro_live_subtitle">#94A3B8</color>
+    <color name="nitro_live_metric_label">#9CA8C7</color>
+    <color name="nitro_live_metric_value">#FFFFFF</color>
+    <color name="nitro_live_tile_bg">#1A233A</color>
+    <color name="nitro_live_tile_stroke">#2C3A5C</color>
+    <color name="nitro_live_brand_accent">#00E5FF</color>
+    <color name="nitro_live_status_green_text">#34D399</color>
+    <color name="nitro_live_status_amber_text">#FBBF24</color>
+    <color name="nitro_live_status_red_text">#FB7185</color>
+    <color name="nitro_live_status_cyan_text">#38BDF8</color>
+    <color name="nitro_live_status_slate_text">#CBD5E1</color>
 </resources>

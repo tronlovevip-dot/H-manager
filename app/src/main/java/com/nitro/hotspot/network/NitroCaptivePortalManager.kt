@@ -30,6 +30,7 @@ class NitroCaptivePortalManager(context: Context) {
         appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val observerStarted = AtomicBoolean(false)
+    private val validationInFlight = AtomicBoolean(false)
     private val listeners = CopyOnWriteArraySet<(String) -> Unit>()
 
     @Volatile
@@ -137,6 +138,10 @@ class NitroCaptivePortalManager(context: Context) {
         }
 
         refreshCurrentWifiPortalStateAsync()
+    }
+
+    fun getTargetWifiNetwork(): Network? {
+        return AndroidSystemBridge.findTargetWifiNetwork(appContext, targetWifiNetwork)
     }
 
     fun refreshCurrentWifiPortalStateAsync() {
@@ -283,38 +288,45 @@ class NitroCaptivePortalManager(context: Context) {
     }
 
     fun completeValidationAfterAuth(): Boolean {
-        val wifi = AndroidSystemBridge.findTargetWifiNetwork(appContext, targetWifiNetwork)
-        if (wifi == null) {
-            validatedByOs = false
-            lastValidationFailedReason = "NO_WIFI"
-            clearStuckProcessBinding()
+        if (!validationInFlight.compareAndSet(false, true)) {
+            return validatedByOs
+        }
+        try {
+            val wifi = AndroidSystemBridge.findTargetWifiNetwork(appContext, targetWifiNetwork)
+            if (wifi == null) {
+                validatedByOs = false
+                lastValidationFailedReason = "NO_WIFI"
+                clearStuckProcessBinding()
+                notifyListeners()
+                return false
+            }
+
+            targetWifiNetwork = wifi
+            val token = systemCaptivePortal
+            val reported = AndroidSystemBridge.reportCaptivePortalValidated(
+                context = appContext,
+                explicitNetwork = wifi,
+                captivePortal = token,
+                verifyInternet = true
+            )
+
+            if (reported) {
+                validatedByOs = true
+                captivePortalDetected = false
+                lastValidationFailedReason = null
+                systemCaptivePortal = null
+                launchedFromSystemPortal = false
+                NitroNotificationHelper.cancelCaptivePortalNotification(appContext)
+                clearStuckProcessBinding()
+            } else {
+                validatedByOs = false
+                lastValidationFailedReason = "CAPTIVE_STILL_ACTIVE"
+            }
             notifyListeners()
-            return false
+            return reported
+        } finally {
+            validationInFlight.set(false)
         }
-
-        targetWifiNetwork = wifi
-        val token = systemCaptivePortal
-        val reported = AndroidSystemBridge.reportCaptivePortalValidated(
-            context = appContext,
-            explicitNetwork = wifi,
-            captivePortal = token,
-            verifyInternet = true
-        )
-
-        if (reported) {
-            validatedByOs = true
-            captivePortalDetected = false
-            lastValidationFailedReason = null
-            systemCaptivePortal = null
-            launchedFromSystemPortal = false
-            NitroNotificationHelper.cancelCaptivePortalNotification(appContext)
-            clearStuckProcessBinding()
-        } else {
-            validatedByOs = false
-            lastValidationFailedReason = "CAPTIVE_STILL_ACTIVE"
-        }
-        notifyListeners()
-        return reported
     }
 
     fun cancelActivePortalSession(ignoreNetworkInOs: Boolean = false) {

@@ -9,6 +9,8 @@ import android.webkit.JavascriptInterface
 import androidx.core.graphics.drawable.toBitmap
 import com.nitro.hotspot.BuildConfig
 import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
+import com.nitro.hotspot.alerts.NitroLiveConnectionService
+import com.nitro.hotspot.alerts.NitroLiveNotificationPrefs
 import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.alerts.UsageAlertWorker
 import com.nitro.hotspot.data.local.SmartAlertHistoryEntity
@@ -18,12 +20,14 @@ import com.nitro.hotspot.data.model.CustomDateRange
 import com.nitro.hotspot.data.model.HapticStyle
 import com.nitro.hotspot.di.AppContainer
 import com.nitro.hotspot.utils.AndroidSystemBridge
+import com.nitro.hotspot.utils.UsageAnalyticsMath
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -53,6 +57,10 @@ class NitroWebBridge(
     private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val iconBase64Cache = ConcurrentHashMap<String, String>()
+
+    fun destroy() {
+        bridgeScope.cancel()
+    }
 
     @JavascriptInterface
     fun getApiBaseUrl(): String {
@@ -101,6 +109,8 @@ class NitroWebBridge(
     fun onLoginSuccess(username: String, speedValue: String) {
         val cleanCode = username.trim()
         val cleanSpeed = speedValue.trim()
+        container.mikrotikUsageRepository.resetExplicitLogoutFlag()
+        NitroLiveConnectionService.onHotspotLoginSuccess(appContext, cleanCode)
         bridgeScope.launch {
             runCatching {
                 container.captivePortalManager.completeValidationAfterAuth()
@@ -116,6 +126,7 @@ class NitroWebBridge(
     @JavascriptInterface
     fun onLogout() {
         container.mikrotikUsageRepository.clearLiveStatus(manualLogout = true)
+        NitroLiveConnectionService.stop(appContext, clearSession = true)
         bridgeScope.launch {
             runCatching {
                 container.usageSessionRepository.endActiveSession()
@@ -644,15 +655,74 @@ class NitroWebBridge(
     fun syncLiveHotspotTelemetryJson(json: String): Boolean {
         return runCatching {
             val obj = JSONObject(json)
+            val loggedIn = obj.optBoolean("loggedIn", false)
+            val username = obj.optString("username", "")
+            val bytesIn = obj.optLong("bytesIn", 0L)
+            val bytesOut = obj.optLong("bytesOut", 0L)
+            val remainBytes = obj.optLong("remainBytes", 0L)
+            val uptimeRaw = obj.optString("uptime", "")
+            val timeLeftRaw = obj.optString("timeLeft", "")
+            val validityRaw = obj.optString("validity", "").trim()
+            val expiresAtMillis = obj.optLong("expiresAtMillis", 0L).takeIf { it > 0L }
+            val hasDataQuota = obj.optBoolean("hasDataQuota", remainBytes > 0L)
+            val timeLeftSec = UsageAnalyticsMath.parseFlexibleDuration(timeLeftRaw)
+            val hasTimeLimit = timeLeftRaw.isNotBlank() || timeLeftSec > 0L
+
             container.mikrotikUsageRepository.updateLiveStatusFromWeb(
-                loggedIn = obj.optBoolean("loggedIn", false),
-                username = obj.optString("username", ""),
-                bytesIn = obj.optLong("bytesIn", 0L),
-                bytesOut = obj.optLong("bytesOut", 0L),
-                remainBytes = obj.optLong("remainBytes", 0L),
-                uptimeRaw = obj.optString("uptime", ""),
-                timeLeftRaw = obj.optString("timeLeft", "")
+                loggedIn = loggedIn,
+                username = username,
+                bytesIn = bytesIn,
+                bytesOut = bytesOut,
+                remainBytes = remainBytes,
+                uptimeRaw = uptimeRaw,
+                timeLeftRaw = timeLeftRaw,
+                validityRaw = validityRaw
             )
+            NitroLiveConnectionService.onHotspotTelemetrySynced(
+                context = appContext,
+                loggedIn = loggedIn,
+                username = username,
+                remainBytes = remainBytes,
+                hasDataQuota = hasDataQuota,
+                timeLeftSeconds = timeLeftSec,
+                hasTimeLimit = hasTimeLimit,
+                validityRaw = validityRaw.ifBlank { null },
+                expiresAtMillis = expiresAtMillis
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
+    fun getLiveNotificationSettingsJson(): String {
+        return runCatching {
+            val current = NitroLiveNotificationPrefs.loadSettings(appContext)
+            NitroLiveNotificationPrefs.settingsToJson(current).toString()
+        }.getOrDefault("{}")
+    }
+
+    @JavascriptInterface
+    fun saveLiveNotificationSettingsJson(json: String): Boolean {
+        return runCatching {
+            val current = NitroLiveNotificationPrefs.loadSettings(appContext)
+            val parsed = NitroLiveNotificationPrefs.parseSettingsFromJson(json, current)
+            val saved = NitroLiveNotificationPrefs.saveSettings(appContext, parsed)
+            NitroLiveConnectionService.onSettingsChanged(appContext, saved)
+            true
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
+    fun getLiveNotificationStateJson(): String {
+        return runCatching {
+            NitroLiveConnectionService.buildRuntimeStateJson(appContext)
+        }.getOrDefault("{}")
+    }
+
+    @JavascriptInterface
+    fun refreshLiveNotificationNow(): Boolean {
+        return runCatching {
+            NitroLiveConnectionService.triggerRefresh(appContext)
             true
         }.getOrDefault(false)
     }

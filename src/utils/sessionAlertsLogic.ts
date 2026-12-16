@@ -44,6 +44,7 @@ export interface ResolvedNotificationDeepLinkTarget {
   openDisableNotificationsGuide?: boolean;
   openQuickLogin?: boolean;
   openPortalLogin?: boolean;
+  openConnectionStatus?: boolean;
   quickLoginReason?: 'quota_exhausted' | 'time_expired';
 }
 
@@ -106,6 +107,18 @@ export function resolveNotificationDeepLinkTarget(
     return {
       portalRoute: 'settings',
       openDisableNotificationsGuide: true,
+    };
+  }
+
+  if (
+    rawRoute === 'connection_status' ||
+    rawRoute === 'connection-status' ||
+    rawRoute === 'live_connection' ||
+    rawAlertType === 'live_connection'
+  ) {
+    return {
+      portalRoute: 'home',
+      openConnectionStatus: true,
     };
   }
 

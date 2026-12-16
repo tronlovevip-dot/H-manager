@@ -85,6 +85,9 @@ object UsageAnalyticsMath {
 
             val uptimeSeconds = parseFlexibleDuration(uptimeRaw)
             val timeLeftSeconds = parseFlexibleDuration(timeLeftRaw)
+            val validityRaw = listOf("validity", "card_validity", "valid_until", "expires_at", "expire_date")
+                .firstNotNullOfOrNull { key -> obj.optString(key, "").trim().takeIf { it.isNotEmpty() } }
+                .orEmpty()
 
             MikrotikApiStatus(
                 loggedIn = loggedIn,
@@ -96,7 +99,8 @@ object UsageAnalyticsMath {
                 uptimeRaw = uptimeRaw,
                 uptimeSeconds = uptimeSeconds,
                 timeLeftRaw = timeLeftRaw,
-                timeLeftSeconds = timeLeftSeconds
+                timeLeftSeconds = timeLeftSeconds,
+                validityRaw = validityRaw
             )
         } catch (_: Exception) {
             null

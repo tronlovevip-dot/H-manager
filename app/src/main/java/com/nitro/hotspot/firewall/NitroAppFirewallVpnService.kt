@@ -53,17 +53,23 @@ class NitroAppFirewallVpnService : VpnService() {
             applicationContext,
             blockedPackages.size
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NitroNotificationHelper.NOTIFICATION_ID_FIREWALL_VPN,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(
-                NitroNotificationHelper.NOTIFICATION_ID_FIREWALL_VPN,
-                notification
-            )
+        val fgStarted = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NitroNotificationHelper.NOTIFICATION_ID_FIREWALL_VPN,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(
+                    NitroNotificationHelper.NOTIFICATION_ID_FIREWALL_VPN,
+                    notification
+                )
+            }
+        }.isSuccess
+        if (!fgStarted) {
+            stopFirewallInternal()
+            return START_NOT_STICKY
         }
 
         val established = establishBlackholeTunnel(blockedPackages)

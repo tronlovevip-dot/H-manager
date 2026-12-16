@@ -30,6 +30,17 @@ import {
   readWebNotificationSnoozeUntil,
   writeWebNotificationSnoozeUntil,
 } from './notificationSnoozeLogic';
+import {
+  DEFAULT_SMART_LIVE_NOTIFICATION_SETTINGS,
+  LIVE_NOTIFICATION_SETTINGS_STORAGE_KEY,
+  LIVE_NOTIFICATION_STATE_EVENT_NAME,
+  normalizeSmartLiveNotificationSettings,
+  resolveLiveMonitorRuntimeState,
+  type LiveConnectionHealth,
+  type LiveMonitorRuntimeState,
+  type LiveNotificationRuntimeSnapshot,
+  type SmartLiveNotificationSettings,
+} from './liveNotificationLogic';
 
 export type HapticStyle = 'light' | 'medium' | 'heavy' | 'success' | 'error';
 
@@ -92,6 +103,10 @@ export interface NativeAndroidBridge {
     soundEnabled: boolean
   ) => boolean;
   syncLiveHotspotTelemetryJson?: (json: string) => boolean;
+  getLiveNotificationSettingsJson?: () => string;
+  saveLiveNotificationSettingsJson?: (json: string) => boolean;
+  getLiveNotificationStateJson?: () => string;
+  refreshLiveNotificationNow?: () => boolean;
   getApiBaseUrl?: () => string;
   setSystemBarTheme?: (themeMode: 'light' | 'dark') => void;
   startGoogleSignIn?: (state: string, authBaseUrl: string) => boolean;
@@ -316,6 +331,75 @@ export function saveSmartAlertSettings(
   } catch {
     return;
   }
+}
+
+export function loadSmartLiveNotificationSettings(
+  storage?: StorageLike | null
+): SmartLiveNotificationSettings {
+  if (
+    typeof window !== 'undefined' &&
+    window.AndroidBridge?.getLiveNotificationSettingsJson
+  ) {
+    try {
+      const raw = window.AndroidBridge.getLiveNotificationSettingsJson();
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<SmartLiveNotificationSettings>;
+        return normalizeSmartLiveNotificationSettings(parsed);
+      }
+    } catch {
+      // Fallback to localStorage
+    }
+  }
+  const target =
+    storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!target) return { ...DEFAULT_SMART_LIVE_NOTIFICATION_SETTINGS };
+  try {
+    const raw = target.getItem(LIVE_NOTIFICATION_SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SMART_LIVE_NOTIFICATION_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<SmartLiveNotificationSettings>;
+    return normalizeSmartLiveNotificationSettings(parsed);
+  } catch {
+    return { ...DEFAULT_SMART_LIVE_NOTIFICATION_SETTINGS };
+  }
+}
+
+export function saveSmartLiveNotificationSettings(
+  settings: SmartLiveNotificationSettings,
+  storage?: StorageLike | null
+): SmartLiveNotificationSettings {
+  const normalized = normalizeSmartLiveNotificationSettings(settings);
+  if (
+    typeof window !== 'undefined' &&
+    window.AndroidBridge?.saveLiveNotificationSettingsJson
+  ) {
+    try {
+      window.AndroidBridge.saveLiveNotificationSettingsJson(
+        JSON.stringify(normalized)
+      );
+    } catch {
+      // Ignore native write error
+    }
+  }
+  const target =
+    storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (target) {
+    try {
+      target.setItem(
+        LIVE_NOTIFICATION_SETTINGS_STORAGE_KEY,
+        JSON.stringify(normalized)
+      );
+    } catch {
+      // Ignore storage quota error
+    }
+  }
+  if (typeof window !== 'undefined' && !window.AndroidBridge?.getLiveNotificationStateJson) {
+    window.dispatchEvent(
+      new CustomEvent(LIVE_NOTIFICATION_STATE_EVENT_NAME, {
+        detail: null,
+      })
+    );
+  }
+  return normalized;
 }
 
 export const AndroidBridge = {
@@ -801,6 +885,8 @@ export const AndroidBridge = {
     remainBytes: number;
     uptime: string;
     timeLeft: string;
+    validity?: string;
+    hasDataQuota?: boolean;
   }): boolean {
     if (
       typeof window === 'undefined' ||
@@ -812,6 +898,152 @@ export const AndroidBridge = {
       return Boolean(
         window.AndroidBridge.syncLiveHotspotTelemetryJson(JSON.stringify(telemetry))
       );
+    } catch {
+      return false;
+    }
+  },
+
+  getLiveNotificationState(
+    fallbackSettings?: SmartLiveNotificationSettings
+  ): LiveNotificationRuntimeSnapshot {
+    const settings = fallbackSettings ?? loadSmartLiveNotificationSettings();
+    const fallback: LiveNotificationRuntimeSnapshot = {
+      supported: false,
+      permissionGranted: false,
+      serviceRunning: false,
+      runtimeState: resolveLiveMonitorRuntimeState({
+        supported: false,
+        enabled: settings.enabled,
+        permissionGranted: false,
+        wifiConnected: false,
+        hotspotLoggedIn: false,
+      }),
+      connectionHealth: 'DISCONNECTED',
+      gatewayHost: settings.gatewayHost,
+      pingMs: null,
+      consecutivePingFailures: 0,
+      wifiConnected: false,
+      hotspotLoggedIn: false,
+      voucherCode: '',
+      remainBytes: null,
+      hasDataQuota: false,
+      timeLeftSeconds: null,
+      hasTimeLimit: false,
+      validityLabelAr: null,
+      lastPingAtMillis: null,
+      lastUpdatedAtMillis: Date.now(),
+    };
+
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.getLiveNotificationStateJson
+    ) {
+      return fallback;
+    }
+
+    try {
+      const raw = window.AndroidBridge.getLiveNotificationStateJson();
+      if (!raw) return { ...fallback, supported: true };
+      const parsed = JSON.parse(raw) as Partial<LiveNotificationRuntimeSnapshot>;
+      const permGranted = Boolean(parsed.permissionGranted);
+      const wifiConnected = Boolean(parsed.wifiConnected);
+      const hotspotLoggedIn = Boolean(parsed.hotspotLoggedIn);
+      const supported = Boolean(parsed.supported ?? true);
+      const validRuntimeStates: LiveMonitorRuntimeState[] = [
+        'ACTIVE',
+        'PAUSED_NO_WIFI',
+        'WAITING_LOGIN',
+        'PERMISSION_DENIED',
+        'DISABLED',
+        'UNSUPPORTED_WEB',
+      ];
+      const validHealthStates: LiveConnectionHealth[] = [
+        'CONNECTED',
+        'UNSTABLE',
+        'GATEWAY_UNREACHABLE',
+        'CHECKING',
+        'DISCONNECTED',
+      ];
+      const resolvedRuntime: LiveMonitorRuntimeState =
+        parsed.runtimeState && validRuntimeStates.includes(parsed.runtimeState)
+          ? parsed.runtimeState
+          : resolveLiveMonitorRuntimeState({
+              supported,
+              enabled: settings.enabled,
+              permissionGranted: permGranted,
+              wifiConnected,
+              hotspotLoggedIn,
+            });
+      const resolvedHealth: LiveConnectionHealth =
+        parsed.connectionHealth &&
+        validHealthStates.includes(parsed.connectionHealth)
+          ? parsed.connectionHealth
+          : 'DISCONNECTED';
+
+      return {
+        supported,
+        permissionGranted: permGranted,
+        serviceRunning: Boolean(parsed.serviceRunning && permGranted && settings.enabled),
+        runtimeState: resolvedRuntime,
+        connectionHealth: resolvedHealth,
+        gatewayHost:
+          typeof parsed.gatewayHost === 'string' && parsed.gatewayHost.trim()
+            ? parsed.gatewayHost.trim()
+            : settings.gatewayHost,
+        pingMs:
+          typeof parsed.pingMs === 'number' && Number.isFinite(parsed.pingMs)
+            ? parsed.pingMs
+            : null,
+        consecutivePingFailures:
+          typeof parsed.consecutivePingFailures === 'number' &&
+          Number.isFinite(parsed.consecutivePingFailures)
+            ? Math.max(0, Math.floor(parsed.consecutivePingFailures))
+            : 0,
+        wifiConnected,
+        hotspotLoggedIn,
+        voucherCode: typeof parsed.voucherCode === 'string' ? parsed.voucherCode : '',
+        remainBytes:
+          typeof parsed.remainBytes === 'number' &&
+          Number.isFinite(parsed.remainBytes)
+            ? Math.max(0, parsed.remainBytes)
+            : null,
+        hasDataQuota: Boolean(parsed.hasDataQuota),
+        timeLeftSeconds:
+          typeof parsed.timeLeftSeconds === 'number' &&
+          Number.isFinite(parsed.timeLeftSeconds)
+            ? Math.max(0, parsed.timeLeftSeconds)
+            : null,
+        hasTimeLimit: Boolean(parsed.hasTimeLimit),
+        validityLabelAr:
+          typeof parsed.validityLabelAr === 'string' &&
+          parsed.validityLabelAr.trim()
+            ? parsed.validityLabelAr.trim()
+            : null,
+        lastPingAtMillis:
+          typeof parsed.lastPingAtMillis === 'number' &&
+          Number.isFinite(parsed.lastPingAtMillis)
+            ? parsed.lastPingAtMillis
+            : null,
+        lastUpdatedAtMillis:
+          typeof parsed.lastUpdatedAtMillis === 'number' &&
+          Number.isFinite(parsed.lastUpdatedAtMillis)
+            ? parsed.lastUpdatedAtMillis
+            : Date.now(),
+      };
+    } catch {
+      return { ...fallback, supported: true };
+    }
+  },
+
+  refreshLiveNotificationNow(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.refreshLiveNotificationNow
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.refreshLiveNotificationNow());
     } catch {
       return false;
     }
