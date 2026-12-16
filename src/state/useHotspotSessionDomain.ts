@@ -530,13 +530,16 @@ export function useHotspotSessionDomain({
         );
         const resolvedQuotaKey = cleanVoucherForSync || 'ACTIVE';
         if (
-          typeof liveSnapshot.remainBytesTotal === 'number' ||
-          merged.nextSession.remainBytesTotal > 0
+          !liveSnapshot.hasUnlimitedData &&
+          ((typeof liveSnapshot.remainBytesTotal === 'number' &&
+            liveSnapshot.remainBytesTotal > 0) ||
+            merged.nextSession.remainBytesTotal > 0)
         ) {
           sawFiniteQuotaForVoucherRef.current = resolvedQuotaKey;
         } else if (
-          sawFiniteQuotaForVoucherRef.current &&
-          sawFiniteQuotaForVoucherRef.current !== resolvedQuotaKey
+          liveSnapshot.hasUnlimitedData ||
+          (sawFiniteQuotaForVoucherRef.current &&
+            sawFiniteQuotaForVoucherRef.current !== resolvedQuotaKey)
         ) {
           sawFiniteQuotaForVoucherRef.current = '';
         }
@@ -610,16 +613,21 @@ export function useHotspotSessionDomain({
               saveLocalVoucherSessions(merged.nextSessions),
             ]);
 
+            const activeVoucherRow = merged.nextVouchers.find(
+              (v) => v.voucherCode.trim() === merged.activeVoucher
+            );
             const nextCustVouchers = await upsertLocalCustomerVoucherUsage({
               uid: actorUid,
               customerName,
               voucherCode: merged.activeVoucher,
+              status: activeVoucherRow?.status ?? 'ACTIVE',
               dateYmd: todayKey,
               bytesUsed: merged.nextDailyPoint.bytesUsed,
               downloadBytes: merged.nextDailyPoint.rxBytes ?? 0,
               uploadBytes: merged.nextDailyPoint.txBytes ?? 0,
               secondsUsed: merged.nextDailyPoint.secondsUsed,
               remainBytes: merged.nextSession.remainBytesTotal,
+              hasDataQuota: effectiveHasDataQuota,
               incrementSessions: transition.shouldTransitionToStatus ? 1 : 0,
             });
             setCustomerVoucherUsages(nextCustVouchers);
@@ -628,16 +636,13 @@ export function useHotspotSessionDomain({
               ...merged.nextDailyPoint,
               uid: actorUid,
               customerName,
+              hasDataQuota: effectiveHasDataQuota,
             });
             await checkAndEnforce900MbCap(merged.activeVoucher);
 
             const refreshedDaily = await loadLocalDailyUsage();
             dailyUsageRecordsRef.current = refreshedDaily;
             setDailyUsageRecords(refreshedDaily);
-
-            const activeVoucherRow = merged.nextVouchers.find(
-              (v) => v.voucherCode.trim() === merged.activeVoucher
-            );
             const totalForVoucherAcrossDays = refreshedDaily
               .filter((r) => r.voucherCode.trim() === merged.activeVoucher)
               .reduce((sum, r) => sum + Math.max(0, r.bytesUsed), 0);
@@ -1175,6 +1180,7 @@ export function useHotspotSessionDomain({
         bytesIn: freshIn,
         bytesOut: freshOut,
         remainBytes: freshRemain,
+        hasDataQuota: hasFiniteQuota,
         nowMillis: Date.now(),
       });
       setUsedVouchers(recorded.vouchers);
@@ -1223,6 +1229,7 @@ export function useHotspotSessionDomain({
         uploadBytes: freshIn,
         secondsUsed: dailyPoint.secondsUsed,
         remainBytes: freshRemain,
+        hasDataQuota: hasFiniteQuota,
         incrementSessions: 1,
         dateYmd: todayKey,
       });
@@ -1237,6 +1244,7 @@ export function useHotspotSessionDomain({
         ...dailyPoint,
         uid: localActorUid,
         customerName: userProfile?.fullName || 'مشترك نيترو',
+        hasDataQuota: hasFiniteQuota,
       });
       await checkAndEnforce900MbCap(verifiedCode);
       const updatedUsage = await loadLocalDailyUsage();
@@ -1270,7 +1278,9 @@ export function useHotspotSessionDomain({
         activeVoucher: verifiedCode,
         bytesUsedTotal: updatedUsage.reduce((s, p) => s + p.bytesUsed, 0),
         remainBytesTotal: freshRemain,
-        sessionTimeLeft: liveStatus?.sessionTimeLeft ?? 'متصل',
+        sessionTimeLeft:
+          liveStatus?.sessionTimeLeft?.trim() ||
+          (liveStatus?.hasUnlimitedTime || !hasTimeLimit ? 'مفتوح' : 'متصل'),
         dailyRecords: updatedUsage,
         createdAtMillis: existingCust?.createdAtMillis ?? Date.now(),
         lastConnectedAtMillis: Date.now(),

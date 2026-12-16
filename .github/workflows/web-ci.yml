@@ -36,5 +36,5 @@ jobs:
       - name: Lint Firestore security rules
         run: npx eslint firestore.rules
 
-      - name: Run Web & Parity unit tests
-        run: npx tsx --test src/utils/*.test.ts
+      - name: Run Web, Services, Server & OTA unit tests
+        run: npm test

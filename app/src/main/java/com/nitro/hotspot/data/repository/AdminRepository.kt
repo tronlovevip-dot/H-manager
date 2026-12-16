@@ -945,7 +945,8 @@ class AdminRepository(
         if (uid.isBlank()) return
         val obj = JSONObject()
         counts.forEach { (tab, value) ->
-            obj.put(AdminControlHubMath.tabToWireId(tab), value.coerceAtLeast(0))
+            val sanitizedValue = if (tab == AdminDashboardTab.DATABASE) 0 else value.coerceAtLeast(0)
+            obj.put(AdminControlHubMath.tabToWireId(tab), sanitizedValue)
         }
         adminPrefs.edit().putString("$KEY_UNSEEN_COUNTS_PREFIX$uid", obj.toString()).apply()
     }
@@ -962,6 +963,7 @@ class AdminRepository(
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id", "").trim()
                 val tab = AdminControlHubMath.wireIdToTab(obj.optString("tab", "")) ?: continue
+                if (tab == AdminDashboardTab.DATABASE) continue
                 val headline = obj.optString("headline", "").trim()
                 if (id.isBlank() || headline.isBlank() || !seen.add(id)) continue
                 val meta = AdminControlHubMath.sectionMeta(tab)
@@ -985,20 +987,23 @@ class AdminRepository(
     fun persistLocalNotificationLog(uid: String, entries: List<AdminNotificationLogEntry>) {
         if (uid.isBlank()) return
         val arr = JSONArray()
-        entries.take(AdminSectionAlertsMath.MAX_LOG_ENTRIES).forEach { entry ->
-            arr.put(
-                JSONObject().apply {
-                    put("id", entry.id)
-                    put("tab", AdminControlHubMath.tabToWireId(entry.tab))
-                    put("sectionTitle", entry.sectionTitle)
-                    put("headline", entry.headline)
-                    put("summary", entry.summary)
-                    put("deltaCount", entry.deltaCount.coerceAtLeast(1))
-                    put("createdAtMillis", entry.createdAtMillis)
-                    put("isRead", entry.isRead)
-                }
-            )
-        }
+        entries
+            .filter { it.tab != AdminDashboardTab.DATABASE }
+            .take(AdminSectionAlertsMath.MAX_LOG_ENTRIES)
+            .forEach { entry ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", entry.id)
+                        put("tab", AdminControlHubMath.tabToWireId(entry.tab))
+                        put("sectionTitle", entry.sectionTitle)
+                        put("headline", entry.headline)
+                        put("summary", entry.summary)
+                        put("deltaCount", entry.deltaCount.coerceAtLeast(1))
+                        put("createdAtMillis", entry.createdAtMillis)
+                        put("isRead", entry.isRead)
+                    }
+                )
+            }
         adminPrefs.edit().putString("$KEY_NOTIFICATIONS_LOG_PREFIX$uid", arr.toString()).apply()
     }
 

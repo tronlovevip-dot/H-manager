@@ -223,10 +223,19 @@ export interface UsageStats {
 
 export function calculateUsageStats(
   usedBytes: number,
-  remainingBytes: number
+  remainingBytes: number,
+  hasDataQuota?: boolean
 ): UsageStats {
   const radius = 45;
   const circumference = 2 * Math.PI * radius;
+  if (hasDataQuota === false) {
+    return {
+      percentage: 100,
+      circumference,
+      strokeDashoffset: 0,
+      strokeColor: '#22c55e',
+    };
+  }
   const total = Math.max(0, usedBytes) + Math.max(0, remainingBytes);
   const percentage = total === 0 ? 100 : Math.floor((remainingBytes / total) * 100);
   const clamped = Math.max(0, Math.min(100, percentage));
@@ -436,13 +445,28 @@ export interface BalanceBreakdown {
 export function calculateBalanceBreakdown(
   bytesIn: number,
   bytesOut: number,
-  remainBytesTotal: number
+  remainBytesTotal: number,
+  hasDataQuota?: boolean
 ): BalanceBreakdown {
   const uploadBytes = Number.isFinite(bytesIn) ? Math.max(0, bytesIn) : 0;
   const downloadBytes = Number.isFinite(bytesOut) ? Math.max(0, bytesOut) : 0;
   const remainingBytes = Number.isFinite(remainBytesTotal)
     ? Math.max(0, remainBytesTotal)
     : 0;
+  if (hasDataQuota === false) {
+    return {
+      totalBytes: uploadBytes + downloadBytes,
+      remainingBytes: 0,
+      downloadBytes,
+      uploadBytes,
+      remainingPercent: 100,
+      downloadPercent: 0,
+      uploadPercent: 0,
+      tier: 'optimal',
+      tierLabel: 'غير محدود',
+      accentColor: '#10b981',
+    };
+  }
   const totalBytes = uploadBytes + downloadBytes + remainingBytes;
 
   if (totalBytes <= 0) {

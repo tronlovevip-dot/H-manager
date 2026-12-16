@@ -300,6 +300,7 @@ async function applyIncomingRelayEventLocally(
         customerName?: string;
         downloadBytes?: number;
         uploadBytes?: number;
+        hasDataQuota?: boolean;
       };
       if (pt.date) {
         await saveLocalDailyUsagePoint(pt);
@@ -315,6 +316,7 @@ async function applyIncomingRelayEventLocally(
           downloadBytes: pt.rxBytes ?? pt.downloadBytes,
           uploadBytes: pt.txBytes ?? pt.uploadBytes,
           secondsUsed: pt.secondsUsed,
+          hasDataQuota: pt.hasDataQuota,
           timestampMillis: envelope.createdAtMillis,
         });
       }
@@ -346,6 +348,7 @@ async function applyIncomingRelayEventLocally(
             uploadBytes: voucher.uploadBytesUsed,
             secondsUsed: session?.durationSeconds ?? 0,
             remainBytes: voucher.remainBytes,
+            hasDataQuota: voucher.hasDataQuota,
             incrementSessions: 1,
             timestampMillis: voucher.lastUsedAtMillis || envelope.createdAtMillis,
           });

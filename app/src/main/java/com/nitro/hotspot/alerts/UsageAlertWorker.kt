@@ -164,8 +164,9 @@ class UsageAlertWorker(
 
                     if (liveStatus != null && liveStatus.loggedIn) {
                         val voucherKey = liveStatus.username.trim().ifEmpty { "ACTIVE" }
+                        val hasFiniteQuota = liveStatus.hasDataQuota && !liveStatus.hasUnlimitedDataExplicit
                         val totalQuotaBytes = liveStatus.remainBytes + liveStatus.totalSessionBytes
-                        if (config.quotaAlertEnabled && (liveStatus.remainBytes > 0L || totalQuotaBytes > 0L) && totalQuotaBytes > 0L) {
+                        if (config.quotaAlertEnabled && hasFiniteQuota && totalQuotaBytes > 0L) {
                             val lastQuotaAt = prefs.getLong(KEY_LAST_QUOTA_ALERT_AT, 0L)
                             val quotaAlert = SmartAlertEngine.evaluateQuotaWarning(
                                 remainBytes = liveStatus.remainBytes,
@@ -191,7 +192,10 @@ class UsageAlertWorker(
                                 }
                             }
                         }
-                        if (config.timeAlertEnabled && liveStatus.timeLeftRaw.isNotBlank()) {
+                        val hasFiniteTime = liveStatus.hasTimeLimit &&
+                            !liveStatus.hasUnlimitedTimeExplicit &&
+                            liveStatus.timeLeftRaw.isNotBlank()
+                        if (config.timeAlertEnabled && hasFiniteTime) {
                             val lastTimeAt = prefs.getLong(KEY_LAST_TIME_ALERT_AT, 0L)
                             val timeAlert = SmartAlertEngine.evaluateTimeWarning(
                                 timeLeftSeconds = liveStatus.timeLeftSeconds,
@@ -230,12 +234,14 @@ class UsageAlertWorker(
                                 expirationHint = hint,
                                 nowMillis = now
                             )
-                            val isTime = disconnectAlert.packageName == "__nitro_time_expired__"
-                            val allowAlert = if (isTime) config.timeAlertEnabled else config.quotaAlertEnabled
-                            val dedupeKey = if (isTime) KEY_LAST_EXPIRED_VOUCHER else KEY_LAST_EXHAUSTED_VOUCHER
-                            if (allowAlert && prefs.getString(dedupeKey, "") != lastSnap.voucherCode) {
-                                triggeredAlerts += disconnectAlert
-                                prefs.edit().putString(dedupeKey, lastSnap.voucherCode).apply()
+                            if (disconnectAlert != null) {
+                                val isTime = disconnectAlert.packageName == "__nitro_time_expired__"
+                                val allowAlert = if (isTime) config.timeAlertEnabled else config.quotaAlertEnabled
+                                val dedupeKey = if (isTime) KEY_LAST_EXPIRED_VOUCHER else KEY_LAST_EXHAUSTED_VOUCHER
+                                if (allowAlert && prefs.getString(dedupeKey, "") != lastSnap.voucherCode) {
+                                    triggeredAlerts += disconnectAlert
+                                    prefs.edit().putString(dedupeKey, lastSnap.voucherCode).apply()
+                                }
                             }
                             repo.markUnexpectedDisconnectHandled()
                         }

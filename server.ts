@@ -20,6 +20,14 @@ app.use(async (req, res, next) => {
   }
 });
 
+app.use('/api', (_req, res) => {
+  res.status(404).json({
+    ok: false,
+    errorCode: 'API_NOT_FOUND',
+    error: 'المسار المطلوب في واجهة البرمجة غير موجود.',
+  });
+});
+
 if (existsSync(distDir)) {
   app.use(express.static(distDir));
   app.get('*', (_req, res) => {

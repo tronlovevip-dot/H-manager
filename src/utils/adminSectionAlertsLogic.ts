@@ -76,6 +76,7 @@ export function sanitizeUnseenCounts(raw: unknown): AdminSectionUnseenCounts {
   if (!raw || typeof raw !== 'object') return base;
   const record = raw as Record<string, unknown>;
   for (const key of Object.keys(base) as AdminTabSection[]) {
+    if (key === 'database-control') continue;
     const val = Number(record[key]);
     if (Number.isFinite(val) && val > 0) {
       base[key] = Math.min(9999, Math.floor(val));
@@ -89,7 +90,7 @@ export function getTotalAdminUnseenCount(
 ): number {
   let sum = 0;
   for (const key of Object.keys(counts) as AdminTabSection[]) {
-    if (key === 'notifications') continue;
+    if (key === 'notifications' || key === 'database-control') continue;
     sum += Math.max(0, counts[key] || 0);
   }
   return sum;
@@ -146,7 +147,15 @@ export function sanitizeNotificationLog(
         ? (rec.sectionId as AdminTabSection)
         : null;
     const headline = typeof rec.headline === 'string' ? rec.headline.trim() : '';
-    if (!id || !sectionId || !headline || seen.has(id)) continue;
+    if (
+      !id ||
+      !sectionId ||
+      sectionId === 'database-control' ||
+      !headline ||
+      seen.has(id)
+    ) {
+      continue;
+    }
     seen.add(id);
 
     const meta = ADMIN_SECTION_META_MAP[sectionId];
@@ -183,16 +192,24 @@ export function appendNotificationLogEntries(
   incoming: ReadonlyArray<AdminSectionNotificationItem>,
   maxEntries: number = MAX_ADMIN_NOTIFICATION_LOG_ENTRIES
 ): AdminNotificationLogEntry[] {
-  if (incoming.length === 0) return [...existing];
+  const filteredExisting = existing.filter(
+    (entry) => entry.sectionId !== 'database-control'
+  );
+  const filteredIncoming = incoming.filter(
+    (item) => item.sectionId !== 'database-control'
+  );
+  if (filteredIncoming.length === 0) return filteredExisting;
   const cap = Math.max(1, Math.min(500, maxEntries));
-  const incomingEntries: AdminNotificationLogEntry[] = incoming.map((item) => ({
-    ...item,
-    isRead: false,
-  }));
+  const incomingEntries: AdminNotificationLogEntry[] = filteredIncoming.map(
+    (item) => ({
+      ...item,
+      isRead: false,
+    })
+  );
   const seen = new Set<string>();
   const merged: AdminNotificationLogEntry[] = [];
 
-  for (const entry of [...incomingEntries, ...existing]) {
+  for (const entry of [...incomingEntries, ...filteredExisting]) {
     if (!entry.id || seen.has(entry.id)) continue;
     seen.add(entry.id);
     merged.push(entry);
@@ -303,6 +320,7 @@ export function diffAdminSectionActivity(params: {
   const nextUnseenCounts: AdminSectionUnseenCounts = {
     ...params.prevUnseenCounts,
     inbox: unreadInboxTotal,
+    'database-control': 0,
   };
 
   if (
@@ -468,26 +486,8 @@ export function diffAdminSectionActivity(params: {
     );
   }
 
-  // 8. Database & Sync Control
-  const newDbLogs = params.input.dbOpsLogs.filter(
-    (l) => !prev.knownDbLogIds.has(l.id)
-  );
-  const pendingIncrease = Math.max(
-    0,
-    (params.input.pendingSyncCount || 0) - prev.lastPendingSyncCount
-  );
-  const dbDelta = newDbLogs.length + pendingIncrease;
-  if (dbDelta > 0 && !isViewing('database-control')) {
-    nextUnseenCounts['database-control'] =
-      (nextUnseenCounts['database-control'] || 0) + dbDelta;
-    pushNotification(
-      'database-control',
-      'نشاط جديد في القاعدة والمزامنة',
-      newDbLogs[0]?.details ||
-        `يوجد ${params.input.pendingSyncCount} عنصر بانتظار المزامنة`,
-      dbDelta
-    );
-  }
+  // 8. Database & Sync Control alerts intentionally disabled per admin preference
+  nextUnseenCounts['database-control'] = 0;
 
   // 9. Top Consumers Weekly Winner Finalized
   const newArchivedWeeks = (params.input.archivedWeekIds ?? []).filter(

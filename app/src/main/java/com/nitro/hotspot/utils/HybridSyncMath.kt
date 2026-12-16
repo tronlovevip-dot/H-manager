@@ -366,7 +366,8 @@ object HybridSyncMath {
         bytesIn: Long = 0L,
         bytesOut: Long = 0L,
         remainBytes: Long = 0L,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        hasDataQuota: Boolean? = null
     ): VerifiedVoucherLoginOutcome {
         val cleanCode = HotspotLogic.normalizeCardInput(
             voucherCode,
@@ -390,6 +391,7 @@ object HybridSyncMath {
         val ul = max(0L, bytesIn)
         val total = dl + ul
         val safeRemain = max(0L, remainBytes)
+        val resolvedHasQuota = if (safeRemain > 0L) true else (hasDataQuota ?: false)
 
         val nextSession = UsedVoucherSessionRecord(
             sessionId = sessionId,
@@ -403,7 +405,7 @@ object HybridSyncMath {
             durationSeconds = 0L
         )
 
-        val status = if (safeRemain == 0L && total > 0L) {
+        val status = if (resolvedHasQuota && safeRemain == 0L && total > 0L) {
             UsedVoucherStatus.EXHAUSTED
         } else {
             UsedVoucherStatus.ACTIVE

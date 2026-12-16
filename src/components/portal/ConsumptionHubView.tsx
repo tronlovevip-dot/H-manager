@@ -27,6 +27,8 @@ interface ConsumptionHubViewProps {
   activeVoucherCode: string;
   remainingBytes: number;
   remainingTimeSeconds: number;
+  hasDataQuota?: boolean;
+  hasTimeLimit?: boolean;
   onRefresh: () => void;
   onAutoRefresh?: () => void;
   isRefreshing?: boolean;
@@ -58,6 +60,8 @@ export function ConsumptionHubView({
   activeVoucherCode,
   remainingBytes,
   remainingTimeSeconds,
+  hasDataQuota,
+  hasTimeLimit,
   onRefresh,
   onAutoRefresh,
   isRefreshing = false,
@@ -166,6 +170,8 @@ export function ConsumptionHubView({
               activeVoucherCode={activeVoucherCode}
               remainingBytes={remainingBytes}
               remainingTimeSeconds={remainingTimeSeconds}
+              hasDataQuota={hasDataQuota}
+              hasTimeLimit={hasTimeLimit}
               onRefresh={onRefresh}
               onAutoRefresh={onAutoRefresh}
               isRefreshing={isRefreshing}

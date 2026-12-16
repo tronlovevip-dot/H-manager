@@ -495,6 +495,9 @@ export function evaluateUnexpectedDisconnectExpiration(params: {
     params.expirationHint === 'quota' ||
     (params.hasDataQuota && params.remainBytes <= 5 * 1024 * 1024);
 
+  if (!isTimeExpired && !isQuotaExhausted && !params.expirationHint) {
+    return { newToasts: [], nextTriggeredKeys: Array.from(seen) };
+  }
   if (isTimeExpired && !timeAlertEnabled && !isQuotaExhausted) {
     return { newToasts: [], nextTriggeredKeys: Array.from(seen) };
   }

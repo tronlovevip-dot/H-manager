@@ -685,6 +685,8 @@ test('Android Kotlin expiration and Quick Login deep-link contracts are wired en
   assert.ok(mainActivity.includes('EXTRA_ALERT_TYPE'));
   assert.ok(mainActivity.includes('put("alertType", alertType)'));
   assert.ok(!usageWorker.includes('if (config.quotaAlertEnabled && liveStatus.remainBytes > 0L'));
+  assert.ok(usageWorker.includes('!liveStatus.hasUnlimitedDataExplicit'));
+  assert.ok(usageWorker.includes('!liveStatus.hasUnlimitedTimeExplicit'));
   assert.ok(usageWorker.includes('evaluateUnexpectedDisconnectExpiration'));
   assert.ok(smartEngine.includes('__nitro_quota_exhausted__'));
   assert.ok(smartEngine.includes('__nitro_time_expired__'));
@@ -775,6 +777,21 @@ test('NITRO Captive Portal Android native, Manifest, Bridge, and Web contracts a
   assert.ok(portalPreview.includes('openPortalLogin'));
   assert.ok(portalPreview.includes('captive-portal-login-banner'));
   assert.ok(portalPreview.includes('captive-portal-retry-banner'));
+});
+
+test('evaluateUnexpectedDisconnectExpiration ignores disconnects on open unlimited vouchers when no limit was hit', () => {
+  const res = evaluateUnexpectedDisconnectExpiration({
+    voucherCode: 'OPEN_UNL',
+    consumedBytes: 250 * 1024 * 1024,
+    remainBytes: 0,
+    hasDataQuota: false,
+    hasTimeLimit: false,
+    remainSeconds: 0,
+    expirationHint: null,
+    triggeredKeys: [],
+    nowMillis: 1_700_000_500_000,
+  });
+  assert.equal(res.newToasts.length, 0);
 });
 
 

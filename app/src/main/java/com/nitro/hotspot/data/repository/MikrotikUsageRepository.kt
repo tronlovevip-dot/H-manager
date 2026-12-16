@@ -802,7 +802,8 @@ class MikrotikUsageRepository(
         // Update verified used voucher usage in Room
         val uvId = "uv_${UsageAnalyticsMath.sanitizeVoucherDocId(status.username)}"
         val existingUv = syncDao.getUsedVoucher(uvId)
-        val nextStatus = if (status.remainBytes == 0L && delta.deltaBytes > 0L) {
+        val hasFiniteQuota = status.hasDataQuota && !status.hasUnlimitedDataExplicit
+        val nextStatus = if (hasFiniteQuota && status.remainBytes == 0L && delta.deltaBytes > 0L) {
             UsedVoucherStatus.EXHAUSTED.name
         } else {
             UsedVoucherStatus.ACTIVE.name
@@ -871,7 +872,7 @@ class MikrotikUsageRepository(
 
         if (delta.voucherSwitched || delta.deltaBytes >= 65_536L || (now - lastRelayPushAtMillis) >= 60_000L) {
             lastRelayPushAtMillis = now
-            enqueueDailyUsageRelay(entity)
+            enqueueDailyUsageRelay(entity, hasFiniteQuota)
         }
     }
 
@@ -882,7 +883,12 @@ class MikrotikUsageRepository(
         hybridSyncRepository?.runManualSync()
     }
 
-    private suspend fun enqueueDailyUsageRelay(entity: DailyUsageEntity) {
+    private suspend fun enqueueDailyUsageRelay(
+        entity: DailyUsageEntity,
+        hasDataQuota: Boolean = (liveRouterStatus.value?.let {
+            it.hasDataQuota && !it.hasUnlimitedDataExplicit
+        } ?: (entity.remainBytes > 0L))
+    ) {
         val user = firebaseAuth.currentUser ?: return
         if (!user.isEmailVerified) return
         val custName = syncDao.getLocalCustomer(user.uid)?.fullName.orEmpty()
@@ -896,6 +902,7 @@ class MikrotikUsageRepository(
             put("downloadBytes", entity.downloadBytes.coerceAtLeast(0L))
             put("uploadBytes", entity.uploadBytes.coerceAtLeast(0L))
             put("remainBytes", entity.remainBytes.coerceAtLeast(0L))
+            put("hasDataQuota", hasDataQuota)
             put("timeLeftSeconds", entity.timeLeftSeconds.coerceAtLeast(0L))
             put("mac", entity.mac.take(64))
         }

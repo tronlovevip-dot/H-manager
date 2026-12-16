@@ -5,9 +5,6 @@ import {
   randomBytes,
   randomInt,
 } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   CardTierAttemptsRule,
@@ -54,38 +51,18 @@ import {
 
 // ====================== SERVER-ONLY CRYPTOGRAPHIC SEALING ======================
 
-let cachedLocalFallbackKey: Buffer | null = null;
+let ephemeralInMemorySealingKey: Buffer | null = null;
 let warnedEphemeralSecret = false;
-const LOCAL_SEALING_KEY_PATH = join(tmpdir(), '.nitro_cards_server_sealing_key_v1');
 
 export function isPersistentSigningSecretConfigured(): boolean {
   return Boolean(process.env.NITRO_GAME_SIGNING_SECRET?.trim());
 }
 
-function resolveLocalPersistentFallbackKey(): Buffer {
-  if (cachedLocalFallbackKey) return cachedLocalFallbackKey;
-  if (process.env.NODE_ENV !== 'test') {
-    try {
-      if (existsSync(LOCAL_SEALING_KEY_PATH)) {
-        const hex = readFileSync(LOCAL_SEALING_KEY_PATH, 'utf8').trim();
-        if (/^[0-9a-f]{64}$/i.test(hex)) {
-          cachedLocalFallbackKey = Buffer.from(hex, 'hex');
-          return cachedLocalFallbackKey;
-        }
-      }
-      const generated = randomBytes(32);
-      writeFileSync(LOCAL_SEALING_KEY_PATH, generated.toString('hex'), {
-        encoding: 'utf8',
-        mode: 0o600,
-      });
-      cachedLocalFallbackKey = generated;
-      return cachedLocalFallbackKey;
-    } catch {
-      // Fallback to in-memory random key if tmpdir is read-only
-    }
+function resolveEphemeralInMemoryKey(): Buffer {
+  if (!ephemeralInMemorySealingKey) {
+    ephemeralInMemorySealingKey = randomBytes(32);
   }
-  cachedLocalFallbackKey = randomBytes(32);
-  return cachedLocalFallbackKey;
+  return ephemeralInMemorySealingKey;
 }
 
 function resolveSealingKey(overrideSecret?: string): Buffer {
@@ -99,11 +76,14 @@ function resolveSealingKey(overrideSecret?: string): Buffer {
   }
   if (!warnedEphemeralSecret && process.env.NODE_ENV !== 'test') {
     warnedEphemeralSecret = true;
+    const isProd = process.env.NODE_ENV === 'production';
     console.warn(
-      '[NITRO] NITRO_GAME_SIGNING_SECRET is not set; using persistent local container sealing key.'
+      isProd
+        ? '[NITRO][SECURITY WARNING] NITRO_GAME_SIGNING_SECRET is not set in production! Using an ephemeral in-memory sealing key; active Nitro Cards rounds will expire after server restart. Configure NITRO_GAME_SIGNING_SECRET in server environment variables.'
+        : '[NITRO] NITRO_GAME_SIGNING_SECRET is not set; using an ephemeral in-memory sealing key for this process.'
     );
   }
-  return resolveLocalPersistentFallbackKey();
+  return resolveEphemeralInMemoryKey();
 }
 
 function resolveDirectCompatKey(params: { uid: string; roundId: string }): Buffer | null {

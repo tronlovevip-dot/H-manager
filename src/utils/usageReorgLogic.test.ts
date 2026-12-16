@@ -10,6 +10,7 @@ import {
   mergeLiveSessionTelemetry,
   recordVerifiedLoginVoucher,
   resolveGatewaySessionTransition,
+  usedVoucherStatusArabicLabel,
 } from './usageReorgLogic.ts';
 
 const NOW = new Date('2026-11-20T12:00:00Z').getTime();
@@ -470,4 +471,81 @@ test('resolveGatewaySessionTransition transitions external isolated logins to st
     switchedVoucher.nextVouchers.find((v) => v.voucherCode === '2018689993')?.status,
     'ENDED'
   );
+});
+
+test('open unlimited voucher (hasUnlimitedData + hasUnlimitedTime) stays ACTIVE and heals previously poisoned EXHAUSTED status', () => {
+  const todayKey = '2026-11-21';
+
+  // Labels check
+  assert.equal(usedVoucherStatusArabicLabel('ACTIVE', false), 'نشط');
+  assert.equal(usedVoucherStatusArabicLabel('ENDED', false), 'مكتمل');
+  assert.equal(usedVoucherStatusArabicLabel('EXHAUSTED', false), 'نشط');
+  assert.equal(usedVoucherStatusArabicLabel('EXHAUSTED', true), 'مستنفد');
+
+  // 1) Initial login on an open voucher (remainBytes=0, hasDataQuota=false, positive session usage)
+  const loginOpen = recordVerifiedLoginVoucher({
+    existingVouchers: [],
+    existingSessions: [],
+    voucherCode: 'OPEN9900',
+    speedProfile: 'مفتوح',
+    sessionId: 'sess_open_1',
+    bytesIn: 256_000,
+    bytesOut: 5_000_000,
+    remainBytes: 0,
+    hasDataQuota: false,
+    nowMillis: NOW,
+  });
+  assert.equal(loginOpen.outcome.voucher.status, 'ACTIVE');
+  assert.equal(loginOpen.outcome.voucher.hasDataQuota, false);
+
+  // 2) Gateway transition + live telemetry poll with explicit unlimited flags must NEVER mark EXHAUSTED
+  // Even if the existing record had been poisoned to EXHAUSTED previously, it must self-heal to ACTIVE.
+  const poisonedVouchers = loginOpen.vouchers.map((v) => ({
+    ...v,
+    status: 'EXHAUSTED' as const,
+  }));
+
+  const mergedOpen = mergeLiveSessionTelemetry({
+    currentSession: {
+      loggedIn: true,
+      username: 'OPEN9900',
+      ip: '10.0.14.99',
+      speedValue: 'مفتوح',
+      blockGoogleUpdates: false,
+      bytesIn: 256_000,
+      bytesOut: 5_000_000,
+      remainBytesTotal: 0,
+      sessionTimeLeft: '',
+      uptime: '0h10m0s',
+      hasDataQuota: false,
+      remainBytesKnown: true,
+      timeLeftKnown: true,
+    },
+    snapshot: {
+      username: 'OPEN9900',
+      ip: '10.0.14.99',
+      bytesIn: 1_200_000,
+      bytesOut: 85_000_000,
+      hasUnlimitedData: true,
+      hasUnlimitedTime: true,
+      uptime: '0h25m0s',
+    },
+    todayKey,
+    activeSessionId: 'sess_open_1',
+    lastWatermark: null,
+    existingDailyRecords: [],
+    existingVouchers: poisonedVouchers,
+    existingSessions: loginOpen.sessions,
+    uptimeSeconds: 1500,
+    nowMillis: NOW + 900_000,
+  });
+
+  assert.equal(mergedOpen.nextSession.hasDataQuota, false);
+  assert.equal(mergedOpen.nextSession.remainBytesTotal, 0);
+  assert.equal(mergedOpen.nextSession.sessionTimeLeft, '');
+  const updatedOpenVoucher = mergedOpen.nextVouchers.find(
+    (v) => v.voucherCode === 'OPEN9900'
+  );
+  assert.equal(updatedOpenVoucher?.status, 'ACTIVE');
+  assert.equal(updatedOpenVoucher?.hasDataQuota, false);
 });

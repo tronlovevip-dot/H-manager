@@ -179,7 +179,7 @@ test('computeUsageForecastAndPackageMatch aggregates per day, forecasts 7-day us
   assert.equal(forecast.recommendedPackage?.title, 'فئة 500 ريال');
 });
 
-test('computeAdminPriorityAlerts flags depleted prize tiers, unread support chats, and pending syncs', () => {
+test('computeAdminPriorityAlerts flags depleted prize tiers and unread support chats without database alerts', () => {
   const baseMetrics: AdminControlHubSummaryMetrics = {
     customersCount: 12,
     topConsumersCount: 10,
@@ -200,11 +200,14 @@ test('computeAdminPriorityAlerts flags depleted prize tiers, unread support chat
   ];
 
   const alerts = computeAdminPriorityAlerts({ metrics: baseMetrics, prizes });
-  assert.equal(alerts.length, 3);
+  assert.equal(alerts.length, 2);
   assert.equal(alerts[0].targetSection, 'prize-inventory');
   assert.equal(alerts[0].severity, 'critical');
   assert.equal(alerts[1].targetSection, 'inbox');
-  assert.equal(alerts[2].targetSection, 'database-control');
+  assert.equal(
+    alerts.some((a) => a.targetSection === 'database-control'),
+    false
+  );
 
   const welcomeDepletedAlerts = computeAdminPriorityAlerts({
     metrics: { ...baseMetrics, unreadThreadsCount: 0, pendingSyncCount: 0, availablePrizesCount: 5 },
@@ -217,5 +220,24 @@ test('computeAdminPriorityAlerts flags depleted prize tiers, unread support chat
     ],
   });
   assert.equal(welcomeDepletedAlerts.some((a) => a.id === 'welcome-prize-stock-empty'), true);
+});
+
+test('computeSessionRunwayIntelligence treats open unlimited balance (hasDataQuota=false) as healthy even when remainBytesTotal is 0', () => {
+  const MB = 1024 * 1024;
+  const openInsight = computeSessionRunwayIntelligence({
+    bytesIn: 25 * MB,
+    bytesOut: 175 * MB,
+    remainBytesTotal: 0,
+    uptime: '30m',
+    blockGoogleUpdates: false,
+    hasDataQuota: false,
+  });
+
+  assert.equal(openInsight.tone, 'healthy');
+  assert.equal(openInsight.estimatedRunwayMinutes, null);
+  assert.equal(openInsight.burnRateMbPerHour, 400);
+  assert.equal(openInsight.recommendDataSaver, false);
+  assert.ok(openInsight.headlineAr.includes('مفتوح'));
+  assert.ok(!openInsight.headlineAr.includes('النفاد'));
 });
 

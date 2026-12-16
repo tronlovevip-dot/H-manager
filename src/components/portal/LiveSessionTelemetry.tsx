@@ -55,15 +55,21 @@ export function LiveSessionTelemetry({
 }: LiveSessionTelemetryProps) {
   const [activeDayIndex, setActiveDayIndex] = useState<number | null>(null);
 
+  const hasFiniteQuota =
+    Boolean(session.hasDataQuota) || session.remainBytesTotal > 0;
+  const isOpenUnlimitedBalance = !hasFiniteQuota;
+
   const usageStats = calculateUsageStats(
     session.bytesIn + session.bytesOut,
-    session.remainBytesTotal
+    session.remainBytesTotal,
+    hasFiniteQuota
   );
 
   const balanceBreakdown = calculateBalanceBreakdown(
     session.bytesIn,
     session.bytesOut,
-    session.remainBytesTotal
+    session.remainBytesTotal,
+    hasFiniteQuota
   );
 
   const remainParts = splitArabicBytesParts(session.remainBytesTotal);
@@ -110,6 +116,7 @@ export function LiveSessionTelemetry({
         remainBytesTotal: session.remainBytesTotal,
         uptime: session.uptime,
         blockGoogleUpdates: session.blockGoogleUpdates,
+        hasDataQuota: hasFiniteQuota,
       }),
     [
       session.bytesIn,
@@ -117,6 +124,7 @@ export function LiveSessionTelemetry({
       session.remainBytesTotal,
       session.uptime,
       session.blockGoogleUpdates,
+      hasFiniteQuota,
     ]
   );
 
@@ -212,7 +220,9 @@ export function LiveSessionTelemetry({
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_#34D399]" />
                 <span>
-                  {usageStats.percentage}% • {balanceBreakdown.tierLabel}
+                  {isOpenUnlimitedBalance
+                    ? '∞ • غير محدود'
+                    : `${usageStats.percentage}% • ${balanceBreakdown.tierLabel}`}
                 </span>
               </div>
             </div>
@@ -233,7 +243,7 @@ export function LiveSessionTelemetry({
                   الرصيد المتبقي
                 </span>
                 <span className="text-[10px] font-mono font-black text-sky-700 dark:text-[#00E5FF] tabular-nums shrink-0">
-                  {usageStats.percentage}%
+                  {isOpenUnlimitedBalance ? '∞' : `${usageStats.percentage}%`}
                 </span>
               </div>
 
@@ -242,7 +252,11 @@ export function LiveSessionTelemetry({
                   viewBox="0 0 220 136"
                   className="w-full h-full overflow-visible"
                   role="img"
-                  aria-label={`مقياس الرصيد المتبقي ${remainParts.full}`}
+                  aria-label={
+                    isOpenUnlimitedBalance
+                      ? 'مقياس الرصيد المتبقي غير محدود'
+                      : `مقياس الرصيد المتبقي ${remainParts.full}`
+                  }
                 >
                   <defs>
                     <linearGradient id="nitroCyanVioletArc" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -312,12 +326,20 @@ export function LiveSessionTelemetry({
                     className="flex items-baseline justify-center gap-1"
                     data-testid="hero-balance-center-value"
                   >
-                    <span className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
-                      {remainParts.value}
-                    </span>
-                    <span className="text-[9.5px] sm:text-[10.5px] font-bold text-sky-700 dark:text-[#00E5FF] whitespace-nowrap">
-                      {remainParts.unit}
-                    </span>
+                    {isOpenUnlimitedBalance ? (
+                      <span className="text-sm sm:text-lg font-black tracking-tight text-slate-900 dark:text-white leading-none">
+                        غير محدود
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
+                          {remainParts.value}
+                        </span>
+                        <span className="text-[9.5px] sm:text-[10.5px] font-bold text-sky-700 dark:text-[#00E5FF] whitespace-nowrap">
+                          {remainParts.unit}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -326,7 +348,9 @@ export function LiveSessionTelemetry({
                 className="mt-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-400 tabular-nums text-center truncate max-w-full px-1"
                 data-testid="hero-balance-subtitle"
               >
-                من أصل {totalBytesFormatted}
+                {isOpenUnlimitedBalance
+                  ? 'رصيد بيانات مفتوح'
+                  : `من أصل ${totalBytesFormatted}`}
               </p>
             </div>
 

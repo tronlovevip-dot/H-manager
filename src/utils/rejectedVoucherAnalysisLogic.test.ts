@@ -201,4 +201,36 @@ test('analyzeRejectedVoucherUsage builds daily history, reason, cross-account sh
     dailyUsageRecords: dailyRecords,
   });
   assert.equal(unknown, null);
+
+  // Open/unlimited voucher (hasDataQuota=false, remainBytes=0) rejected without traffic-limit error must NOT report QUOTA_EXHAUSTED
+  const openUsedVoucher: UsedVoucherRecord = {
+    id: 'uv_open1',
+    voucherCode: 'OPEN7711',
+    maskedCode: '•••• 7711',
+    packageName: 'مفتوح',
+    speedProfile: '8M',
+    status: 'ENDED',
+    firstLoginAtMillis: 1_700_000_000_000,
+    lastUsedAtMillis: 1_700_100_000_000,
+    totalBytesUsed: 450_000_000,
+    downloadBytesUsed: 410_000_000,
+    uploadBytesUsed: 40_000_000,
+    remainBytes: 0,
+    hasDataQuota: false,
+    sessionsCount: 2,
+  };
+  const openReport = analyzeRejectedVoucherUsage({
+    voucherCode: 'OPEN7711',
+    mikrotikRawError: 'no valid profile found',
+    currentUid: 'u_me',
+    currentAccountName: 'صلاح',
+    usedVouchers: [openUsedVoucher],
+    voucherSessions: [],
+    dailyUsageRecords: [],
+    nowMillis: 1_700_200_000_000,
+  });
+  assert.ok(openReport);
+  assert.equal(openReport.hasDataQuota, false);
+  assert.notEqual(openReport.expirationReason, 'QUOTA_EXHAUSTED');
+  assert.equal(openReport.expirationReason, 'VALIDITY_EXPIRED');
 });

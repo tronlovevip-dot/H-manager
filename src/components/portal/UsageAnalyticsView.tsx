@@ -59,6 +59,8 @@ interface UsageAnalyticsViewProps {
   activeVoucherCode: string;
   remainingBytes: number;
   remainingTimeSeconds: number;
+  hasDataQuota?: boolean;
+  hasTimeLimit?: boolean;
   onBack?: () => void;
   onRefresh: () => void;
   onAutoRefresh?: () => void;
@@ -103,6 +105,8 @@ export function UsageAnalyticsView({
   activeVoucherCode,
   remainingBytes,
   remainingTimeSeconds,
+  hasDataQuota,
+  hasTimeLimit,
   onBack,
   onRefresh,
   onAutoRefresh,
@@ -262,9 +266,19 @@ export function UsageAnalyticsView({
               {activeVoucherCode
                 ? `الكرت النشط · ${maskUsedVoucherCode(activeVoucherCode)}`
                 : 'لا توجد جلسة كرت نشطة حالياً'}
-              {remainingBytes > 0 ? ` · متبقي ${toArabicBytes(remainingBytes)}` : ''}
-              {remainingTimeSeconds > 0
-                ? ` · ${formatCompactArabicDuration(remainingTimeSeconds)}`
+              {activeVoucherCode
+                ? remainingBytes > 0
+                  ? ` · متبقي ${toArabicBytes(remainingBytes)}`
+                  : hasDataQuota === false
+                  ? ' · الرصيد غير محدود'
+                  : ''
+                : ''}
+              {activeVoucherCode
+                ? remainingTimeSeconds > 0
+                  ? ` · ${formatCompactArabicDuration(remainingTimeSeconds)}`
+                  : hasTimeLimit === false
+                  ? ' · الوقت مفتوح'
+                  : ''
                 : ''}
             </div>
           </div>
@@ -830,7 +844,7 @@ export function UsageAnalyticsView({
                               : 'bg-slate-500/15 dark:bg-slate-500/20 border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-300'
                           }`}
                         >
-                          {usedVoucherStatusArabicLabel(v.status)}
+                          {usedVoucherStatusArabicLabel(v.status, v.hasDataQuota)}
                         </span>
                       </div>
 

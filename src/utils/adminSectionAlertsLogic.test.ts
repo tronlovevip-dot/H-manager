@@ -12,6 +12,7 @@ import {
   markSectionNotificationsRead,
   resetAllAdminUnseenCounts,
   sanitizeNotificationLog,
+  sanitizeUnseenCounts,
   type AdminSectionSnapshotInput,
 } from './adminSectionAlertsLogic';
 import type {
@@ -124,7 +125,11 @@ test('live incoming items across sections increment unseen counters and emit scr
     nowMillis: 8000,
   });
 
-  assert.equal(step2.notifications.length, 9);
+  assert.equal(step2.notifications.length, 8);
+  assert.equal(
+    step2.notifications.some((n) => n.sectionId === 'database-control'),
+    false
+  );
   assert.equal(step2.nextUnseenCounts.inbox, 2);
   assert.equal(step2.nextUnseenCounts.customers, 1);
   assert.equal(step2.nextUnseenCounts['top-consumers'], 1);
@@ -133,8 +138,8 @@ test('live incoming items across sections increment unseen counters and emit scr
   assert.equal(step2.nextUnseenCounts['ads-control'], 1);
   assert.equal(step2.nextUnseenCounts['wheel-control'], 1);
   assert.equal(step2.nextUnseenCounts['dropdown-content'], 1);
-  assert.equal(step2.nextUnseenCounts['database-control'], 3);
-  assert.equal(getTotalAdminUnseenCount(step2.nextUnseenCounts), 13);
+  assert.equal(step2.nextUnseenCounts['database-control'], 0);
+  assert.equal(getTotalAdminUnseenCount(step2.nextUnseenCounts), 10);
 
   // Opening a non-inbox section resets its badge automatically; inbox resets when read
   const afterOpenCustomers = clearSectionUnseenCount(step2.nextUnseenCounts, 'customers');
@@ -227,11 +232,12 @@ test('persistent notification log appends newest-first, marks read, sanitizes co
   const allRead = markAllNotificationsRead(withUnread);
   assert.equal(countUnreadNotificationLog(allRead), 0);
 
-  // Sanitize drops corrupt / unknown-section records and respects cap
+  // Sanitize drops corrupt, unknown-section, and disabled database-control records and respects cap
   const sanitized = sanitizeNotificationLog(
     [
       { id: 'ok1', sectionId: 'customers', headline: 'عميل', createdAtMillis: 100 },
       { id: 'bad1', sectionId: 'unknown', headline: 'تالف', createdAtMillis: 200 },
+      { id: 'db1', sectionId: 'database-control', headline: 'نشاط قاعدة البيانات', createdAtMillis: 400 },
       null,
       { id: 'ok2', sectionId: 'inbox', headline: 'رسالة', createdAtMillis: 300, isRead: true },
     ],
@@ -240,6 +246,32 @@ test('persistent notification log appends newest-first, marks read, sanitizes co
   assert.equal(sanitized.length, 1);
   assert.equal(sanitized[0].id, 'ok2');
   assert.equal(sanitized[0].isRead, true);
+
+  // Sanitize unseen counts strips cached database-control badges
+  const sanitizedCounts = sanitizeUnseenCounts({
+    'database-control': 7,
+    customers: 2,
+  });
+  assert.equal(sanitizedCounts['database-control'], 0);
+  assert.equal(sanitizedCounts.customers, 2);
+  assert.equal(getTotalAdminUnseenCount(sanitizedCounts), 2);
+
+  // Appending a database-control notification is ignored
+  const afterDbAttempt = appendNotificationLogEntries(sanitized, [
+    {
+      id: 'db_new',
+      sectionId: 'database-control',
+      sectionTitle: 'القاعدة والمزامنة',
+      headline: 'نشاط جديد في القاعدة والمزامنة',
+      summary: 'تنظيف',
+      deltaCount: 1,
+      createdAtMillis: 5000,
+    },
+  ]);
+  assert.equal(
+    afterDbAttempt.some((item) => item.sectionId === 'database-control'),
+    false
+  );
 
   // Full reset zeroes all section badges cleanly
   const zeroed = resetAllAdminUnseenCounts();

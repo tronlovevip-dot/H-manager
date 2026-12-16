@@ -76,6 +76,7 @@ object AdminSectionAlertsMath {
         val base = emptyUnseenCounts().toMutableMap()
         raw.forEach { (key, value) ->
             val tab = AdminControlHubMath.wireIdToTab(key) ?: return@forEach
+            if (tab == AdminDashboardTab.DATABASE) return@forEach
             if (value > 0) {
                 base[tab] = value.coerceIn(0, 9999)
             }
@@ -87,7 +88,10 @@ object AdminSectionAlertsMath {
 
     fun totalUnseenCount(counts: Map<AdminDashboardTab, Int>): Int =
         counts.entries
-            .filter { it.key != AdminDashboardTab.NOTIFICATIONS }
+            .filter {
+                it.key != AdminDashboardTab.NOTIFICATIONS &&
+                    it.key != AdminDashboardTab.DATABASE
+            }
             .sumOf { it.value.coerceAtLeast(0) }
 
     fun clearSectionUnseenCount(
@@ -108,9 +112,11 @@ object AdminSectionAlertsMath {
         incoming: List<AdminScreenNotification>,
         maxEntries: Int = MAX_LOG_ENTRIES
     ): List<AdminNotificationLogEntry> {
-        if (incoming.isEmpty()) return existing
+        val filteredExisting = existing.filter { it.tab != AdminDashboardTab.DATABASE }
+        val filteredIncoming = incoming.filter { it.tab != AdminDashboardTab.DATABASE }
+        if (filteredIncoming.isEmpty()) return filteredExisting
         val cap = maxEntries.coerceIn(1, 500)
-        val incomingEntries = incoming.map { n ->
+        val incomingEntries = filteredIncoming.map { n ->
             AdminNotificationLogEntry(
                 id = n.id,
                 tab = n.tab,
@@ -124,7 +130,7 @@ object AdminSectionAlertsMath {
         }
         val seen = LinkedHashSet<String>()
         val merged = mutableListOf<AdminNotificationLogEntry>()
-        for (item in incomingEntries + existing) {
+        for (item in incomingEntries + filteredExisting) {
             if (item.id.isBlank() || !seen.add(item.id)) continue
             merged.add(item)
         }
@@ -188,6 +194,7 @@ object AdminSectionAlertsMath {
                 put(tab, count.coerceAtLeast(0))
             }
             put(AdminDashboardTab.INBOX, unreadInboxTotal)
+            put(AdminDashboardTab.DATABASE, 0)
         }
 
         if (isAdminSectionOpen && activeTab != null && activeTab != AdminDashboardTab.INBOX) {
@@ -327,20 +334,8 @@ object AdminSectionAlertsMath {
             )
         }
 
-        // 8. Database & Sync Control
-        val newDbLogs = input.dbOpsLogs.filter { it.id !in prevBaseline.knownDbLogIds }
-        val pendingIncrease = (input.pendingSyncCount - prevBaseline.lastPendingSyncCount).coerceAtLeast(0)
-        val dbDelta = newDbLogs.size + pendingIncrease
-        if (dbDelta > 0 && !isViewing(AdminDashboardTab.DATABASE)) {
-            nextCounts[AdminDashboardTab.DATABASE] = (nextCounts[AdminDashboardTab.DATABASE] ?: 0) + dbDelta
-            pushNotification(
-                tab = AdminDashboardTab.DATABASE,
-                headline = "نشاط جديد في القاعدة والمزامنة",
-                summary = newDbLogs.firstOrNull()?.details?.ifBlank { null }
-                    ?: "يوجد ${input.pendingSyncCount} عنصر بانتظار المزامنة",
-                deltaCount = dbDelta
-            )
-        }
+        // 8. Database & Sync Control alerts intentionally disabled per admin preference
+        nextCounts[AdminDashboardTab.DATABASE] = 0
 
         // 9. Weekly Top Consumers Archive
         val newArchivedWeeks = input.archivedWeekIds.filter { it !in prevBaseline.knownArchivedWeekIds }

@@ -96,6 +96,7 @@ export async function upsertLocalCustomerVoucherUsage(params: {
   uploadBytes?: number;
   secondsUsed?: number;
   remainBytes?: number;
+  hasDataQuota?: boolean;
   incrementSessions?: number;
   timestampMillis?: number;
   dateYmd?: string;
@@ -156,6 +157,16 @@ export async function upsertLocalCustomerVoucherUsage(params: {
     totalUl = Math.max(totalUl, Math.max(0, params.uploadBytes ?? 0));
   }
 
+  const resolvedHasDataQuota =
+    typeof params.remainBytes === 'number' && params.remainBytes > 0
+      ? true
+      : params.hasDataQuota ?? existing?.hasDataQuota;
+  const resolvedStatus =
+    params.status ??
+    (resolvedHasDataQuota === false && existing?.status === 'EXHAUSTED'
+      ? 'ACTIVE'
+      : existing?.status || 'ACTIVE');
+
   const nextRecord: CustomerVoucherUsageRecord = {
     id,
     uid,
@@ -168,7 +179,7 @@ export async function upsertLocalCustomerVoucherUsage(params: {
       params.speedProfile ||
       'غير محددة',
     speedProfile: params.speedProfile || existing?.speedProfile || '—',
-    status: params.status || existing?.status || 'ACTIVE',
+    status: resolvedStatus,
     bytesUsed: totalBytes,
     downloadBytes: totalDl,
     uploadBytes: totalUl,
@@ -177,6 +188,7 @@ export async function upsertLocalCustomerVoucherUsage(params: {
       typeof params.remainBytes === 'number'
         ? Math.max(0, params.remainBytes)
         : existing?.remainBytes ?? 0,
+    hasDataQuota: resolvedHasDataQuota,
     sessionsCount:
       (existing?.sessionsCount ?? 0) + Math.max(0, params.incrementSessions ?? 0),
     firstLoginAtMillis: existing?.firstLoginAtMillis

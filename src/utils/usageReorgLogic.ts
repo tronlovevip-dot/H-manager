@@ -69,9 +69,15 @@ export function formatUsedVoucherDisplay(
   return revealed ? (code || '').trim() : maskUsedVoucherCode(code);
 }
 
-export function usedVoucherStatusArabicLabel(status: UsedVoucherStatus): string {
+export function usedVoucherStatusArabicLabel(
+  status: UsedVoucherStatus,
+  hasDataQuota?: boolean
+): string {
   if (status === 'ACTIVE') return 'نشط';
-  if (status === 'EXHAUSTED') return 'مستنفد';
+  if (status === 'EXHAUSTED') {
+    return hasDataQuota === false ? 'نشط' : 'مستنفد';
+  }
+  if (hasDataQuota === false) return 'مكتمل';
   return 'منتهي';
 }
 
@@ -401,6 +407,7 @@ export function recordVerifiedLoginVoucher(params: {
   bytesIn?: number;
   bytesOut?: number;
   remainBytes?: number;
+  hasDataQuota?: boolean;
   nowMillis?: number;
 }): {
   vouchers: UsedVoucherRecord[];
@@ -423,6 +430,10 @@ export function recordVerifiedLoginVoucher(params: {
   const existingVoucher = params.existingVouchers.find(
     (v) => v.voucherCode === cleanCode
   );
+  const resolvedHasDataQuota =
+    remain > 0
+      ? true
+      : params.hasDataQuota ?? existingVoucher?.hasDataQuota ?? false;
 
   if (dupSession && existingVoucher) {
     return {
@@ -449,7 +460,9 @@ export function recordVerifiedLoginVoucher(params: {
   };
 
   const nextStatus: UsedVoucherStatus =
-    remain === 0 && totalSessionBytes > 0 ? 'EXHAUSTED' : 'ACTIVE';
+    resolvedHasDataQuota && remain === 0 && totalSessionBytes > 0
+      ? 'EXHAUSTED'
+      : 'ACTIVE';
 
   const updatedVoucher: UsedVoucherRecord = existingVoucher
     ? {
@@ -462,6 +475,7 @@ export function recordVerifiedLoginVoucher(params: {
         downloadBytesUsed: Math.max(existingVoucher.downloadBytesUsed, dl),
         uploadBytesUsed: Math.max(existingVoucher.uploadBytesUsed, ul),
         remainBytes: remain,
+        hasDataQuota: resolvedHasDataQuota,
         sessionsCount: existingVoucher.sessionsCount + (dupSession ? 0 : 1),
       }
     : {
@@ -477,6 +491,7 @@ export function recordVerifiedLoginVoucher(params: {
         downloadBytesUsed: dl,
         uploadBytesUsed: ul,
         remainBytes: remain,
+        hasDataQuota: resolvedHasDataQuota,
         sessionsCount: 1,
       };
 
@@ -616,13 +631,12 @@ export function mergeLiveSessionTelemetry(
     : snapshot.sessionTimeLeft ??
       (sameVoucherSession ? currentSession.sessionTimeLeft : '');
 
-  const nextHasDataQuota =
-    snapshot.remainBytesTotal !== undefined
-      ? snapshot.remainBytesTotal > 0 ||
-        (sameVoucherSession && Boolean(currentSession.hasDataQuota))
-      : snapshot.hasUnlimitedData
-      ? false
-      : sameVoucherSession && Boolean(currentSession.hasDataQuota);
+  const nextHasDataQuota = snapshot.hasUnlimitedData
+    ? false
+    : snapshot.remainBytesTotal !== undefined
+    ? snapshot.remainBytesTotal > 0 ||
+      (sameVoucherSession && Boolean(currentSession.hasDataQuota))
+    : sameVoucherSession && Boolean(currentSession.hasDataQuota);
 
   let liveRx =
     snapshot.bytesOut !== undefined
@@ -722,15 +736,23 @@ export function mergeLiveSessionTelemetry(
       v.totalBytesUsed + deltaRx + deltaTx,
       nextVoucherDl + nextVoucherUl
     );
+    const voucherHasQuota = snapshot.hasUnlimitedData
+      ? false
+      : nextRemain > 0
+      ? true
+      : nextHasDataQuota || Boolean(v.hasDataQuota);
     const nextStatus: UsedVoucherStatus =
-      nextRemain === 0 && nextVoucherTotal > 0 ? 'EXHAUSTED' : 'ACTIVE';
+      voucherHasQuota && nextRemain === 0 && nextVoucherTotal > 0
+        ? 'EXHAUSTED'
+        : 'ACTIVE';
 
     if (
       nextVoucherDl !== v.downloadBytesUsed ||
       nextVoucherUl !== v.uploadBytesUsed ||
       nextVoucherTotal !== v.totalBytesUsed ||
       nextRemain !== v.remainBytes ||
-      nextStatus !== v.status
+      nextStatus !== v.status ||
+      v.hasDataQuota !== voucherHasQuota
     ) {
       voucherChanged = true;
     }
@@ -743,6 +765,7 @@ export function mergeLiveSessionTelemetry(
       uploadBytesUsed: nextVoucherUl,
       totalBytesUsed: nextVoucherTotal,
       remainBytes: nextRemain,
+      hasDataQuota: voucherHasQuota,
     };
   });
 
@@ -881,6 +904,9 @@ export function resolveGatewaySessionTransition(
         bytesIn: params.snapshot.bytesIn ?? 0,
         bytesOut: params.snapshot.bytesOut ?? 0,
         remainBytes: params.snapshot.remainBytesTotal ?? 0,
+        hasDataQuota:
+          !params.snapshot.hasUnlimitedData &&
+          (params.snapshot.remainBytesTotal ?? 0) > 0,
         nowMillis: now,
       });
       nextVouchers = recorded.vouchers;

@@ -6,7 +6,7 @@ import type {
   UserMyPrizeRecord,
 } from '../types/nitroFeatures';
 import type { AdminControlHubSummaryMetrics } from './adminControlHubLogic';
-import { parseDurationToSeconds } from './hotspotLogic';
+import { parseDurationToSeconds, toArabicBytes } from './hotspotLogic';
 import { resolveGiftBoxStatus } from './nitroGiftBoxLogic';
 
 const ARABIC_DIGIT_MAP: Record<string, string> = {
@@ -252,6 +252,7 @@ export function computeSessionRunwayIntelligence(params: {
   remainBytesTotal: number;
   uptime: string;
   blockGoogleUpdates: boolean;
+  hasDataQuota?: boolean;
 }): SessionRunwayIntelligence {
   const usedBytes = Math.max(0, (params.bytesIn || 0) + (params.bytesOut || 0));
   const remainBytes = Math.max(0, params.remainBytesTotal || 0);
@@ -265,13 +266,29 @@ export function computeSessionRunwayIntelligence(params: {
   let burnRateMbPerHour: number | null = null;
   let estimatedRunwayMinutes: number | null = null;
 
-  if (hasEnoughSample && remainBytes > 0) {
+  if (hasEnoughSample) {
     const bytesPerSecond = usedBytes / uptimeSeconds;
     const mbPerHourRaw = (bytesPerSecond * 3600) / (1024 * 1024);
     burnRateMbPerHour = Math.round(mbPerHourRaw * 10) / 10;
-    if (bytesPerSecond > 0) {
+    if (bytesPerSecond > 0 && remainBytes > 0 && params.hasDataQuota !== false) {
       estimatedRunwayMinutes = Math.round(remainBytes / bytesPerSecond / 60);
     }
+  }
+
+  if (params.hasDataQuota === false) {
+    return {
+      tone: 'healthy',
+      burnRateMbPerHour,
+      estimatedRunwayMinutes: null,
+      headlineAr: 'رصيد البيانات مفتوح (غير محدود)',
+      detailAr:
+        burnRateMbPerHour !== null
+          ? `تم استهلاك ${toArabicBytes(usedBytes)} بمعدل ${burnRateMbPerHour} ميجا/ساعة · بدون حد بيانات.`
+          : usedBytes > 0
+          ? `تم استهلاك ${toArabicBytes(usedBytes)} حتى الآن · الجلسة مفتوحة بدون حد بيانات.`
+          : 'أنت متصل على باقة مفتوحة الرصيد بدون حد استهلاك بيانات.',
+      recommendDataSaver: false,
+    };
   }
 
   const isLowBalance = totalBytes > 0 && remainPercent <= 20;
@@ -579,18 +596,6 @@ export function computeAdminPriorityAlerts(params: {
       titleAr: `${params.metrics.unreadThreadsCount} محادثات دعم بانتظار الرد`,
       detailAr: 'عملاء بانتظار استجابة فريق الإدارة في صندوق الرسائل.',
       actionLabelAr: 'فتح الصندوق',
-    });
-  }
-
-  // 3. Offline pending sync queue
-  if (params.metrics.pendingSyncCount > 0) {
-    alerts.push({
-      id: 'pending-sync-queue',
-      severity: 'info',
-      targetSection: 'database-control',
-      titleAr: `${params.metrics.pendingSyncCount} عمليات محلية بانتظار المزامنة`,
-      detailAr: 'افتح التحكم بالبيانات لمراجعة حالة المزامنة السحابية.',
-      actionLabelAr: 'فحص المزامنة',
     });
   }
 

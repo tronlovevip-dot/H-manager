@@ -197,7 +197,18 @@ object HotspotLogic {
         return "حصل خطأ: $normalized"
     }
 
-    fun calculateUsageStats(usedBytes: Long, remainingBytes: Long): UsageStats {
+    fun calculateUsageStats(
+        usedBytes: Long,
+        remainingBytes: Long,
+        hasDataQuota: Boolean? = null
+    ): UsageStats {
+        if (hasDataQuota == false) {
+            return UsageStats(
+                percentage = 100,
+                sweepFraction = 1f,
+                accentColorHex = 0xFF22C55EL
+            )
+        }
         val safeUsed = max(0L, usedBytes)
         val safeRemain = max(0L, remainingBytes)
         val total = safeUsed + safeRemain
@@ -219,11 +230,26 @@ object HotspotLogic {
     fun calculateBalanceBreakdown(
         bytesIn: Long,
         bytesOut: Long,
-        remainBytesTotal: Long
+        remainBytesTotal: Long,
+        hasDataQuota: Boolean? = null
     ): BalanceBreakdown {
         val uploadBytes = max(0L, bytesIn)
         val downloadBytes = max(0L, bytesOut)
         val remainingBytes = max(0L, remainBytesTotal)
+        if (hasDataQuota == false) {
+            return BalanceBreakdown(
+                totalBytes = uploadBytes + downloadBytes,
+                remainingBytes = 0L,
+                downloadBytes = downloadBytes,
+                uploadBytes = uploadBytes,
+                remainingPercent = 100,
+                downloadPercent = 0,
+                uploadPercent = 0,
+                tier = BalanceTier.OPTIMAL,
+                tierLabel = "غير محدود",
+                accentColorHex = 0xFF10B981L
+            )
+        }
         val totalBytes = uploadBytes + downloadBytes + remainingBytes
 
         if (totalBytes <= 0L) {

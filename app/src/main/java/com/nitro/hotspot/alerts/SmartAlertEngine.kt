@@ -223,7 +223,7 @@ object SmartAlertEngine {
         timeLeftSeconds: Long,
         expirationHint: String?,
         nowMillis: Long
-    ): SmartAlertTriggered {
+    ): SmartAlertTriggered? {
         val code = voucherCode.trim().ifEmpty { "ACTIVE" }
         val safeConsumed = max(0L, consumedBytes)
         val consumedLabel = HotspotLogic.toArabicBytes(safeConsumed)
@@ -246,6 +246,9 @@ object SmartAlertEngine {
         }
 
         val isQuotaExhausted = expirationHint == "quota" || (hasDataQuota && remainBytes <= 5L * 1024L * 1024L)
+        if (!isQuotaExhausted && expirationHint.isNullOrBlank()) {
+            return null
+        }
         return SmartAlertTriggered(
             packageName = "__nitro_quota_exhausted__",
             appName = "رصيد الباقة",

@@ -89,7 +89,7 @@ class PredictiveIntelligenceMathTest {
     }
 
     @Test
-    fun computeAdminPriorityAlertsPrioritizesCriticalStockThenUnreadThenSync() {
+    fun computeAdminPriorityAlertsPrioritizesCriticalStockThenUnreadWithoutDatabaseAlerts() {
         val metrics = AdminControlHubMetrics(
             customersCount = 25,
             winnersCount = 4,
@@ -108,12 +108,11 @@ class PredictiveIntelligenceMathTest {
         )
 
         val alerts = PredictiveIntelligenceMath.computeAdminPriorityAlerts(metrics, prizes, lowStockThreshold = 3)
-        assertEquals(3, alerts.size)
+        assertEquals(2, alerts.size)
         assertEquals(AdminPrioritySeverity.CRITICAL, alerts[0].severity)
         assertEquals(AdminDashboardTab.PRIZES, alerts[0].targetTab)
         assertEquals(AdminPrioritySeverity.WARNING, alerts[1].severity)
         assertEquals(AdminDashboardTab.INBOX, alerts[1].targetTab)
-        assertEquals(AdminPrioritySeverity.INFO, alerts[2].severity)
-        assertEquals(AdminDashboardTab.DATABASE, alerts[2].targetTab)
+        assertTrue(alerts.none { it.targetTab == AdminDashboardTab.DATABASE })
     }
 }

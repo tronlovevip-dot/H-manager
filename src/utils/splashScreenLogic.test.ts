@@ -59,7 +59,11 @@ test('shouldShowSplashScreen displays on standard launch and skips OAuth/passwor
 
 test('Splash screen asset, component wiring, and CSS motion keyframes exist cleanly', () => {
   const rootDir = process.cwd();
-  const logoFsPath = path.join(rootDir, 'public', SPLASH_LOGO_SRC.replace(/^\//, ''));
+  assert.ok(
+    SPLASH_LOGO_SRC.startsWith('./assets/aistudio/'),
+    'SPLASH_LOGO_SRC must use relative ./assets/aistudio/ path for base: ./ and Android WebView'
+  );
+  const logoFsPath = path.join(rootDir, 'public', SPLASH_LOGO_SRC.replace(/^\.?\//, ''));
   assert.ok(fs.existsSync(logoFsPath), 'Splash screen logo PNG must exist in public/assets/aistudio');
 
   const appSrc = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8');

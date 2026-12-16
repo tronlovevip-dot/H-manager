@@ -365,19 +365,6 @@ object PredictiveIntelligenceMath {
             )
         }
 
-        if (metrics.pendingSyncCount > 0) {
-            alerts.add(
-                AdminPriorityAlert(
-                    id = "sync-pending",
-                    severity = AdminPrioritySeverity.INFO,
-                    titleAr = "عمليات معلّقة للمزامنة",
-                    subtitleAr = "هناك ${metrics.pendingSyncCount} سجل بانتظار الرفع إلى السحابة",
-                    targetTab = AdminDashboardTab.DATABASE,
-                    badgeText = "${metrics.pendingSyncCount} معلق"
-                )
-            )
-        }
-
         return alerts.sortedBy { it.severity.ordinal }
     }
 }

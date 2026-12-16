@@ -2233,6 +2233,16 @@ export function PortalPreview({
                       ? parseDurationToSeconds(session.sessionTimeLeft)
                       : 0
                   }
+                  hasDataQuota={
+                    session.loggedIn
+                      ? Boolean(session.hasDataQuota) || session.remainBytesTotal > 0
+                      : undefined
+                  }
+                  hasTimeLimit={
+                    session.loggedIn
+                      ? Boolean(session.sessionTimeLeft?.trim())
+                      : undefined
+                  }
                   onRefresh={() => void handleRefreshUsageAnalytics()}
                   onAutoRefresh={handleSilentAutoRefreshUsage}
                   isRefreshing={isRefreshingTelemetry}

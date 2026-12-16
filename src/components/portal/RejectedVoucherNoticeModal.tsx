@@ -145,7 +145,9 @@ export function RejectedVoucherNoticeModal({
                 المتبقي الأخير
               </div>
               <div className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
-                {toArabicBytes(report.remainBytes)}
+                {report.hasDataQuota === false && report.remainBytes === 0
+                  ? 'غير محدود'
+                  : toArabicBytes(report.remainBytes)}
               </div>
             </div>
             <div className="rounded-xl hud-subpanel p-3 space-y-0.5">

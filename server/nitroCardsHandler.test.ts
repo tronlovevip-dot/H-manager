@@ -382,4 +382,49 @@ test('Out-of-stock WIN reveal produces PENDING_STOCK backorder + admin stock ale
   }
 });
 
+test('Server sealing key fallback stays strictly in memory (no tmpdir file writes) and server.ts guards unknown /api routes with 404 JSON', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+
+  const handlerSrc = readFileSync(resolve(process.cwd(), 'server/nitroCardsHandler.ts'), 'utf8');
+  assert.equal(handlerSrc.includes('tmpdir'), false, 'nitroCardsHandler must not persist secrets in tmpdir()');
+  assert.equal(handlerSrc.includes('writeFileSync'), false, 'nitroCardsHandler must not write fallback secret files to disk');
+
+  const prevSecret = process.env.NITRO_GAME_SIGNING_SECRET;
+  delete process.env.NITRO_GAME_SIGNING_SECRET;
+  try {
+    const batch = createSixCardBatch({
+      uid: 'uid_ephemeral_mem',
+      roundId: 'rnd_mem_01',
+      nowMillis: 1_700_000_000_000,
+      nextRandomBasisPoints: () => 500,
+      createCardId: (r, i) => `nc_${r}_${i}`,
+    });
+    const cipher = sealCardOutcomesPayload({
+      uid: 'uid_ephemeral_mem',
+      roundId: 'rnd_mem_01',
+      sealedCards: batch.sealedCards,
+    });
+    const unsealed = unsealCardOutcomesPayload({
+      uid: 'uid_ephemeral_mem',
+      roundId: 'rnd_mem_01',
+      sealedCipher: cipher,
+    });
+    assert.equal(unsealed.length, 6);
+    assert.equal(unsealed[0].cardId, 'nc_rnd_mem_01_0');
+  } finally {
+    if (prevSecret !== undefined) {
+      process.env.NITRO_GAME_SIGNING_SECRET = prevSecret;
+    }
+  }
+
+  const serverSrc = readFileSync(resolve(process.cwd(), 'server.ts'), 'utf8');
+  const api404Idx = serverSrc.indexOf("app.use('/api'");
+  const spaFallbackIdx = serverSrc.indexOf("app.get('*'");
+  assert.ok(api404Idx !== -1, 'server.ts must register an explicit /api 404 JSON handler');
+  assert.ok(spaFallbackIdx !== -1 && api404Idx < spaFallbackIdx, '/api 404 JSON handler must run before SPA wildcard fallback');
+  assert.ok(serverSrc.includes('res.status(404).json('), '/api handler must return HTTP 404 JSON');
+});
+
+
 

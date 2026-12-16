@@ -160,7 +160,8 @@ class AdminSectionAlertsMathTest {
             nowMillis = 8000L
         )
 
-        assertEquals(9, step2.notifications.size)
+        assertEquals(8, step2.notifications.size)
+        assertTrue(step2.notifications.none { it.tab == AdminDashboardTab.DATABASE })
         assertEquals(2, step2.nextUnseenCounts[AdminDashboardTab.INBOX])
         assertEquals(1, step2.nextUnseenCounts[AdminDashboardTab.USERS])
         assertEquals(1, step2.nextUnseenCounts[AdminDashboardTab.WINNERS])
@@ -168,8 +169,15 @@ class AdminSectionAlertsMathTest {
         assertEquals(1, step2.nextUnseenCounts[AdminDashboardTab.ADS])
         assertEquals(1, step2.nextUnseenCounts[AdminDashboardTab.WHEEL_CONTROL])
         assertEquals(1, step2.nextUnseenCounts[AdminDashboardTab.DROPDOWN_CONTENT])
-        assertEquals(3, step2.nextUnseenCounts[AdminDashboardTab.DATABASE])
+        assertEquals(0, step2.nextUnseenCounts[AdminDashboardTab.DATABASE])
         assertEquals(1, step2.nextUnseenCounts[AdminDashboardTab.TOP_CONSUMERS])
+
+        val sanitizedCounts = AdminSectionAlertsMath.sanitizeUnseenCounts(
+            mapOf("database-control" to 6, "customers" to 2)
+        )
+        assertEquals(0, sanitizedCounts[AdminDashboardTab.DATABASE])
+        assertEquals(2, sanitizedCounts[AdminDashboardTab.USERS])
+        assertEquals(2, AdminSectionAlertsMath.totalUnseenCount(sanitizedCounts))
 
         val afterOpenUsers = AdminSectionAlertsMath.clearSectionUnseenCount(
             step2.nextUnseenCounts,
@@ -179,11 +187,11 @@ class AdminSectionAlertsMathTest {
         assertEquals(2, afterOpenUsers[AdminDashboardTab.PRIZES])
 
         val log = AdminSectionAlertsMath.appendLogEntries(emptyList(), step2.notifications)
-        assertEquals(9, log.size)
-        assertEquals(9, AdminSectionAlertsMath.countUnreadLog(log))
+        assertEquals(8, log.size)
+        assertEquals(8, AdminSectionAlertsMath.countUnreadLog(log))
 
         val afterSectionRead = AdminSectionAlertsMath.markSectionLogRead(log, AdminDashboardTab.USERS)
-        assertEquals(8, AdminSectionAlertsMath.countUnreadLog(afterSectionRead))
+        assertEquals(7, AdminSectionAlertsMath.countUnreadLog(afterSectionRead))
 
         val afterAllRead = AdminSectionAlertsMath.markAllLogRead(afterSectionRead)
         assertEquals(0, AdminSectionAlertsMath.countUnreadLog(afterAllRead))

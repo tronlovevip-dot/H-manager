@@ -260,4 +260,17 @@ test('buildWeeklyDailyConsumptionChart produces 7 Arabic weekday points and smoo
   assert.equal(chart.peakMb, 890);
 });
 
+test('calculateUsageStats and calculateBalanceBreakdown treat open unlimited balance (hasDataQuota=false) as optimal non-expired', () => {
+  const stats = calculateUsageStats(500 * 1024 * 1024, 0, false);
+  assert.equal(stats.percentage, 100);
+  assert.equal(Math.round(stats.strokeDashoffset), 0);
+  assert.equal(stats.strokeColor, '#22c55e');
+
+  const breakdown = calculateBalanceBreakdown(50 * 1024 * 1024, 450 * 1024 * 1024, 0, false);
+  assert.equal(breakdown.remainingPercent, 100);
+  assert.equal(breakdown.tier, 'optimal');
+  assert.equal(breakdown.tierLabel, 'غير محدود');
+  assert.equal(breakdown.totalBytes, 500 * 1024 * 1024);
+});
+
 

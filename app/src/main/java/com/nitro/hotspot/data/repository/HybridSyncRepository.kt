@@ -628,11 +628,16 @@ class HybridSyncRepository(
                 if (customerUid.isNotBlank() && resolvedVoucher.isNotBlank()) {
                     val custName = json.optString("customerName")
                         .ifBlank { syncDao.getLocalCustomer(customerUid)?.fullName.orEmpty() }
+                    val hasDataQuota = if (json.has("hasDataQuota")) {
+                        json.optBoolean("hasDataQuota", remainBytes > 0L)
+                    } else {
+                        remainBytes > 0L
+                    }
                     upsertCustomerVoucherUsageInternal(
                         uid = customerUid,
                         customerName = custName,
                         rawVoucherCode = resolvedVoucher,
-                        status = if (remainBytes == 0L && bytesUsed > 0L) UsedVoucherStatus.EXHAUSTED.name else UsedVoucherStatus.ACTIVE.name,
+                        status = if (hasDataQuota && remainBytes == 0L && bytesUsed > 0L) UsedVoucherStatus.EXHAUSTED.name else UsedVoucherStatus.ACTIVE.name,
                         dateKey = date,
                         bytesUsed = bytesUsed,
                         secondsUsed = secondsUsed,

@@ -1624,16 +1624,19 @@ export const AndroidBridge = {
 
   openExternalUrl(url: string): void {
     if (typeof window === 'undefined' || !url) return;
+    const safeUrl = sanitizeExternalUrl(url);
+    if (!safeUrl) return;
     try {
       if (window.AndroidBridge?.openExternalUrl) {
-        window.AndroidBridge.openExternalUrl(url);
+        window.AndroidBridge.openExternalUrl(safeUrl);
         return;
       }
-      if (url.startsWith('tel:') || url.startsWith('sms:')) {
-        window.location.href = url;
+      const lower = safeUrl.toLowerCase();
+      if (lower.startsWith('tel:') || lower.startsWith('sms:') || lower.startsWith('mailto:')) {
+        window.location.href = safeUrl;
         return;
       }
-      window.open(url, '_blank', 'noopener,noreferrer');
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
     } catch {
       return;
     }
@@ -1661,3 +1664,39 @@ export const AndroidBridge = {
     }
   },
 };
+
+export const ALLOWED_EXTERNAL_URL_PROTOCOLS: ReadonlySet<string> = new Set([
+  'https:',
+  'http:',
+  'tel:',
+  'sms:',
+  'mailto:',
+]);
+
+/**
+ * Strictly validates an external URL before opening it in a browser or Android Intent.
+ * Allows only https:, http:, tel:, sms:, and mailto: schemes; rejects javascript:, data:, file:, etc.
+ */
+export function sanitizeExternalUrl(rawUrl: string): string | null {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+  // Block ASCII control characters that could smuggle schemes across parsers
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const protocol = parsed.protocol.toLowerCase();
+    if (!ALLOWED_EXTERNAL_URL_PROTOCOLS.has(protocol)) {
+      return null;
+    }
+    if (protocol === 'http:' || protocol === 'https:') {
+      if (!parsed.hostname) return null;
+      return parsed.href;
+    }
+    const remainder = trimmed.slice(protocol.length).trim();
+    if (!remainder) return null;
+    return trimmed;
+  } catch {
+    return null;
+  }
+}

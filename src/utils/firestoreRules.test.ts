@@ -121,20 +121,19 @@ test('firestore.rules enforces Customer App Usage Inbox (/users/{userId}/app_usa
 
 test('firestore.rules enforces Multi-Use Voucher Protection and NITRO SUPPORT inbox strict owner/actor isolation', () => {
   assert.ok(rulesContent.includes('match /voucher_guards/{voucherHash}'));
-  assert.ok(rulesContent.includes('isValidVoucherGuard(incoming(), voucherHash)'));
-  assert.ok(rulesContent.includes('match /sessions/{sessionKey}'));
-  assert.ok(rulesContent.includes('isValidVoucherActiveSession(incoming(), voucherHash, sessionKey)'));
-  assert.ok(rulesContent.includes('existing().actor_uid != get(/databases/$(database)/documents/voucher_guards/$(voucherHash)).data.owner_uid'));
+  assert.ok(rulesContent.includes('isValidVoucherGuardDoc(incoming(), voucherHash)'));
+  assert.ok(rulesContent.includes('match /sessions/{sessionId}'));
+  assert.ok(rulesContent.includes('isValidVoucherGuardSessionDoc(incoming(), voucherHash, sessionId)'));
+  assert.ok(rulesContent.includes('existing().actor_uid != request.auth.uid'));
   assert.ok(rulesContent.includes('match /blocks/{blockId}'));
-  assert.ok(rulesContent.includes('isValidVoucherBlock(incoming(), voucherHash, blockId)'));
-  assert.ok(rulesContent.includes('incoming().blocked_uid != get(/databases/$(database)/documents/voucher_guards/$(voucherHash)).data.owner_uid'));
-  assert.ok(rulesContent.includes('match /multi_use_incidents/{incidentId}'));
-  assert.ok(rulesContent.includes('isValidMultiUseIncident(incoming(), userId, incidentId)'));
-  assert.ok(rulesContent.includes('match /support_inbox/{messageId}'));
-  assert.ok(rulesContent.includes('isValidSupportInboxMessage(incoming(), userId, messageId)'));
-  assert.ok(rulesContent.includes("data.sender_label == 'NITRO SUPPORT'"));
-  assert.ok(rulesContent.includes("incoming().category in ['MULTI_USE_KICK', 'MULTI_USE_BLOCK']"));
-  assert.ok(rulesContent.includes("incoming().category == 'MULTI_USE_BLOCKED_ATTEMPT'"));
+  assert.ok(rulesContent.includes('isValidVoucherGuardBlockDoc(incoming(), voucherHash, blockId)'));
+  assert.ok(rulesContent.includes('incoming().blocked_actor_uid != request.auth.uid'));
+  assert.ok(rulesContent.includes('match /usages/{actorUid}'));
+  assert.ok(rulesContent.includes('isValidVoucherGuardUsageDoc(incoming(), voucherHash, actorUid)'));
+  assert.ok(rulesContent.includes('match /support_inbox/{noticeId}'));
+  assert.ok(rulesContent.includes('isVoucherGuardOwner(incoming().voucher_hash)'));
+  assert.ok(rulesContent.includes("incoming().kind in ['MULTI_USE_KICKED', 'MULTI_USE_BLOCKED']"));
+  assert.ok(rulesContent.includes("incoming().kind == 'MULTI_USE_BLOCK_DENIED'"));
 });
 
 test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRESTORE_EMULATOR_HOST is configured', async (t) => {

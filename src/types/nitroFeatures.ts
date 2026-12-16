@@ -58,6 +58,7 @@ export interface UsedVoucherRecord {
   downloadBytesUsed: number;
   uploadBytesUsed: number;
   remainBytes: number;
+  hasDataQuota?: boolean;
   sessionsCount: number;
 }
 
@@ -400,6 +401,7 @@ export interface CustomerVoucherUsageRecord {
   uploadBytes: number;
   secondsUsed: number;
   remainBytes: number;
+  hasDataQuota?: boolean;
   sessionsCount: number;
   firstLoginAtMillis: number;
   lastUsedAtMillis: number;
@@ -1338,6 +1340,7 @@ export interface RejectedVoucherAnalysisReport {
   mikrotikRawError: string;
   totalBytesUsed: number;
   remainBytes: number;
+  hasDataQuota?: boolean;
   sessionTimeLeft: string;
   firstUsedAtMillis: number;
   lastUsedAtMillis: number;

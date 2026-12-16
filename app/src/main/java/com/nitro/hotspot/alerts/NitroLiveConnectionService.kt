@@ -253,9 +253,10 @@ class NitroLiveConnectionService : Service() {
             else -> null
         }
         val resolvedHasQuota = when {
+            status.hasUnlimitedDataExplicit -> false
             status.remainBytesProvided -> status.hasDataQuota ||
                 status.remainBytes > 0L ||
-                (sameVoucher && prev.hasDataQuota && !status.hasUnlimitedDataExplicit)
+                (sameVoucher && prev.hasDataQuota)
             sameVoucher -> prev.hasDataQuota
             else -> false
         }
@@ -656,6 +657,7 @@ class NitroLiveConnectionService : Service() {
                 else -> null
             }
             val resolvedHasQuota = when {
+                telemetryKnown && !hasDataQuota && (remainBytes == null || remainBytes == 0L) -> false
                 remainBytes != null -> hasDataQuota || remainBytes > 0L || (sameVoucher && prev.hasDataQuota)
                 sameVoucher -> prev.hasDataQuota
                 else -> false

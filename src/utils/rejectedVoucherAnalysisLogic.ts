@@ -92,8 +92,20 @@ export function classifyVoucherExpirationReason(
   );
   const remainBytes =
     used?.remainBytes ?? cUsage?.remainBytes ?? (totalBytes > 0 ? 0 : -1);
+  const explicitlyUnlimited =
+    used?.hasDataQuota === false || cUsage?.hasDataQuota === false;
+  const hasFiniteQuota =
+    !explicitlyUnlimited &&
+    (used?.hasDataQuota === true ||
+      cUsage?.hasDataQuota === true ||
+      remainBytes > 0 ||
+      used?.status === 'EXHAUSTED');
 
-  if (used?.status === 'EXHAUSTED' || (remainBytes === 0 && totalBytes > 0)) {
+  if (
+    !explicitlyUnlimited &&
+    (used?.status === 'EXHAUSTED' ||
+      (hasFiniteQuota && remainBytes === 0 && totalBytes > 0))
+  ) {
     return {
       reason: 'QUOTA_EXHAUSTED',
       titleAr: 'انتهى رصيده',
@@ -569,6 +581,8 @@ export function analyzeRejectedVoucherUsage(
     mikrotikRawError: (params.mikrotikRawError || '').trim(),
     totalBytesUsed: currentUserBytes,
     remainBytes: matchingUsedVoucher?.remainBytes ?? currentCustomerUsage?.remainBytes ?? 0,
+    hasDataQuota:
+      matchingUsedVoucher?.hasDataQuota ?? currentCustomerUsage?.hasDataQuota,
     sessionTimeLeft: '',
     firstUsedAtMillis: Number.isFinite(firstUsedAtMillis) ? firstUsedAtMillis : 0,
     lastUsedAtMillis: currentUserLastUsedAtMillis,

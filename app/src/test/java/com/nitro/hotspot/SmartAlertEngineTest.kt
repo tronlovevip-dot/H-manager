@@ -87,4 +87,19 @@ class SmartAlertEngineTest {
         )
         assertNull(suppressed)
     }
+
+    @Test
+    fun evaluateUnexpectedDisconnectExpiration_returnsNullForUnlimitedWithoutHint() {
+        val alert = SmartAlertEngine.evaluateUnexpectedDisconnectExpiration(
+            voucherCode = "OPEN88",
+            consumedBytes = 350L * 1024L * 1024L,
+            remainBytes = 0L,
+            hasDataQuota = false,
+            hasTimeLimit = false,
+            timeLeftSeconds = 0L,
+            expirationHint = null,
+            nowMillis = 6_000_000L
+        )
+        assertNull(alert)
+    }
 }

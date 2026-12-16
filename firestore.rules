@@ -1390,8 +1390,18 @@ service cloud.firestore {
           incoming().created_at_millis is int &&
           incoming().created_at_millis > 0 &&
           incoming().is_read == false &&
-          incoming().created_at == request.time &&
-          (isAdmin() || isOwner(userId) || incoming().owner_uid == request.auth.uid);
+          incoming().created_at == request.time && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().kind == 'MULTI_USE_BLOCK_DENIED'
+            ) ||
+            (
+              incoming().kind in ['MULTI_USE_KICKED', 'MULTI_USE_BLOCKED'] &&
+              incoming().owner_uid == request.auth.uid &&
+              isVoucherGuardOwner(incoming().voucher_hash)
+            )
+          );
 
         allow update: if isValidId(userId) &&
           isValidId(noticeId) &&
@@ -4092,6 +4102,7 @@ service cloud.firestore {
               incoming().status in ['ACTIVE', 'LOGGED_OUT']
             ) ||
             (
+              existing().actor_uid != request.auth.uid &&
               isVoucherGuardOwner(voucherHash) &&
               incoming().status in ['KICKED_BY_OWNER', 'BLOCKED'] &&
               incoming().kicked_by_uid == request.auth.uid
@@ -4120,8 +4131,9 @@ service cloud.firestore {
           incoming().updated_at == request.time && (
             isAdmin() ||
             (
-              isVoucherGuardOwner(voucherHash) &&
-              incoming().blocked_by_uid == request.auth.uid
+              incoming().blocked_actor_uid != request.auth.uid &&
+              incoming().blocked_by_uid == request.auth.uid &&
+              isVoucherGuardOwner(voucherHash)
             )
           );
 
