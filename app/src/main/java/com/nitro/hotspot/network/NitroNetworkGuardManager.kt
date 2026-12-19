@@ -229,7 +229,7 @@ class NitroNetworkGuardManager(context: Context) {
         if (!fromCallbackCapabilities &&
             lastAuthorizedState == true &&
             evaluation.wifiConnected &&
-            evaluation.status == NetworkGuardStatus.SSID_UNAVAILABLE
+            evaluation.status == NetworkGuardStatus.SSID_HIDDEN_OR_UNAVAILABLE
         ) {
             transientSsidConfirmJob?.cancel()
             transientSsidConfirmJob = scope.launch {
