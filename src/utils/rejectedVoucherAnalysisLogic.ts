@@ -136,7 +136,7 @@ export function classifyVoucherExpirationReason(
     reason: 'UNKNOWN_REJECTED',
     titleAr: 'كرت مرفوض (مستخدم سابقاً)',
     detailAr:
-      'تم تسجيل استخدام سابق لهذا الكود على حسابك، ورفضت البوابة إعادة تفعيله الآن.',
+      'تم تسجيل استخدام سابق لهذا الكود على حسابك، ورفض النظام إعادة تفعيله الآن.',
   };
 }
 
@@ -577,7 +577,7 @@ export function analyzeRejectedVoucherUsage(
     expirationReasonTitleAr: classification.titleAr,
     expirationReasonDetailAr: previouslyUsedByCurrentUser
       ? classification.detailAr
-      : 'تم رفض هذا الكود من البوابة، وسُجّل استخدام سابق له على حساب آخر في الشبكة.',
+      : 'تم رفض هذا الكود من النظام، وسُجّل استخدام سابق له على حساب آخر في الشبكة.',
     mikrotikRawError: (params.mikrotikRawError || '').trim(),
     totalBytesUsed: currentUserBytes,
     remainBytes: matchingUsedVoucher?.remainBytes ?? currentCustomerUsage?.remainBytes ?? 0,

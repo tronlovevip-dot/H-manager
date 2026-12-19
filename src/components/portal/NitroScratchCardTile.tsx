@@ -40,7 +40,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       <div
         data-testid={`nitro-card-shattering-${card.cardIndex}`}
         aria-live="polite"
-        className="relative aspect-[4/5] rounded-2xl overflow-visible select-none pointer-events-none"
+        className="relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl overflow-visible select-none pointer-events-none"
       >
         <div className="nitro-card-dissolve-fade nitro-card-shell absolute inset-0 rounded-2xl border border-cyan-300/35" />
         {shards.map((shard) => (
@@ -77,7 +77,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       <div
         data-testid={`nitro-card-spent-${card.cardIndex}`}
         aria-label={`البطاقة ${slotNumber} تم فتحها — حظ أوفر`}
-        className="relative aspect-[4/5] rounded-2xl border border-dashed border-slate-400/25 dark:border-cyan-400/20 bg-slate-900/[0.04] dark:bg-[#0B0D1F]/55 flex flex-col items-center justify-center p-2 text-center select-none"
+        className="relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl border border-dashed border-slate-400/25 dark:border-cyan-400/20 bg-slate-900/[0.04] dark:bg-[#0B0D1F]/55 flex flex-col items-center justify-center p-2 text-center select-none"
       >
         <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400/80">
           تم فتحها
@@ -97,7 +97,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
         type="button"
         data-testid={`nitro-card-won-${card.cardIndex}`}
         onClick={() => onInspectWonCard(card)}
-        className={`relative aspect-[4/5] w-full rounded-2xl p-2.5 flex flex-col items-center justify-between text-center overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition-transform duration-200 hover:-translate-y-0.5 ${
+        className={`relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl p-2.5 flex flex-col items-center justify-between text-center overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition-transform duration-200 hover:-translate-y-0.5 ${
           isDelivered
             ? 'bg-gradient-to-br from-[#143B4B] via-[#1E1B4B] to-[#3F1973] border-[1.5px] border-amber-400/80 shadow-[0_0_24px_-6px_rgba(251,191,36,0.55)]'
             : 'bg-gradient-to-br from-[#143B4B] via-[#1E1B4B] to-[#3F1973] border-[1.5px] border-cyan-400/75 shadow-[0_0_22px_-6px_rgba(34,211,238,0.48)]'
@@ -151,7 +151,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
     return (
       <div
         data-testid={`nitro-card-loss-${card.cardIndex}`}
-        className="relative aspect-[4/5] rounded-2xl border border-dashed border-slate-400/25 dark:border-cyan-400/20 bg-slate-900/[0.04] dark:bg-[#0B0D1F]/55 flex flex-col items-center justify-center p-2 text-center select-none"
+        className="relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl border border-dashed border-slate-400/25 dark:border-cyan-400/20 bg-slate-900/[0.04] dark:bg-[#0B0D1F]/55 flex flex-col items-center justify-center p-2 text-center select-none"
       >
         <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400/80">
           تم فتحها
@@ -171,7 +171,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       data-testid={`nitro-card-hidden-${card.cardIndex}`}
       aria-label={`بطاقة نيترو رقم ${slotNumber} — اضغط للاختيار والكشف`}
       onClick={() => onSelectCard(card.cardId)}
-      className={`nitro-card-shell nitro-card-shell-interactive relative aspect-[4/5] w-full rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between overflow-hidden select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
+      className={`nitro-card-shell nitro-card-shell-interactive relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between overflow-hidden select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
         disabled ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'
       }`}
     >

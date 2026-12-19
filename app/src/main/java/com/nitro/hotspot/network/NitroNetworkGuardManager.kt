@@ -21,7 +21,9 @@ import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -64,6 +66,9 @@ class NitroNetworkGuardManager(context: Context) {
 
     @Volatile
     private var lastAuthorizedState: Boolean? = null
+
+    @Volatile
+    private var transientSsidConfirmJob: Job? = null
 
     private val systemSettingsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -211,6 +216,32 @@ class NitroNetworkGuardManager(context: Context) {
         }
 
         val evaluation = evaluateNowInternal(scheduleGatewayProbe = true)
+        if (evaluation.authorized) {
+            transientSsidConfirmJob?.cancel()
+            transientSsidConfirmJob = null
+            publishEvaluation(evaluation)
+            return
+        }
+
+        // On Android 12+, NetworkCallback.onAvailable() frequently arrives 100–600ms before
+        // onCapabilitiesChanged() populates WifiInfo/SSID. Do not kill the live notification FGS
+        // on that brief handshake blip; wait briefly for capabilities to settle before confirming.
+        if (!fromCallbackCapabilities &&
+            lastAuthorizedState == true &&
+            evaluation.wifiConnected &&
+            evaluation.status == NetworkGuardStatus.SSID_UNAVAILABLE
+        ) {
+            transientSsidConfirmJob?.cancel()
+            transientSsidConfirmJob = scope.launch {
+                delay(1_600L)
+                val confirmed = evaluateNowInternal(scheduleGatewayProbe = false)
+                publishEvaluation(confirmed)
+            }
+            return
+        }
+
+        transientSsidConfirmJob?.cancel()
+        transientSsidConfirmJob = null
         publishEvaluation(evaluation)
     }
 
@@ -340,6 +371,14 @@ class NitroNetworkGuardManager(context: Context) {
             if (previousAuthorized != false) {
                 NitroLiveConnectionService.stop(appContext, clearSession = false)
                 NitroNotificationHelper.cancelCaptivePortalNotification(appContext)
+            }
+        } else {
+            transientSsidConfirmJob?.cancel()
+            transientSsidConfirmJob = null
+            if (previousAuthorized != true) {
+                // Automatically restore Smart Live Notification when returning to NITRO Wi-Fi
+                // even while the app UI is in the background.
+                NitroLiveConnectionService.onNetworkAuthorized(appContext)
             }
         }
 

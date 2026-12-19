@@ -54,6 +54,8 @@ export interface UseRoleScopedDataDomainParams {
   isVerifiedSession: boolean;
   isCloudAdmin: boolean;
   adminCheckResolvedUid: string | null;
+  needsGoogleProfileCompletion?: boolean;
+  hasActiveUserProfile?: boolean;
   activeVoucherCode: string;
   onBriefNotice: (msg: string) => void;
 }
@@ -64,6 +66,8 @@ export function useRoleScopedDataDomain({
   isVerifiedSession,
   isCloudAdmin,
   adminCheckResolvedUid,
+  needsGoogleProfileCompletion = false,
+  hasActiveUserProfile = true,
   activeVoucherCode,
   onBriefNotice,
 }: UseRoleScopedDataDomainParams) {
@@ -128,6 +132,8 @@ export function useRoleScopedDataDomain({
         setPrizeInventory([]);
         setAdminThreads([]);
         setPendingSyncCount(0);
+        setClientSyncReport(null);
+        setRelaySummary(null);
         setDbSizeSummary(null);
         setDbSizeHistory([]);
         setDbOpsLogs([]);
@@ -238,6 +244,13 @@ export function useRoleScopedDataDomain({
     }
   }, [isCloudAdmin]);
 
+  const syncInFlightRef = useRef<boolean>(false);
+  const canUseRelaySync =
+    authState === 'verified' &&
+    Boolean(firebaseUser) &&
+    adminCheckResolvedUid === firebaseUser?.uid &&
+    (isCloudAdmin || (!needsGoogleProfileCompletion && hasActiveUserProfile));
+
   const triggerLiveHybridSync = useCallback(
     async (silent = false) => {
       if (authState !== 'verified' || !firebaseUser) {
@@ -248,6 +261,13 @@ export function useRoleScopedDataDomain({
         }
         return;
       }
+      if (!isCloudAdmin && (needsGoogleProfileCompletion || !hasActiveUserProfile)) {
+        return;
+      }
+      if (syncInFlightRef.current) {
+        return;
+      }
+      syncInFlightRef.current = true;
       setIsSyncBusy(true);
       try {
         const report = await runHybridManualSync({
@@ -285,7 +305,9 @@ export function useRoleScopedDataDomain({
         }
       } catch (err) {
         const msg =
-          err instanceof Error ? err.message : 'تعذر الاتصال بخدمة المزامنة.';
+          err instanceof Error && !err.message.includes('PERMISSION_DENIED')
+            ? err.message
+            : 'تعذر الاتصال بخدمة المزامنة حالياً.';
         setClientSyncReport((prev) => ({
           lastSyncedAtMillis: prev?.lastSyncedAtMillis ?? null,
           sentCount: prev?.sentCount ?? 0,
@@ -303,6 +325,7 @@ export function useRoleScopedDataDomain({
           onBriefNoticeRef.current(msg);
         }
       } finally {
+        syncInFlightRef.current = false;
         setIsSyncBusy(false);
       }
     },
@@ -310,6 +333,8 @@ export function useRoleScopedDataDomain({
       authState,
       firebaseUser,
       isCloudAdmin,
+      needsGoogleProfileCompletion,
+      hasActiveUserProfile,
       activeVoucherCode,
       hydrateFromLocalStore,
       handleRefreshDbMetrics,
@@ -318,11 +343,7 @@ export function useRoleScopedDataDomain({
 
   // Hybrid Firestore Relay Live Listener + Auto-Sync on Verified Login, Online & Visibility Restore
   useEffect(() => {
-    if (
-      authState !== 'verified' ||
-      !firebaseUser ||
-      adminCheckResolvedUid !== firebaseUser.uid
-    ) {
+    if (!canUseRelaySync || !firebaseUser) {
       return;
     }
 
@@ -354,23 +375,30 @@ export function useRoleScopedDataDomain({
     const onOnline = () => {
       void triggerLiveHybridSync(true);
     };
+    const onNativeNetworkChange = (event: Event) => {
+      const online = (event as CustomEvent<{ online?: boolean }>)?.detail?.online;
+      if (online !== false) {
+        void triggerLiveHybridSync(true);
+      }
+    };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         void triggerLiveHybridSync(true);
       }
     };
     window.addEventListener('online', onOnline);
+    window.addEventListener('nitro:network-change', onNativeNetworkChange);
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       unsubRelay();
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('nitro:network-change', onNativeNetworkChange);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [
-    authState,
+    canUseRelaySync,
     firebaseUser,
-    adminCheckResolvedUid,
     isCloudAdmin,
     activeVoucherCode,
     hydrateFromLocalStore,

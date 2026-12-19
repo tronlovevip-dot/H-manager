@@ -2,6 +2,7 @@ package com.nitro.hotspot.utils
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -22,8 +23,10 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.data.model.HapticStyle
 import com.nitro.hotspot.network.NitroNetworkGuardMatcher
 import java.io.BufferedReader
@@ -397,11 +400,25 @@ object AndroidSystemBridge {
     }
 
     fun hasPostNotificationsPermission(context: Context): Boolean {
+        val osEnabled = runCatching {
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }.getOrDefault(true)
+        if (!osEnabled) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun isLiveNotificationChannelEnabled(context: Context): Boolean {
+        if (!hasPostNotificationsPermission(context)) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return true
+        val channel = nm.getNotificationChannel(NitroNotificationHelper.CHANNEL_LIVE_CONNECTION)
+            ?: return true
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     fun hasCameraPermission(context: Context): Boolean {

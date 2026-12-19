@@ -152,7 +152,7 @@ object DropdownContentMath {
         if (ep.isNotEmpty() && !ENDPOINT_REGEX.matches(ep)) {
             return DropdownContentValidationResult(
                 valid = false,
-                errorAr = "رابط بوابة الهوتسبوت غير صالح (يجب أن يبدأ بـ http:// أو https://)."
+                errorAr = "رابط نقطة اتصال النظام غير صالح (يجب أن يبدأ بـ http:// أو https://)."
             )
         }
         val jsonLen = serializeContentJson(draft).length

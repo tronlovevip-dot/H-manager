@@ -164,7 +164,7 @@ class MikrotikBridgePlugin(
                     put("statusCode", 0)
                     put("body", "")
                     put("errorCode", "UNSUPPORTED_ACTION")
-                    put("errorMessage", "إجراء غير مدعوم في جسر الميكروتيك.")
+                    put("errorMessage", "إجراء غير مدعوم في خدمة الاتصال بالنظام.")
                 }
             }
 
@@ -345,7 +345,7 @@ class MikrotikBridgePlugin(
                     "errorMessage",
                     statusResp.optString(
                         "errorMessage",
-                        "تعذر تأكيد حالة الكرت من بوابة الشبكة (10.0.0.1)."
+                        "تعذر تأكيد حالة الكرت من النظام حالياً."
                     )
                 )
             }
@@ -373,7 +373,7 @@ class MikrotikBridgePlugin(
                 put("errorMessage", finalError)
             } else if (!verified) {
                 val rejectMsg =
-                    "رفضت بوابة الهوتسبوت ($effectiveGatewayHost) تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
+                    "رفض النظام تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
                 put("routerError", rejectMsg)
                 put("errorCode", "ROUTER_NOT_LOGGED_IN")
                 put("errorMessage", rejectMsg)
@@ -535,7 +535,7 @@ class MikrotikBridgePlugin(
                 put("errorMessage", statusEval.routerError)
             } else if (!verified) {
                 val rejectMsg =
-                    "رفضت بوابة الهوتسبوت ($effectiveGatewayHost) تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
+                    "رفض النظام تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
                 put("routerError", rejectMsg)
                 put("errorCode", "ROUTER_NOT_LOGGED_IN")
                 put("errorMessage", rejectMsg)
@@ -736,12 +736,11 @@ class MikrotikBridgePlugin(
             }
         }
 
-        return fallbackAttempt.getOrElse { err ->
-            val host = runCatching { URL(targetUrl).host }.getOrDefault("10.0.0.1")
+        return fallbackAttempt.getOrElse {
             errorJson(
                 wifiConnected = true,
                 errorCode = "GATEWAY_UNREACHABLE",
-                errorMessage = "تعذر الوصول إلى بوابة الشبكة ($host) عبر الواي فاي. تأكد من اتصالك بشبكة نيترو (${err.message ?: "network error"})."
+                errorMessage = "تعذر الوصول إلى النظام عبر الواي فاي. تأكد من اتصالك بشبكة نيترو."
             )
         }
     }
@@ -847,7 +846,7 @@ class MikrotikBridgePlugin(
         return errorJson(
             wifiConnected = true,
             errorCode = "TOO_MANY_REDIRECTS",
-            errorMessage = "تجاوزت بوابة الشبكة عدد التحويلات المسموح به."
+            errorMessage = "تجاوز النظام عدد التحويلات المسموح به."
         )
     }
 

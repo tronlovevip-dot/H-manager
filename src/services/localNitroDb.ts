@@ -11,6 +11,7 @@ export {
 
 export {
   deleteSyncQueueItem,
+  deleteSyncQueueItemsBySafeEventId,
   enqueueSyncEvent,
   getActiveResetEpoch,
   getNextSyncSequence,
@@ -27,6 +28,7 @@ export {
   setActiveResetEpoch,
   setRelayTtlHours,
   setSettingValue,
+  toSafeRelayEventId,
 } from './db/syncQueueStore';
 
 export type { StoredDailyUsageRow } from './db/usageStore';

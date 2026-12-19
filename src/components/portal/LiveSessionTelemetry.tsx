@@ -172,12 +172,14 @@ export function LiveSessionTelemetry({
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
             <span>متصل</span>
           </div>
-          <div
-            dir="ltr"
-            className="text-[10px] font-mono text-slate-500 dark:text-[#94A3B8] mt-1 tabular-nums"
-          >
-            {session.ip || '10.0.0.1'}
-          </div>
+          {session.ip && session.ip.trim() !== '10.0.0.1' && (
+            <div
+              dir="ltr"
+              className="text-[10px] font-mono text-slate-500 dark:text-[#94A3B8] mt-1 tabular-nums"
+            >
+              {session.ip}
+            </div>
+          )}
         </div>
       </section>
 
@@ -186,7 +188,7 @@ export function LiveSessionTelemetry({
         {/* Remaining Balance & Daily Consumption Chart */}
         <section
           aria-label="الرصيد المتبقي ومعدل الاستهلاك"
-          className="relative rounded-[24px] bg-white/90 dark:bg-white/[0.04] backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] p-4 sm:p-5 overflow-hidden shadow-[0_18px_40px_-20px_rgba(15,23,42,0.14)] dark:shadow-[0_20px_50px_-24px_rgba(0,0,0,0.85)] flex flex-col justify-between gap-3"
+          className="relative rounded-[24px] hud-glass-panel p-4 sm:p-5 overflow-hidden flex flex-col justify-between gap-3"
           data-testid="balance-chart-card"
         >
           <div
@@ -236,7 +238,7 @@ export function LiveSessionTelemetry({
             {/* Gauge 1: Remaining Balance */}
             <div
               data-testid="balance-gauge-bay"
-              className="rounded-2xl bg-slate-50/85 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.07] px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
+              className="rounded-2xl hud-subpanel px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
             >
               <div className="w-full flex items-center justify-between gap-1 px-1">
                 <span className="text-[10.5px] sm:text-[11px] font-extrabold text-slate-700 dark:text-slate-200 truncate">
@@ -357,7 +359,7 @@ export function LiveSessionTelemetry({
             {/* Gauge 2: Remaining Time (Matched Instrument Style) */}
             <div
               data-testid="bento-remaining-time-card"
-              className="rounded-2xl bg-slate-50/85 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.07] px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
+              className="rounded-2xl hud-subpanel px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
             >
               <div className="w-full flex items-center justify-between gap-1 px-1">
                 <span className="text-[10.5px] sm:text-[11px] font-extrabold text-slate-700 dark:text-slate-200 truncate">
@@ -493,7 +495,7 @@ export function LiveSessionTelemetry({
           <div
             data-testid="bento-uptime-card"
             aria-label="وقت الاتصال"
-            className="relative z-10 rounded-2xl bg-slate-50/95 dark:bg-white/[0.035] border border-slate-200/85 dark:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3"
+            className="relative z-10 rounded-2xl hud-subpanel px-3.5 py-2.5 flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="w-8 h-8 rounded-xl bg-violet-500/12 dark:bg-[#8B5CF6]/15 border border-violet-500/30 dark:border-[#8B5CF6]/35 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
@@ -518,7 +520,7 @@ export function LiveSessionTelemetry({
             className="relative z-10 pt-2.5 border-t border-slate-200/80 dark:border-white/[0.08] grid grid-cols-2 gap-2"
             data-testid="hero-transfer-strip"
           >
-            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.06]">
+            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl hud-subpanel">
               <span className="w-7 h-7 rounded-lg bg-sky-500/12 dark:bg-[#00E5FF]/12 border border-sky-500/30 dark:border-[#00E5FF]/30 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
                 <ArrowDown className="w-3.5 h-3.5" />
               </span>
@@ -535,7 +537,7 @@ export function LiveSessionTelemetry({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.06]">
+            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl hud-subpanel">
               <span className="w-7 h-7 rounded-lg bg-violet-500/12 dark:bg-[#8B5CF6]/15 border border-violet-500/30 dark:border-[#8B5CF6]/35 flex items-center justify-center text-violet-700 dark:text-[#A78BFA] shrink-0">
                 <ArrowUp className="w-3.5 h-3.5" />
               </span>

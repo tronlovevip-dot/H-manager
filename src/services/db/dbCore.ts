@@ -31,6 +31,7 @@ export interface SyncQueueItem {
   payload: unknown;
   createdAtMillis: number;
   synced: boolean;
+  ownerUid?: string;
   attempts?: number;
   lastError?: string | null;
 }

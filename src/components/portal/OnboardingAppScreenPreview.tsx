@@ -414,7 +414,7 @@ export function OnboardingAppScreenPreview({
             {slideId === 'voucher' && (
               <>
                 <div className="text-[9px] sm:text-[10px] font-extrabold text-slate-300 flex items-center justify-between">
-                  <span>بوابة الدخول بالكرت</span>
+                  <span>نظام الدخول بالكرت</span>
                   <span className="font-mono text-[8.5px] text-emerald-400">
                     متصل بالشبكة
                   </span>

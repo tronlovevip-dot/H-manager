@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
     private var firewallReceiverRegistered: Boolean = false
     private var snoozeReceiverRegistered: Boolean = false
     private var liveNotificationReceiverRegistered: Boolean = false
+    private var fcmReceiverRegistered: Boolean = false
 
     private val firewallStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -130,6 +131,51 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == NitroLiveConnectionService.ACTION_STATE_CHANGED) {
                 dispatchLiveNotificationStateToWeb()
+            }
+        }
+    }
+
+    private val fcmEventsReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                NitroFirebaseMessagingService.ACTION_FCM_TOKEN_UPDATED -> {
+                    val token = intent.getStringExtra(NitroFirebaseMessagingService.EXTRA_FCM_TOKEN)
+                        ?.trim()
+                        .orEmpty()
+                    if (token.length >= 20 && isWebLoaded && ::webView.isInitialized) {
+                        val detailJson = JSONObject().apply { put("token", token) }.toString()
+                        val script =
+                            "window.dispatchEvent(new CustomEvent('nitro:fcm-token', { detail: $detailJson }));"
+                        webView.post { webView.evaluateJavascript(script, null) }
+                    }
+                }
+                NitroFirebaseMessagingService.ACTION_FCM_MESSAGE_RECEIVED -> {
+                    if (!isWebLoaded || !::webView.isInitialized) return
+                    val id = intent.getStringExtra(NitroFirebaseMessagingService.EXTRA_FCM_MESSAGE_ID)
+                        ?.trim()
+                        .orEmpty()
+                        .ifEmpty { "fcm_${System.currentTimeMillis()}" }
+                    val title = intent.getStringExtra(NitroFirebaseMessagingService.EXTRA_FCM_TITLE)
+                        ?.trim()
+                        .orEmpty()
+                    val body = intent.getStringExtra(NitroFirebaseMessagingService.EXTRA_FCM_BODY)
+                        ?.trim()
+                        .orEmpty()
+                    val rawDataJson = intent.getStringExtra(NitroFirebaseMessagingService.EXTRA_FCM_DATA_JSON)
+                    val dataObj = runCatching {
+                        if (!rawDataJson.isNullOrBlank()) JSONObject(rawDataJson) else JSONObject()
+                    }.getOrElse { JSONObject() }
+                    val detailJson = JSONObject().apply {
+                        put("id", id)
+                        put("title", title)
+                        put("body", body)
+                        put("data", dataObj)
+                        put("receivedAtMillis", System.currentTimeMillis())
+                    }.toString()
+                    val script =
+                        "window.dispatchEvent(new CustomEvent('nitro:fcm-message', { detail: $detailJson }));"
+                    webView.post { webView.evaluateJavascript(script, null) }
+                }
             }
         }
     }
@@ -343,6 +389,7 @@ class MainActivity : ComponentActivity() {
                 dispatchCaptivePortalStateToWeb()
                 dispatchPermissionsStatusToWeb()
                 dispatchFirewallStateToWeb(consentCancelled = false)
+                dispatchNotificationSnoozeStateToWeb()
                 dispatchLiveNotificationStateToWeb()
                 fetchAndDispatchFcmToken()
             }
@@ -424,6 +471,7 @@ class MainActivity : ComponentActivity() {
         registerFirewallReceiver()
         registerNotificationSnoozeReceiver()
         registerLiveNotificationReceiver()
+        registerFcmEventsReceiver()
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -651,6 +699,23 @@ class MainActivity : ComponentActivity() {
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
             liveNotificationReceiverRegistered = true
+        }
+    }
+
+    private fun registerFcmEventsReceiver() {
+        if (fcmReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(NitroFirebaseMessagingService.ACTION_FCM_TOKEN_UPDATED)
+            addAction(NitroFirebaseMessagingService.ACTION_FCM_MESSAGE_RECEIVED)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                fcmEventsReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            fcmReceiverRegistered = true
         }
     }
 
@@ -1155,6 +1220,10 @@ class MainActivity : ComponentActivity() {
             runCatching { unregisterReceiver(liveNotificationStateReceiver) }
             liveNotificationReceiverRegistered = false
         }
+        if (fcmReceiverRegistered) {
+            runCatching { unregisterReceiver(fcmEventsReceiver) }
+            fcmReceiverRegistered = false
+        }
         if (::appContainer.isInitialized) {
             appContainer.networkGuardManager.removeStateListener(networkGuardStateListener)
             appContainer.captivePortalManager.removeStateListener(captivePortalStateListener)
@@ -1236,8 +1305,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         val route = intent?.getStringExtra(NitroNotificationHelper.EXTRA_OPEN_ROUTE)
+            ?.takeIf { it.isNotBlank() }
+            ?: intent?.getStringExtra("targetRoute")?.takeIf { it.isNotBlank() }
+            ?: intent?.getStringExtra("route")?.takeIf { it.isNotBlank() }
         val pkg = intent?.getStringExtra(NitroNotificationHelper.EXTRA_OPEN_APP_PACKAGE)
+            ?.takeIf { it.isNotBlank() }
+            ?: intent?.getStringExtra("packageName")?.takeIf { it.isNotBlank() }
         val alertType = intent?.getStringExtra(NitroNotificationHelper.EXTRA_ALERT_TYPE)
+            ?.takeIf { it.isNotBlank() }
+            ?: intent?.getStringExtra("alertType")?.takeIf { it.isNotBlank() }
+            ?: intent?.getStringExtra("type")?.takeIf { it.isNotBlank() }
         if (!route.isNullOrBlank()) {
             pendingDeepLinkRoute = route
         }

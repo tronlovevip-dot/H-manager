@@ -837,7 +837,7 @@ export function AdminCustomersSection({
                         </div>
                       </div>
                       <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 p-2">
-                        <div className="text-slate-600 dark:text-[#9CA8C7]">آخر اتصال بالبوابة</div>
+                        <div className="text-slate-600 dark:text-[#9CA8C7]">آخر اتصال بالنظام</div>
                         <div className="font-bold text-slate-900 dark:text-white">
                           {formatDateTimeAr(cust.lastConnectedAtMillis)}
                         </div>

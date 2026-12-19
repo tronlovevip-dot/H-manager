@@ -4,16 +4,13 @@ import {
   ArrowUp,
   CalendarDays,
   Clock,
-  Database,
   ExternalLink,
-  Gauge,
   Loader2,
   MoreHorizontal,
   RefreshCw,
   ShieldAlert,
   Smartphone,
   Sun,
-  Trophy,
   X,
 } from 'lucide-react';
 import type { UsagePeriodFilter } from '../../types/nitroFeatures';
@@ -291,8 +288,8 @@ export function ConsumingAppsChart({
       data-testid="usage-summary-consuming-apps-chart"
       className="pt-3 border-t border-slate-200/80 dark:border-white/[0.08]"
     >
-      {/* Unified Midnight Luminous / Light Frosted Chart Surface */}
-      <div className="relative rounded-[24px] overflow-hidden border border-sky-200/90 dark:border-sky-400/25 bg-[linear-gradient(165deg,#FFFFFF_0%,#F3F8FF_52%,#EAF2FF_100%)] dark:bg-[linear-gradient(165deg,#07163B_0%,#050E2A_50%,#07153C_100%)] shadow-[0_18px_40px_-20px_rgba(14,165,233,0.22)] dark:shadow-[0_24px_56px_-22px_rgba(2,132,199,0.5),inset_0_1px_0_rgba(125,211,252,0.22)] p-3.5 sm:p-5 space-y-4">
+      {/* Unified Frosted Crystal Chart Surface */}
+      <div className="relative rounded-[24px] overflow-hidden hud-glass-panel border-sky-200/80 dark:border-sky-400/28 p-3.5 sm:p-5 space-y-4">
         {/* Ambient Top Illumination */}
         <div
           aria-hidden="true"
@@ -332,7 +329,7 @@ export function ConsumingAppsChart({
             <div
               role="tablist"
               aria-label="الفترة الزمنية للرسم البياني"
-              className="inline-flex items-center p-1 rounded-2xl border border-slate-200/90 dark:border-sky-300/20 bg-white/80 dark:bg-[#081538]/85 shadow-inner"
+              className="inline-flex items-center p-1 rounded-2xl hud-subpanel"
             >
               {PERIOD_SWITCHER_ITEMS.map(({ id, label, Icon }) => {
                 const isActive = selectedPeriod === id;
@@ -368,7 +365,7 @@ export function ConsumingAppsChart({
                 void loadApps();
               }}
               aria-label="تحديث الرسم البياني للتطبيقات"
-              className="w-10 h-10 rounded-xl border border-slate-200/90 dark:border-sky-300/20 bg-white/80 dark:bg-[#09183E]/85 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] hover:border-sky-400/50 transition-colors cursor-pointer shrink-0 disabled:opacity-60"
+              className="w-10 h-10 rounded-xl hud-action-tile flex items-center justify-center text-sky-700 dark:text-[#00E5FF] cursor-pointer shrink-0 disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -377,7 +374,7 @@ export function ConsumingAppsChart({
 
         {/* 2. Body States */}
         {isLoading ? (
-          <div className="relative z-10 rounded-2xl border border-slate-200/80 dark:border-sky-300/15 bg-white/60 dark:bg-[#071333]/65 p-7 flex flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-sky-200/80">
+          <div className="relative z-10 rounded-2xl hud-subpanel p-7 flex flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-sky-200/80">
             <Loader2 className="w-5 h-5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
             <span>جاري تحليل استهلاك التطبيقات للواي فاي...</span>
           </div>
@@ -385,7 +382,7 @@ export function ConsumingAppsChart({
           /* State 2: Web Browser Preview (Zero Fake Data, New Wave Silhouette) */
           <div
             data-testid="consuming-apps-chart-web-notice"
-            className="relative z-10 rounded-2xl border border-slate-200/80 dark:border-sky-400/20 bg-white/70 dark:bg-[#061233]/75 p-4 flex flex-col sm:flex-row items-center gap-4"
+            className="relative z-10 rounded-2xl hud-subpanel p-4 flex flex-col sm:flex-row items-center gap-4"
           >
             <div className="relative w-full sm:w-[190px] h-[96px] shrink-0 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-slate-50/90 dark:bg-[#040C24]/80 overflow-hidden flex items-center justify-center">
               <svg viewBox="0 0 200 96" className="w-full h-full" aria-hidden="true">
@@ -425,7 +422,7 @@ export function ConsumingAppsChart({
                 رسم استهلاك التطبيقات الحقيقي (NetworkStatsManager)
               </div>
               <p className="text-[11px] text-slate-600 dark:text-sky-200/75 leading-relaxed">
-                يعرض هذا الرسم البياني المنحنى التفاعلي وترتيب التطبيقات الأكثر استهلاكاً للواي فاي على تطبيق أندرويد المثبت مباشرة دون أي أرقام تقديرية.
+                يعرض هذا الرسم البياني المنحنى التفاعلي للتطبيقات الأكثر استهلاكاً للواي فاي على تطبيق أندرويد المثبت مباشرة دون أي أرقام تقديرية.
               </p>
             </div>
           </div>
@@ -444,7 +441,7 @@ export function ConsumingAppsChart({
                   يلزم تفعيل إذن الوصول لبيانات الاستخدام
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-sky-200/80 leading-relaxed">
-                  فعّل الإذن لعرض منحنى الاستهلاك وترتيب التطبيقات الأكثر سحباً لرصيدك خلال {periodLabelAr}.
+                  فعّل الإذن لعرض منحنى استهلاك التطبيقات الأكثر سحباً لرصيدك خلال {periodLabelAr}.
                 </p>
               </div>
             </div>
@@ -462,7 +459,7 @@ export function ConsumingAppsChart({
           /* State 4: Android with permission, zero bytes in this window */
           <div
             data-testid="consuming-apps-chart-empty"
-            className="relative z-10 rounded-2xl border border-slate-200/80 dark:border-sky-300/15 bg-white/65 dark:bg-[#071333]/65 p-5 text-center text-xs text-slate-600 dark:text-sky-200/80"
+            className="relative z-10 rounded-2xl hud-subpanel p-5 text-center text-xs text-slate-600 dark:text-sky-200/80"
           >
             لا يوجد استهلاك مسجل للتطبيقات عبر الواي فاي خلال {periodLabelAr} حتى الآن.
           </div>
@@ -725,7 +722,7 @@ export function ConsumingAppsChart({
             {activeSlice && (
               <div
                 data-testid="consuming-apps-selected-inspector"
-                className="rounded-2xl border border-sky-300/45 dark:border-sky-400/35 bg-white/85 dark:bg-[#0A1A44]/85 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                className="rounded-2xl hud-subpanel border-sky-300/45 dark:border-sky-400/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
@@ -772,152 +769,6 @@ export function ConsumingAppsChart({
                 </div>
               </div>
             )}
-
-            {/* B. Ranked Applications Strip ("ترتيب التطبيقات") */}
-            <div className="rounded-[20px] border border-sky-200/85 dark:border-indigo-400/25 bg-white/75 dark:bg-[linear-gradient(180deg,rgba(13,26,64,0.82),rgba(8,16,44,0.92))] p-3 sm:p-3.5 space-y-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] dark:shadow-[inset_0_1px_0_rgba(147,197,253,0.16)]">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-white">
-                  <Trophy className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
-                  <span>ترتيب التطبيقات</span>
-                </div>
-                <span className="text-[10.5px] font-bold text-slate-500 dark:text-sky-200/65 tabular-nums">
-                  {chartModel.appCount} تطبيق · {periodLabelAr}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                {waveChart.points.map((pt) => {
-                  const { slice, rank } = pt;
-                  const isSelected = activeSlice?.id === slice.id;
-                  const displayLabel = getShortDisplayName(slice);
-
-                  return (
-                    <button
-                      key={`rank-${slice.id}`}
-                      type="button"
-                      data-testid={`consuming-app-bar-${slice.packageName}`}
-                      onClick={() => {
-                        AndroidBridge.haptic('light');
-                        setSelectedSliceId((prev) =>
-                          prev === slice.id ? null : slice.id
-                        );
-                      }}
-                      className={`group relative rounded-2xl p-2 sm:p-2.5 border text-center flex flex-col items-center transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-sky-50/90 dark:bg-[#0F2357]/95 border-sky-400/70 shadow-[0_0_20px_rgba(14,165,233,0.28)]'
-                          : 'bg-white/80 dark:bg-[#09163B]/80 border-slate-200/80 dark:border-sky-300/12 hover:border-sky-300/60 dark:hover:border-sky-400/35'
-                      }`}
-                    >
-                      {/* Top-Start Rank Number */}
-                      <span className="absolute top-1.5 start-2 text-[10.5px] font-black font-mono tabular-nums text-slate-400 dark:text-sky-200/70">
-                        {rank}
-                      </span>
-
-                      <div className="mt-1">
-                        <AppGlyphBadge slice={slice} size="sm" />
-                      </div>
-
-                      <span
-                        className="mt-1.5 text-[10.5px] sm:text-[11px] font-extrabold text-slate-900 dark:text-white max-w-full truncate"
-                        title={slice.appName}
-                      >
-                        {displayLabel}
-                      </span>
-
-                      <span
-                        dir="ltr"
-                        className="mt-0.5 text-[10.5px] sm:text-[11.5px] font-black font-mono text-slate-800 dark:text-sky-50 tabular-nums whitespace-nowrap"
-                      >
-                        {slice.formattedTotal}
-                      </span>
-
-                      <span
-                        dir="ltr"
-                        className="text-[9.5px] sm:text-[10px] font-bold font-mono text-slate-500 dark:text-sky-200/70 tabular-nums"
-                      >
-                        {slice.sharePercent}%
-                      </span>
-
-                      {/* Luminous Bottom Micro Progress Bar */}
-                      <div className="mt-1.5 sm:mt-2 w-full h-1.5 rounded-full bg-slate-200/90 dark:bg-white/[0.08] overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-500 ease-out"
-                          style={{
-                            width: `${slice.barPercent}%`,
-                            backgroundColor: slice.color,
-                            boxShadow: `0 0 10px ${slice.color}`,
-                          }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* C. Bottom 3-Column Summary Footer Bar */}
-            <div
-              data-testid="consuming-apps-summary-footer"
-              className="rounded-[20px] border border-sky-200/85 dark:border-sky-400/22 bg-white/80 dark:bg-[linear-gradient(90deg,rgba(8,22,56,0.9),rgba(10,27,68,0.85),rgba(8,22,56,0.9))] px-3.5 py-2.5 sm:py-3 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200/80 dark:divide-sky-300/15"
-            >
-              {/* Right KPI (RTL Start): Most Consuming App */}
-              <div className="flex items-center gap-2.5 py-2 sm:py-0 sm:pe-3 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-sky-400/14 border border-sky-400/30 flex items-center justify-center shrink-0">
-                  <svg viewBox="0 0 24 24" className="w-4 h-4" aria-hidden="true">
-                    <rect x="4" y="13" width="3.5" height="7" rx="1.2" fill="#38BDF8" />
-                    <rect x="10.2" y="9" width="3.5" height="11" rx="1.2" fill="#0EA5E9" />
-                    <rect x="16.4" y="5" width="3.5" height="15" rx="1.2" fill="#00E5FF" />
-                  </svg>
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[10.5px] font-bold text-slate-500 dark:text-sky-200/70">
-                    الأكثر استهلاكاً
-                  </div>
-                  <div
-                    className="text-sm font-black text-slate-900 dark:text-white truncate"
-                    title={waveChart.topAppName}
-                  >
-                    {waveChart.topAppName}
-                  </div>
-                </div>
-              </div>
-
-              {/* Center KPI: Daily Average */}
-              <div className="flex items-center gap-2.5 py-2 sm:py-0 sm:px-3 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-sky-400/14 border border-sky-400/30 flex items-center justify-center text-sky-600 dark:text-sky-300 shrink-0">
-                  <Gauge className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[10.5px] font-bold text-slate-500 dark:text-sky-200/70">
-                    متوسط الاستهلاك اليومي
-                  </div>
-                  <div
-                    dir="ltr"
-                    className="text-sm font-black font-mono text-slate-900 dark:text-white tabular-nums truncate text-right"
-                  >
-                    {waveChart.dailyAverageFormatted}
-                  </div>
-                </div>
-              </div>
-
-              {/* Left KPI (RTL End): Total Consumption */}
-              <div className="flex items-center gap-2.5 py-2 sm:py-0 sm:ps-3 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-sky-400/14 border border-sky-400/30 flex items-center justify-center text-sky-600 dark:text-sky-300 shrink-0">
-                  <Database className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[10.5px] font-bold text-slate-500 dark:text-sky-200/70">
-                    إجمالي الاستهلاك
-                  </div>
-                  <div
-                    dir="ltr"
-                    className="text-sm font-black font-mono text-slate-900 dark:text-white tabular-nums truncate text-right"
-                  >
-                    {chartModel.totalFormatted}
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
         )}
       </div>

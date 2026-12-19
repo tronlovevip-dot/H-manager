@@ -311,7 +311,7 @@ class HotspotRepository(context: Context) {
                 }
                 if (loginCode !in 200..399) {
                     return@withContext HotspotLoginResult.RouterRejected(
-                        "رفضت بوابة الهوتسبوت (10.0.0.1) إتمام تسجيل الدخول. تأكد من صلاحية الكرت."
+                        "رفض النظام إتمام تسجيل الدخول. تأكد من صلاحية الكرت."
                     )
                 }
 
@@ -362,17 +362,17 @@ class HotspotRepository(context: Context) {
                 }
 
                 return@withContext HotspotLoginResult.RouterRejected(
-                    "رفضت بوابة الهوتسبوت (10.0.0.1) تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
+                    "رفض النظام تأكيد تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده."
                 )
             } catch (_: Exception) {
                 return@withContext HotspotLoginResult.RouterRejected(
-                    "تعذر تسجيل الدخول في بوابة الشبكة الفعلية (10.0.0.1). تأكد من اتصالك بشبكة نيترو وأن الكرت صالح."
+                    "تعذر تسجيل الدخول في النظام. تأكد من اتصالك بشبكة نيترو وأن الكرت صالح."
                 )
             }
         }
 
         HotspotLoginResult.RouterRejected(
-            "تعذر الوصول إلى عنوان بوابة الشبكة (10.0.0.1). يرجى التحقق من الاتصال."
+            "تعذر الوصول إلى النظام. يرجى التحقق من الاتصال."
         )
     }
 

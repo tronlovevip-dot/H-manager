@@ -21,12 +21,14 @@ object NitroLiveNotificationPrefs {
     private const val KEY_SESSION_ACTIVE = "session_active"
     private const val KEY_SESSION_VOUCHER = "session_voucher"
     private const val KEY_SESSION_REMAIN_BYTES = "session_remain_bytes"
+    private const val KEY_SESSION_USED_BYTES = "session_used_bytes"
     private const val KEY_SESSION_HAS_QUOTA = "session_has_quota"
     private const val KEY_SESSION_TIME_LEFT_SEC = "session_time_left_sec"
     private const val KEY_SESSION_HAS_TIME = "session_has_time"
     private const val KEY_SESSION_TELEMETRY_KNOWN = "session_telemetry_known"
     private const val KEY_SESSION_VALIDITY_RAW = "session_validity_raw"
     private const val KEY_SESSION_EXPIRES_AT = "session_expires_at"
+    private const val KEY_SESSION_SPEED_PROFILE = "session_speed_profile"
     private const val KEY_SESSION_UPDATED_AT = "session_updated_at"
 
     private fun prefs(context: Context) =
@@ -98,25 +100,30 @@ object NitroLiveNotificationPrefs {
         context: Context,
         voucherCode: String,
         remainBytes: Long?,
+        usedBytes: Long? = null,
         hasDataQuota: Boolean,
         timeLeftSeconds: Long?,
         hasTimeLimit: Boolean,
         telemetryKnown: Boolean = remainBytes != null || hasDataQuota || timeLeftSeconds != null || hasTimeLimit,
         validityRaw: String?,
-        expiresAtMillis: Long?
+        expiresAtMillis: Long?,
+        speedProfile: String = ""
     ) {
         val now = System.currentTimeMillis()
         val cleanVoucher = NitroLiveNotificationMath.sanitizeVoucherCode(voucherCode)
+        val cleanSpeed = NitroLiveNotificationMath.sanitizeSpeedProfile(speedProfile)
         prefs(context).edit()
             .putBoolean(KEY_SESSION_ACTIVE, true)
             .putString(KEY_SESSION_VOUCHER, cleanVoucher)
             .putLong(KEY_SESSION_REMAIN_BYTES, remainBytes ?: -1L)
+            .putLong(KEY_SESSION_USED_BYTES, usedBytes ?: -1L)
             .putBoolean(KEY_SESSION_HAS_QUOTA, hasDataQuota)
             .putLong(KEY_SESSION_TIME_LEFT_SEC, timeLeftSeconds ?: -1L)
             .putBoolean(KEY_SESSION_HAS_TIME, hasTimeLimit)
             .putBoolean(KEY_SESSION_TELEMETRY_KNOWN, telemetryKnown)
             .putString(KEY_SESSION_VALIDITY_RAW, validityRaw?.trim().orEmpty())
             .putLong(KEY_SESSION_EXPIRES_AT, expiresAtMillis ?: 0L)
+            .putString(KEY_SESSION_SPEED_PROFILE, cleanSpeed)
             .putLong(KEY_SESSION_UPDATED_AT, now)
             .apply()
     }
@@ -126,31 +133,43 @@ object NitroLiveNotificationPrefs {
             .putBoolean(KEY_SESSION_ACTIVE, false)
             .remove(KEY_SESSION_VOUCHER)
             .remove(KEY_SESSION_REMAIN_BYTES)
+            .remove(KEY_SESSION_USED_BYTES)
             .remove(KEY_SESSION_HAS_QUOTA)
             .remove(KEY_SESSION_TIME_LEFT_SEC)
             .remove(KEY_SESSION_HAS_TIME)
             .remove(KEY_SESSION_TELEMETRY_KNOWN)
             .remove(KEY_SESSION_VALIDITY_RAW)
             .remove(KEY_SESSION_EXPIRES_AT)
+            .remove(KEY_SESSION_SPEED_PROFILE)
             .remove(KEY_SESSION_UPDATED_AT)
             .apply()
+    }
+
+    fun touchPersistedSessionTimestamp(context: Context) {
+        val sp = prefs(context)
+        if (!sp.getBoolean(KEY_SESSION_ACTIVE, false)) return
+        sp.edit().putLong(KEY_SESSION_UPDATED_AT, System.currentTimeMillis()).apply()
     }
 
     fun hasPersistedActiveSession(context: Context): Boolean {
         val sp = prefs(context)
         if (!sp.getBoolean(KEY_SESSION_ACTIVE, false)) return false
         val updatedAt = sp.getLong(KEY_SESSION_UPDATED_AT, 0L)
-        // Treat very stale (> 72h) persisted markers as inactive until verified with MikroTik
-        return updatedAt > 0L && (System.currentTimeMillis() - updatedAt) <= 72L * 60L * 60L * 1000L
+        // Treat very stale (> 14 days) persisted markers as inactive until verified with MikroTik
+        return updatedAt > 0L && (System.currentTimeMillis() - updatedAt) <= 14L * 24L * 60L * 60L * 1000L
     }
 
     fun loadPersistedSessionSnapshot(context: Context): LiveTelemetrySnapshot? {
         val sp = prefs(context)
         if (!hasPersistedActiveSession(context)) return null
         val remainRaw = sp.getLong(KEY_SESSION_REMAIN_BYTES, -1L)
+        val usedRaw = sp.getLong(KEY_SESSION_USED_BYTES, -1L)
         val timeRaw = sp.getLong(KEY_SESSION_TIME_LEFT_SEC, -1L)
         val expiresRaw = sp.getLong(KEY_SESSION_EXPIRES_AT, 0L)
         val validityRaw = sp.getString(KEY_SESSION_VALIDITY_RAW, "")?.trim().orEmpty()
+        val speedProfile = NitroLiveNotificationMath.sanitizeSpeedProfile(
+            sp.getString(KEY_SESSION_SPEED_PROFILE, "")
+        )
         val updatedAt = sp.getLong(KEY_SESSION_UPDATED_AT, System.currentTimeMillis())
         val hasQuota = sp.getBoolean(KEY_SESSION_HAS_QUOTA, false)
         val hasTime = sp.getBoolean(KEY_SESSION_HAS_TIME, false)
@@ -170,12 +189,14 @@ object NitroLiveNotificationPrefs {
                 sp.getString(KEY_SESSION_VOUCHER, "")
             ),
             remainBytes = if (remainRaw >= 0L) remainRaw else null,
+            usedBytes = if (usedRaw >= 0L) usedRaw else null,
             hasDataQuota = hasQuota,
             timeLeftSeconds = adjustedTimeLeft,
             hasTimeLimit = hasTime,
             telemetryKnown = telemetryKnown,
             validityRaw = validityRaw.ifEmpty { null },
             expiresAtMillis = if (expiresRaw > 0L) expiresRaw else null,
+            speedProfile = speedProfile,
             pingMs = null,
             consecutivePingFailures = 0,
             isChecking = true,

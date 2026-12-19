@@ -197,7 +197,7 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
         >
           <div
             dir="rtl"
-            className="w-full max-w-md rounded-[24px] border border-emerald-500/35 dark:border-[#00E5FF]/35 bg-white dark:bg-[#0D1424] text-slate-900 dark:text-white shadow-[0_24px_70px_-12px_rgba(0,0,0,0.65)] p-6 space-y-5"
+            className="w-full max-w-md rounded-[24px] hud-glass-panel border-emerald-500/35 dark:border-[#00E5FF]/38 text-slate-900 dark:text-white p-6 space-y-5"
           >
             {/* Header */}
             <div className="flex items-start gap-3.5">
@@ -251,7 +251,7 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
             <div
               id="mandatory-ota-description"
               data-testid="mandatory-update-comment"
-              className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.04] p-3.5 space-y-1"
+              className="rounded-2xl hud-subpanel p-3.5 space-y-1"
             >
               <div className="text-[11px] font-bold text-slate-500 dark:text-[#9CA8C7]">
                 ملاحظات الإدارة حول هذا التحديث

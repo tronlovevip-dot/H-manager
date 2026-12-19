@@ -380,7 +380,7 @@ export function SpeedSelectorGrid({
                 className={`group absolute -translate-x-1/2 -translate-y-1/2 z-20 min-h-[32px] sm:min-h-[36px] px-2 sm:px-3 py-1 rounded-full flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
                   active
                     ? 'bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#4F46E5] dark:from-[#7C3AED]/95 dark:via-[#9333EA]/95 dark:to-[#6366F1]/95 text-white border border-violet-300 dark:border-[#E9D5FF]/80 shadow-[0_6px_18px_rgba(109,40,217,0.42)] dark:shadow-[0_0_20px_rgba(168,85,247,0.75),inset_0_1px_0_rgba(255,255,255,0.35)] scale-[1.05]'
-                    : 'bg-white/94 dark:bg-[#0B0E22]/88 backdrop-blur-md text-slate-700 dark:text-[#CBD5E1] border border-indigo-500/20 dark:border-white/[0.12] shadow-sm dark:shadow-none hover:border-violet-500/55 dark:hover:border-[#A855F7]/65 hover:text-slate-950 dark:hover:text-white hover:shadow-[0_6px_14px_rgba(109,40,217,0.18)] dark:hover:shadow-[0_0_14px_rgba(168,85,247,0.35)]'
+                    : 'hud-glass-chip text-slate-700 dark:text-[#CBD5E1] hover:border-violet-500/55 dark:hover:border-[#A855F7]/65 hover:text-slate-950 dark:hover:text-white hover:shadow-[0_6px_14px_rgba(109,40,217,0.18)] dark:hover:shadow-[0_0_14px_rgba(168,85,247,0.35)]'
                 }`}
               >
                 <span className="inline-flex shrink-0">

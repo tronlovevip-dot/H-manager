@@ -555,9 +555,9 @@ export function getNetworkGuardPresentation(
         tone: 'emerald',
         statusLabelAr: 'شبكة NITRO معتمدة',
         titleAr: 'تم التحقق من شبكة NITRO',
-        messageAr: 'جاري فتح واجهة التطبيق تلقائياً واستعادة خدمات الهوتسبوت.',
+        messageAr: 'جاري فتح واجهة التطبيق تلقائياً واستعادة خدمات النظام.',
         helperNoteAr: snapshot.gatewayIsNitroSubnet
-          ? 'تم التحقق من اسم الشبكة وبوابة NITRO المحلية.'
+          ? 'تم التحقق من اسم الشبكة والاتصال بالنظام بنجاح.'
           : 'تم التحقق من اسم شبكة NITRO Wi-Fi بنجاح.',
         networkReadoutLabelAr: 'الشبكة المتصل بها',
         networkReadoutValue: snapshot.ssid ?? 'NITRO Wi-Fi',

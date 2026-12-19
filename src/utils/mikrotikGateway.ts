@@ -821,7 +821,7 @@ export function canProbeMikrotikGateway(loginEndpoint?: string): boolean {
 }
 
 const DEFAULT_ROUTER_REJECTED_MSG =
-  'رفضت بوابة الهوتسبوت (10.0.0.1) إتمام تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده.';
+  'رفض النظام إتمام تسجيل الدخول. تأكد من صلاحية الكرت وعدم انتهاء رصيده.';
 
 export async function authenticateWithMikrotikGateway(params: {
   username: string;
@@ -885,7 +885,7 @@ export async function authenticateWithMikrotikGateway(params: {
           rejectedByRouter: false,
           errorMessage:
             nativeRes.errorMessage ||
-            `تعذر الوصول إلى بوابة الشبكة (${urls.host}) عبر الواي فاي. تأكد من اتصالك بشبكة نيترو.`,
+            'تعذر الوصول إلى النظام عبر الواي فاي. تأكد من اتصالك بشبكة نيترو.',
         };
       }
 
@@ -902,7 +902,7 @@ export async function authenticateWithMikrotikGateway(params: {
             rejectedByRouter: false,
             errorMessage:
               statusRes?.errorMessage ||
-              `تعذر تأكيد حالة الكرت من بوابة الشبكة (${urls.host}/status).`,
+              'تعذر تأكيد حالة الكرت من النظام حالياً.',
           };
         }
         statusBody = statusRes.body;
@@ -995,7 +995,7 @@ export async function authenticateWithMikrotikGateway(params: {
       liveRouterConnected: false,
       rejectedByRouter: false,
       errorMessage:
-        'تعذر الاتصال ببوابة الشبكة الفعلية (10.0.0.1). تأكد من اتصالك بشبكة نيترو عبر Wi-Fi وأن الكرت صالح.',
+        'تعذر الاتصال بالنظام. تأكد من اتصالك بشبكة نيترو عبر Wi-Fi وأن الكرت صالح.',
     };
   }
 
@@ -1162,7 +1162,7 @@ export async function authenticateWithMikrotikGateway(params: {
       liveRouterConnected: false,
       rejectedByRouter: false,
       errorMessage:
-        'تعذر الوصول إلى بوابة الشبكة (10.0.0.1). تأكد من اتصالك بشبكة نيترو — لا يُسمح بالدخول بكروت وهمية.',
+        'تعذر الوصول إلى النظام. تأكد من اتصالك بشبكة نيترو — لا يُسمح بالدخول بكروت وهمية.',
     };
   } finally {
     window.clearTimeout(timer);

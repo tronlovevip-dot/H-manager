@@ -111,7 +111,7 @@ class NitroWebBridge(
         val cleanCode = NitroLiveNotificationMath.sanitizeVoucherCode(username)
         val cleanSpeed = speedValue.trim()
         container.mikrotikUsageRepository.resetExplicitLogoutFlag()
-        NitroLiveConnectionService.onHotspotLoginSuccess(appContext, cleanCode)
+        NitroLiveConnectionService.onHotspotLoginSuccess(appContext, cleanCode, cleanSpeed)
         bridgeScope.launch {
             runCatching {
                 container.captivePortalManager.completeValidationAfterAuth()
@@ -624,6 +624,12 @@ class NitroWebBridge(
     }
 
     @JavascriptInterface
+    fun setPushDeviceRole(role: String): Boolean {
+        NitroFirebaseMessagingService.saveCachedDeviceRole(appContext, role)
+        return true
+    }
+
+    @JavascriptInterface
     fun getNotificationSnoozeUntilMillis(): Long {
         return NitroNotificationHelper.getNotificationSnoozeUntilMillis(appContext)
     }
@@ -710,6 +716,12 @@ class NitroWebBridge(
             val timeLeftRaw = obj.optString("timeLeft", "").trim()
             val validityRaw = obj.optString("validity", "").trim()
             val expiresAtMillis = obj.optLong("expiresAtMillis", 0L).takeIf { it > 0L }
+            val speedProfile = NitroLiveNotificationMath.sanitizeSpeedProfile(obj.optString("speedProfile", ""))
+            val usedBytes: Long? = if (bytesIn > 0L || bytesOut > 0L || remainProvided) {
+                (bytesIn + bytesOut).coerceAtLeast(0L)
+            } else {
+                null
+            }
             val hasDataQuota = obj.optBoolean("hasDataQuota", (remainBytes ?: 0L) > 0L)
             val timeLeftSec = UsageAnalyticsMath.parseFlexibleDuration(timeLeftRaw)
             val hasTimeLimit = if (obj.has("hasTimeLimit")) {
@@ -741,12 +753,14 @@ class NitroWebBridge(
                 loggedIn = loggedIn,
                 username = username,
                 remainBytes = remainBytes,
+                usedBytes = usedBytes,
                 hasDataQuota = hasDataQuota,
                 timeLeftSeconds = if (hasTimeLimit) timeLeftSec else null,
                 hasTimeLimit = hasTimeLimit,
                 telemetryKnown = telemetryKnown,
                 validityRaw = validityRaw.ifBlank { null },
-                expiresAtMillis = expiresAtMillis
+                expiresAtMillis = expiresAtMillis,
+                speedProfile = speedProfile.ifEmpty { null }
             )
             true
         }.getOrDefault(false)
@@ -794,6 +808,15 @@ class NitroWebBridge(
     @JavascriptInterface
     fun syncGoogleCredential(idToken: String, accessToken: String) {
         onSyncGoogleCredential(idToken, accessToken)
+    }
+
+    @JavascriptInterface
+    fun signOutNativeAccount() {
+        bridgeScope.launch {
+            runCatching {
+                container.authRepository.signOut()
+            }
+        }
     }
 
     private fun mapPeriod(raw: String): AppUsagePeriod {

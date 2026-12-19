@@ -326,10 +326,10 @@ export async function fetchActiveNitroCardRoundDirect(): Promise<{
   const revealThresholdPercent = clampRevealThresholdPercent(
     governance?.revealThresholdPercent
   );
-  const remainingAttempts = Math.max(
-    0,
-    Math.floor(Number(userData.remaining_game_attempts ?? 0))
-  );
+  const remainingAttempts =
+    typeof userData.remaining_game_attempts === 'number'
+      ? Math.max(0, Math.floor(userData.remaining_game_attempts))
+      : 3;
   const activeRoundId =
     typeof userData.active_nitro_round_id === 'string'
       ? userData.active_nitro_round_id.trim()
@@ -484,10 +484,10 @@ export async function createNitroCardRoundDirect(): Promise<{
         };
       }
 
-      const remainingAttempts = Math.max(
-        0,
-        Math.floor(Number(userData.remaining_game_attempts ?? 0))
-      );
+      const remainingAttempts =
+        typeof userData.remaining_game_attempts === 'number'
+          ? Math.max(0, Math.floor(userData.remaining_game_attempts))
+          : 3;
       const activeRoundId =
         typeof userData.active_nitro_round_id === 'string'
           ? userData.active_nitro_round_id.trim()
@@ -785,16 +785,13 @@ export async function revealNitroCardDirect(params: {
           messageAr: 'هذه البطاقة لا تنتمي لحساب العميل الحالي.',
         };
       }
+      const existingUserAttempts = userSnap.exists()
+        ? (userSnap.data() as Record<string, unknown>).remaining_game_attempts
+        : 0;
       const currentAttempts = userSnap.exists()
-        ? Math.max(
-            0,
-            Math.floor(
-              Number(
-                (userSnap.data() as Record<string, unknown>)
-                  .remaining_game_attempts ?? 0
-              )
-            )
-          )
+        ? typeof existingUserAttempts === 'number'
+          ? Math.max(0, Math.floor(existingUserAttempts))
+          : 3
         : 0;
       if (existingRec.revealRequestId === requestId) {
         return {
@@ -835,10 +832,10 @@ export async function revealNitroCardDirect(params: {
       };
     }
 
-    const currentAttempts = Math.max(
-      0,
-      Math.floor(Number(userData.remaining_game_attempts ?? 0))
-    );
+    const currentAttempts =
+      typeof userData.remaining_game_attempts === 'number'
+        ? Math.max(0, Math.floor(userData.remaining_game_attempts))
+        : 3;
     if (currentAttempts < 1) {
       return {
         kind: 'ERROR',

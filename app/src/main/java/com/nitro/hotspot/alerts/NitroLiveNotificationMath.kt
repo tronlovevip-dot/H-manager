@@ -12,7 +12,7 @@ enum class LiveConnectionHealth(
 ) {
     CONNECTED("CONNECTED", "متصل بالشبكة", "متصل"),
     UNSTABLE("UNSTABLE", "اتصال ضعيف", "غير مستقر"),
-    GATEWAY_UNREACHABLE("GATEWAY_UNREACHABLE", "البوابة لا تستجيب", "لا تستجيب"),
+    GATEWAY_UNREACHABLE("GATEWAY_UNREACHABLE", "النظام لا يستجيب", "لا تستجيب"),
     CHECKING("CHECKING", "جارٍ التحقق", "جارٍ التحقق"),
     DISCONNECTED("DISCONNECTED", "غير متصل", "غير متصل")
 }
@@ -39,12 +39,14 @@ data class LiveTelemetrySnapshot(
     val hotspotLoggedIn: Boolean = false,
     val voucherCode: String = "",
     val remainBytes: Long? = null,
+    val usedBytes: Long? = null,
     val hasDataQuota: Boolean = false,
     val timeLeftSeconds: Long? = null,
     val hasTimeLimit: Boolean = false,
     val telemetryKnown: Boolean = false,
     val validityRaw: String? = null,
     val expiresAtMillis: Long? = null,
+    val speedProfile: String = "",
     val pingMs: Int? = null,
     val consecutivePingFailures: Int = 0,
     val isChecking: Boolean = false,
@@ -378,5 +380,63 @@ object NitroLiveNotificationMath {
         if (clean.isEmpty()) return ""
         if (clean.length <= 4) return clean
         return "${clean.take(4)}••"
+    }
+
+    fun sanitizeSpeedProfile(raw: String?): String {
+        val clean = raw?.trim().orEmpty()
+        if (clean.isEmpty()) return ""
+        if (ROUTER_PLACEHOLDER_REGEX.matches(clean)) return ""
+        if (clean == "—" || clean == "--" || clean.equals("null", ignoreCase = true) || clean.equals("undefined", ignoreCase = true)) {
+            return ""
+        }
+        return clean.take(64)
+    }
+
+    fun formatSpeedProfileLabel(rawSpeed: String?): String {
+        val clean = sanitizeSpeedProfile(rawSpeed)
+        if (clean.isEmpty()) return "افتراضية"
+        val lower = clean.lowercase()
+        return when {
+            lower == "1m/1m" || lower.contains("اقتصادي") || lower.contains("eco") -> "اقتصادي"
+            lower == "1m/2m" || lower.contains("بطي") || lower.contains("slow") -> "بطيئ"
+            lower == "2m/4m" || lower.contains("متوسط") || lower.contains("normal") -> "متوسط"
+            lower == "4m/8m" || lower.contains("عالي") || lower.contains("high") -> "عالي"
+            lower == "0m/0m" || lower.contains("بلا حدود") || lower.contains("nitro") -> "بلا حدود"
+            lower.contains("إدارة") || lower.contains("أدارة") || lower.contains("manager") -> "خاص بالإدارة"
+            lower == "default" || lower == "افتراضي" || lower == "افتراضية" || lower == "السرعة الافتراضية" -> "افتراضية"
+            else -> {
+                val primary = clean.substringBefore('/').trim()
+                primary.ifEmpty { clean }
+            }
+        }
+    }
+
+    fun computeConsumedPercent(
+        usedBytes: Long?,
+        remainBytes: Long?,
+        hasDataQuota: Boolean
+    ): Int? {
+        if (!hasDataQuota) return null
+        if (remainBytes == null || usedBytes == null) return null
+        val safeUsed = max(0L, usedBytes)
+        val safeRemain = max(0L, remainBytes)
+        val total = safeUsed + safeRemain
+        if (total <= 0L) return null
+        return ((safeUsed.toDouble() / total.toDouble()) * 100.0)
+            .roundToInt()
+            .coerceIn(0, 100)
+    }
+
+    fun formatConsumedPercentLabel(
+        usedBytes: Long?,
+        remainBytes: Long?,
+        hasDataQuota: Boolean
+    ): String {
+        val pct = computeConsumedPercent(
+            usedBytes = usedBytes,
+            remainBytes = remainBytes,
+            hasDataQuota = hasDataQuota
+        ) ?: return "—"
+        return "$pct%"
     }
 }

@@ -22,12 +22,10 @@ import {
 } from 'lucide-react';
 import type {
   AuthSessionState,
-  ClientSyncReport,
   UserMyPrizeRecord,
   UserProfile,
 } from '../../types/nitroFeatures';
 import { AndroidBridge } from '../../utils/androidBridge';
-import { getSyncLifecycleMeta } from '../../utils/hybridSyncLogic';
 import { countVisibleCustomerGifts } from '../../utils/nitroGiftBoxLogic';
 import {
   buildPasswordResetSuccessMessage,
@@ -96,9 +94,7 @@ interface ProfileAuthViewProps {
   onLogout: () => Promise<void>;
   onBackToVoucherEntry?: () => void;
   isAdmin?: boolean;
-  clientSyncReport?: ClientSyncReport | null;
-  onTriggerClientSync?: () => Promise<void> | void;
-  isClientSyncing?: boolean;
+  fallbackDisplayName?: string;
   savedGifts?: UserMyPrizeRecord[];
   onOpenGiftBox?: () => void;
 }
@@ -123,12 +119,13 @@ export function ProfileAuthView({
   onLogout,
   onBackToVoucherEntry,
   isAdmin = false,
-  clientSyncReport = null,
-  onTriggerClientSync,
-  isClientSyncing = false,
+  fallbackDisplayName = '',
   savedGifts = [],
   onOpenGiftBox,
 }: ProfileAuthViewProps) {
+  const resolvedOwnerName = isAdmin
+    ? 'MT'
+    : userProfile?.fullName?.trim() || fallbackDisplayName.trim() || '';
   const visibleGiftsCount = countVisibleCustomerGifts(
     savedGifts,
     userProfile?.uid || undefined
@@ -175,11 +172,19 @@ export function ProfileAuthView({
     if (cleanEmail) {
       setCompleteEmail((prev) => prev || cleanEmail);
     }
-    if (!userProfile) return;
-    setEditName(userProfile.fullName);
+    if (!userProfile) {
+      if (fallbackDisplayName.trim()) {
+        setEditName((prev) => prev || fallbackDisplayName.trim());
+        setCompleteName((prev) => prev || fallbackDisplayName.trim());
+      }
+      return;
+    }
+    const effectiveName =
+      userProfile.fullName.trim() || fallbackDisplayName.trim();
+    setEditName(effectiveName);
     setEditPhone(userProfile.phone);
     setEditAvatarData(userProfile.avatarData ?? '');
-    setCompleteName((prev) => prev || userProfile.fullName || '');
+    setCompleteName((prev) => prev || effectiveName);
     setCompletePhone((prev) => prev || userProfile.phone || '');
     const parsed = parseAvatarData(userProfile.avatarData);
     if (parsed.kind === 'studio') {
@@ -187,7 +192,7 @@ export function ProfileAuthView({
       setStudioIcon(parsed.preset.iconId);
       setStudioFrame(parsed.preset.frameStyle);
     }
-  }, [userProfile, userEmail]);
+  }, [userProfile, userEmail, fallbackDisplayName]);
 
   const phonePreview = normalizeYemenMobile(phone);
   const phoneCheck = phone.trim() ? validateYemenMobile(phone) : null;
@@ -438,18 +443,16 @@ export function ProfileAuthView({
           <div className="flex items-center gap-3 min-w-0">
             <AccountAvatarBadge
               avatarData={editPanelOpen ? editAvatarData : userProfile?.avatarData}
-              fullName={userProfile?.fullName || (isAdmin ? 'MT' : '')}
+              fullName={resolvedOwnerName}
               size="lg"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
-                  {isAdmin
-                    ? 'MT'
-                    : userProfile?.fullName ||
-                      (authState === 'unauthenticated'
-                        ? 'حساب المشترك'
-                        : 'مشترك نيترو')}
+                  {resolvedOwnerName ||
+                    (authState === 'unauthenticated'
+                      ? 'حساب المشترك'
+                      : 'مشترك نيترو')}
                 </h2>
                 {isAdmin && (
                   <span
@@ -1092,93 +1095,6 @@ export function ProfileAuthView({
                 فتح
               </span>
             </div>
-          </button>
-        </section>
-      )}
-
-      {/* ================================================================= */}
-      {/* HYBRID SYNC: SUBSCRIBER "مزامنة بياناتي" CARD (Subscribers Only) */}
-      {/* ================================================================= */}
-      {authState === 'verified' && !isAdmin && onTriggerClientSync && (
-        <section
-          data-testid="profile-client-sync-card"
-          className="rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-black text-slate-900 dark:text-white">مزامنة بياناتي</div>
-              <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
-                تحديث مباشر لحظي بين جهازك ومركز الإدارة MT مع تنظيف سحابي فوري
-              </div>
-            </div>
-            {clientSyncReport && (
-              <span
-                data-testid="client-sync-status-badge"
-                className={`px-2.5 py-1 rounded-full text-[10px] font-black border ${
-                  clientSyncReport.latestStatus === 'SYNCED' ||
-                  clientSyncReport.latestStatus === 'SAVED_LOCALLY_AT_TARGET'
-                    ? 'bg-emerald-500/14 dark:bg-emerald-500/18 border-emerald-500/40 dark:border-emerald-400/45 text-emerald-700 dark:text-emerald-200'
-                    : clientSyncReport.latestStatus === 'FAILED'
-                    ? 'bg-rose-500/14 dark:bg-rose-500/18 border-rose-500/40 dark:border-rose-400/45 text-rose-700 dark:text-rose-200'
-                    : 'bg-sky-500/14 dark:bg-[#00E5FF]/15 border-sky-500/40 dark:border-[#00E5FF]/45 text-sky-700 dark:text-[#00E5FF]'
-                }`}
-              >
-                {getSyncLifecycleMeta(clientSyncReport.latestStatus).labelAr}
-              </span>
-            )}
-          </div>
-
-          {clientSyncReport && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10.5px]">
-              <div className="rounded-xl hud-subpanel p-2">
-                <div className="text-slate-600 dark:text-[#9CA8C7]">مُرسل</div>
-                <div className="font-mono font-black text-slate-900 dark:text-white">
-                  {clientSyncReport.sentCount}
-                </div>
-              </div>
-              <div className="rounded-xl hud-subpanel p-2">
-                <div className="text-slate-600 dark:text-[#9CA8C7]">مُستقبل</div>
-                <div className="font-mono font-black text-sky-700 dark:text-[#00E5FF]">
-                  {clientSyncReport.receivedCount}
-                </div>
-              </div>
-              <div className="rounded-xl hud-subpanel p-2">
-                <div className="text-slate-600 dark:text-[#9CA8C7]">معلّق / فاشل</div>
-                <div className="font-mono font-black text-amber-700 dark:text-amber-300">
-                  {clientSyncReport.pendingCount} / {clientSyncReport.failedCount}
-                </div>
-              </div>
-              <div className="rounded-xl hud-subpanel p-2">
-                <div className="text-slate-600 dark:text-[#9CA8C7]">الاتصال</div>
-                <div className="font-bold text-emerald-700 dark:text-emerald-300">
-                  {clientSyncReport.connectionState === 'online'
-                    ? 'متصل'
-                    : 'غير متصل'}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {clientSyncReport?.lastError && (
-            <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-              {clientSyncReport.lastError}
-            </p>
-          )}
-
-          <button
-            type="button"
-            disabled={isClientSyncing}
-            data-testid="sync-my-data-btn"
-            onClick={() => {
-              AndroidBridge.haptic('light');
-              void onTriggerClientSync();
-            }}
-            className="w-full min-h-[46px] px-4 rounded-xl hud-cta-primary text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`w-4 h-4 ${isClientSyncing ? 'animate-spin' : ''}`}
-            />
-            <span>{isClientSyncing ? 'جارٍ المزامنة...' : 'مزامنة بياناتي'}</span>
           </button>
         </section>
       )}

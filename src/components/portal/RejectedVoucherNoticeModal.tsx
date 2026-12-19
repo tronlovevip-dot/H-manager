@@ -125,7 +125,7 @@ export function RejectedVoucherNoticeModal({
             </p>
             {report.mikrotikRawError && (
               <div className="pt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                رد البوابة: {report.mikrotikRawError}
+                رد النظام: {report.mikrotikRawError}
               </div>
             )}
           </div>

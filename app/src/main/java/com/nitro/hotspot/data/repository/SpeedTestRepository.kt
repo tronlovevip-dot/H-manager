@@ -65,7 +65,7 @@ class SpeedTestRepository {
                         .head()
                         .build()
                     client.newCall(localReq).execute().close()
-                    serverLabel = "بوابة الهوتسبوت (10.0.0.1)"
+                    serverLabel = "النظام المحلي"
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

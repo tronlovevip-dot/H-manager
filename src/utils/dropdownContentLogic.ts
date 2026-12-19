@@ -255,7 +255,7 @@ export function validateDropdownContent(
   if (ep && !ENDPOINT_REGEX.test(ep)) {
     return {
       valid: false,
-      errorAr: 'رابط بوابة الهوتسبوت غير صالح (يجب أن يبدأ بـ http:// أو https://).',
+      errorAr: 'رابط نقطة اتصال النظام غير صالح (يجب أن يبدأ بـ http:// أو https://).',
     };
   }
   const jsonLen = buildContentJsonString(draft).length;

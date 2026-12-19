@@ -164,6 +164,13 @@ class UsageAlertWorker(
 
                     if (liveStatus != null && liveStatus.loggedIn) {
                         val voucherKey = liveStatus.username.trim().ifEmpty { "ACTIVE" }
+                        // Clear stale exhaustion/expiration dedupe markers if this voucher now has fresh balance/time
+                        if (liveStatus.remainBytes > 0L && prefs.getString(KEY_LAST_EXHAUSTED_VOUCHER, "") == voucherKey) {
+                            prefs.edit().remove(KEY_LAST_EXHAUSTED_VOUCHER).apply()
+                        }
+                        if (liveStatus.timeLeftSeconds > 60L && prefs.getString(KEY_LAST_EXPIRED_VOUCHER, "") == voucherKey) {
+                            prefs.edit().remove(KEY_LAST_EXPIRED_VOUCHER).apply()
+                        }
                         val hasFiniteQuota = liveStatus.hasDataQuota && !liveStatus.hasUnlimitedDataExplicit
                         val totalQuotaBytes = liveStatus.remainBytes + liveStatus.totalSessionBytes
                         if (config.quotaAlertEnabled && hasFiniteQuota && totalQuotaBytes > 0L) {
@@ -303,7 +310,14 @@ class UsageAlertWorker(
                 val now = System.currentTimeMillis()
 
                 if (broadcastId.isEmpty() || title.isEmpty() || body.isEmpty()) return@withContext false
-                if (targetAudience != "all" && targetAudience != "client") return@withContext false
+                val deviceRole = NitroFirebaseMessagingService.getCachedDeviceRole(appContext)
+                val audienceMatches = when (targetAudience) {
+                    "all" -> true
+                    "admin" -> deviceRole == "admin"
+                    "client" -> deviceRole != "admin"
+                    else -> false
+                }
+                if (!audienceMatches) return@withContext false
                 if (expiresAtMillis > 0L && expiresAtMillis <= now) return@withContext false
 
                 NitroNotificationHelper.notifyBroadcastAlert(

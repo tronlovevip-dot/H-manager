@@ -87,7 +87,7 @@ export const ADMIN_CONTROL_CENTER_SECTIONS: ReadonlyArray<AdminControlSectionDes
       id: 'ads-control',
       title: 'الإعلانات والوسائط',
       shortTitle: 'الإعلانات',
-      subtitle: 'إدارة الحملات الإعلانية، السلايدر، والتطبيقات المرفوعة للبوابة',
+      subtitle: 'إدارة الحملات الإعلانية، السلايدر، والتطبيقات المرفوعة للنظام',
       tone: 'fuchsia',
     },
     {

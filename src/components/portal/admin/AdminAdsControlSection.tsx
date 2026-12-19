@@ -348,7 +348,7 @@ export function AdminAdsControlSection({
         text:
           err instanceof Error
             ? err.message
-            : 'تعذر حفظ وسائط البوابة في السحابة.',
+            : 'تعذر حفظ وسائط النظام في السحابة.',
       });
     } finally {
       setMediaBusy(false);

@@ -147,7 +147,7 @@ export function OnboardingGuideModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-950/75 dark:bg-[#02040C]/88 backdrop-blur-md"
+            className="fixed inset-0 bg-slate-950/65 dark:bg-[#02040C]/80 backdrop-blur-sm"
           />
 
           {/* Modal Container */}
@@ -156,10 +156,10 @@ export function OnboardingGuideModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-[1040px] max-h-[94dvh] rounded-[26px] bg-white dark:bg-[#090D1A] border border-slate-200/90 dark:border-white/[0.10] shadow-[0_32px_90px_-18px_rgba(2,6,23,0.45)] dark:shadow-[0_36px_96px_-18px_rgba(0,0,0,0.96)] flex flex-col overflow-hidden"
+            className="relative z-10 w-full max-w-[1040px] max-h-[94dvh] rounded-[26px] hud-glass-panel flex flex-col overflow-hidden"
           >
             {/* Top Header Bar */}
-            <div className="px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0 bg-slate-50/70 dark:bg-white/[0.02]">
+            <div className="px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/70 dark:border-white/[0.08] flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0 bg-white/30 dark:bg-white/[0.02]">
               <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                 <span className="w-9 h-9 sm:w-10 sm:h-10 mt-0.5 sm:mt-0 rounded-2xl bg-sky-500/12 dark:bg-sky-400/15 border border-sky-500/25 dark:border-sky-400/30 flex items-center justify-center text-sky-700 dark:text-sky-300 shrink-0">
                   <BookOpen className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
@@ -236,7 +236,7 @@ export function OnboardingGuideModal({
             </div>
 
             {/* Chapter Switcher Strip */}
-            <div className="px-3.5 sm:px-6 py-2.5 border-b border-slate-200/70 dark:border-white/[0.06] bg-white dark:bg-[#090D1A] shrink-0 overflow-x-auto">
+            <div className="px-3.5 sm:px-6 py-2.5 border-b border-slate-200/70 dark:border-white/[0.06] bg-white/20 dark:bg-white/[0.015] shrink-0 overflow-x-auto">
               <div
                 role="tablist"
                 aria-label="أقسام الشرح التعليمي"
@@ -311,7 +311,7 @@ export function OnboardingGuideModal({
                   className="grid grid-cols-1 lg:grid-cols-12 items-stretch min-h-full"
                 >
                   {/* Visual Stage: Authentic NITRO App Screen + Directional Arrows */}
-                  <div className="lg:col-span-7 p-3.5 sm:p-6 flex flex-col justify-between gap-3.5 bg-slate-50/70 dark:bg-[#060913] border-b lg:border-b-0 lg:border-l border-slate-200/80 dark:border-white/[0.08]">
+                  <div className="lg:col-span-7 p-3.5 sm:p-6 flex flex-col justify-between gap-3.5 bg-slate-50/45 dark:bg-black/20 border-b lg:border-b-0 lg:border-l border-slate-200/70 dark:border-white/[0.08]">
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-600 dark:text-slate-300">
                         <span className="font-extrabold text-slate-800 dark:text-slate-100">
@@ -334,7 +334,7 @@ export function OnboardingGuideModal({
                     {activeHotspot && (
                       <div
                         data-testid="onboarding-active-callout"
-                        className="rounded-2xl bg-white dark:bg-[#0E1426] border border-sky-500/30 dark:border-sky-400/30 p-3.5 space-y-2"
+                        className="rounded-2xl hud-subpanel border-sky-500/30 dark:border-sky-400/30 p-3.5 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -451,7 +451,7 @@ export function OnboardingGuideModal({
             </div>
 
             {/* Bottom Navigation Bar */}
-            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#090D1A] flex items-center justify-between gap-3 shrink-0">
+            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200/70 dark:border-white/[0.08] bg-white/25 dark:bg-white/[0.02] flex items-center justify-between gap-3 shrink-0">
               <button
                 type="button"
                 disabled={isFirstSlide}

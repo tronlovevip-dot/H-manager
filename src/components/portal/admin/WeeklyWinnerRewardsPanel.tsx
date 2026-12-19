@@ -217,7 +217,7 @@ export function WeeklyWinnerRewardsPanel({
   return (
     <section
       aria-label="التحكم في عرض الفائز وصندوق أكواد الجوائز"
-      className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0D1426] p-4 sm:p-5 space-y-5"
+      className="rounded-2xl hud-glass-panel p-4 sm:p-5 space-y-5"
     >
       {/* 1. Home Display Toggle + Auto-Send Prize Toggle */}
       <div className="space-y-3">
@@ -235,7 +235,7 @@ export function WeeklyWinnerRewardsPanel({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {/* Toggle A: Show / Hide Winner on Home */}
-          <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-3.5 flex items-center justify-between gap-3">
+          <div className="rounded-xl hud-subpanel p-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -267,7 +267,7 @@ export function WeeklyWinnerRewardsPanel({
           </div>
 
           {/* Toggle B: Auto-Send Prize Code */}
-          <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-3.5 flex items-center justify-between gap-3">
+          <div className="rounded-xl hud-subpanel p-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Send className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -364,7 +364,7 @@ export function WeeklyWinnerRewardsPanel({
               value={rawCodesInput}
               onChange={(e) => setRawCodesInput(e.target.value)}
               placeholder={'88442211\n99331100\nNITRO-5GB-2026'}
-              className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-black/30 px-3 py-2.5 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+              className="w-full rounded-xl hud-input-chassis px-3 py-2.5 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
             />
           </div>
 
@@ -382,7 +382,7 @@ export function WeeklyWinnerRewardsPanel({
                 value={codeLabelInput}
                 onChange={(e) => setCodeLabelInput(e.target.value)}
                 placeholder="مثال: كرت 5 جيجا مجاني"
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-black/30 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+                className="w-full min-h-[42px] rounded-xl hud-input-chassis px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
               />
             </div>
 
@@ -410,7 +410,7 @@ export function WeeklyWinnerRewardsPanel({
           </button>
 
           {showTemplateEditor && (
-            <div className="mt-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-3 space-y-2">
+            <div className="mt-2 rounded-xl hud-subpanel p-3 space-y-2">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 استخدم الرمز <span dir="ltr" className="font-mono font-bold">{'{CODE}'}</span> ليتم استبداله تلقائياً بكود الجائزة.
               </p>
@@ -418,7 +418,7 @@ export function WeeklyWinnerRewardsPanel({
                 rows={2}
                 value={templateInput}
                 onChange={(e) => setTemplateInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-black/30 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/50"
+                className="w-full rounded-xl hud-input-chassis px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/50"
               />
               <div className="flex justify-end">
                 <button
@@ -484,11 +484,11 @@ export function WeeklyWinnerRewardsPanel({
               : 'لا توجد أكواد ضمن هذه الفئة حالياً.'}
           </p>
         ) : (
-          <div className="divide-y divide-slate-200/80 dark:divide-white/10 rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden max-h-64 overflow-y-auto">
+          <div className="divide-y divide-slate-200/70 dark:divide-white/10 rounded-xl hud-subpanel overflow-hidden max-h-64 overflow-y-auto">
             {filteredCodes.map((rec) => (
               <div
                 key={rec.id}
-                className="px-3 py-2.5 flex items-center justify-between gap-3 bg-white dark:bg-transparent hover:bg-slate-50/80 dark:hover:bg-white/[0.02]"
+                className="px-3 py-2.5 flex items-center justify-between gap-3 bg-transparent hover:bg-slate-50/60 dark:hover:bg-white/[0.03]"
               >
                 <div className="min-w-0">
                   <p

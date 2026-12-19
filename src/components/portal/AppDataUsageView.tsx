@@ -5,6 +5,8 @@ import {
   ArrowUp,
   Ban,
   BarChart3,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
   Info,
@@ -52,6 +54,9 @@ interface AppDataUsageViewProps {
   embedded?: boolean;
 }
 
+const INITIAL_VISIBLE_APPS_COUNT = 10;
+const APPS_LOAD_MORE_STEP = 10;
+
 export function AppDataUsageView({
   period,
   onSelectPeriod,
@@ -67,6 +72,9 @@ export function AppDataUsageView({
   );
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleAppsCount, setVisibleAppsCount] = useState(
+    INITIAL_VISIBLE_APPS_COUNT
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [isOpeningSettings, setIsOpeningSettings] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -129,12 +137,24 @@ export function AppDataUsageView({
     void loadWifiStats(activeFilter);
   }, [activeFilter, loadWifiStats]);
 
+  // Reset visible pagination to the first 10 apps when switching period or searching
+  useEffect(() => {
+    setVisibleAppsCount(INITIAL_VISIBLE_APPS_COUNT);
+  }, [activeFilter, searchQuery]);
+
   // Clear search filter and scroll directly to the alerted app when opened from a notification tap
   useEffect(() => {
     const targetPkg = highlightedPackageName?.trim();
     if (!targetPkg) return;
-    setSearchQuery('');
-  }, [highlightedPackageName]);
+    if (searchQuery !== '') {
+      setSearchQuery('');
+      return;
+    }
+    const idx = usageResult.apps.findIndex((app) => app.packageName === targetPkg);
+    if (idx >= INITIAL_VISIBLE_APPS_COUNT) {
+      setVisibleAppsCount((prev) => Math.max(prev, idx + 1));
+    }
+  }, [highlightedPackageName, usageResult.apps, searchQuery]);
 
   useEffect(() => {
     const targetPkg = highlightedPackageName?.trim();
@@ -146,7 +166,7 @@ export function AppDataUsageView({
     if (rowEl && typeof rowEl.scrollIntoView === 'function') {
       rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [highlightedPackageName, isLoading, usageResult.apps.length]);
+  }, [highlightedPackageName, isLoading, usageResult.apps.length, visibleAppsCount]);
 
   // Auto-refresh permission, Wi-Fi stats, and native VPN firewall state on return or native event
   useEffect(() => {
@@ -198,6 +218,13 @@ export function AppDataUsageView({
     () => filterWifiUsageApps(usageResult.apps, searchQuery),
     [usageResult.apps, searchQuery]
   );
+
+  const visibleApps = useMemo(
+    () => filteredApps.slice(0, visibleAppsCount),
+    [filteredApps, visibleAppsCount]
+  );
+  const remainingAppsCount = Math.max(0, filteredApps.length - visibleApps.length);
+  const canCollapseApps = visibleApps.length > INITIAL_VISIBLE_APPS_COUNT;
 
   async function handleRefreshClick() {
     AndroidBridge.haptic('light');
@@ -555,7 +582,7 @@ export function AppDataUsageView({
             </div>
           ) : (
             <div className="space-y-2.5" data-testid="apps-usage-rows">
-              {filteredApps.map((app) => {
+              {visibleApps.map((app) => {
                 const barWidth = Math.max(2, Math.min(100, Math.round(app.percentOfTotal)));
                 const isBlockable = isPackageBlockableForVpn(app.packageName);
                 const controlStatus = resolveAppControlStatus({
@@ -699,6 +726,42 @@ export function AppDataUsageView({
                   </div>
                 );
               })}
+
+              {(remainingAppsCount > 0 || canCollapseApps) && (
+                <div className="pt-1.5 flex items-center justify-center gap-2 flex-wrap">
+                  {remainingAppsCount > 0 && (
+                    <button
+                      type="button"
+                      data-testid="apps-usage-show-more-btn"
+                      onClick={() => {
+                        AndroidBridge.haptic('light');
+                        setVisibleAppsCount((prev) => prev + APPS_LOAD_MORE_STEP);
+                      }}
+                      className="min-h-[42px] px-4 py-2 rounded-xl hud-action-tile border border-sky-500/30 dark:border-[#00E5FF]/30 text-xs font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ChevronDown className="w-4 h-4 shrink-0" />
+                      <span>
+                        عرض المزيد ({remainingAppsCount} متبقي)
+                      </span>
+                    </button>
+                  )}
+
+                  {canCollapseApps && (
+                    <button
+                      type="button"
+                      data-testid="apps-usage-show-less-btn"
+                      onClick={() => {
+                        AndroidBridge.haptic('light');
+                        setVisibleAppsCount(INITIAL_VISIBLE_APPS_COUNT);
+                      }}
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl hud-action-tile border border-slate-300/60 dark:border-white/[0.12] text-xs font-extrabold text-slate-700 dark:text-[#CBD5E1] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ChevronUp className="w-4 h-4 shrink-0" />
+                      <span>عرض أول 10 فقط</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </section>

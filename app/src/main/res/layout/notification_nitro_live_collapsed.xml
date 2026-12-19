@@ -22,7 +22,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="NITRO NETWORK"
+            android:text="شبكة نيترو"
             android:textAlignment="viewStart"
             android:textColor="@color/nitro_live_title"
             android:textSize="13sp"

@@ -567,7 +567,7 @@ export function verifyWheelVoucherEligibility(params: {
       verified: false,
       eligible: false,
       reasonAr:
-        'الكرت غير متصل ببوابة الشبكة الفعلية (10.0.0.1) ولم يتم توثيقه — لا تُقبل الكروت الوهمية.',
+        'الكرت غير متصل بالنظام الفعلي ولم يتم توثيقه — لا تُقبل الكروت الوهمية.',
     };
   }
 

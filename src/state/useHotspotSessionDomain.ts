@@ -496,9 +496,12 @@ export function useHotspotSessionDomain({
         if (transition.shouldTransitionToStatus) {
           setFailedAttempts(0);
           setScreen('status');
+          const transitionSpeedLabel =
+            config.speedOptions.find((s) => s.value === currentSession.speedValue)
+              ?.name || currentSession.speedValue;
           AndroidBridge.notifyLoginSuccess(
             sanitizeNotificationVoucherCode(transition.resolvedVoucher),
-            currentSession.speedValue
+            transitionSpeedLabel
           );
           if (transition.shouldSaveRecentVoucher) {
             setSavedCards(saveRecentVoucher(transition.resolvedVoucher));
@@ -576,6 +579,9 @@ export function useHotspotSessionDomain({
         };
         setSession(merged.nextSession);
 
+        const activeSpeedProfile =
+          config.speedOptions.find((s) => s.value === merged.nextSession.speedValue)
+            ?.name || merged.nextSession.speedValue;
         AndroidBridge.syncLiveHotspotTelemetry({
           loggedIn: true,
           username: cleanVoucherForSync,
@@ -588,6 +594,7 @@ export function useHotspotSessionDomain({
           hasDataQuota: effectiveHasDataQuota,
           hasTimeLimit: mergedHasTimeLimit,
           telemetryKnown,
+          speedProfile: activeSpeedProfile,
         });
 
         if (merged.activeVoucher) {
@@ -681,6 +688,7 @@ export function useHotspotSessionDomain({
     return run;
   }, [
     config.loginEndpoint,
+    config.speedOptions,
     isVerifiedSession,
     setActiveCardVoucherHash,
     setCustomerVoucherUsages,
@@ -960,7 +968,7 @@ export function useHotspotSessionDomain({
 
   function handleVoucherLogout() {
     clearLocalHotspotSession({
-      noticeMessage: 'تم تسجيل الخروج من الكرت في بوابة الهوتسبوت.',
+      noticeMessage: 'تم تسجيل الخروج من الكرت في النظام.',
     });
   }
 
@@ -1167,6 +1175,7 @@ export function useHotspotSessionDomain({
       hasDataQuota: hasFiniteQuota,
       hasTimeLimit,
       telemetryKnown: loginTelemetryKnown,
+      speedProfile: speedLabel,
     });
 
     if (liveRouterConnected) {
@@ -1368,7 +1377,7 @@ export function useHotspotSessionDomain({
     AndroidBridge.haptic('success');
     AndroidBridge.notifyLoginSuccess(
       sanitizeNotificationVoucherCode(verifiedCode),
-      selectedSpeedValue
+      speedLabel
     );
     setActiveRoute('home');
     setScreen('status');
@@ -1501,7 +1510,7 @@ export function useHotspotSessionDomain({
         open: true,
         message:
           authResult.errorMessage ||
-          'تعذر تسجيل الدخول في بوابة الشبكة الفعلية (10.0.0.1). تأكد من اتصالك بشبكة نيترو وأن الكرت صالح.',
+          'تعذر تسجيل الدخول في النظام حالياً. تأكد من اتصالك بشبكة نيترو وأن الكرت صالح.',
         isError: true,
       });
       return;
@@ -1581,7 +1590,7 @@ export function useHotspotSessionDomain({
           ok: false,
           errorMessage:
             authResult.errorMessage ||
-            'تعذر تسجيل الدخول بالكرت الجديد عبر بوابة الشبكة (10.0.0.1). تأكد من صلاحية الكرت واتصالك بشبكة نيترو.',
+            'تعذر تسجيل الدخول بالكرت الجديد عبر النظام. تأكد من صلاحية الكرت واتصالك بشبكة نيترو.',
         };
       }
 
@@ -1636,10 +1645,10 @@ export function useHotspotSessionDomain({
         }
         if (!options?.silent) {
           if (liveUpdated) {
-            onBriefNotice('تم تحديث الرصيد وقراءات الاستهلاك من البوابة بنجاح');
+            onBriefNotice('تم تحديث الرصيد وقراءات الاستهلاك من النظام بنجاح');
           } else if (sessionRef.current.loggedIn) {
             onBriefNotice(
-              'تعذر جلب قراءة جديدة من بوابة الشبكة — تم عرض آخر بيانات محفوظة'
+              'تعذر جلب قراءة جديدة من النظام — تم عرض آخر بيانات محفوظة'
             );
           } else {
             onBriefNotice('تم تحديث قراءات الاستهلاك المحلية');
@@ -1674,7 +1683,7 @@ export function useHotspotSessionDomain({
     const started = AndroidBridge.recheckCaptivePortal();
     if (!started) {
       void syncLiveGatewayTelemetry();
-      onBriefNotice('تم تحديث فحص الاتصال بالبوابة.');
+      onBriefNotice('تم تحديث فحص الاتصال بالنظام.');
       return;
     }
     onBriefNotice('جاري التحقق من إتمام المصادقة وإبلاغ نظام أندرويد...');

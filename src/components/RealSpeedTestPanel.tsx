@@ -125,7 +125,7 @@ export function RealSpeedTestPanel({
 
   return (
     <section
-      className="rounded-[24px] bg-white/90 dark:bg-white/[0.04] backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[0_16px_38px_-18px_rgba(15,23,42,0.14)] dark:shadow-[0_18px_42px_-20px_rgba(0,0,0,0.85)] text-slate-900 dark:text-white p-4 sm:p-5 space-y-3.5 relative overflow-hidden flex flex-col justify-between"
+      className="rounded-[24px] hud-glass-panel text-slate-900 dark:text-white p-4 sm:p-5 space-y-3.5 relative overflow-hidden flex flex-col justify-between"
       aria-label={
         displayMode === 'gauge-only'
           ? 'مقياس سرعة الاتصال المباشر'
@@ -353,7 +353,7 @@ export function RealSpeedTestPanel({
 
           {displayMode === 'gauge-only' && (
             <div className="w-full pt-3 mt-3 border-t border-slate-200/80 dark:border-white/[0.08] grid grid-cols-2 gap-2 text-center">
-              <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.06] py-2 px-2">
+              <div className="rounded-xl hud-subpanel py-2 px-2">
                 <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                   السرعة المحددة
                 </div>
@@ -361,7 +361,7 @@ export function RealSpeedTestPanel({
                   {planName || 'الافتراضية'}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.06] py-2 px-2">
+              <div className="rounded-xl hud-subpanel py-2 px-2">
                 <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                   الاستجابة (Ping)
                 </div>
@@ -396,7 +396,7 @@ export function RealSpeedTestPanel({
 
           {/* Telemetry Metrics Strip */}
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-2xl bg-slate-50/90 dark:bg-white/[0.03] backdrop-blur-md border border-slate-200/80 dark:border-white/[0.08] py-2.5 px-1.5">
+            <div className="rounded-2xl hud-subpanel py-2.5 px-1.5">
               <div className="inline-flex items-center gap-1 text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
                 <ArrowDownToLine className="w-3 h-3 text-blue-600 dark:text-[#60A5FA]" />
                 <span>التحميل</span>
@@ -412,7 +412,7 @@ export function RealSpeedTestPanel({
               </div>
             </div>
 
-            <div className="rounded-2xl bg-slate-50/90 dark:bg-white/[0.03] backdrop-blur-md border border-slate-200/80 dark:border-white/[0.08] py-2.5 px-1.5">
+            <div className="rounded-2xl hud-subpanel py-2.5 px-1.5">
               <div className="inline-flex items-center gap-1 text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
                 <ArrowUpFromLine className="w-3 h-3 text-violet-600 dark:text-[#C084FC]" />
                 <span>الرفع</span>
@@ -428,7 +428,7 @@ export function RealSpeedTestPanel({
               </div>
             </div>
 
-            <div className="rounded-2xl bg-slate-50/90 dark:bg-white/[0.03] backdrop-blur-md border border-slate-200/80 dark:border-white/[0.08] py-2.5 px-1.5">
+            <div className="rounded-2xl hud-subpanel py-2.5 px-1.5">
               <div className="inline-flex items-center gap-1 text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
                 <Wifi className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                 <span>الاستجابة</span>

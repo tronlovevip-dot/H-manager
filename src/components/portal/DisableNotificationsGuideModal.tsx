@@ -76,7 +76,7 @@ export function DisableNotificationsGuideModal({
         initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
-        className="w-full max-w-[440px] max-h-[92vh] overflow-y-auto rounded-[26px] bg-white dark:bg-[#0B1020] border border-slate-200 dark:border-white/[0.12] shadow-[0_24px_64px_-16px_rgba(15,23,42,0.55)] dark:shadow-[0_28px_72px_-16px_rgba(0,0,0,0.92)] p-5 space-y-4 text-right"
+        className="w-full max-w-[440px] max-h-[92vh] overflow-y-auto rounded-[26px] hud-glass-panel p-5 space-y-4 text-right"
       >
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-3">
@@ -110,7 +110,7 @@ export function DisableNotificationsGuideModal({
         {/* Visual Pointer Illustration Showing Where the Toggle Is */}
         <div
           data-testid="disable-guide-arrow-illustration"
-          className="rounded-2xl bg-slate-50 dark:bg-[#11182D] border border-slate-200 dark:border-white/[0.10] p-4 space-y-3"
+          className="rounded-2xl hud-subpanel p-4 space-y-3"
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-[#9CA8C7]">
             <span className="inline-flex items-center gap-1.5">
@@ -122,7 +122,7 @@ export function DisableNotificationsGuideModal({
             </span>
           </div>
 
-          <div className="rounded-xl bg-white dark:bg-[#0B1020] border border-rose-500/35 dark:border-rose-400/35 px-3.5 py-3 flex items-center justify-between gap-2">
+          <div className="rounded-xl hud-subpanel border-rose-500/35 dark:border-rose-400/35 px-3.5 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white leading-snug">
                 السماح بالإشعارات

@@ -90,7 +90,11 @@ async function buildUniquenessDocId(
   kind: 'name' | 'phone',
   normalizedValue: string
 ): Promise<{ docId: string; hash: string }> {
-  const hash = await sha256Hex(normalizedValue);
+  const canonical =
+    kind === 'name'
+      ? normalizedValue.replace(/\s+/g, ' ').trim()
+      : normalizedValue.trim();
+  const hash = await sha256Hex(canonical);
   return {
     docId: `${kind}_${hash}`,
     hash,
@@ -370,6 +374,7 @@ export async function registerUserAccount(params: {
       eligibleForWelcomeGift: gate.eligibleForWelcomeGift,
     }).catch(() => ({ delivered: false }));
 
+    auth.languageCode = 'ar';
     await sendEmailVerification(cred.user);
     return {
       ok: true,
@@ -399,7 +404,20 @@ export async function loginUserAccount(
   }
 
   try {
-    await signInWithEmailAndPassword(auth, emailCheck.normalized, cleanPassword);
+    const cred = await signInWithEmailAndPassword(
+      auth,
+      emailCheck.normalized,
+      cleanPassword
+    );
+    const snap = await getDoc(doc(db, 'users', cred.user.uid)).catch(() => null);
+    if (snap?.exists() && Boolean(snap.data()?.is_deleted)) {
+      await signOut(auth).catch(() => undefined);
+      AndroidBridge.signOutNativeAccount();
+      return {
+        ok: false,
+        error: 'تم إغلاق هذا الحساب من قِبل الإدارة.',
+      };
+    }
     return { ok: true };
   } catch (err: unknown) {
     console.error('[NITRO Auth] loginUserAccount error:', err);
@@ -614,6 +632,14 @@ export async function loginWithGooglePopup(): Promise<
       return { ok: true, needsProfileCompletion: true };
     }
     const d = existing.data();
+    if (Boolean(d?.is_deleted)) {
+      await signOut(auth).catch(() => undefined);
+      AndroidBridge.signOutNativeAccount();
+      return {
+        ok: false,
+        error: 'تم إغلاق هذا الحساب من قِبل الإدارة.',
+      };
+    }
     const complete = isUserProfileComplete({
       fullName: String(d?.full_name ?? ''),
       email: String(d?.email ?? ''),
@@ -944,7 +970,11 @@ export async function confirmPasswordResetAction(
 }
 
 export async function logoutAccount(): Promise<void> {
-  await signOut(auth);
+  try {
+    await signOut(auth);
+  } finally {
+    AndroidBridge.signOutNativeAccount();
+  }
 }
 
 export async function updateUserProfileDetails(params: {

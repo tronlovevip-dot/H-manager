@@ -66,7 +66,7 @@ export class ErrorBoundary extends Component<
             <AlertTriangle className="w-10 h-10 text-violet-700 dark:text-[#C4B5FD] mx-auto" />
             <h2 className="text-base sm:text-lg font-black">{heading}</h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              واجه هذا الجزء عطلاً مؤقتاً. بقية أقسام بوابة نيترو ما زالت تعمل بشكل طبيعي — يمكنك إعادة المحاولة الآن.
+              واجه هذا الجزء عطلاً مؤقتاً. بقية أقسام نظام نيترو ما زالت تعمل بشكل طبيعي — يمكنك إعادة المحاولة الآن.
             </p>
             <button
               type="button"

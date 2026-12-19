@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import type { AuthSessionState, UserProfile } from '../types/nitroFeatures';
 import { auth, db } from '../services/firebaseClient';
 import {
@@ -14,17 +14,99 @@ export interface UseAuthDomainParams {
   onBriefNotice: (msg: string) => void;
 }
 
+const CACHED_USER_PROFILE_PREFIX = 'nitro_cached_user_profile_v1:';
+
+function readCachedUserProfile(uid: string): UserProfile | null {
+  if (!uid || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`${CACHED_USER_PROFILE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<UserProfile> | null;
+    if (!parsed || typeof parsed !== 'object' || parsed.uid !== uid) return null;
+    return {
+      uid,
+      fullName: typeof parsed.fullName === 'string' ? parsed.fullName : '',
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+      phone: typeof parsed.phone === 'string' ? parsed.phone : '',
+      role: parsed.role === 'admin' ? 'admin' : 'user',
+      isDeleted: false,
+      remainingGameAttempts:
+        typeof parsed.remainingGameAttempts === 'number'
+          ? parsed.remainingGameAttempts
+          : 3,
+      avatarData: typeof parsed.avatarData === 'string' ? parsed.avatarData : '',
+      deviceHash:
+        typeof parsed.deviceHash === 'string' && parsed.deviceHash.trim()
+          ? parsed.deviceHash.trim().toLowerCase()
+          : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUserProfile(profile: UserProfile): void {
+  if (!profile.uid || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      `${CACHED_USER_PROFILE_PREFIX}${profile.uid}`,
+      JSON.stringify(profile)
+    );
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+function clearCachedUserProfile(uid: string): void {
+  if (!uid || typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(`${CACHED_USER_PROFILE_PREFIX}${uid}`);
+  } catch {
+    // Ignore storage access failures
+  }
+}
+
+function mapFirestoreUserDocToProfile(
+  d: Record<string, unknown>,
+  firebaseUser: FirebaseUser
+): UserProfile {
+  const docFullName = typeof d.full_name === 'string' ? d.full_name.trim() : '';
+  const authDisplayName =
+    typeof firebaseUser.displayName === 'string'
+      ? firebaseUser.displayName.trim()
+      : '';
+  return {
+    uid: String(d.uid ?? firebaseUser.uid),
+    fullName: docFullName || authDisplayName,
+    email: String(d.email ?? firebaseUser.email ?? ''),
+    phone: String(d.phone ?? ''),
+    role: d.role === 'admin' ? 'admin' : 'user',
+    isDeleted: false,
+    remainingGameAttempts:
+      typeof d.remaining_game_attempts === 'number'
+        ? d.remaining_game_attempts
+        : 3,
+    avatarData: typeof d.avatar_data === 'string' ? d.avatar_data : '',
+    deviceHash:
+      typeof d.device_hash === 'string' && d.device_hash.trim()
+        ? d.device_hash.trim().toLowerCase()
+        : null,
+  };
+}
+
 export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authState, setAuthState] = useState<AuthSessionState>('unauthenticated');
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [userProfileLoaded, setUserProfileLoaded] = useState<boolean>(false);
+  const [profileFetchFailed, setProfileFetchFailed] = useState<boolean>(false);
   const [verifiedCloudAdmin, setVerifiedCloudAdmin] = useState<boolean>(false);
   const [adminCheckResolvedUid, setAdminCheckResolvedUid] = useState<string | null>(
     null
   );
 
   const uniquenessBackfilledUidRef = useRef<string | null>(null);
+  const lastSignedInUidRef = useRef<string | null>(null);
   const onBriefNoticeRef = useRef(onBriefNotice);
   onBriefNoticeRef.current = onBriefNotice;
 
@@ -33,65 +115,120 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       if (!user) {
+        if (lastSignedInUidRef.current) {
+          clearCachedUserProfile(lastSignedInUidRef.current);
+          lastSignedInUidRef.current = null;
+        }
+        uniquenessBackfilledUidRef.current = null;
         setAuthState('unauthenticated');
         setUserProfile(null);
         setUserProfileLoaded(false);
+        setProfileFetchFailed(false);
         return;
       }
+      lastSignedInUidRef.current = user.uid;
       setAuthState(user.emailVerified ? 'verified' : 'unverified');
     });
     return () => unsubAuth();
   }, []);
 
-  // Real-time User Profile Snapshot (Auto sign-out if deleted)
+  // Real-time User Profile Snapshot (with instant local cache hydration + getDoc retry)
   useEffect(() => {
     if (!firebaseUser) {
+      setUserProfile(null);
       setUserProfileLoaded(false);
+      setProfileFetchFailed(false);
       return;
     }
+
+    let cancelled = false;
+    const cached = readCachedUserProfile(firebaseUser.uid);
+    setUserProfile((prev) =>
+      prev?.uid === firebaseUser.uid ? prev : cached
+    );
     setUserProfileLoaded(false);
+    setProfileFetchFailed(false);
+
+    const applySnapshotData = (d: Record<string, unknown>) => {
+      if (cancelled) return;
+      const deleted = Boolean(d.is_deleted);
+      if (deleted) {
+        clearCachedUserProfile(firebaseUser.uid);
+        void logoutAccount();
+        onBriefNoticeRef.current('تم إغلاق الحساب من قبل الإدارة.');
+        return;
+      }
+      const profile = mapFirestoreUserDocToProfile(d, firebaseUser);
+      setUserProfile(profile);
+      writeCachedUserProfile(profile);
+      setProfileFetchFailed(false);
+      if (
+        firebaseUser.emailVerified &&
+        uniquenessBackfilledUidRef.current !== profile.uid
+      ) {
+        uniquenessBackfilledUidRef.current = profile.uid;
+        void backfillUniquenessIndex(profile);
+      }
+    };
+
+    const userDocRef = doc(db, 'users', firebaseUser.uid);
     const unsubProfile = onSnapshot(
-      doc(db, 'users', firebaseUser.uid),
+      userDocRef,
       (snap) => {
-        setUserProfileLoaded(true);
+        if (cancelled) return;
         if (!snap.exists()) {
+          // If Firestore returned an empty local-cache miss while offline, keep cached profile.
+          if (snap.metadata.fromCache && cached) {
+            setUserProfile(cached);
+            setUserProfileLoaded(true);
+            setProfileFetchFailed(false);
+            return;
+          }
+          clearCachedUserProfile(firebaseUser.uid);
           setUserProfile(null);
+          setUserProfileLoaded(true);
+          setProfileFetchFailed(false);
           return;
         }
-        const d = snap.data();
-        const deleted = Boolean(d.is_deleted);
-        if (deleted) {
-          void logoutAccount();
-          onBriefNoticeRef.current('تم إغلاق الحساب من قبل الإدارة.');
-          return;
-        }
-        const profile: UserProfile = {
-          uid: String(d.uid ?? firebaseUser.uid),
-          fullName: String(d.full_name ?? ''),
-          email: String(d.email ?? firebaseUser.email ?? ''),
-          phone: String(d.phone ?? ''),
-          role: d.role === 'admin' ? 'admin' : 'user',
-          isDeleted: false,
-          remainingGameAttempts:
-            typeof d.remaining_game_attempts === 'number'
-              ? d.remaining_game_attempts
-              : 0,
-          avatarData: typeof d.avatar_data === 'string' ? d.avatar_data : '',
-        };
-        setUserProfile(profile);
-        if (
-          firebaseUser.emailVerified &&
-          uniquenessBackfilledUidRef.current !== profile.uid
-        ) {
-          uniquenessBackfilledUidRef.current = profile.uid;
-          void backfillUniquenessIndex(profile);
-        }
+        setUserProfileLoaded(true);
+        applySnapshotData(snap.data() as Record<string, unknown>);
       },
       () => {
-        setUserProfileLoaded(true);
+        if (cancelled) return;
+        // One-shot fallback fetch in case real-time listener hit an auth/network race.
+        void getDoc(userDocRef)
+          .then((fallbackSnap) => {
+            if (cancelled) return;
+            setUserProfileLoaded(true);
+            if (fallbackSnap.exists()) {
+              applySnapshotData(fallbackSnap.data() as Record<string, unknown>);
+              return;
+            }
+            if (!fallbackSnap.metadata.fromCache) {
+              clearCachedUserProfile(firebaseUser.uid);
+              setUserProfile(null);
+              setProfileFetchFailed(false);
+            } else if (cached) {
+              setUserProfile(cached);
+              setProfileFetchFailed(false);
+            } else {
+              setProfileFetchFailed(true);
+            }
+          })
+          .catch(() => {
+            if (cancelled) return;
+            if (cached) {
+              setUserProfile(cached);
+            }
+            setUserProfileLoaded(true);
+            setProfileFetchFailed(true);
+          });
       }
     );
-    return () => unsubProfile();
+    return () => {
+      cancelled = true;
+      unsubProfile();
+    };
   }, [firebaseUser]);
 
   // Strict MT Super Admin Privilege Check (Firebase Claims / /admins/{uid} + Trusted Device ECDSA Key)
@@ -131,9 +268,17 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
       !isCloudAdmin &&
       adminCheckResolvedUid === firebaseUser.uid &&
       userProfileLoaded &&
+      !profileFetchFailed &&
       !isUserProfileComplete(userProfile)
   );
   const localActorUid = firebaseUser?.uid || 'local-device-subscriber';
+  const resolvedAccountName = isCloudAdmin
+    ? 'MT'
+    : userProfile?.fullName?.trim() ||
+      firebaseUser?.displayName?.trim() ||
+      (firebaseUser?.email && !firebaseUser.email.endsWith('@nitro.local')
+        ? firebaseUser.email.split('@')[0]?.trim() || ''
+        : '');
 
   return {
     firebaseUser,
@@ -147,5 +292,6 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
     isVerifiedSession,
     needsGoogleProfileCompletion,
     localActorUid,
+    resolvedAccountName,
   };
 }

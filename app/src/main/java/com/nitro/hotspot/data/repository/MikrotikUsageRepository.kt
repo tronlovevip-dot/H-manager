@@ -237,6 +237,9 @@ class MikrotikUsageRepository(
     fun resetExplicitLogoutFlag() {
         lastPollExplicitLogout = false
         lastPollExpirationHint = null
+        if (_liveRouterStatus.value?.loggedIn == false) {
+            _liveRouterStatus.value = null
+        }
     }
 
     fun clearLiveStatus(manualLogout: Boolean = true) {

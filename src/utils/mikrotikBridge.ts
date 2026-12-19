@@ -29,7 +29,7 @@ function parseBridgeResponse(raw: unknown): NativeMikrotikResponse {
     statusCode: 0,
     body: '',
     errorCode: 'INVALID_RESPONSE',
-    errorMessage: 'تعذر قراءة استجابة جسر الميكروتيك.',
+    errorMessage: 'تعذر قراءة استجابة النظام.',
   };
   if (raw && typeof raw === 'object') {
     const obj = raw as Partial<NativeMikrotikResponse>;
@@ -113,7 +113,7 @@ function executeAsyncOverBridge(
         statusCode: 0,
         body: '',
         errorCode: 'TIMEOUT',
-        errorMessage: 'انتهت مهلة الاتصال ببوابة الشبكة (10.0.0.1) عبر الواي فاي.',
+        errorMessage: 'انتهت مهلة الاتصال بالنظام عبر الواي فاي.',
       });
     }, Math.max(timeoutMs + 2500, 6000));
 
@@ -126,7 +126,7 @@ function executeAsyncOverBridge(
         statusCode: 0,
         body: '',
         errorCode: 'BRIDGE_CALL_FAILED',
-        errorMessage: 'تعذر استدعاء جسر الميكروتيك الأصلي.',
+        errorMessage: 'تعذر استدعاء خدمة الاتصال بالنظام.',
       });
     }
   });

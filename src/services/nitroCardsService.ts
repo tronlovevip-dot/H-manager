@@ -140,7 +140,13 @@ export async function fetchActiveNitroCardRound(): Promise<ActiveRoundApiRespons
       },
     }
   );
-  if (apiResult.available) {
+  if (
+    apiResult.available &&
+    (apiResult.ok ||
+      (apiResult.status < 500 &&
+        apiResult.status !== 404 &&
+        apiResult.status !== 405))
+  ) {
     const data = apiResult.data;
     if (data.ok && data.round) {
       await saveLocalNitroCardRound(data.round);
@@ -202,7 +208,13 @@ export async function createNitroCardRound(): Promise<CreateRoundApiResponse> {
       body: JSON.stringify({}),
     }
   );
-  if (apiResult.available) {
+  if (
+    apiResult.available &&
+    (apiResult.ok ||
+      (apiResult.status < 500 &&
+        apiResult.status !== 404 &&
+        apiResult.status !== 405))
+  ) {
     const data = apiResult.data;
     if (data.ok && data.round) {
       await saveLocalNitroCardRound(data.round);
@@ -299,7 +311,13 @@ export async function revealNitroCard(params: {
       }),
     }
   );
-  if (apiResult.available) {
+  if (
+    apiResult.available &&
+    (apiResult.ok ||
+      (apiResult.status < 500 &&
+        apiResult.status !== 404 &&
+        apiResult.status !== 405))
+  ) {
     return persistConfirmedReveal(apiResult.data);
   }
 

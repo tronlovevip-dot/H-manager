@@ -425,6 +425,7 @@ export function PortalPreview({
     isVerifiedSession,
     needsGoogleProfileCompletion,
     localActorUid,
+    resolvedAccountName,
   } = useAuthDomain({ onBriefNotice: showBriefNotice });
 
   const openOnboardingGuide = useCallback(
@@ -432,11 +433,11 @@ export function PortalPreview({
       setOnboardingIsFirstTime(Boolean(opts?.firstTime));
       setOnboardingTargetUid(opts?.uid ?? firebaseUser?.uid ?? '');
       setOnboardingTargetName(
-        opts?.userName ?? userProfile?.fullName ?? ''
+        opts?.userName ?? resolvedAccountName ?? ''
       );
       setOnboardingGuideOpen(true);
     },
-    [firebaseUser?.uid, userProfile?.fullName]
+    [firebaseUser?.uid, resolvedAccountName]
   );
 
   const closeOnboardingGuide = useCallback(() => {
@@ -472,14 +473,14 @@ export function PortalPreview({
       openOnboardingGuide({
         firstTime: true,
         uid: firebaseUser.uid,
-        userName: userProfile?.fullName ?? '',
+        userName: resolvedAccountName,
       });
     }
   }, [
     isVerifiedSession,
     isCloudAdmin,
     firebaseUser?.uid,
-    userProfile?.fullName,
+    resolvedAccountName,
     onboardingGuideOpen,
     mandatoryPostSignupPermissions,
     openOnboardingGuide,
@@ -639,7 +640,6 @@ export function PortalPreview({
     pendingSyncCount,
     setPendingSyncCount,
     localStoreHydrated,
-    clientSyncReport,
     isSyncBusy,
     dbSizeSummary,
     dbSizeHistory,
@@ -657,6 +657,8 @@ export function PortalPreview({
     isVerifiedSession,
     isCloudAdmin,
     adminCheckResolvedUid,
+    needsGoogleProfileCompletion,
+    hasActiveUserProfile: Boolean(userProfile),
     activeVoucherCode: sessionVoucherSnapshot,
     onBriefNotice: showBriefNotice,
   });
@@ -812,7 +814,7 @@ export function PortalPreview({
     markNoticeAsRead,
   } = useMultiUseProtection({
     actorUid: localActorUid,
-    actorName: userProfile?.fullName || 'مشترك نيترو',
+    actorName: resolvedAccountName || 'مشترك نيترو',
     isVerifiedSession,
     activeVoucherCode: session.username || '',
     activeSessionId,
@@ -1601,7 +1603,7 @@ export function PortalPreview({
       };
       const nextThreads = await saveLocalSupportMessage({
         threadUid: localActorUid,
-        userName: userProfile?.fullName || 'مشترك نيترو',
+        userName: resolvedAccountName || 'مشترك نيترو',
         userPhone: userProfile?.phone || '—',
         message: msg,
         incrementUnreadForAdmin: true,
@@ -1929,7 +1931,7 @@ export function PortalPreview({
           })}
           customerName={
             isVerifiedSession
-              ? userProfile?.fullName || (isCloudAdmin ? SUPER_ADMIN_DISPLAY_NAME : '')
+              ? resolvedAccountName || (isCloudAdmin ? SUPER_ADMIN_DISPLAY_NAME : '')
               : ''
           }
           isAdmin={isCloudAdmin}
@@ -1974,7 +1976,7 @@ export function PortalPreview({
           )}
 
         {activeRoute === 'home' && (
-          <ErrorBoundary scopeLabel="بوابة الاتصال" compact resetKey={screen}>
+          <ErrorBoundary scopeLabel="نظام الاتصال" compact resetKey={screen}>
             {screen === 'login' && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
@@ -1994,13 +1996,11 @@ export function PortalPreview({
                       </span>
                       <div className="min-w-0">
                         <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                          بوابة نيترو تنتظر تسجيل الدخول
+                          نظام نيترو ينتظر تسجيل الدخول
                         </div>
                         <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
                           {captivePortalState.ssid
                             ? `الشبكة: ${captivePortalState.ssid}`
-                            : captivePortalState.gatewayIp
-                            ? `البوابة: ${captivePortalState.gatewayIp}`
                             : 'أدخل رقم الكرت لإتمام المصادقة وفتح الإنترنت'}
                         </div>
                       </div>
@@ -2118,7 +2118,7 @@ export function PortalPreview({
                           تم الدخول بالكرت ولم يكتمل تأكيد النظام بعد
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                          اضغط لإعادة فحص البوابة وإبلاغ أندرويد بفتح الاتصال.
+                          اضغط لإعادة فحص النظام وإبلاغ أندرويد بفتح الاتصال.
                         </div>
                       </div>
                       <button
@@ -2430,9 +2430,7 @@ export function PortalPreview({
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 isAdmin={isCloudAdmin}
-                clientSyncReport={clientSyncReport}
-                onTriggerClientSync={() => triggerLiveHybridSync(false)}
-                isClientSyncing={isSyncBusy}
+                fallbackDisplayName={resolvedAccountName}
                 savedGifts={customerMyPrizes}
                 onOpenGiftBox={() => {
                   void refreshCustomerGiftBox();
@@ -2889,7 +2887,7 @@ export function PortalPreview({
             open={onboardingGuideOpen}
             onClose={closeOnboardingGuide}
             isFirstTimeWelcome={onboardingIsFirstTime}
-            userName={onboardingTargetName || userProfile?.fullName || ''}
+            userName={onboardingTargetName || resolvedAccountName || ''}
           />
         </Suspense>
       )}

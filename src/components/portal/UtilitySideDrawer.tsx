@@ -190,7 +190,7 @@ export function UtilitySideDrawerTrigger({
               onVoucherLogout();
             }}
             aria-label="خروج من الكرت"
-            title="تسجيل الخروج من كرت MikroTik"
+            title="تسجيل الخروج من الكرت"
             data-testid="header-voucher-logout-btn"
             className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-[13px] sm:rounded-[14px] bg-rose-500/14 hover:bg-rose-500/24 dark:bg-rose-500/16 dark:hover:bg-rose-500/28 border border-rose-500/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_1px_0_rgba(254,205,211,0.16)] flex items-center justify-center text-rose-700 dark:text-rose-200 cursor-pointer transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
           >
@@ -417,7 +417,7 @@ export function UtilitySideDrawer({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.96 }}
               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-              className="relative z-10 w-full max-w-[360px] rounded-[24px] bg-white/95 dark:bg-[#070A1A]/96 backdrop-blur-2xl border border-violet-300/80 dark:border-[#C084FC]/45 shadow-[0_24px_60px_-14px_rgba(15,23,42,0.22),0_0_32px_-12px_rgba(124,58,237,0.18)] dark:shadow-[0_24px_60px_-14px_rgba(0,0,0,0.95),0_0_40px_-12px_rgba(168,85,247,0.45)] overflow-hidden"
+              className="relative z-10 w-full max-w-[360px] rounded-[24px] hud-glass-panel border-violet-300/80 dark:border-[#C084FC]/45 overflow-hidden"
             >
               <div className="px-4 py-3 border-b border-slate-200/90 dark:border-white/[0.08] flex items-center justify-between gap-2 bg-gradient-to-l from-violet-500/12 dark:from-[#7C3AED]/20 to-transparent">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -575,7 +575,7 @@ export function UtilitySideDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22 }}
             onClick={onClose}
-            className="absolute inset-0 bg-slate-900/40 dark:bg-[#030510]/86 backdrop-blur-xl"
+            className="absolute inset-0 bg-slate-900/38 dark:bg-[#030510]/76 backdrop-blur-sm"
           />
 
           <motion.div
@@ -584,7 +584,7 @@ export function UtilitySideDrawer({
             exit={{ opacity: 0, scale: 0.93, y: 16 }}
             transition={{ type: 'spring', stiffness: 360, damping: 30 }}
             style={{ WebkitPerspective: '1200px', perspective: '1200px' }}
-            className="relative z-10 w-full max-w-[650px] h-[min(90dvh,780px)] rounded-[28px] bg-white/95 dark:bg-[#070A1A]/94 backdrop-blur-2xl border border-violet-300/80 dark:border-[#A855F7]/35 shadow-[0_28px_80px_-16px_rgba(15,23,42,0.22),0_0_40px_-14px_rgba(124,58,237,0.16)] dark:shadow-[0_28px_80px_-16px_rgba(0,0,0,0.95),0_0_50px_-14px_rgba(168,85,247,0.45),inset_0_1px_0_rgba(255,255,255,0.16)] flex flex-col overflow-hidden"
+            className="relative z-10 w-full max-w-[650px] h-[min(90dvh,780px)] rounded-[28px] hud-glass-panel border-violet-300/80 dark:border-[#A855F7]/38 flex flex-col overflow-hidden"
           >
             <div
               aria-hidden="true"
@@ -686,7 +686,7 @@ export function UtilitySideDrawer({
                 onClick={handleStepPrev}
                 aria-label="التبويب السابق"
                 data-testid="carousel-prev-btn"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-2xl bg-white/95 dark:bg-[#0B0F26]/90 backdrop-blur-xl border border-violet-300 dark:border-[#C084FC]/55 hover:border-violet-500 dark:hover:border-[#F0ABFC] text-violet-700 dark:text-[#E9D5FF] hover:text-violet-900 dark:hover:text-white shadow-[0_6px_18px_-4px_rgba(124,58,237,0.28)] dark:shadow-[0_0_22px_-4px_rgba(168,85,247,0.75)] flex items-center justify-center cursor-pointer transition-all"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-2xl hud-action-tile border-violet-300 dark:border-[#C084FC]/55 hover:border-violet-500 dark:hover:border-[#F0ABFC] text-violet-700 dark:text-[#E9D5FF] hover:text-violet-900 dark:hover:text-white flex items-center justify-center cursor-pointer transition-all"
               >
                 <ChevronRight className="w-5 h-5" />
               </motion.button>
@@ -697,7 +697,7 @@ export function UtilitySideDrawer({
                 onClick={handleStepNext}
                 aria-label="التبويب التالي"
                 data-testid="carousel-next-btn"
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-2xl bg-white/95 dark:bg-[#0B0F26]/90 backdrop-blur-xl border border-violet-300 dark:border-[#C084FC]/55 hover:border-violet-500 dark:hover:border-[#F0ABFC] text-violet-700 dark:text-[#E9D5FF] hover:text-violet-900 dark:hover:text-white shadow-[0_6px_18px_-4px_rgba(124,58,237,0.28)] dark:shadow-[0_0_22px_-4px_rgba(168,85,247,0.75)] flex items-center justify-center cursor-pointer transition-all"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-2xl hud-action-tile border-violet-300 dark:border-[#C084FC]/55 hover:border-violet-500 dark:hover:border-[#F0ABFC] text-violet-700 dark:text-[#E9D5FF] hover:text-violet-900 dark:hover:text-white flex items-center justify-center cursor-pointer transition-all"
               >
                 <ChevronLeft className="w-5 h-5" />
               </motion.button>
@@ -865,7 +865,7 @@ export function UtilitySideDrawer({
                   animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.98 }}
                   transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                  className="flex-1 min-h-0 rounded-[22px] bg-[#F8FAFF]/90 dark:bg-[#0B0F26]/75 border border-slate-200/90 dark:border-white/[0.10] p-3.5 flex flex-col overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                  className="flex-1 min-h-0 rounded-[22px] hud-subpanel p-3.5 flex flex-col overflow-hidden"
                 >
                   <div className="pb-2.5 mb-2.5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-2 min-w-0">
@@ -922,7 +922,7 @@ export function UtilitySideDrawer({
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: idx * 0.03 }}
-                            className="relative rounded-2xl bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.07] border border-slate-200 dark:border-white/[0.09] hover:border-violet-400 dark:hover:border-[#C084FC]/50 p-3 flex items-center justify-between gap-2.5 transition-all"
+                            className="relative rounded-2xl hud-subpanel hover:border-violet-400 dark:hover:border-[#C084FC]/50 p-3 flex items-center justify-between gap-2.5 transition-all"
                           >
                             <div className="min-w-0 space-y-1">
                               <div className="text-xs font-black text-slate-900 dark:text-white truncate">
@@ -1125,13 +1125,10 @@ export function UtilitySideDrawer({
 
                       <div className="p-2.5 rounded-xl bg-sky-500/8 dark:bg-[#00E5FF]/[0.07] border border-sky-500/25 dark:border-[#00E5FF]/25 flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                          بوابة الهوتسبوت المتصلة
+                          النظام المتصل
                         </span>
-                        <span
-                          dir="ltr"
-                          className="font-mono text-xs font-black text-sky-700 dark:text-[#00E5FF] tabular-nums"
-                        >
-                          {config?.loginEndpoint || 'http://10.0.0.1/login'}
+                        <span className="text-xs font-black text-sky-700 dark:text-[#00E5FF]">
+                          نظام شبكة نيترو المحمي
                         </span>
                       </div>
 

@@ -38,7 +38,7 @@ export function WeeklyWinnerHomeBanner({ showcase }: WeeklyWinnerHomeBannerProps
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="mt-2.5 mx-auto w-full max-w-md rounded-2xl border border-amber-500/35 dark:border-amber-400/30 bg-white/90 dark:bg-[#0D1326]/85 backdrop-blur-md px-4 py-3 shadow-sm dark:shadow-[0_12px_28px_-14px_rgba(245,158,11,0.38)]"
+      className="mt-2.5 mx-auto w-full max-w-md rounded-2xl hud-glass-panel border-amber-500/35 dark:border-amber-400/35 px-4 py-3"
     >
       <div className="flex items-center gap-3">
         <div
@@ -128,7 +128,7 @@ export function WinnerPrizeNoticeCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="mt-2.5 mx-auto w-full max-w-md rounded-2xl border border-emerald-500/40 dark:border-emerald-400/35 bg-white/95 dark:bg-[#0B1722]/90 backdrop-blur-md p-4 shadow-md"
+      className="mt-2.5 mx-auto w-full max-w-md rounded-2xl hud-glass-panel border-emerald-500/40 dark:border-emerald-400/38 p-4"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -161,7 +161,7 @@ export function WinnerPrizeNoticeCard({
         </button>
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/30 px-3.5 py-2.5">
+      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl hud-subpanel px-3.5 py-2.5">
         <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
           كود الجائزة
         </span>

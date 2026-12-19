@@ -10,18 +10,22 @@ import {
   LIVE_PING_MAX_BACKOFF_MS,
   LIVE_PING_SCREEN_OFF_INTERVAL_MS,
   computeInitialStaggerDelayMs,
+  computeLiveConsumedPercent,
   computeNextPingDelayMs,
   evaluateLiveConnectionHealth,
   formatArabicDaysCount,
+  formatLiveConsumedPercentLabel,
   formatLivePingLabel,
   formatLiveRemainBytesLabel,
   formatLiveSessionTimeLeftLabel,
+  formatLiveSpeedProfileLabel,
   getLiveConnectionHealthPresentation,
   getRuntimeStateSummaryAr,
   normalizeSmartLiveNotificationSettings,
   resolveLiveCardValidityLabel,
   resolveLiveMonitorRuntimeState,
   sanitizeGatewayHost,
+  sanitizeNotificationSpeedProfile,
   sanitizeNotificationVoucherCode,
 } from './liveNotificationLogic';
 import {
@@ -417,6 +421,44 @@ test('telemetry formatters and card validity handle real data and missing fields
   assert.equal(getLiveConnectionHealthPresentation('GATEWAY_UNREACHABLE').tone, 'rose');
   assert.equal(getRuntimeStateSummaryAr('PERMISSION_DENIED').tone, 'rose');
   assert.equal(getRuntimeStateSummaryAr('ACTIVE').tone, 'emerald');
+
+  // Speed profile sanitization & Arabic label formatting
+  assert.equal(sanitizeNotificationSpeedProfile('$(speed)'), '');
+  assert.equal(sanitizeNotificationSpeedProfile('--'), '');
+  assert.equal(formatLiveSpeedProfileLabel(''), 'افتراضية');
+  assert.equal(formatLiveSpeedProfileLabel('1M/1M'), 'اقتصادي');
+  assert.equal(formatLiveSpeedProfileLabel('بطيئ/Slow Speed/1M-2M'), 'بطيئ');
+  assert.equal(formatLiveSpeedProfileLabel('2M/4M'), 'متوسط');
+  assert.equal(formatLiveSpeedProfileLabel('عالي/High Speed/4M-8M'), 'عالي');
+  assert.equal(formatLiveSpeedProfileLabel('0M/0M'), 'بلا حدود');
+  assert.equal(formatLiveSpeedProfileLabel('خاص بالأدارة/Manager'), 'خاص بالإدارة');
+  assert.equal(formatLiveSpeedProfileLabel('سرعة الألعاب/Gaming'), 'سرعة الألعاب');
+
+  // Consumed balance percentage ONLY (never displays MB/GB)
+  assert.equal(
+    computeLiveConsumedPercent({ usedBytes: 0, remainBytes: 1000, hasDataQuota: true }),
+    0
+  );
+  assert.equal(
+    formatLiveConsumedPercentLabel({ usedBytes: 0, remainBytes: 1000, hasDataQuota: true }),
+    '0%'
+  );
+  assert.equal(
+    formatLiveConsumedPercentLabel({ usedBytes: 300, remainBytes: 700, hasDataQuota: true }),
+    '30%'
+  );
+  assert.equal(
+    formatLiveConsumedPercentLabel({ usedBytes: 1000, remainBytes: 0, hasDataQuota: true }),
+    '100%'
+  );
+  assert.equal(
+    formatLiveConsumedPercentLabel({ usedBytes: 500, remainBytes: 0, hasDataQuota: false }),
+    '—'
+  );
+  assert.equal(
+    formatLiveConsumedPercentLabel({ usedBytes: null, remainBytes: 700, hasDataQuota: true }),
+    '—'
+  );
 });
 
 test('smart live notification settings persist cleanly and deep-link opens connection status screen', () => {
@@ -534,10 +576,31 @@ test('Android native architecture files and Android 13/14/15 safeguards are wire
   const collapsedXml = read('app/src/main/res/layout/notification_nitro_live_collapsed.xml');
   const expandedXml = read('app/src/main/res/layout/notification_nitro_live_expanded.xml');
   assert.match(collapsedXml, /nitro_live_collapsed_status_pill/);
+  assert.match(collapsedXml, /شبكة نيترو/);
+  assert.doesNotMatch(collapsedXml, /NITRO NETWORK/);
+  assert.match(expandedXml, /شبكة نيترو/);
+  assert.doesNotMatch(expandedXml, /NITRO NETWORK/);
+  assert.doesNotMatch(expandedXml, /nitro_live_expanded_footer/);
+  assert.doesNotMatch(expandedXml, /بوابة /);
   assert.match(expandedXml, /nitro_live_tile_ping/);
   assert.match(expandedXml, /nitro_live_tile_balance/);
   assert.match(expandedXml, /nitro_live_tile_timer/);
   assert.match(expandedXml, /nitro_live_tile_validity/);
+  assert.match(expandedXml, /nitro_live_tile_speed/);
+  assert.match(expandedXml, /nitro_live_val_speed/);
+  assert.match(expandedXml, /nitro_live_tile_consumed/);
+  assert.match(expandedXml, /nitro_live_val_consumed/);
+  assert.match(expandedXml, /نوع السرعة/);
+  assert.match(expandedXml, /الرصيد المستهلك/);
+
+  // Smart Live Notification Kotlin builder brand/fields/removed footer & refresh action
+  assert.match(helper, /nitro_live_val_speed/);
+  assert.match(helper, /nitro_live_val_consumed/);
+  assert.match(helper, /BRAND_TITLE_AR/);
+  assert.doesNotMatch(helper, /NITRO NETWORK/);
+  assert.doesNotMatch(helper, /تحديث الآن/);
+  assert.doesNotMatch(helper, /آخر تحديث/);
+  assert.doesNotMatch(helper, /nitro_live_expanded_footer/);
 
   // Verify every app R.layout.*, R.drawable.*, R.color.*, and R.id.* in NitroNotificationHelper exists on disk
   const appLayouts = [...new Set([...helper.matchAll(/(?<!android\.)R\.layout\.([a-zA-Z0-9_]+)/g)].map((m) => m[1]))];
@@ -553,10 +616,15 @@ test('Android native architecture files and Android 13/14/15 safeguards are wire
     })
     .join('\n');
 
-  for (const drawableName of appDrawables) {
+  const layoutDrawables = [
+    ...new Set([...allLayoutXml.matchAll(/@drawable\/([a-zA-Z0-9_]+)/g)].map((m) => m[1])),
+  ];
+
+  for (const drawableName of new Set([...appDrawables, ...layoutDrawables])) {
     assert.ok(
-      fs.existsSync(path.join(root, `app/src/main/res/drawable/${drawableName}.xml`)),
-      `Missing drawable XML: ${drawableName}`
+      fs.existsSync(path.join(root, `app/src/main/res/drawable/${drawableName}.xml`)) ||
+        fs.existsSync(path.join(root, `app/src/main/res/drawable/${drawableName}.png`)),
+      `Missing drawable resource: ${drawableName}`
     );
   }
   const dayColors = read('app/src/main/res/values/colors.xml');
@@ -577,3 +645,65 @@ test('Android native architecture files and Android 13/14/15 safeguards are wire
   assert.match(settingsUi, /smart-live-notif-time-toggle/);
   assert.match(settingsUi, /smart-live-notif-validity-toggle/);
 });
+
+test('Smart Live Notification persistence and Android notification reliability regressions stay guarded', () => {
+  const root = process.cwd();
+  const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+  const service = read('app/src/main/java/com/nitro/hotspot/alerts/NitroLiveConnectionService.kt');
+  assert.match(service, /ensureBootstrapForegroundBeforeStop/);
+  assert.match(service, /override fun onTaskRemoved/);
+  assert.match(service, /fun onNetworkAuthorized/);
+  assert.match(service, /scheduleLogoutConfirmationIfNeeded/);
+  assert.match(service, /reattachForegroundNotification/);
+  assert.match(service, /STOP_FOREGROUND_DETACH/);
+  assert.match(service, /isLiveNotificationChannelEnabled/);
+
+  const systemBridge = read('app/src/main/java/com/nitro/hotspot/utils/AndroidSystemBridge.kt');
+  assert.match(systemBridge, /areNotificationsEnabled\(\)/);
+  assert.match(systemBridge, /fun isLiveNotificationChannelEnabled/);
+
+  const vpnService = read('app/src/main/java/com/nitro/hotspot/firewall/NitroAppFirewallVpnService.kt');
+  assert.match(vpnService, /ensureBootstrapForegroundBeforeStop/);
+  assert.match(vpnService, /override fun onTimeout/);
+
+  const guardManager = read('app/src/main/java/com/nitro/hotspot/network/NitroNetworkGuardManager.kt');
+  assert.match(guardManager, /transientSsidConfirmJob/);
+  assert.match(guardManager, /NitroLiveConnectionService\.onNetworkAuthorized/);
+
+  const captivePortal = read('app/src/main/java/com/nitro/hotspot/network/NitroCaptivePortalManager.kt');
+  assert.match(captivePortal, /NitroLiveConnectionService\.onNetworkAuthorized/);
+
+  const bootReceiver = read('app/src/main/java/com/nitro/hotspot/alerts/NitroBootReceiver.kt');
+  assert.match(bootReceiver, /NetworkType\.CONNECTED/);
+  assert.match(bootReceiver, /Result\.retry\(\)/);
+
+  const monitorService = read('app/src/main/java/com/nitro/hotspot/alerts/AppUsageMonitorService.kt');
+  assert.match(monitorService, /override fun onTimeout/);
+
+  const repo = read('app/src/main/java/com/nitro/hotspot/data/repository/MikrotikUsageRepository.kt');
+  assert.match(repo, /if \(_liveRouterStatus\.value\?\.loggedIn == false\)/);
+
+  const helper = read('app/src/main/java/com/nitro/hotspot/alerts/NitroNotificationHelper.kt');
+  assert.match(helper, /FOREGROUND_SERVICE_IMMEDIATE/);
+  assert.match(helper, /KEY_SHOWN_IDS_ORDERED/);
+  assert.doesNotMatch(helper, /kotlin\.math\.abs\(/);
+
+  const fcm = read('app/src/main/java/com/nitro/hotspot/alerts/NitroFirebaseMessagingService.kt');
+  assert.match(fcm, /saveCachedDeviceRole/);
+  assert.match(fcm, /getCachedDeviceRole/);
+  assert.match(fcm, /ACTION_FCM_MESSAGE_RECEIVED/);
+  assert.match(fcm, /broadcastForegroundFcmMessage/);
+
+  const mainActivity = read('app/src/main/java/com/nitro/hotspot/MainActivity.kt');
+  assert.match(mainActivity, /getStringExtra\("targetRoute"\)/);
+  assert.match(mainActivity, /getStringExtra\("route"\)/);
+  assert.match(mainActivity, /registerFcmEventsReceiver/);
+  assert.match(mainActivity, /nitro:fcm-message/);
+  assert.match(mainActivity, /onPageFinished[\s\S]*dispatchNotificationSnoozeStateToWeb\(\)/);
+
+  const webPush = read('src/services/pushNotifications.ts');
+  assert.match(webPush, /nitro:fcm-message/);
+});
+
+

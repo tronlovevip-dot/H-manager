@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiInfo
 import android.os.Build
+import com.nitro.hotspot.alerts.NitroLiveConnectionService
 import com.nitro.hotspot.alerts.NitroNotificationHelper
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import java.util.concurrent.CopyOnWriteArraySet
@@ -175,7 +176,11 @@ class NitroCaptivePortalManager(
         if (!detectedGateway.isNullOrBlank()) {
             lastGatewayIp = detectedGateway
         }
-        val wifiSnapshot = AndroidSystemBridge.extractWifiSnapshot(appContext, lastCallbackWifiInfo)
+        val wifiSnapshot = AndroidSystemBridge.extractWifiSnapshot(
+            context = appContext,
+            callbackWifiInfo = lastCallbackWifiInfo,
+            explicitWifiNetwork = network
+        )
         val ssid = if (wifiSnapshot.isNull("ssid")) null else wifiSnapshot.optString("ssid").takeIf { it.isNotBlank() }
         if (!ssid.isNullOrBlank()) {
             lastSsid = ssid
@@ -236,6 +241,7 @@ class NitroCaptivePortalManager(
             } else if (probe.isMikrotikGateway && probe.isLoggedIn) {
                 captivePortalDetected = false
                 NitroNotificationHelper.cancelCaptivePortalNotification(appContext)
+                NitroLiveConnectionService.onNetworkAuthorized(appContext)
             }
             notifyListeners()
         }

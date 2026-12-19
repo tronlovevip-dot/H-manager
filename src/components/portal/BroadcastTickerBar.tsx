@@ -51,7 +51,7 @@ export function BroadcastTickerBar({
       role="status"
       aria-live="polite"
       data-testid={previewMode ? 'broadcast-ticker-preview' : 'broadcast-marquee-ticker'}
-      className="w-full rounded-2xl border border-amber-500/45 dark:border-[#00E5FF]/40 bg-gradient-to-l from-amber-500/14 via-sky-500/10 to-violet-500/12 dark:from-[#0E1832]/92 dark:via-[#121D3D]/90 dark:to-[#18153B]/92 backdrop-blur-xl px-2.5 py-2 shadow-[0_10px_28px_-14px_rgba(14,165,233,0.45)] flex items-center gap-2 overflow-hidden"
+      className="w-full rounded-2xl hud-glass-panel border-amber-500/40 dark:border-[#00E5FF]/38 px-2.5 py-2 flex items-center gap-2 overflow-hidden"
     >
       {/* Badge */}
       <div className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 dark:bg-[#00E5FF]/18 border border-amber-500/45 dark:border-[#00E5FF]/45 px-2.5 py-1 text-[10.5px] font-black text-amber-800 dark:text-[#00E5FF]">

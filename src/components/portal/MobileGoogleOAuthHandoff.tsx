@@ -219,13 +219,7 @@ export function MobileGoogleOAuthHandoff({
           : 'bg-[#050712] text-[#F1F5FF]'
       }`}
     >
-      <div
-        className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl ${
-          isLight
-            ? 'bg-white border-slate-200/80'
-            : 'bg-[#0B1124]/95 border-cyan-500/20'
-        }`}
-      >
+      <div className="w-full max-w-md rounded-3xl hud-glass-panel border-cyan-500/25 p-6">
         <div className="flex items-center gap-3 mb-5">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25 shrink-0">
             <ShieldCheck className="w-6 h-6" />

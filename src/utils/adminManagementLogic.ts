@@ -338,7 +338,7 @@ export function getSpeedSmartTooltipSimulation(
       streamingQuality: '4K / 8K Live',
       download100MbTimeAr: '~5 ثوانٍ',
       simulationAdviceAr:
-        'قيم استرشادية للباقة: يمنح جهازك أولوية التوجيه الأولى في الراوتر لإدارة الشبكة.',
+        'قيم استرشادية للباقة: يمنح جهازك أولوية التوجيه الأولى في النظام لإدارة الشبكة.',
     };
   }
 

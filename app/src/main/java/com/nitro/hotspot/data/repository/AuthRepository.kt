@@ -272,6 +272,7 @@ class AuthRepository(
                 "avatar_data" to "",
                 "role" to "user",
                 "is_deleted" to false,
+                "remaining_game_attempts" to 3,
                 "device_hash" to deviceHash,
                 "created_at" to FieldValue.serverTimestamp(),
                 "updated_at" to FieldValue.serverTimestamp()
@@ -357,6 +358,7 @@ class AuthRepository(
 
         _sessionState.value = AuthSessionState.UNVERIFIED
         return try {
+            firebaseAuth.setLanguageCode("ar")
             createdUser.sendEmailVerification().await()
             AuthActionResult.Success(
                 message = if (welcomeDelivered) {
@@ -410,6 +412,10 @@ class AuthRepository(
                     firestore.runTransaction { tx ->
                         val delSnap = tx.get(deliveryRef)
                         if (delSnap.exists()) return@runTransaction false
+                        val deviceSnap = tx.get(deviceRef)
+                        if (deviceSnap.exists() && deviceSnap.getBoolean("welcome_gift_claimed") == true) {
+                            return@runTransaction false
+                        }
                         val poolSnap = tx.get(candRef)
                         if (!poolSnap.exists() || poolSnap.getString("status") != "AVAILABLE") {
                             return@runTransaction false
@@ -450,18 +456,15 @@ class AuthRepository(
                                 "delivered_at" to FieldValue.serverTimestamp()
                             )
                         )
-                        tx.set(
-                            deviceRef,
-                            hashMapOf(
-                                "device_hash" to deviceHash,
-                                "active_uid" to uid,
-                                "status" to "ACTIVE",
-                                "welcome_gift_claimed" to true,
-                                "last_deleted_uid" to "",
-                                "updated_at" to FieldValue.serverTimestamp()
-                            ),
-                            SetOptions.merge()
-                        )
+                        if (deviceSnap.exists()) {
+                            tx.update(
+                                deviceRef,
+                                mapOf(
+                                    "welcome_gift_claimed" to true,
+                                    "updated_at" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
                         tx.set(
                             chatRef,
                             hashMapOf(
@@ -823,6 +826,8 @@ class AuthRepository(
             user.reload().await()
             val refreshed = firebaseAuth.currentUser
             if (refreshed != null && refreshed.isEmailVerified) {
+                // Force-refresh ID token so Firestore security rules immediately observe email_verified == true
+                runCatching { refreshed.getIdToken(true).await() }
                 val cached = userCacheDao.getUser(refreshed.uid)
                 if (cached != null) {
                     userCacheDao.upsertUser(cached.copy(emailVerified = true))
@@ -830,6 +835,10 @@ class AuthRepository(
                 }
                 _isVerifiedAdmin.value = verifyUserIsCloudAdmin(refreshed)
                 _sessionState.value = AuthSessionState.VERIFIED
+                hybridSyncRepository?.startLiveRelayListeners()
+                scope.launch {
+                    runCatching { hybridSyncRepository?.runManualSync() }
+                }
                 AuthActionResult.Success("تم تفعيل بريدك الإلكتروني بنجاح!")
             } else {
                 _sessionState.value = AuthSessionState.UNVERIFIED
@@ -847,6 +856,7 @@ class AuthRepository(
             "انتهت الجلسة الحالية، يرجى تسجيل الدخول مجدداً"
         )
         return try {
+            firebaseAuth.setLanguageCode("ar")
             user.sendEmailVerification().await()
             AuthActionResult.Success(
                 "تم إعادة إرسال رابط التفعيل إلى ${user.email.orEmpty()} بنجاح"
@@ -1268,7 +1278,11 @@ class AuthRepository(
     }
 
     private fun buildUniquenessDocId(kind: String, normalizedValue: String): String {
-        val canonical = normalizedValue.trim().lowercase()
+        val canonical = if (kind.equals("name", ignoreCase = true)) {
+            normalizedValue.trim().replace(Regex("\\s+"), " ").lowercase()
+        } else {
+            normalizedValue.trim().lowercase()
+        }
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(StandardCharsets.UTF_8))
         val hex = digest.joinToString("") { "%02x".format(it) }

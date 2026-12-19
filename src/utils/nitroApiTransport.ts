@@ -13,7 +13,7 @@ export type NitroJsonApiFetchResult<T> =
       status?: number;
     };
 
-const STATIC_API_UNAVAILABLE_STATUSES = new Set([404, 405, 501, 502, 503, 504]);
+const STATIC_API_UNAVAILABLE_STATUSES = new Set([404, 405, 500, 501, 502, 503, 504]);
 
 // Memoize static-SPA detection per resolved API origin so Cloudflare Workers / Android APK
 // never wastes round-trips requesting HTML from non-existent `/api/*` endpoints.
@@ -75,7 +75,7 @@ export async function tryFetchNitroJsonApi<T>(
     controller !== null
       ? setTimeout(() => {
           controller.abort();
-        }, 15000)
+        }, 6500)
       : null;
 
   try {
@@ -142,6 +142,18 @@ export async function tryFetchNitroJsonApi<T>(
       return {
         available: false,
         reason: 'INVALID_JSON',
+        status: res.status,
+      };
+    }
+    const parsedObj = parsed as Record<string, unknown>;
+    if (
+      res.status >= 500 ||
+      ((res.status === 404 || res.status === 405) &&
+        parsedObj.errorCode === 'API_NOT_FOUND')
+    ) {
+      return {
+        available: false,
+        reason: 'UNAVAILABLE_STATUS',
         status: res.status,
       };
     }

@@ -162,7 +162,7 @@ service cloud.firestore {
     function isValidAdRewardUserAttemptsUpdate(userId) {
       let claimId = incoming().last_reward_claim_id;
       let claimAfter = getAfter(/databases/$(database)/documents/ad_reward_claims/$(claimId)).data;
-      let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 0;
+      let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 3;
       let rawNext = prevAttempts + claimAfter.granted_attempts;
       let maxNext = rawNext > 999 ? 999 : rawNext;
       return incoming().diff(existing()).affectedKeys().hasOnly([
@@ -237,7 +237,7 @@ service cloud.firestore {
     function isValidNitroCardRevealUserUpdate(userId) {
       let cardId = incoming().last_nitro_card_id;
       let recAfter = getAfter(/databases/$(database)/documents/nitro_card_records/$(cardId)).data;
-      let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 0;
+      let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 3;
       return incoming().diff(existing()).affectedKeys().hasOnly([
           'remaining_game_attempts',
           'last_nitro_card_id',

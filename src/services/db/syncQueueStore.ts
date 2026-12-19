@@ -1,5 +1,6 @@
 import type { AdminCustomerRecord, ChatMessage } from '../../types/nitroFeatures';
 import { DEFAULT_RELAY_TTL_HOURS } from '../../utils/hybridSyncLogic';
+import { auth } from '../firebaseClient';
 import {
   type AdminSettingRecord,
   broadcastSyncNotification,
@@ -13,16 +14,22 @@ import {
   type SyncQueueItem,
 } from './dbCore';
 
+export function toSafeRelayEventId(rawId: string): string {
+  return rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+}
+
 export async function enqueueSyncEvent(
   kind: SyncQueueItem['kind'],
   payload: unknown
 ): Promise<void> {
+  const ownerUid = auth.currentUser?.uid?.trim() || undefined;
   const item: SyncQueueItem = {
     id: `sq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     kind,
     payload,
     createdAtMillis: Date.now(),
     synced: false,
+    ...(ownerUid ? { ownerUid } : {}),
   };
   await putOneInStore('sync_queue', item);
   broadcastSyncNotification(kind);
@@ -152,4 +159,16 @@ export async function markSyncQueueItemFailed(
 
 export async function deleteSyncQueueItem(id: string): Promise<void> {
   await deleteOneFromStore('sync_queue', id);
+}
+
+export async function deleteSyncQueueItemsBySafeEventId(
+  safeEventId: string
+): Promise<void> {
+  await deleteOneFromStore('sync_queue', safeEventId);
+  const all = await getAllFromStore<SyncQueueItem>('sync_queue');
+  for (const item of all) {
+    if (item.id !== safeEventId && toSafeRelayEventId(item.id) === safeEventId) {
+      await deleteOneFromStore('sync_queue', item.id);
+    }
+  }
 }

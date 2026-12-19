@@ -18,9 +18,11 @@ import {
 } from '../../utils/androidBridge';
 import { parseDurationToSeconds } from '../../utils/hotspotLogic';
 import {
+  formatLiveConsumedPercentLabel,
   formatLivePingLabel,
   formatLiveRemainBytesLabel,
   formatLiveSessionTimeLeftLabel,
+  formatLiveSpeedProfileLabel,
   getLiveConnectionHealthPresentation,
   getRuntimeStateSummaryAr,
   LIVE_NOTIFICATION_STATE_EVENT_NAME,
@@ -256,6 +258,13 @@ export function SmartLiveNotificationCard({
       telemetryKnown: effectiveTelemetryKnown,
     });
 
+  const effectiveUsedBytes =
+    typeof runtime.usedBytes === 'number' && Number.isFinite(runtime.usedBytes)
+      ? runtime.usedBytes
+      : session?.loggedIn
+      ? Math.max(0, (session.bytesIn ?? 0) + (session.bytesOut ?? 0))
+      : null;
+
   const pingReadout = formatLivePingLabel({
     pingEnabled: settings.pingEnabled,
     wifiConnected: runtime.wifiConnected,
@@ -271,6 +280,16 @@ export function SmartLiveNotificationCard({
     hasTimeLimit: effectiveHasTimeLimit,
     telemetryKnown: effectiveTelemetryKnown,
   });
+  const speedReadout =
+    runtime.speedProfileLabelAr ||
+    formatLiveSpeedProfileLabel(runtime.speedProfile || session?.speedValue);
+  const consumedPercentReadout =
+    runtime.consumedPercentLabelAr ||
+    formatLiveConsumedPercentLabel({
+      usedBytes: effectiveUsedBytes,
+      remainBytes: effectiveRemainBytes,
+      hasDataQuota: effectiveHasQuota,
+    });
 
   const bannerToneClasses =
     runtimeSummary.tone === 'emerald'
@@ -451,7 +470,7 @@ export function SmartLiveNotificationCard({
           >
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className={`font-bold ${bannerDetailToneClass}`}>
-                حالة البوابة ({settings.gatewayHost})
+                حالة النظام
               </span>
               <span className={`inline-flex items-center gap-1.5 font-black ${bannerTitleToneClass}`}>
                 <span className={`w-2 h-2 rounded-full ${healthDotClass}`} />
@@ -509,6 +528,25 @@ export function SmartLiveNotificationCard({
                   </div>
                 </div>
               )}
+              <div className="rounded-xl hud-subpanel border border-slate-200/90 dark:border-white/10 px-2.5 py-2">
+                <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                  نوع السرعة
+                </div>
+                <div className="text-xs font-black text-slate-900 dark:text-white mt-0.5">
+                  {speedReadout}
+                </div>
+              </div>
+              <div className="rounded-xl hud-subpanel border border-slate-200/90 dark:border-white/10 px-2.5 py-2">
+                <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                  الرصيد المستهلك
+                </div>
+                <div
+                  dir={isLtrMetric(consumedPercentReadout) ? 'ltr' : 'rtl'}
+                  className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 text-right"
+                >
+                  {consumedPercentReadout}
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -520,15 +558,15 @@ export function SmartLiveNotificationCard({
           <span className="text-[11px] font-black text-slate-700 dark:text-slate-300">
             العناصر المعروضة داخل الإشعار
           </span>
-          <span className="text-[10.5px] font-mono text-slate-500 dark:text-[#9CA8C7]">
-            {settings.gatewayHost} • Wi-Fi
+          <span className="text-[10.5px] font-bold text-slate-500 dark:text-[#9CA8C7]">
+            النظام • Wi-Fi
           </span>
         </div>
 
         <LiveToggleRow
           checked={settings.pingEnabled}
           disabled={!settings.enabled}
-          title={`قياس Ping إلى البوابة (${settings.gatewayHost})`}
+          title="قياس استجابة النظام (Ping)"
           subtitle="فحص ذكي كل 10 ثوانٍ عبر Wi-Fi فقط مع توزيع الحمل وتوفير البطارية"
           icon={<Activity className="w-4 h-4" />}
           accentClass="bg-sky-500/12 dark:bg-[#00E5FF]/14 border-sky-500/35 dark:border-[#00E5FF]/35 text-sky-700 dark:text-[#00E5FF]"
@@ -551,7 +589,7 @@ export function SmartLiveNotificationCard({
           checked={settings.showTimeLeft}
           disabled={!settings.enabled}
           title="عرض الوقت المتبقي للجلسة"
-          subtitle="عداد حي للوقت المتبقي من الجلسة النشطة في MikroTik"
+          subtitle="عداد حي للوقت المتبقي من الجلسة النشطة في النظام"
           icon={<Clock className="w-4 h-4" />}
           accentClass="bg-amber-500/12 dark:bg-amber-500/16 border-amber-500/35 dark:border-amber-400/35 text-amber-700 dark:text-amber-300"
           testId="smart-live-notif-time-toggle"
@@ -562,7 +600,7 @@ export function SmartLiveNotificationCard({
           checked={settings.showValidity}
           disabled={!settings.enabled}
           title="عرض مدة صلاحية بطاقة الإنترنت"
-          subtitle="يعرض الصلاحية الحقيقية من البوابة أو «غير محددة» عند عدم توفرها"
+          subtitle="يعرض الصلاحية الحقيقية من النظام أو «غير محددة» عند عدم توفرها"
           icon={<CalendarCheck className="w-4 h-4" />}
           accentClass="bg-indigo-500/12 dark:bg-indigo-500/18 border-indigo-500/35 dark:border-indigo-400/35 text-indigo-700 dark:text-indigo-300"
           testId="smart-live-notif-validity-toggle"

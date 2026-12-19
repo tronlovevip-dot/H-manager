@@ -69,6 +69,7 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
                         body = body,
                         actorName = actorName
                     )
+                    broadcastForegroundFcmMessage(messageId, title, body, data)
                 }
                 return
             }
@@ -86,6 +87,11 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
                     actorName = actorName,
                     voucherMasked = voucherMasked
                 )
+                val title = data["title"]?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "تنبيه استخدام متعدد لبطاقتك"
+                val body = data["body"]?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "يوجد استخدام آخر لبطاقتك ($voucherMasked) الآن."
+                broadcastForegroundFcmMessage(incidentId, title, body, data)
                 return
             }
 
@@ -117,6 +123,28 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
             body = body,
             targetRoute = route
         )
+        broadcastForegroundFcmMessage(notificationId, title, body, data)
+    }
+
+    private fun broadcastForegroundFcmMessage(
+        messageId: String,
+        title: String,
+        body: String,
+        data: Map<String, String>
+    ) {
+        val dataJson = JSONObject().apply {
+            for ((k, v) in data) {
+                put(k, v)
+            }
+        }.toString()
+        val intent = Intent(ACTION_FCM_MESSAGE_RECEIVED).apply {
+            setPackage(packageName)
+            putExtra(EXTRA_FCM_MESSAGE_ID, messageId)
+            putExtra(EXTRA_FCM_TITLE, title)
+            putExtra(EXTRA_FCM_BODY, body)
+            putExtra(EXTRA_FCM_DATA_JSON, dataJson)
+        }
+        runCatching { sendBroadcast(intent) }
     }
 
     private fun handleBackgroundForceLogout(data: Map<String, String>) {
@@ -216,9 +244,15 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         const val ACTION_FCM_TOKEN_UPDATED = "com.nitro.hotspot.ACTION_FCM_TOKEN_UPDATED"
+        const val ACTION_FCM_MESSAGE_RECEIVED = "com.nitro.hotspot.ACTION_FCM_MESSAGE_RECEIVED"
         const val EXTRA_FCM_TOKEN = "extra_fcm_token"
+        const val EXTRA_FCM_MESSAGE_ID = "extra_fcm_message_id"
+        const val EXTRA_FCM_TITLE = "extra_fcm_title"
+        const val EXTRA_FCM_BODY = "extra_fcm_body"
+        const val EXTRA_FCM_DATA_JSON = "extra_fcm_data_json"
         private const val PREFS_NAME = "nitro_fcm_token_prefs"
         private const val KEY_CACHED_TOKEN = "cached_fcm_token"
+        private const val KEY_CACHED_ROLE = "cached_device_role"
         const val LOCAL_BLOCKS_PREFS = "nitro_multi_use_blocks_v1"
 
         fun saveLocalVoucherBlock(
@@ -269,6 +303,18 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
             prefs.edit().putString(KEY_CACHED_TOKEN, clean).apply()
         }
 
+        fun saveCachedDeviceRole(context: Context, role: String) {
+            val safeRole = if (role.trim().lowercase(Locale.ROOT) == "admin") "admin" else "client"
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString(KEY_CACHED_ROLE, safeRole).apply()
+        }
+
+        fun getCachedDeviceRole(context: Context): String {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val raw = prefs.getString(KEY_CACHED_ROLE, "client")?.trim()?.lowercase(Locale.ROOT)
+            return if (raw == "admin") "admin" else "client"
+        }
+
         fun syncTokenToFirestore(context: Context, token: String) {
             val clean = token.trim()
             if (clean.length < 20 || clean.length > 512 || clean.contains('/') || clean.contains("..")) {
@@ -276,16 +322,22 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
             }
             runCatching {
                 val appContext = context.applicationContext
+                val cachedRole = getCachedDeviceRole(appContext)
+                val uid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+                // If this device belongs to an admin whose Firebase session lives in WebView,
+                // never overwrite `role: "admin"` with `"client"` or attempt an unauthorized native write.
+                if (cachedRole == "admin" && uid.isNullOrBlank()) {
+                    return
+                }
                 val dbId = appContext.getString(R.string.nitro_firestore_database_id).trim()
                 val db = if (dbId.isNotEmpty() && dbId != "(default)") {
                     FirebaseFirestore.getInstance(dbId)
                 } else {
                     FirebaseFirestore.getInstance()
                 }
-                val uid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
                 val payload = hashMapOf<String, Any?>(
                     "token" to clean,
-                    "role" to "client",
+                    "role" to cachedRole,
                     "platform" to "android",
                     "channelId" to NitroNotificationHelper.CHANNEL_BROADCAST_ALERTS,
                     "uid" to uid,

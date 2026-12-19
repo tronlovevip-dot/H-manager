@@ -196,6 +196,7 @@ export async function persistDeviceTokenToFirestore(
   const normalizedToken = token.trim();
   const safeRole: PushDeviceRole = role === 'admin' ? 'admin' : 'client';
   const platform = detectPlatform();
+  AndroidBridge.setPushDeviceRole(safeRole);
 
   try {
     const tokenRef = doc(db, DEVICE_TOKENS_COLLECTION, normalizedToken);
@@ -363,6 +364,48 @@ function attachAndroidWebViewFcmListener(): void {
     );
   });
 
+  window.addEventListener('nitro:fcm-message', (event: Event) => {
+    const detail = (
+      event as CustomEvent<{
+        id?: string;
+        title?: string;
+        body?: string;
+        data?: Record<string, unknown>;
+        receivedAtMillis?: number;
+      }>
+    ).detail;
+    if (!detail || typeof detail !== 'object') return;
+    const data =
+      detail.data && typeof detail.data === 'object' ? detail.data : {};
+    const title =
+      typeof detail.title === 'string' && detail.title.trim().length > 0
+        ? detail.title.trim()
+        : typeof data.title === 'string' && data.title.trim().length > 0
+          ? data.title.trim()
+          : 'إشعار جديد من نيترو';
+    const body =
+      typeof detail.body === 'string' && detail.body.trim().length > 0
+        ? detail.body.trim()
+        : typeof data.body === 'string'
+          ? data.body.trim()
+          : '';
+    if (!body && !title) return;
+    emitForegroundMessage({
+      id:
+        typeof detail.id === 'string' && detail.id.trim().length > 0
+          ? detail.id.trim()
+          : `fcm_${Date.now()}`,
+      title,
+      body,
+      data,
+      receivedAtMillis:
+        typeof detail.receivedAtMillis === 'number' &&
+        Number.isFinite(detail.receivedAtMillis)
+          ? detail.receivedAtMillis
+          : Date.now(),
+    });
+  });
+
   window.addEventListener('nitro:permissions-updated', (event: Event) => {
     const detail = (event as CustomEvent<{ notificationsGranted?: boolean }>).detail;
     if (typeof detail?.notificationsGranted === 'boolean') {
@@ -486,6 +529,7 @@ export async function syncRegisteredDeviceTokenRole(params: {
   currentIsAdmin = params.isAdmin;
   currentUid = params.uid;
   const role: PushDeviceRole = params.isAdmin ? 'admin' : 'client';
+  AndroidBridge.setPushDeviceRole(role);
   updateSnapshot({ role });
 
   if (!isAnyNativePushHost()) {

@@ -99,13 +99,7 @@ export function PasswordResetActionView({
           : 'bg-[#050712] text-[#F1F5FF]'
       }`}
     >
-      <div
-        className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-5 ${
-          isLight
-            ? 'bg-white border-slate-200/80'
-            : 'bg-[#0B1124]/95 border-cyan-500/20'
-        }`}
-      >
+      <div className="w-full max-w-md rounded-3xl hud-glass-panel border-cyan-500/25 p-6 space-y-5">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25 shrink-0">
             <KeyRound className="w-6 h-6" />
@@ -115,7 +109,7 @@ export function PasswordResetActionView({
               إعادة تعيين كلمة المرور
             </h1>
             <p className="text-xs opacity-70 mt-0.5">
-              تحديث آمن لحسابك في بوابة نيترو 5G نت
+              تحديث آمن لحسابك في نظام نيترو 5G نت
             </p>
           </div>
         </div>
@@ -154,7 +148,7 @@ export function PasswordResetActionView({
               className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
             >
               <ArrowRight className="w-4 h-4" />
-              <span>العودة إلى بوابة نيترو</span>
+              <span>العودة إلى نظام نيترو</span>
             </button>
           </div>
         )}
@@ -162,13 +156,7 @@ export function PasswordResetActionView({
         {stage === 'ready' && (
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {verifiedEmail && (
-              <div
-                className={`rounded-2xl border px-3.5 py-2.5 flex items-center gap-2.5 text-xs ${
-                  isLight
-                    ? 'bg-slate-50 border-slate-200 text-slate-700'
-                    : 'bg-white/[0.04] border-white/10 text-slate-300'
-                }`}
-              >
+              <div className="rounded-2xl hud-subpanel px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>الحساب:</span>
                 <span dir="ltr" className="font-mono font-bold truncate">
@@ -184,13 +172,7 @@ export function PasswordResetActionView({
               >
                 كلمة المرور الجديدة
               </label>
-              <div
-                className={`rounded-2xl border flex items-center px-3 ${
-                  isLight
-                    ? 'bg-slate-50 border-slate-300 focus-within:border-cyan-500'
-                    : 'bg-white/[0.04] border-white/15 focus-within:border-cyan-400'
-                }`}
-              >
+              <div className="rounded-2xl hud-input-chassis flex items-center px-3 focus-within:border-cyan-500 dark:focus-within:border-cyan-400">
                 <Lock className="w-4 h-4 text-cyan-500 shrink-0" />
                 <input
                   id="nitro-new-password"
@@ -224,13 +206,7 @@ export function PasswordResetActionView({
               >
                 تأكيد كلمة المرور الجديدة
               </label>
-              <div
-                className={`rounded-2xl border flex items-center px-3 ${
-                  isLight
-                    ? 'bg-slate-50 border-slate-300 focus-within:border-cyan-500'
-                    : 'bg-white/[0.04] border-white/15 focus-within:border-cyan-400'
-                }`}
-              >
+              <div className="rounded-2xl hud-input-chassis flex items-center px-3 focus-within:border-cyan-500 dark:focus-within:border-cyan-400">
                 <Lock className="w-4 h-4 text-violet-500 shrink-0" />
                 <input
                   id="nitro-confirm-password"
@@ -298,7 +274,7 @@ export function PasswordResetActionView({
                   : 'border-white/15 text-slate-300 hover:bg-white/5'
               }`}
             >
-              إلغاء والعودة إلى البوابة
+              إلغاء والعودة إلى النظام
             </button>
           </form>
         )}

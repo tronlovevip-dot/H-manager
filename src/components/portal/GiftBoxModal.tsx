@@ -521,7 +521,7 @@ export function GiftBoxModal({
             data-testid="gift-soft-delete-confirm-dialog"
             className="absolute inset-0 z-20 bg-slate-950/70 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
           >
-            <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#140B2D] border border-rose-500/45 p-4 space-y-3 shadow-2xl">
+            <div className="w-full max-w-sm rounded-2xl hud-glass-panel border-rose-500/45 p-4 space-y-3">
               <div className="flex items-start gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center text-rose-600 dark:text-rose-300 shrink-0">
                   <AlertTriangle className="w-4 h-4" />

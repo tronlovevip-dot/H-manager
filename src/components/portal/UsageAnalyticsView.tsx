@@ -750,7 +750,7 @@ export function UsageAnalyticsView({
                 كروتي المستخدمة ({usedVouchers.length})
               </h3>
               <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-                تُسجل تلقائياً عند نجاح تسجيل الدخول بالبوابة فقط
+                تُسجل تلقائياً عند نجاح تسجيل الدخول بالنظام فقط
               </p>
             </div>
           </div>
@@ -792,7 +792,7 @@ export function UsageAnalyticsView({
 
         {visibleUsedVouchers.length === 0 ? (
           <div className="rounded-2xl hud-subpanel p-6 text-center text-xs text-slate-600 dark:text-[#9CA8C7]">
-            لم يتم تسجيل أي كرت مستخدم بعد. عند نجاح دخولك بكرت في بوابة 10.0.0.1 سيظهر هنا تلقائياً مع تاريخ الاستخدام والاستهلاك.
+            لم يتم تسجيل أي كرت مستخدم بعد. عند نجاح دخولك بكرت في النظام سيظهر هنا تلقائياً مع تاريخ الاستخدام والاستهلاك.
           </div>
         ) : (
           <div className="space-y-2.5">

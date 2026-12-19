@@ -54,6 +54,7 @@ import {
   applyIncomingWinnerTombstones,
   checkAndEnforce900MbCap,
   deleteSyncQueueItem,
+  deleteSyncQueueItemsBySafeEventId,
   enqueueSyncEvent,
   getActiveResetEpoch,
   getLegacySyncCounts,
@@ -88,6 +89,8 @@ import {
   saveLocalWinner,
   setActiveResetEpoch,
   setSettingValue,
+  toSafeRelayEventId,
+  updateLocalThreadReadStatus,
   updateWinnerTombstoneCloudState,
   upsertLocalCustomer,
   upsertLocalCustomerVoucherUsage,
@@ -123,26 +126,83 @@ function mapQueueKindToRelayEventType(kind: SyncQueueItem['kind']): SyncRelayEve
   }
 }
 
+const SAFE_RELAY_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+const MAX_RELAY_ITEM_RETRIES = 5;
+
+function toSafeRelayUid(raw: unknown, fallback = 'MT_ADMIN'): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (SAFE_RELAY_ID_REGEX.test(trimmed)) return trimmed;
+  const cleaned = trimmed.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
 function resolveTargetUidForOutgoingItem(
   item: SyncQueueItem,
   isAdminSender: boolean
 ): string {
   if (!isAdminSender) return 'MT_ADMIN';
   const p = (item.payload ?? {}) as Record<string, unknown>;
-  if (typeof p.uid === 'string' && p.uid.trim()) return p.uid.trim();
-  if (typeof p.threadUid === 'string' && p.threadUid.trim()) return p.threadUid.trim();
-  if (typeof p.recipientUid === 'string' && p.recipientUid.trim()) return p.recipientUid.trim();
+  if (typeof p.uid === 'string' && p.uid.trim()) {
+    return toSafeRelayUid(p.uid, 'MT_ADMIN');
+  }
+  if (typeof p.threadUid === 'string' && p.threadUid.trim()) {
+    return toSafeRelayUid(p.threadUid, 'MT_ADMIN');
+  }
+  if (typeof p.recipientUid === 'string' && p.recipientUid.trim()) {
+    return toSafeRelayUid(p.recipientUid, 'MT_ADMIN');
+  }
   return 'MT_ADMIN';
 }
 
 function extractEntityId(item: SyncQueueItem): string {
   const p = (item.payload ?? {}) as Record<string, unknown>;
-  if (typeof p.cardId === 'string' && p.cardId) return p.cardId.slice(0, 120);
-  if (typeof p.uid === 'string' && p.uid) return p.uid.slice(0, 120);
-  if (typeof p.id === 'string' && p.id) return p.id.slice(0, 120);
-  if (typeof p.winId === 'string' && p.winId) return p.winId.slice(0, 120);
-  if (typeof p.threadUid === 'string' && p.threadUid) return p.threadUid.slice(0, 120);
-  return item.id.slice(0, 120);
+  const candidates = [p.cardId, p.uid, p.id, p.winId, p.threadUid, item.id];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim().slice(0, 120);
+    }
+  }
+  return 'nitro_entity';
+}
+
+function isGuestPlaceholderQueueItem(item: SyncQueueItem): boolean {
+  if (item.ownerUid === 'local-device-subscriber') return true;
+  const p = (item.payload ?? {}) as Record<string, unknown>;
+  return (
+    !item.ownerUid &&
+    (p.uid === 'local-device-subscriber' ||
+      p.threadUid === 'local-device-subscriber')
+  );
+}
+
+function isPermissionDeniedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = String((err as { code?: unknown }).code ?? '').toLowerCase();
+  const message = String(
+    (err as { message?: unknown }).message ?? ''
+  ).toLowerCase();
+  return (
+    code.includes('permission-denied') ||
+    message.includes('permission-denied') ||
+    message.includes('missing or insufficient permissions')
+  );
+}
+
+function formatArabicSyncError(err: unknown): string {
+  if (isPermissionDeniedError(err)) {
+    return 'تعذر إرسال بعض بيانات المزامنة مؤقتاً — سيتم إعادة المحاولة تلقائياً.';
+  }
+  const message =
+    err instanceof Error ? err.message.toLowerCase() : String(err ?? '').toLowerCase();
+  if (
+    message.includes('offline') ||
+    message.includes('network') ||
+    message.includes('unavailable') ||
+    message.includes('failed to fetch')
+  ) {
+    return 'لا يوجد اتصال مستقر بالإنترنت — تم حفظ التغييرات محلياً وستتم مزامنتها تلقائياً.';
+  }
+  return 'تعذر إتمام المزامنة حالياً — سيتم إعادة المحاولة تلقائياً.';
 }
 
 /**
@@ -184,21 +244,46 @@ export async function publishResetEpochToCloud(
   });
 }
 
-export async function pushPendingOutboxToRelay(params: {
+let activeRelayPushPromise: Promise<{
+  sentCount: number;
+  failedCount: number;
+  lastError: string | null;
+}> | null = null;
+
+async function pushPendingOutboxToRelayInternal(params: {
   senderUid: string;
   isAdmin: boolean;
   onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
 }): Promise<{ sentCount: number; failedCount: number; lastError: string | null }> {
-  const pending = await loadPendingSyncQueue();
+  const safeSenderUid = toSafeRelayUid(params.senderUid, '');
+  if (!safeSenderUid) {
+    return { sentCount: 0, failedCount: 0, lastError: null };
+  }
+
+  const allPending = await loadPendingSyncQueue();
+  const pending: SyncQueueItem[] = [];
+  for (const item of allPending) {
+    if (isGuestPlaceholderQueueItem(item)) {
+      await deleteSyncQueueItem(item.id).catch(() => undefined);
+      continue;
+    }
+    if (!item.ownerUid || item.ownerUid === params.senderUid) {
+      pending.push(item);
+    }
+  }
   if (pending.length === 0) {
     return { sentCount: 0, failedCount: 0, lastError: null };
   }
 
-  const [deviceId, activeEpoch, ttlHours] = await Promise.all([
+  const [rawDeviceId, activeEpoch, rawTtlHours] = await Promise.all([
     getOrCreateLocalDeviceId(),
     syncRemoteResetEpoch(),
     getRelayTtlHours(),
   ]);
+  const deviceId =
+    (rawDeviceId || 'nitro_device').trim().slice(0, 128) || 'nitro_device';
+  const ttlHours = Math.max(24, Math.min(720, Math.floor(rawTtlHours || 24)));
+  const safeResetEpoch = Math.max(0, Math.floor(activeEpoch || 0));
 
   let sentCount = 0;
   let failedCount = 0;
@@ -207,15 +292,18 @@ export async function pushPendingOutboxToRelay(params: {
   for (const item of pending) {
     params.onStatusChange?.('SENDING');
     const recipientUid = resolveTargetUidForOutgoingItem(item, params.isAdmin);
-    const seq = await getNextSyncSequence();
-    const safeEventId = item.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+    const seq = Math.max(0, Math.floor(await getNextSyncSequence()));
+    const rawSafeId = toSafeRelayEventId(item.id);
+    const safeEventId =
+      rawSafeId.length >= 4 ? rawSafeId : `ev_${rawSafeId.padEnd(4, '0')}`;
     const expiresAt = Timestamp.fromMillis(Date.now() + ttlHours * 3600_000);
     const payloadStr = sanitizeRelayPayloadJson(item);
+    const relayDocRef = doc(db, 'sync_relay', safeEventId);
 
     try {
-      await setDoc(doc(db, 'sync_relay', safeEventId), {
+      await setDoc(relayDocRef, {
         eventId: safeEventId,
-        senderUid: params.senderUid,
+        senderUid: safeSenderUid,
         senderDeviceId: deviceId,
         recipientUid,
         recipientDeviceId: '',
@@ -223,7 +311,7 @@ export async function pushPendingOutboxToRelay(params: {
         entityId: extractEntityId(item),
         schemaVersion: 1,
         sequenceNumber: seq,
-        resetEpoch: activeEpoch,
+        resetEpoch: safeResetEpoch,
         payload: payloadStr,
         createdAt: serverTimestamp(),
         expiresAt,
@@ -235,7 +323,32 @@ export async function pushPendingOutboxToRelay(params: {
       sentCount += 1;
       params.onStatusChange?.('SENT_TO_FIRESTORE');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'تعذر الإرسال إلى وسيط المزامنة';
+      // If a previous attempt or concurrent trigger already wrote this exact eventId,
+      // Firestore rejects the second setDoc as an invalid update. Verify existence and reconcile.
+      if (isPermissionDeniedError(err)) {
+        try {
+          const existingSnap = await getDoc(relayDocRef);
+          if (existingSnap.exists()) {
+            const existingData = existingSnap.data();
+            if (existingData?.senderUid === safeSenderUid) {
+              await markSyncQueueItemSynced(item.id);
+              sentCount += 1;
+              params.onStatusChange?.('SENT_TO_FIRESTORE');
+              continue;
+            }
+          }
+        } catch {
+          // Proceed to failure handling below
+        }
+        // Quarantine permanently rejected queue items after MAX_RELAY_ITEM_RETRIES
+        // so one stale/corrupted local entry can never block sync indefinitely.
+        if ((item.attempts ?? 0) + 1 >= MAX_RELAY_ITEM_RETRIES) {
+          await deleteSyncQueueItem(item.id).catch(() => undefined);
+          continue;
+        }
+      }
+
+      const msg = formatArabicSyncError(err);
       await markSyncQueueItemFailed(item.id, msg);
       failedCount += 1;
       lastError = msg;
@@ -244,6 +357,23 @@ export async function pushPendingOutboxToRelay(params: {
   }
 
   return { sentCount, failedCount, lastError };
+}
+
+export async function pushPendingOutboxToRelay(params: {
+  senderUid: string;
+  isAdmin: boolean;
+  onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
+}): Promise<{ sentCount: number; failedCount: number; lastError: string | null }> {
+  if (activeRelayPushPromise) {
+    return activeRelayPushPromise;
+  }
+  const run = pushPendingOutboxToRelayInternal(params).finally(() => {
+    if (activeRelayPushPromise === run) {
+      activeRelayPushPromise = null;
+    }
+  });
+  activeRelayPushPromise = run;
+  return run;
 }
 
 async function applyIncomingRelayEventLocally(
@@ -667,6 +797,18 @@ async function applyIncomingRelayEventLocally(
       });
       return true;
     }
+    case 'SUPPORT_READ_RECEIPT': {
+      const threadUid = String(
+        parsed.threadUid ?? parsed.uid ?? envelope.entityId ?? ''
+      ).trim();
+      if (!threadUid) return false;
+      const nextStatus =
+        parsed.status === 'RESOLVED' || parsed.status === 'OPEN'
+          ? parsed.status
+          : undefined;
+      await updateLocalThreadReadStatus(threadUid, nextStatus);
+      return true;
+    }
     case 'TOMBSTONE': {
       const tomb = parsed as unknown as TombstoneEvent;
       if (tomb.uid && tomb.action) {
@@ -736,21 +878,27 @@ function docToRelayEnvelope(id: string, data: Record<string, unknown>): SyncRela
   };
 }
 
+interface PullRelayParams {
+  receiverUid: string;
+  isAdmin: boolean;
+  activeVoucherCode?: string;
+  onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
+  onHydrate?: () => Promise<void>;
+}
+
 let pullInFlightPromise: Promise<{ receivedCount: number; failedCount: number }> | null = null;
 let rerunPullRequested = false;
+let latestPullParams: PullRelayParams | null = null;
 
 /**
  * Pulls and applies pending relay events addressed to this device, writes ACK_SAVED,
  * and deletes confirmed relay documents from Cloud Firestore immediately.
  * Serialized with an in-flight lock so concurrent snapshot events cannot double-process or double-allocate prizes.
  */
-export async function pullAndAckIncomingRelayEvents(params: {
-  receiverUid: string;
-  isAdmin: boolean;
-  activeVoucherCode?: string;
-  onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
-  onHydrate?: () => Promise<void>;
-}): Promise<{ receivedCount: number; failedCount: number }> {
+export async function pullAndAckIncomingRelayEvents(
+  params: PullRelayParams
+): Promise<{ receivedCount: number; failedCount: number }> {
+  latestPullParams = params;
   if (pullInFlightPromise) {
     rerunPullRequested = true;
     return pullInFlightPromise;
@@ -761,7 +909,8 @@ export async function pullAndAckIncomingRelayEvents(params: {
     let totalFailed = 0;
     do {
       rerunPullRequested = false;
-      const res = await runPullAndAckPass(params);
+      const activeParams = latestPullParams ?? params;
+      const res = await runPullAndAckPass(activeParams);
       totalReceived += res.receivedCount;
       totalFailed += res.failedCount;
     } while (rerunPullRequested);
@@ -845,7 +994,14 @@ async function runPullAndAckPass(params: {
       await deleteDoc(doc(db, 'sync_relay', env.eventId));
       receivedCount += 1;
       params.onStatusChange?.('SYNCED');
-    } catch {
+    } catch (err) {
+      if (err instanceof SyntaxError) {
+        // Poison-pill corrupt JSON payload: quarantine and delete so future syncs never wedge
+        await recordProcessedEvent(env.eventId).catch(() => undefined);
+        processedSet.add(env.eventId);
+        await deleteDoc(doc(db, 'sync_relay', env.eventId)).catch(() => undefined);
+        continue;
+      }
       failedCount += 1;
       params.onStatusChange?.('FAILED');
     }
@@ -906,7 +1062,7 @@ export function subscribeHybridRelayListener(params: {
       if (snap.metadata.fromCache) return;
       for (const d of snap.docs) {
         void deleteDoc(doc(db, 'sync_relay', d.id)).catch(() => undefined);
-        void deleteSyncQueueItem(d.id).catch(() => undefined);
+        void deleteSyncQueueItemsBySafeEventId(d.id).catch(() => undefined);
       }
     },
     () => undefined
@@ -949,9 +1105,13 @@ export async function runHybridManualSync(params: {
   let remoteTombstonesPulled = 0;
   let pendingCloudDeleteRetryFailures = 0;
   if (params.isAdmin) {
-    const retryRes = await processPendingWinnerCloudDeletions(params.uid);
-    pendingCloudDeleteRetryFailures = retryRes.failedIdsCount;
-    remoteTombstonesPulled = await pullRemoteWinnerTombstones();
+    try {
+      const retryRes = await processPendingWinnerCloudDeletions(params.uid);
+      pendingCloudDeleteRetryFailures = retryRes.failedIdsCount;
+      remoteTombstonesPulled = await pullRemoteWinnerTombstones();
+    } catch {
+      // Non-fatal tombstone sync error; continue regular relay push/pull
+    }
   }
 
   const pushRes = await pushPendingOutboxToRelay({
@@ -960,19 +1120,30 @@ export async function runHybridManualSync(params: {
     onStatusChange: track,
   });
 
-  const pullRes = await pullAndAckIncomingRelayEvents({
-    receiverUid: params.uid,
-    isAdmin: params.isAdmin,
-    activeVoucherCode: params.activeVoucherCode,
-    onStatusChange: track,
-    onHydrate: params.onHydrate,
-  });
+  let pullRes = { receivedCount: 0, failedCount: 0 };
+  let pullError: string | null = null;
+  try {
+    pullRes = await pullAndAckIncomingRelayEvents({
+      receiverUid: params.uid,
+      isAdmin: params.isAdmin,
+      activeVoucherCode: params.activeVoucherCode,
+      onStatusChange: track,
+      onHydrate: params.onHydrate,
+    });
+  } catch (err) {
+    pullRes = { receivedCount: 0, failedCount: 1 };
+    pullError = formatArabicSyncError(err);
+    track('FAILED');
+  }
 
   if (remoteTombstonesPulled > 0 && params.onHydrate) {
     await params.onHydrate();
   }
 
-  const remaining = await loadPendingSyncQueue();
+  const remainingAll = await loadPendingSyncQueue();
+  const remaining = remainingAll.filter(
+    (item) => !item.ownerUid || item.ownerUid === params.uid
+  );
   const totalFailed =
     pushRes.failedCount + pullRes.failedCount + pendingCloudDeleteRetryFailures;
   const now = Date.now();
@@ -981,9 +1152,15 @@ export async function runHybridManualSync(params: {
     latestStatus = 'SYNCED';
   }
 
-  const size = await measureLocalDbSizeSummary();
-  const relaySummary = await fetchRelayMonitorSummary();
-  await recordDbSizeHistorySnapshot(size.totalBytes, relaySummary.estimatedBytes);
+  if (params.isAdmin) {
+    try {
+      const size = await measureLocalDbSizeSummary();
+      const relaySummary = await fetchRelayMonitorSummary();
+      await recordDbSizeHistorySnapshot(size.totalBytes, relaySummary.estimatedBytes);
+    } catch {
+      // Metrics snapshot failure must not mark sync as failed
+    }
+  }
 
   return {
     lastSyncedAtMillis: await getSettingValue<number | null>('last_synced_at', null),
@@ -993,7 +1170,7 @@ export async function runHybridManualSync(params: {
     pendingCount: remaining.length,
     connectionState: 'online',
     latestStatus,
-    lastError: pushRes.lastError,
+    lastError: pushRes.lastError ?? pullError,
   };
 }
 

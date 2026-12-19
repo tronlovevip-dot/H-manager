@@ -97,6 +97,7 @@ export interface NativeAndroidBridge {
   openAppSystemSettings?: () => boolean;
   getFcmToken?: () => string;
   requestFcmTokenRefresh?: () => boolean;
+  setPushDeviceRole?: (role: 'admin' | 'client') => boolean;
   getNotificationSnoozeUntilMillis?: () => number;
   snoozeNotificationsForHours?: (hours: number) => number;
   clearNotificationSnooze?: () => boolean;
@@ -122,6 +123,7 @@ export interface NativeAndroidBridge {
   setSystemBarTheme?: (themeMode: 'light' | 'dark') => void;
   startGoogleSignIn?: (state: string, authBaseUrl: string) => boolean;
   syncGoogleCredential?: (idToken: string, accessToken: string) => void;
+  signOutNativeAccount?: () => void;
 }
 
 export interface NativePermissionsStatus {
@@ -1076,6 +1078,7 @@ export const AndroidBridge = {
     hasTimeLimit?: boolean;
     telemetryKnown?: boolean;
     expiresAtMillis?: number;
+    speedProfile?: string;
   }): boolean {
     if (
       typeof window === 'undefined' ||
@@ -1115,6 +1118,11 @@ export const AndroidBridge = {
       hotspotLoggedIn: false,
       voucherCode: '',
       remainBytes: null,
+      usedBytes: null,
+      consumedPercent: null,
+      consumedPercentLabelAr: null,
+      speedProfile: '',
+      speedProfileLabelAr: null,
       hasDataQuota: false,
       timeLeftSeconds: null,
       hasTimeLimit: false,
@@ -1175,6 +1183,15 @@ export const AndroidBridge = {
         Number.isFinite(parsed.remainBytes)
           ? Math.max(0, parsed.remainBytes)
           : null;
+      const parsedUsedBytes =
+        typeof parsed.usedBytes === 'number' && Number.isFinite(parsed.usedBytes)
+          ? Math.max(0, parsed.usedBytes)
+          : null;
+      const parsedConsumedPercent =
+        typeof parsed.consumedPercent === 'number' &&
+        Number.isFinite(parsed.consumedPercent)
+          ? Math.min(100, Math.max(0, Math.round(parsed.consumedPercent)))
+          : null;
       const parsedHasDataQuota = Boolean(parsed.hasDataQuota);
       const parsedTimeLeftSec =
         typeof parsed.timeLeftSeconds === 'number' &&
@@ -1213,6 +1230,20 @@ export const AndroidBridge = {
         hotspotLoggedIn,
         voucherCode: typeof parsed.voucherCode === 'string' ? parsed.voucherCode : '',
         remainBytes: parsedRemainBytes,
+        usedBytes: parsedUsedBytes,
+        consumedPercent: parsedConsumedPercent,
+        consumedPercentLabelAr:
+          typeof parsed.consumedPercentLabelAr === 'string' &&
+          parsed.consumedPercentLabelAr.trim()
+            ? parsed.consumedPercentLabelAr.trim()
+            : null,
+        speedProfile:
+          typeof parsed.speedProfile === 'string' ? parsed.speedProfile.trim() : '',
+        speedProfileLabelAr:
+          typeof parsed.speedProfileLabelAr === 'string' &&
+          parsed.speedProfileLabelAr.trim()
+            ? parsed.speedProfileLabelAr.trim()
+            : null,
         hasDataQuota: parsedHasDataQuota,
         timeLeftSeconds: parsedTimeLeftSec,
         hasTimeLimit: parsedHasTimeLimit,
@@ -1247,6 +1278,17 @@ export const AndroidBridge = {
     }
     try {
       return Boolean(window.AndroidBridge.refreshLiveNotificationNow());
+    } catch {
+      return false;
+    }
+  },
+
+  setPushDeviceRole(role: 'admin' | 'client'): boolean {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.setPushDeviceRole) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.setPushDeviceRole(role));
     } catch {
       return false;
     }
@@ -1659,6 +1701,17 @@ export const AndroidBridge = {
     }
     try {
       window.AndroidBridge.syncGoogleCredential(idToken, accessToken);
+    } catch {
+      return;
+    }
+  },
+
+  signOutNativeAccount(): void {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.signOutNativeAccount) {
+      return;
+    }
+    try {
+      window.AndroidBridge.signOutNativeAccount();
     } catch {
       return;
     }

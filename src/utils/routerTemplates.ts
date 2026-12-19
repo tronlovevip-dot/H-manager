@@ -21,7 +21,7 @@ const BALANCE_CHART_BIND_SCRIPT = `(function(){var ct=document.getElementById("c
 
 const REAL_SPEED_TEST_MARKUP = `<div style="display:none" aria-hidden="true"><span id=sps></span><div id=speed-container2></div></div><div id="nitroSpeedTestCard" class="nst-card"><div class="nst-head"><div><div class="nst-title">فحص سرعة الإنترنت</div><div id="nstServer" class="nst-sub">فحص الاتصال المباشر</div></div><span id="nstPhase" class="nst-phase">جاهز للفحص</span></div><div class="nst-dial-wrap"><svg viewBox="0 0 240 172" class="nst-dial"><defs><linearGradient id="nstGrad" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#0284C7"/><stop offset="55%" stop-color="#00F0FF"/><stop offset="100%" stop-color="#10B981"/></linearGradient></defs><path d="M 47.25 160 A 84 84 0 1 1 192.75 160" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="12" stroke-linecap="round"/><path id="nstArcVal" d="M 47.25 160 A 84 84 0 1 1 192.75 160" fill="none" stroke="url(#nstGrad)" stroke-width="12" stroke-linecap="round" stroke-dasharray="351.86" stroke-dashoffset="351.86"/></svg><div class="nst-center"><div id="nstMbps" dir="ltr" class="nst-mbps">0.0</div><div class="nst-unit">Mbps</div></div></div><div class="nst-metrics"><div><span>التحميل</span><strong id="nstDown" dir="ltr">--</strong></div><div><span>الرفع</span><strong id="nstUp" dir="ltr">--</strong></div><div><span>الاستجابة</span><strong id="nstPing" dir="ltr">--</strong></div></div><button id="nstStartBtn" type="button" class="nst-btn">بدء فحص السرعة</button></div>`;
 
-const REAL_SPEED_TEST_SCRIPT = `(function(){var btn=document.getElementById("nstStartBtn"),mb=document.getElementById("nstMbps"),ph=document.getElementById("nstPhase"),sv=document.getElementById("nstServer"),dw=document.getElementById("nstDown"),up=document.getElementById("nstUp"),pg=document.getElementById("nstPing"),arc=document.getElementById("nstArcVal");if(!btn||!arc)return;var busy=false,ab=null,L=351.86;function setGauge(v){var r=v>0?Math.min(1,Math.log10(1+Math.min(v,100)*0.99)/Math.log10(100)):0;arc.style.strokeDashoffset=(L*(1-r)).toFixed(2);mb.textContent=v>=100?Math.round(v):(v>=10?v.toFixed(1):v.toFixed(2))}function mbps(b,ms){return b>0&&ms>0?Math.round((b*8)/(ms*10))/100:0}btn.onclick=async function(){if(busy){if(ab)ab.abort();busy=false;btn.textContent="بدء فحص السرعة";ph.textContent="تم الإيقاف";return}busy=true;ab=typeof AbortController!=="undefined"?new AbortController():null;var sig=ab?ab.signal:undefined;btn.textContent="إيقاف الفحص";ph.textContent="قياس الاستجابة...";dw.textContent="--";up.textContent="--";pg.textContent="--";setGauge(0);var ext=true,cfP="https://speed.cloudflare.com/__down?bytes=0",cfD="https://speed.cloudflare.com/__down?bytes=1500000",cfU="https://speed.cloudflare.com/__up",loc=window.location.href.split("#")[0],lats=[];try{var t0=performance.now();var r0=await fetch(cfP+"&t="+Date.now(),{cache:"no-store",signal:sig});if(!r0.ok)throw 1;await r0.arrayBuffer();lats.push(Math.max(1,performance.now()-t0));sv.textContent="خادم الإنترنت · Cloudflare"}catch(e){if(sig&&sig.aborted)return;ext=false;sv.textContent="بوابة الشبكة المحلية"}for(var i=lats.length;i<4;i++){if(sig&&sig.aborted)return;try{var s=performance.now(),u=(ext?cfP:loc)+(loc.indexOf("?")>-1?"&":"?")+"t="+Date.now()+i;var r=await fetch(u,{cache:"no-store",signal:sig});await r.arrayBuffer();lats.push(Math.max(1,performance.now()-s))}catch(e){}}var minP=lats.length?Math.round(Math.min.apply(null,lats)):1;pg.textContent=minP+" ms";ph.textContent="فحص سرعة التحميل...";var dB=0,d0=performance.now(),dUrl=ext?cfD:loc,passes=ext?2:5;for(var p=0;p<passes;p++){if(sig&&sig.aborted)return;try{var res=await fetch(dUrl+(dUrl.indexOf("?")>-1?"&":"?")+"d="+Date.now()+p,{cache:"no-store",signal:sig});var buf=await res.arrayBuffer();dB+=buf.byteLength;var cur=mbps(dB,Math.max(1,performance.now()-d0));setGauge(cur);dw.textContent=cur.toFixed(1)+" Mbps"}catch(e){break}}var fDown=mbps(dB,Math.max(1,performance.now()-d0));dw.textContent=fDown.toFixed(1)+" Mbps";ph.textContent="فحص سرعة الرفع...";var payload=new Uint8Array(ext?262144:65536),uB=0,u0=performance.now(),uUrl=ext?cfU:loc;for(var k=0;k<2;k++){if(sig&&sig.aborted)return;try{await fetch(uUrl+(uUrl.indexOf("?")>-1?"&":"?")+"u="+Date.now()+k,{method:"POST",cache:"no-store",body:new Blob([payload]),signal:sig});uB+=payload.byteLength;var curU=mbps(uB,Math.max(1,performance.now()-u0));setGauge(curU);up.textContent=curU.toFixed(1)+" Mbps"}catch(e){break}}var fUp=uB>0?mbps(uB,Math.max(1,performance.now()-u0)):0;up.textContent=fUp.toFixed(1)+" Mbps";setGauge(fDown);ph.textContent="اكتمل الفحص";btn.textContent="إعادة الفحص";busy=false}})();`;
+const REAL_SPEED_TEST_SCRIPT = `(function(){var btn=document.getElementById("nstStartBtn"),mb=document.getElementById("nstMbps"),ph=document.getElementById("nstPhase"),sv=document.getElementById("nstServer"),dw=document.getElementById("nstDown"),up=document.getElementById("nstUp"),pg=document.getElementById("nstPing"),arc=document.getElementById("nstArcVal");if(!btn||!arc)return;var busy=false,ab=null,L=351.86;function setGauge(v){var r=v>0?Math.min(1,Math.log10(1+Math.min(v,100)*0.99)/Math.log10(100)):0;arc.style.strokeDashoffset=(L*(1-r)).toFixed(2);mb.textContent=v>=100?Math.round(v):(v>=10?v.toFixed(1):v.toFixed(2))}function mbps(b,ms){return b>0&&ms>0?Math.round((b*8)/(ms*10))/100:0}btn.onclick=async function(){if(busy){if(ab)ab.abort();busy=false;btn.textContent="بدء فحص السرعة";ph.textContent="تم الإيقاف";return}busy=true;ab=typeof AbortController!=="undefined"?new AbortController():null;var sig=ab?ab.signal:undefined;btn.textContent="إيقاف الفحص";ph.textContent="قياس الاستجابة...";dw.textContent="--";up.textContent="--";pg.textContent="--";setGauge(0);var ext=true,cfP="https://speed.cloudflare.com/__down?bytes=0",cfD="https://speed.cloudflare.com/__down?bytes=1500000",cfU="https://speed.cloudflare.com/__up",loc=window.location.href.split("#")[0],lats=[];try{var t0=performance.now();var r0=await fetch(cfP+"&t="+Date.now(),{cache:"no-store",signal:sig});if(!r0.ok)throw 1;await r0.arrayBuffer();lats.push(Math.max(1,performance.now()-t0));sv.textContent="خادم الإنترنت · Cloudflare"}catch(e){if(sig&&sig.aborted)return;ext=false;sv.textContent="النظام المحلي"}for(var i=lats.length;i<4;i++){if(sig&&sig.aborted)return;try{var s=performance.now(),u=(ext?cfP:loc)+(loc.indexOf("?")>-1?"&":"?")+"t="+Date.now()+i;var r=await fetch(u,{cache:"no-store",signal:sig});await r.arrayBuffer();lats.push(Math.max(1,performance.now()-s))}catch(e){}}var minP=lats.length?Math.round(Math.min.apply(null,lats)):1;pg.textContent=minP+" ms";ph.textContent="فحص سرعة التحميل...";var dB=0,d0=performance.now(),dUrl=ext?cfD:loc,passes=ext?2:5;for(var p=0;p<passes;p++){if(sig&&sig.aborted)return;try{var res=await fetch(dUrl+(dUrl.indexOf("?")>-1?"&":"?")+"d="+Date.now()+p,{cache:"no-store",signal:sig});var buf=await res.arrayBuffer();dB+=buf.byteLength;var cur=mbps(dB,Math.max(1,performance.now()-d0));setGauge(cur);dw.textContent=cur.toFixed(1)+" Mbps"}catch(e){break}}var fDown=mbps(dB,Math.max(1,performance.now()-d0));dw.textContent=fDown.toFixed(1)+" Mbps";ph.textContent="فحص سرعة الرفع...";var payload=new Uint8Array(ext?262144:65536),uB=0,u0=performance.now(),uUrl=ext?cfU:loc;for(var k=0;k<2;k++){if(sig&&sig.aborted)return;try{await fetch(uUrl+(uUrl.indexOf("?")>-1?"&":"?")+"u="+Date.now()+k,{method:"POST",cache:"no-store",body:new Blob([payload]),signal:sig});uB+=payload.byteLength;var curU=mbps(uB,Math.max(1,performance.now()-u0));setGauge(curU);up.textContent=curU.toFixed(1)+" Mbps"}catch(e){break}}var fUp=uB>0?mbps(uB,Math.max(1,performance.now()-u0)):0;up.textContent=fUp.toFixed(1)+" Mbps";setGauge(fDown);ph.textContent="اكتمل الفحص";btn.textContent="إعادة الفحص";busy=false}})();`;
 
 const CONN_STATUS_BIND_SCRIPT = `(function(){var el=document.getElementById("nitroConnBadge"),tx=document.getElementById("nitroConnText");if(!el||!tx)return;function sync(){var on=typeof navigator!=="undefined"?navigator.onLine!==false:true;el.className="nitro-conn-status "+(on?"is-online":"is-offline");tx.textContent=on?"متصل بالإنترنت":"انقطع الاتصال"}sync();window.addEventListener("online",sync);window.addEventListener("offline",sync)})();`;
 
@@ -201,7 +201,7 @@ export function generateRouterFiles(config: HotspotConfig): GeneratedFile[] {
     {
       path: 'index.html',
       language: 'html',
-      description: 'صفحة الهوتسبوت الرئيسية',
+      description: 'صفحة النظام الرئيسية',
       content: generateIndexHtml(config),
     },
     {
@@ -219,19 +219,19 @@ export function generateRouterFiles(config: HotspotConfig): GeneratedFile[] {
     {
       path: 'login.html',
       language: 'html',
-      description: 'قالب استجابة تسجيل الدخول JSON الخاص بميكروتيك',
+      description: 'قالب استجابة تسجيل الدخول JSON الخاص بالنظام',
       content: RAW_HOTSPOT_ASSETS.loginHtml,
     },
     {
       path: 'alogin.html',
       language: 'html',
-      description: 'قالب تأكيد الاتصال JSON الخاص بميكروتيك',
+      description: 'قالب تأكيد الاتصال JSON الخاص بالنظام',
       content: RAW_HOTSPOT_ASSETS.aloginHtml,
     },
     {
       path: 'logout.html',
       language: 'html',
-      description: 'قالب استجابة تسجيل الخروج JSON الخاص بميكروتيك',
+      description: 'قالب استجابة تسجيل الخروج JSON الخاص بالنظام',
       content: RAW_HOTSPOT_ASSETS.logoutHtml,
     },
     {
@@ -249,13 +249,13 @@ export function generateRouterFiles(config: HotspotConfig): GeneratedFile[] {
     {
       path: 'css/index.min.css',
       language: 'css',
-      description: 'ملف التنسيقات الأساسي لبوابة الهوتسبوت',
+      description: 'ملف التنسيقات الأساسي لواجهة النظام',
       content: RAW_HOTSPOT_ASSETS.indexMinCss + CYBER_MOBILE_CSS_PATCH,
     },
     {
       path: 'js/main.min.js',
       language: 'javascript',
-      description: 'ملف العمليات الأساسية والاتصال بـ RouterOS',
+      description: 'ملف العمليات الأساسية والاتصال بالنظام',
       content: mainMinJs,
     },
     {

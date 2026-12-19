@@ -179,7 +179,7 @@ export function AdminDropdownContentSection({
       AndroidBridge.haptic('success');
       setStatusNotice({
         type: 'success',
-        text: 'تم حفظ تعديلات القائمة المنسدلة وتطبيقها على البوابة والسحابة.',
+        text: 'تم حفظ تعديلات القائمة المنسدلة وتطبيقها على النظام والسحابة.',
       });
     } catch (err) {
       AndroidBridge.haptic('error');
@@ -703,7 +703,7 @@ export function AdminDropdownContentSection({
 
               <label className="space-y-1 block">
                 <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
-                  بوابة الهوتسبوت (Login Endpoint)
+                  نقطة اتصال النظام
                 </span>
                 <input
                   type="text"

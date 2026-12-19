@@ -94,7 +94,7 @@ object AdminControlHubMath {
             wireId = "ads-control",
             title = "الإعلانات والوسائط",
             shortTitle = "الإعلانات",
-            subtitle = "إدارة الحملات الإعلانية، السلايدر، والتطبيقات المرفوعة للبوابة"
+            subtitle = "إدارة الحملات الإعلانية، السلايدر، والتطبيقات المرفوعة للنظام"
         ),
         AdminControlSectionMeta(
             tab = AdminDashboardTab.DROPDOWN_CONTENT,

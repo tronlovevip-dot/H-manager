@@ -192,7 +192,7 @@ export function FirstLaunchPermissionsModal({
       data-mandatory-locked={mandatoryLocked ? 'true' : 'false'}
       className="fixed inset-0 z-[92] flex items-center justify-center bg-slate-950/75 backdrop-blur-md nitro-safe-modal p-3 sm:p-4"
     >
-      <div className="w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden rounded-[26px] bg-white/97 dark:bg-[#0B1124]/97 border border-indigo-500/25 dark:border-[#00E5FF]/25 shadow-[0_24px_64px_-12px_rgba(2,6,23,0.68)]">
+      <div className="w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden rounded-[26px] hud-glass-panel border-indigo-500/25 dark:border-[#00E5FF]/32">
         {/* Sticky Header + Progress */}
         <div className="shrink-0 px-4 pt-4 pb-3 border-b border-slate-200/80 dark:border-white/[0.08] space-y-3">
           <div className="flex items-start justify-between gap-2.5">
@@ -230,7 +230,7 @@ export function FirstLaunchPermissionsModal({
             )}
           </div>
 
-          <div className="rounded-xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] px-3 py-2 space-y-1.5">
+          <div className="rounded-xl hud-subpanel px-3 py-2 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] font-extrabold">
               <span className="text-slate-700 dark:text-slate-200">
                 {mandatoryLocked
@@ -269,7 +269,7 @@ export function FirstLaunchPermissionsModal({
                   data-testid={`perm-row-${item.id}`}
                   aria-label={`${item.titleAr} — ${item.actionLabelAr}`}
                   onClick={() => triggerPermissionAction(item.id)}
-                  className="w-full text-start rounded-2xl border border-slate-200/90 dark:border-white/[0.1] bg-slate-50/90 hover:bg-sky-50/80 dark:bg-white/[0.03] dark:hover:bg-[#00E5FF]/[0.06] hover:border-sky-500/40 dark:hover:border-[#00E5FF]/45 p-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-500"
+                  className="w-full text-start rounded-2xl hud-subpanel hover:border-sky-500/40 dark:hover:border-[#00E5FF]/45 p-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-500"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 min-w-0">
@@ -358,7 +358,7 @@ export function FirstLaunchPermissionsModal({
         </div>
 
         {/* Sticky Footer CTAs */}
-        <div className="shrink-0 px-4 pt-3 pb-4 border-t border-slate-200/80 dark:border-white/[0.08] bg-white/95 dark:bg-[#0B1124]/95 flex flex-col gap-2">
+        <div className="shrink-0 px-4 pt-3 pb-4 border-t border-slate-200/70 dark:border-white/[0.08] bg-white/30 dark:bg-white/[0.02] flex flex-col gap-2">
           {nextPendingId && (mandatoryLocked || !mandatoryPostSignup) ? (
             <button
               type="button"

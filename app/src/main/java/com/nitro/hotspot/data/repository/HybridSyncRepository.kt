@@ -52,6 +52,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -59,6 +61,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 data class CloudWinnerDeleteReport(
@@ -99,6 +102,7 @@ class HybridSyncRepository(
     private var incomingRelayListener: ListenerRegistration? = null
     private var outgoingAckListener: ListenerRegistration? = null
     private val pullMutex = Mutex()
+    private val pushMutex = Mutex()
 
     private val _syncReport = MutableStateFlow(ClientSyncReport())
     val syncReport: StateFlow<ClientSyncReport> = _syncReport.asStateFlow()
@@ -114,6 +118,21 @@ class HybridSyncRepository(
             } else {
                 stopLiveRelayListeners()
             }
+        }
+        scope.launch {
+            // Re-subscribe live relay listeners whenever verified admin privilege resolves asynchronously
+            authRepository.isVerifiedAdmin
+                .drop(1)
+                .distinctUntilChanged()
+                .collect {
+                    val user = firebaseAuth.currentUser
+                    if (user != null && user.isEmailVerified) {
+                        startLiveRelayListeners()
+                        if (networkMonitorRepository.isCurrentlyConnected()) {
+                            runManualSync()
+                        }
+                    }
+                }
         }
         scope.launch {
             refreshReportFromLocal()
@@ -341,64 +360,65 @@ class HybridSyncRepository(
         report
     }
 
-    private suspend fun pushPendingOutboxInternal(senderUid: String): Triple<Int, Int, String?> {
-        val pending = syncDao.getPendingOutbox()
-        if (pending.isEmpty()) return Triple(0, 0, null)
+    private suspend fun pushPendingOutboxInternal(senderUid: String): Triple<Int, Int, String?> =
+        pushMutex.withLock {
+            val pending = syncDao.getPendingOutbox()
+            if (pending.isEmpty()) return@withLock Triple(0, 0, null)
 
-        val deviceId = NitroKeystoreManager.getOrCreateDeviceId(appContext)
-        val activeEpoch = syncRemoteResetEpoch()
-        val ttlHours = getRelayTtlHours()
+            val deviceId = NitroKeystoreManager.getOrCreateDeviceId(appContext)
+            val activeEpoch = syncRemoteResetEpoch()
+            val ttlHours = getRelayTtlHours()
 
-        var sentCount = 0
-        var failedCount = 0
-        var lastError: String? = null
+            var sentCount = 0
+            var failedCount = 0
+            var lastError: String? = null
 
-        for (item in pending) {
-            val seq = nextSequenceNumber()
-            val safeId = item.eventId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(120)
-            val expiresAt = Timestamp(java.util.Date(System.currentTimeMillis() + ttlHours * 3_600_000L))
-            try {
-                firestore.collection(SYNC_RELAY_COLLECTION)
-                    .document(safeId)
-                    .set(
-                        mapOf(
-                            "eventId" to safeId,
-                            "senderUid" to senderUid,
-                            "senderDeviceId" to deviceId,
-                            "recipientUid" to item.recipientUid,
-                            "recipientDeviceId" to "",
-                            "eventType" to item.eventType,
-                            "entityId" to item.entityId,
-                            "schemaVersion" to 1,
-                            "sequenceNumber" to seq,
-                            "resetEpoch" to activeEpoch,
-                            "payload" to item.payloadJson,
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "expiresAt" to expiresAt,
-                            "deliveryStatus" to "SENT_TO_RELAY",
-                            "acknowledgedAt" to null,
-                            "acknowledgedByUid" to null
+            for (item in pending) {
+                val seq = nextSequenceNumber()
+                val safeId = item.eventId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(120)
+                val expiresAt = Timestamp(java.util.Date(System.currentTimeMillis() + ttlHours * 3_600_000L))
+                try {
+                    firestore.collection(SYNC_RELAY_COLLECTION)
+                        .document(safeId)
+                        .set(
+                            mapOf(
+                                "eventId" to safeId,
+                                "senderUid" to senderUid,
+                                "senderDeviceId" to deviceId,
+                                "recipientUid" to item.recipientUid,
+                                "recipientDeviceId" to "",
+                                "eventType" to item.eventType,
+                                "entityId" to item.entityId,
+                                "schemaVersion" to 1,
+                                "sequenceNumber" to seq,
+                                "resetEpoch" to activeEpoch,
+                                "payload" to item.payloadJson,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "expiresAt" to expiresAt,
+                                "deliveryStatus" to "SENT_TO_RELAY",
+                                "acknowledgedAt" to null,
+                                "acknowledgedByUid" to null
+                            )
                         )
+                        .await()
+                    syncDao.markOutboxSynced(item.eventId)
+                    sentCount++
+                    _syncReport.value = _syncReport.value.copy(
+                        latestStatus = SyncRelayLifecycleStatus.SENT_TO_FIRESTORE
                     )
-                    .await()
-                syncDao.markOutboxSynced(item.eventId)
-                sentCount++
-                _syncReport.value = _syncReport.value.copy(
-                    latestStatus = SyncRelayLifecycleStatus.SENT_TO_FIRESTORE
-                )
-            } catch (e: Exception) {
-                val msg = e.message ?: "تعذر الإرسال إلى وسيط المزامنة"
-                syncDao.markOutboxFailed(item.eventId, msg)
-                failedCount++
-                lastError = msg
-                _syncReport.value = _syncReport.value.copy(
-                    latestStatus = SyncRelayLifecycleStatus.FAILED,
+                } catch (e: Exception) {
+                    val msg = e.message ?: "تعذر الإرسال إلى وسيط المزامنة"
+                    syncDao.markOutboxFailed(item.eventId, msg)
+                    failedCount++
                     lastError = msg
-                )
+                    _syncReport.value = _syncReport.value.copy(
+                        latestStatus = SyncRelayLifecycleStatus.FAILED,
+                        lastError = msg
+                    )
+                }
             }
+            Triple(sentCount, failedCount, lastError)
         }
-        return Triple(sentCount, failedCount, lastError)
-    }
 
     private fun compactRelayJson(payload: JSONObject, maxBytes: Int = 32_000): String {
         val rawStr = payload.toString()
@@ -538,6 +558,19 @@ class HybridSyncRepository(
                     .delete()
                     .await()
                 received++
+            } catch (e: JSONException) {
+                // Quarantine poison-pill corrupt JSON payload so future sync passes never wedge
+                Log.w(TAG, "Quarantining malformed sync_relay payload ${env.eventId}: ${e.message}")
+                runCatching {
+                    syncDao.recordProcessedEvent(
+                        ProcessedSyncEventEntity(env.eventId, System.currentTimeMillis())
+                    )
+                    processedSet.add(env.eventId)
+                    firestore.collection(SYNC_RELAY_COLLECTION)
+                        .document(env.eventId)
+                        .delete()
+                        .await()
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to apply incoming event ${env.eventId}: ${e.message}")
                 failed++
@@ -987,6 +1020,13 @@ class HybridSyncRepository(
         val ttlHours = getRelayTtlHours()
         val lastCleanup = syncDao.getSetting(KEY_LAST_RELAY_CLEANUP_AT)?.toLongOrNull()
         val failedOutbox = syncDao.getAllOutbox().count { !it.synced && it.attempts > 0 }
+        if (!authRepository.isVerifiedAdmin.value) {
+            return@withContext RelayMonitorSummary(
+                failedCount = failedOutbox,
+                lastCleanupAtMillis = lastCleanup,
+                ttlHours = ttlHours
+            )
+        }
         return@withContext try {
             val snap = firestore.collection(SYNC_RELAY_COLLECTION).get(Source.SERVER).await()
             val now = System.currentTimeMillis()
@@ -1025,16 +1065,18 @@ class HybridSyncRepository(
             val now = System.currentTimeMillis()
             var deletedCount = 0
             var freedBytes = 0L
-            runCatching {
-                val snap = firestore.collection(SYNC_RELAY_COLLECTION).get(Source.SERVER).await()
-                for (d in snap.documents) {
-                    val exp = d.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                    val status = d.getString("deliveryStatus").orEmpty()
-                    if (status == "ACK_SAVED" || (exp in 1..now)) {
-                        val size = d.getString("payload").orEmpty().length.toLong() + 256L
-                        firestore.collection(SYNC_RELAY_COLLECTION).document(d.id).delete().await()
-                        freedBytes += size
-                        deletedCount++
+            if (authRepository.isVerifiedAdmin.value) {
+                runCatching {
+                    val snap = firestore.collection(SYNC_RELAY_COLLECTION).get(Source.SERVER).await()
+                    for (d in snap.documents) {
+                        val exp = d.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                        val status = d.getString("deliveryStatus").orEmpty()
+                        if (status == "ACK_SAVED" || (exp in 1..now)) {
+                            val size = d.getString("payload").orEmpty().length.toLong() + 256L
+                            firestore.collection(SYNC_RELAY_COLLECTION).document(d.id).delete().await()
+                            freedBytes += size
+                            deletedCount++
+                        }
                     }
                 }
             }

@@ -16,9 +16,6 @@ import com.nitro.hotspot.MainActivity
 import com.nitro.hotspot.R
 import com.nitro.hotspot.navigation.NitroRoutes
 import com.nitro.hotspot.utils.AndroidSystemBridge
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 object NitroNotificationHelper {
 
@@ -52,6 +49,8 @@ object NitroNotificationHelper {
 
     private const val BROADCAST_DEDUPE_PREFS = "nitro_broadcast_notif_dedupe_v1"
     private const val KEY_SHOWN_IDS = "shown_broadcast_ids"
+    private const val KEY_SHOWN_IDS_ORDERED = "shown_broadcast_ids_ordered_v2"
+    private const val MAX_SHOWN_BROADCAST_IDS = 60
 
     private const val SNOOZE_PREFS = "nitro_notifications_snooze_prefs_v1"
     private const val KEY_SNOOZE_UNTIL_MILLIS = "snooze_until_millis"
@@ -115,7 +114,7 @@ object NitroNotificationHelper {
             "معلومات الاتصال الذكي المباشر",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "إشعار مستمر وصامت يعرض حالة اتصال الهوتسبوت وقياس Ping والرصيد والوقت المتبقي"
+            description = "إشعار مستمر وصامت يعرض حالة اتصال النظام وقياس Ping والرصيد والوقت المتبقي"
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
@@ -240,24 +239,48 @@ object NitroNotificationHelper {
         return builder
     }
 
+    private fun loadOrderedShownBroadcastIds(context: Context): MutableList<String> {
+        val prefs = context.applicationContext.getSharedPreferences(BROADCAST_DEDUPE_PREFS, Context.MODE_PRIVATE)
+        val rawOrdered = prefs.getString(KEY_SHOWN_IDS_ORDERED, null)
+        if (rawOrdered != null) {
+            return rawOrdered.split('\n')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableList()
+        }
+        val legacy = prefs.getStringSet(KEY_SHOWN_IDS, emptySet()).orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toMutableList()
+        if (legacy.isNotEmpty()) {
+            prefs.edit()
+                .putString(KEY_SHOWN_IDS_ORDERED, legacy.takeLast(MAX_SHOWN_BROADCAST_IDS).joinToString("\n"))
+                .apply()
+        }
+        return legacy
+    }
+
     fun hasShownBroadcastNotification(context: Context, broadcastId: String): Boolean {
         val cleanId = broadcastId.trim()
         if (cleanId.isEmpty()) return false
-        val prefs = context.applicationContext.getSharedPreferences(BROADCAST_DEDUPE_PREFS, Context.MODE_PRIVATE)
-        val shown = prefs.getStringSet(KEY_SHOWN_IDS, emptySet()).orEmpty()
-        return shown.contains(cleanId)
+        return loadOrderedShownBroadcastIds(context).contains(cleanId)
     }
 
     private fun markBroadcastNotificationShown(context: Context, broadcastId: String) {
         val cleanId = broadcastId.trim()
         if (cleanId.isEmpty()) return
         val prefs = context.applicationContext.getSharedPreferences(BROADCAST_DEDUPE_PREFS, Context.MODE_PRIVATE)
-        val current = prefs.getStringSet(KEY_SHOWN_IDS, emptySet()).orEmpty().toMutableList()
-        if (!current.contains(cleanId)) {
-            current.add(cleanId)
-            val trimmed = if (current.size > 40) current.takeLast(40) else current
-            prefs.edit().putStringSet(KEY_SHOWN_IDS, trimmed.toSet()).apply()
+        val current = loadOrderedShownBroadcastIds(context)
+        current.remove(cleanId)
+        current.add(cleanId)
+        val trimmed = if (current.size > MAX_SHOWN_BROADCAST_IDS) {
+            current.takeLast(MAX_SHOWN_BROADCAST_IDS)
+        } else {
+            current
         }
+        prefs.edit()
+            .putString(KEY_SHOWN_IDS_ORDERED, trimmed.joinToString("\n"))
+            .apply()
     }
 
     fun notifyBroadcastAlert(
@@ -278,7 +301,7 @@ object NitroNotificationHelper {
         if (!AndroidSystemBridge.hasPostNotificationsPermission(context)) return false
 
         val safeRoute = targetRoute.trim().ifEmpty { "home" }
-        val notifId = 7000 + (kotlin.math.abs(cleanId.hashCode()) % 50_000)
+        val notifId = 7000 + ((cleanId.hashCode() and 0x7fffffff) % 50_000)
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_OPEN_ROUTE, safeRoute)
@@ -564,7 +587,7 @@ object NitroNotificationHelper {
             "__nitro_quota_exhausted__" -> 5202
             "__nitro_time__" -> 5203
             "__nitro_time_expired__" -> 5204
-            else -> 5300 + (kotlin.math.abs(alert.packageName.hashCode()) % 4000)
+            else -> 5300 + ((alert.packageName.hashCode() and 0x7fffffff) % 4000)
         }
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -628,6 +651,7 @@ object NitroNotificationHelper {
             .setContentText("تعمل المراقبة المستمرة للتنبيه عند تجاوز $thresholdMb ميجابايت")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(pendingIntent)
             .build()
     }
@@ -653,6 +677,7 @@ object NitroNotificationHelper {
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(pendingIntent)
             .build()
     }
@@ -745,16 +770,6 @@ object NitroNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val refreshIntent = Intent(context, NitroNotificationActionReceiver::class.java).apply {
-            action = NitroNotificationActionReceiver.ACTION_REFRESH_LIVE_CONNECTION
-        }
-        val refreshPendingIntent = PendingIntent.getBroadcast(
-            context,
-            NOTIFICATION_ID_LIVE_CONNECTION + 19,
-            refreshIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         // Android 14/15 swipe-away recovery: re-posts ongoing notification silently if session is still active
         val repostIntent = Intent(context, NitroNotificationActionReceiver::class.java).apply {
             action = NitroNotificationActionReceiver.ACTION_REPOST_LIVE_CONNECTION
@@ -834,21 +849,18 @@ object NitroNotificationHelper {
             nowMillis = now
         )
         val maskedVoucher = NitroLiveNotificationMath.maskVoucherForNotification(snapshot.voucherCode)
-        val updatedClock = runCatching {
-            SimpleDateFormat("HH:mm", Locale.US).format(
-                Date(snapshot.lastUpdatedAtMillis.takeIf { it > 0L } ?: now)
+        val speedText = NitroLiveNotificationMath.formatSpeedProfileLabel(snapshot.speedProfile)
+        val consumedPercentText = wrapLtrMetricForRtl(
+            NitroLiveNotificationMath.formatConsumedPercentLabel(
+                usedBytes = snapshot.usedBytes,
+                remainBytes = snapshot.remainBytes,
+                hasDataQuota = snapshot.hasDataQuota
             )
-        }.getOrDefault("")
-        val ltrGateway = "\u200E${settings.gatewayHost}\u200E"
-        val footerText = if (updatedClock.isNotEmpty()) {
-            "بوابة $ltrGateway • آخر تحديث \u200E$updatedClock\u200E"
-        } else {
-            "بوابة $ltrGateway • اضغط لفتح حالة الاتصال"
-        }
+        )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_LIVE_CONNECTION)
             .setSmallIcon(R.drawable.ic_notif_nitro_live)
-            .setContentTitle("NITRO NETWORK • ${health.shortLabelAr}")
+            .setContentTitle("$BRAND_TITLE_AR • ${health.shortLabelAr}")
             .setContentText(summaryLine)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -857,18 +869,14 @@ object NitroNotificationHelper {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(contentPendingIntent)
             .setDeleteIntent(repostPendingIntent)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .addAction(
-                android.R.drawable.stat_notify_sync,
-                "تحديث الآن",
-                refreshPendingIntent
-            )
 
         runCatching {
             val collapsedViews = RemoteViews(context.packageName, R.layout.notification_nitro_live_collapsed).apply {
-                setTextViewText(R.id.nitro_live_collapsed_brand, "NITRO NETWORK")
+                setTextViewText(R.id.nitro_live_collapsed_brand, BRAND_TITLE_AR)
                 setInt(R.id.nitro_live_collapsed_status_pill, "setBackgroundResource", pillBgRes)
                 setImageViewResource(R.id.nitro_live_collapsed_status_dot, dotRes)
                 setTextViewText(R.id.nitro_live_collapsed_status_text, health.shortLabelAr)
@@ -880,7 +888,7 @@ object NitroNotificationHelper {
             val showRow2 = settings.showTimeLeft || settings.showValidity
 
             val expandedViews = RemoteViews(context.packageName, R.layout.notification_nitro_live_expanded).apply {
-                setTextViewText(R.id.nitro_live_expanded_brand, "NITRO NETWORK")
+                setTextViewText(R.id.nitro_live_expanded_brand, BRAND_TITLE_AR)
                 if (maskedVoucher.isNotEmpty()) {
                     setTextViewText(R.id.nitro_live_expanded_voucher, "كرت \u200E$maskedVoucher\u200E")
                     setViewVisibility(R.id.nitro_live_expanded_voucher, View.VISIBLE)
@@ -901,11 +909,16 @@ object NitroNotificationHelper {
                 setViewVisibility(R.id.nitro_live_tile_timer, if (settings.showTimeLeft) View.VISIBLE else View.GONE)
                 setViewVisibility(R.id.nitro_live_tile_validity, if (settings.showValidity) View.VISIBLE else View.GONE)
 
+                setViewVisibility(R.id.nitro_live_row_3, View.VISIBLE)
+                setViewVisibility(R.id.nitro_live_tile_speed, View.VISIBLE)
+                setViewVisibility(R.id.nitro_live_tile_consumed, View.VISIBLE)
+
                 setTextViewText(R.id.nitro_live_val_ping, pingText)
                 setTextViewText(R.id.nitro_live_val_balance, balanceText)
                 setTextViewText(R.id.nitro_live_val_timer, timeLeftText)
                 setTextViewText(R.id.nitro_live_val_validity, validityText)
-                setTextViewText(R.id.nitro_live_expanded_footer, footerText)
+                setTextViewText(R.id.nitro_live_val_speed, speedText)
+                setTextViewText(R.id.nitro_live_val_consumed, consumedPercentText)
             }
 
             builder
@@ -921,7 +934,8 @@ object NitroNotificationHelper {
         if (trimmed.isEmpty()) return trimmed
         val startsNumeric = trimmed[0].isDigit()
         val hasLatinUnit = trimmed.contains("ms") || trimmed.contains("GB") ||
-            trimmed.contains("MB") || trimmed.contains("KB") || trimmed.contains(":")
+            trimmed.contains("MB") || trimmed.contains("KB") ||
+            trimmed.contains(":") || trimmed.contains("%")
         return if (startsNumeric && hasLatinUnit && !trimmed.contains('ي')) {
             "\u200E$trimmed\u200E"
         } else {

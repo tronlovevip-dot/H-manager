@@ -648,12 +648,14 @@ class AdminRepository(
 
             // 2. Delete user subcollections & root document
             runCatching {
-                for (sub in listOf("daily_usage", "vouchers")) {
-                    val subDocs = userRef.collection(sub).get().await().documents
-                    subDocs.chunked(300).forEach { chunk ->
-                        val b = firestore.batch()
-                        chunk.forEach { b.delete(it.reference) }
-                        b.commit().await()
+                for (sub in listOf("daily_usage", "vouchers", "wifi_devices", "app_usage_inbox", "support_inbox")) {
+                    runCatching {
+                        val subDocs = userRef.collection(sub).get().await().documents
+                        subDocs.chunked(300).forEach { chunk ->
+                            val b = firestore.batch()
+                            chunk.forEach { b.delete(it.reference) }
+                            b.commit().await()
+                        }
                     }
                 }
                 userRef.delete().await()
@@ -662,7 +664,8 @@ class AdminRepository(
             // 3. Free uniqueness_index entries owned by this UID
             if (resolvedName.isNotBlank()) {
                 runCatching {
-                    val nameHash = NitroKeystoreManager.sha256Hex(resolvedName.lowercase())
+                    val canonicalName = resolvedName.trim().replace(Regex("\\s+"), " ").lowercase()
+                    val nameHash = NitroKeystoreManager.sha256Hex(canonicalName)
                     val nameRef = firestore.collection("uniqueness_index").document("name_$nameHash")
                     val snap = nameRef.get().await()
                     if (snap.exists() && snap.getString("uid") == uid) {

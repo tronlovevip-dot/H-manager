@@ -400,10 +400,10 @@ async function handleGetActiveRound(
     governance?.revealThresholdPercent
   );
 
-  const remainingAttempts = Math.max(
-    0,
-    Math.floor(Number(userDoc.data.remaining_game_attempts ?? 0))
-  );
+  const remainingAttempts =
+    typeof userDoc.data.remaining_game_attempts === 'number'
+      ? Math.max(0, Math.floor(userDoc.data.remaining_game_attempts))
+      : 3;
   const activeRoundId =
     typeof userDoc.data.active_nitro_round_id === 'string'
       ? userDoc.data.active_nitro_round_id.trim()
@@ -883,10 +883,10 @@ async function handleCreateRound(
         return;
       }
 
-      const remainingAttempts = Math.max(
-        0,
-        Math.floor(Number(userDoc.data.remaining_game_attempts ?? 0))
-      );
+      const remainingAttempts =
+        typeof userDoc.data.remaining_game_attempts === 'number'
+          ? Math.max(0, Math.floor(userDoc.data.remaining_game_attempts))
+          : 3;
       const activeRoundId =
         typeof userDoc.data.active_nitro_round_id === 'string'
           ? userDoc.data.active_nitro_round_id.trim()
@@ -1076,10 +1076,10 @@ async function handleRevealCard(
         return;
       }
       const userDoc = await getDocRest('users', uid, idToken);
-      const currentAttempts = Math.max(
-        0,
-        Math.floor(Number(userDoc.data.remaining_game_attempts ?? 0))
-      );
+      const currentAttempts =
+        typeof userDoc.data.remaining_game_attempts === 'number'
+          ? Math.max(0, Math.floor(userDoc.data.remaining_game_attempts))
+          : 3;
       const hydrated = await hydrateInternalRoundFromFirestore({
         uid,
         roundId,
@@ -1172,10 +1172,10 @@ async function handleRevealCard(
       return;
     }
 
-    const currentAttempts = Math.max(
-      0,
-      Math.floor(Number(userDoc.data.remaining_game_attempts ?? 0))
-    );
+    const currentAttempts =
+      typeof userDoc.data.remaining_game_attempts === 'number'
+        ? Math.max(0, Math.floor(userDoc.data.remaining_game_attempts))
+        : 3;
     if (currentAttempts < 1) {
       sendJson(res, 409, {
         ok: false,

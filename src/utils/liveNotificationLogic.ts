@@ -35,6 +35,11 @@ export interface LiveNotificationRuntimeSnapshot {
   hotspotLoggedIn: boolean;
   voucherCode: string;
   remainBytes: number | null;
+  usedBytes?: number | null;
+  consumedPercent?: number | null;
+  consumedPercentLabelAr?: string | null;
+  speedProfile?: string | null;
+  speedProfileLabelAr?: string | null;
   hasDataQuota: boolean;
   timeLeftSeconds: number | null;
   hasTimeLimit: boolean;
@@ -227,14 +232,14 @@ export interface LiveConnectionHealthPresentation {
 
 export function getLiveConnectionHealthPresentation(
   health: LiveConnectionHealth,
-  gatewayHost = DEFAULT_LIVE_NOTIFICATION_GATEWAY
+  _gatewayHost = DEFAULT_LIVE_NOTIFICATION_GATEWAY
 ): LiveConnectionHealthPresentation {
   switch (health) {
     case 'CONNECTED':
       return {
         labelAr: 'متصل بالشبكة',
         shortLabelAr: 'متصل',
-        detailAr: `اتصال مستقر مع البوابة ${gatewayHost}`,
+        detailAr: 'اتصال مستقر مع النظام',
         tone: 'emerald',
       };
     case 'UNSTABLE':
@@ -246,16 +251,16 @@ export function getLiveConnectionHealthPresentation(
       };
     case 'GATEWAY_UNREACHABLE':
       return {
-        labelAr: 'البوابة لا تستجيب',
-        shortLabelAr: 'لا تستجيب',
-        detailAr: `تعذر الوصول إلى ${gatewayHost} حالياً (الجلسة محفوظة)`,
+        labelAr: 'النظام لا يستجيب',
+        shortLabelAr: 'لا يستجيب',
+        detailAr: 'تعذر الوصول إلى النظام حالياً (الجلسة محفوظة)',
         tone: 'rose',
       };
     case 'CHECKING':
       return {
         labelAr: 'جارٍ التحقق من الاتصال',
         shortLabelAr: 'جارٍ التحقق',
-        detailAr: `فحص استجابة البوابة ${gatewayHost} عبر Wi-Fi`,
+        detailAr: 'فحص استجابة النظام عبر Wi-Fi',
         tone: 'cyan',
       };
     case 'DISCONNECTED':
@@ -431,6 +436,82 @@ export function resolveLiveCardValidityLabel(params: {
   return 'غير محددة';
 }
 
+export function sanitizeNotificationSpeedProfile(raw?: string | null): string {
+  const clean = (raw ?? '').trim();
+  if (!clean) return '';
+  if (/^\$\([^)]+\)$/.test(clean)) return '';
+  const lower = clean.toLowerCase();
+  if (clean === '—' || clean === '--' || lower === 'null' || lower === 'undefined') {
+    return '';
+  }
+  return clean.slice(0, 64);
+}
+
+export function formatLiveSpeedProfileLabel(rawSpeed?: string | null): string {
+  const clean = sanitizeNotificationSpeedProfile(rawSpeed);
+  if (!clean) return 'افتراضية';
+  const lower = clean.toLowerCase();
+  if (lower === '1m/1m' || lower.includes('اقتصادي') || lower.includes('eco')) {
+    return 'اقتصادي';
+  }
+  if (lower === '1m/2m' || lower.includes('بطي') || lower.includes('slow')) {
+    return 'بطيئ';
+  }
+  if (lower === '2m/4m' || lower.includes('متوسط') || lower.includes('normal')) {
+    return 'متوسط';
+  }
+  if (lower === '4m/8m' || lower.includes('عالي') || lower.includes('high')) {
+    return 'عالي';
+  }
+  if (lower === '0m/0m' || lower.includes('بلا حدود') || lower.includes('nitro')) {
+    return 'بلا حدود';
+  }
+  if (lower.includes('إدارة') || lower.includes('أدارة') || lower.includes('manager')) {
+    return 'خاص بالإدارة';
+  }
+  if (
+    lower === 'default' ||
+    lower === 'افتراضي' ||
+    lower === 'افتراضية' ||
+    lower === 'السرعة الافتراضية'
+  ) {
+    return 'افتراضية';
+  }
+  const primary = clean.split('/')[0]?.trim();
+  return primary || clean;
+}
+
+export function computeLiveConsumedPercent(params: {
+  usedBytes: number | null | undefined;
+  remainBytes: number | null | undefined;
+  hasDataQuota: boolean;
+}): number | null {
+  if (!params.hasDataQuota) return null;
+  if (
+    typeof params.usedBytes !== 'number' ||
+    !Number.isFinite(params.usedBytes) ||
+    typeof params.remainBytes !== 'number' ||
+    !Number.isFinite(params.remainBytes)
+  ) {
+    return null;
+  }
+  const safeUsed = Math.max(0, params.usedBytes);
+  const safeRemain = Math.max(0, params.remainBytes);
+  const total = safeUsed + safeRemain;
+  if (total <= 0) return null;
+  return Math.min(100, Math.max(0, Math.round((safeUsed / total) * 100)));
+}
+
+export function formatLiveConsumedPercentLabel(params: {
+  usedBytes: number | null | undefined;
+  remainBytes: number | null | undefined;
+  hasDataQuota: boolean;
+}): string {
+  const pct = computeLiveConsumedPercent(params);
+  if (pct === null) return '—';
+  return `${pct}%`;
+}
+
 export function getRuntimeStateSummaryAr(state: LiveMonitorRuntimeState): {
   titleAr: string;
   detailAr: string;
@@ -452,7 +533,7 @@ export function getRuntimeStateSummaryAr(state: LiveMonitorRuntimeState): {
     case 'WAITING_LOGIN':
       return {
         titleAr: 'جاهزة — بانتظار تسجيل الدخول بالكرت',
-        detailAr: 'سيظهر الإشعار المستمر تلقائياً فور نجاح المصادقة على شبكة الهوتسبوت.',
+        detailAr: 'سيظهر الإشعار المستمر تلقائياً فور نجاح المصادقة على النظام.',
         tone: 'sky',
       };
     case 'PERMISSION_DENIED':

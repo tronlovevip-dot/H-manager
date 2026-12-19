@@ -21,30 +21,26 @@ class AppUsageMonitorService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var monitorJob: Job? = null
+    private var foregroundStarted = false
+
+    override fun onCreate() {
+        super.onCreate()
+        activeInstance = this
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val thresholdMb = intent?.getIntExtra(EXTRA_THRESHOLD_MB, 250) ?: 250
         if (intent?.action == ACTION_STOP) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !foregroundStarted) {
+                startMonitorForeground(thresholdMb)
+            }
             stopMonitor()
             return START_NOT_STICKY
         }
 
-        val thresholdMb = intent?.getIntExtra(EXTRA_THRESHOLD_MB, 250) ?: 250
-        val fgStarted = runCatching {
-            val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            } else {
-                0
-            }
-            ServiceCompat.startForeground(
-                this,
-                NitroNotificationHelper.NOTIFICATION_ID_USAGE_MONITOR,
-                NitroNotificationHelper.buildMonitorForegroundNotification(this, thresholdMb),
-                fgType
-            )
-        }.isSuccess
-        if (!fgStarted) {
+        if (!startMonitorForeground(thresholdMb)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -64,27 +60,62 @@ class AppUsageMonitorService : Service() {
         return START_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 (API 35+) enforces a 6-hour limit on FOREGROUND_SERVICE_TYPE_DATA_SYNC.
+        // Cleanly stop the service so the OS never throws ForegroundServiceDidNotStopInTimeException
+        // (which would kill the entire process and dismiss NitroLiveConnectionService too).
+        stopMonitor()
+    }
+
+    private fun startMonitorForeground(thresholdMb: Int): Boolean {
+        return runCatching {
+            val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(
+                this,
+                NitroNotificationHelper.NOTIFICATION_ID_USAGE_MONITOR,
+                NitroNotificationHelper.buildMonitorForegroundNotification(this, thresholdMb),
+                fgType
+            )
+            foregroundStarted = true
+            true
+        }.getOrDefault(false)
+    }
+
     private fun stopMonitor() {
         monitorJob?.cancel()
         monitorJob = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
         }
+        foregroundStarted = false
         stopSelf()
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        monitorJob?.cancel()
         serviceScope.cancel()
+        super.onDestroy()
     }
 
     companion object {
         private const val ACTION_STOP = "com.nitro.hotspot.alerts.STOP_MONITOR"
         private const val EXTRA_THRESHOLD_MB = "extra_threshold_mb"
         private const val POLL_INTERVAL_MS = 180_000L
+
+        @Volatile
+        private var activeInstance: AppUsageMonitorService? = null
 
         fun start(context: Context, thresholdMb: Int = 250) {
             val intent = Intent(context.applicationContext, AppUsageMonitorService::class.java).apply {
@@ -100,6 +131,11 @@ class AppUsageMonitorService : Service() {
         }
 
         fun stop(context: Context) {
+            val instance = activeInstance
+            if (instance != null) {
+                instance.stopMonitor()
+                return
+            }
             val intent = Intent(context.applicationContext, AppUsageMonitorService::class.java).apply {
                 action = ACTION_STOP
             }

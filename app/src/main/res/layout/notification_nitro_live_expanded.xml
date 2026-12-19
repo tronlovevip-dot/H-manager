@@ -28,7 +28,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="NITRO NETWORK"
+                android:text="شبكة نيترو"
                 android:textAlignment="viewStart"
                 android:textColor="@color/nitro_live_title"
                 android:textSize="13.5sp"
@@ -83,7 +83,7 @@
         android:id="@+id/nitro_live_row_1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:layout_marginTop="6dp"
         android:baselineAligned="false"
         android:orientation="horizontal">
 
@@ -96,9 +96,9 @@
             android:background="@drawable/bg_live_metric_card"
             android:orientation="vertical"
             android:paddingStart="9dp"
-            android:paddingTop="6dp"
+            android:paddingTop="5dp"
             android:paddingEnd="9dp"
-            android:paddingBottom="6dp">
+            android:paddingBottom="5dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -147,9 +147,9 @@
             android:background="@drawable/bg_live_metric_card"
             android:orientation="vertical"
             android:paddingStart="9dp"
-            android:paddingTop="6dp"
+            android:paddingTop="5dp"
             android:paddingEnd="9dp"
-            android:paddingBottom="6dp">
+            android:paddingBottom="5dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -196,7 +196,7 @@
         android:id="@+id/nitro_live_row_2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="4dp"
         android:baselineAligned="false"
         android:orientation="horizontal">
 
@@ -209,9 +209,9 @@
             android:background="@drawable/bg_live_metric_card"
             android:orientation="vertical"
             android:paddingStart="9dp"
-            android:paddingTop="6dp"
+            android:paddingTop="5dp"
             android:paddingEnd="9dp"
-            android:paddingBottom="6dp">
+            android:paddingBottom="5dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -260,9 +260,9 @@
             android:background="@drawable/bg_live_metric_card"
             android:orientation="vertical"
             android:paddingStart="9dp"
-            android:paddingTop="6dp"
+            android:paddingTop="5dp"
             android:paddingEnd="9dp"
-            android:paddingBottom="6dp">
+            android:paddingBottom="5dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -304,17 +304,117 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Footer Metadata -->
-    <TextView
-        android:id="@+id/nitro_live_expanded_footer"
+    <!-- Row 3: Speed Profile Name + Consumed Balance Percentage -->
+    <LinearLayout
+        android:id="@+id/nitro_live_row_3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="بوابة 10.0.0.1 • اضغط لفتح حالة الاتصال"
-        android:textAlignment="viewStart"
-        android:textColor="@color/nitro_live_metric_label"
-        android:textSize="10.5sp" />
+        android:layout_marginTop="4dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/nitro_live_tile_speed"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_live_metric_card"
+            android:orientation="vertical"
+            android:paddingStart="9dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="9dp"
+            android:paddingBottom="5dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:layout_marginEnd="4dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_live_speed" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="نوع السرعة"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/nitro_live_metric_label"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/nitro_live_val_speed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="افتراضية"
+                android:textAlignment="viewStart"
+                android:textColor="@color/nitro_live_metric_value"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nitro_live_tile_consumed"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_live_metric_card"
+            android:orientation="vertical"
+            android:paddingStart="9dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="9dp"
+            android:paddingBottom="5dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:layout_marginEnd="4dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_live_consumed" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="الرصيد المستهلك"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/nitro_live_metric_label"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/nitro_live_val_consumed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="—"
+                android:textAlignment="viewStart"
+                android:textColor="@color/nitro_live_metric_value"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
 
 </LinearLayout>

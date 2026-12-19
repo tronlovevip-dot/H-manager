@@ -1,6 +1,6 @@
 {
   "name": "Remix NITRO Hotspot Studio",
-  "description": "استوديو متكامل لبناء وتعديل ومعاينة صفحات تسجيل دخول هوتسبوت ميكروتيك وتصدير حزمة الراوتر الجاهزة.",
+  "description": "تطبيق ونظام شبكة نيترو 5G نت لإدارة الاتصال بالكروت ومتابعة الاستهلاك والخدمات السحابية.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

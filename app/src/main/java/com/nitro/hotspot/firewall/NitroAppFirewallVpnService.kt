@@ -32,10 +32,17 @@ class NitroAppFirewallVpnService : VpnService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tunnelInterface: ParcelFileDescriptor? = null
     private var drainJob: Job? = null
+    private var foregroundStarted = false
+
+    override fun onCreate() {
+        super.onCreate()
+        activeInstance = this
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == ACTION_STOP_FIREWALL) {
+            ensureBootstrapForegroundBeforeStop(intent != null)
             stopFirewallInternal()
             return START_NOT_STICKY
         }
@@ -45,28 +52,12 @@ class NitroAppFirewallVpnService : VpnService() {
         val blockedPackages = repo.getBlockedPackages()
 
         if (blockedPackages.isEmpty() || !repo.hasVpnPermission()) {
+            ensureBootstrapForegroundBeforeStop(intent != null)
             stopFirewallInternal()
             return START_NOT_STICKY
         }
 
-        val notification = NitroNotificationHelper.buildFirewallForegroundNotification(
-            applicationContext,
-            blockedPackages.size
-        )
-        val fgStarted = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                    NitroNotificationHelper.NOTIFICATION_ID_FIREWALL_VPN,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                )
-            } else {
-                startForeground(
-                    NitroNotificationHelper.NOTIFICATION_ID_FIREWALL_VPN,
-                    notification
-                )
-            }
-        }.isSuccess
+        val fgStarted = startFirewallForeground(blockedPackages.size)
         if (!fgStarted) {
             stopFirewallInternal()
             return START_NOT_STICKY
@@ -81,6 +72,40 @@ class NitroAppFirewallVpnService : VpnService() {
         isRunning = true
         notifyStateChanged()
         return START_STICKY
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopFirewallInternal()
+    }
+
+    private fun startFirewallForeground(blockedCount: Int): Boolean {
+        val notification = NitroNotificationHelper.buildFirewallForegroundNotification(
+            applicationContext,
+            blockedCount.coerceAtLeast(1)
+        )
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NitroNotificationHelper.NOTIFICATION_ID_FIREWALL_VPN,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(
+                    NitroNotificationHelper.NOTIFICATION_ID_FIREWALL_VPN,
+                    notification
+                )
+            }
+            foregroundStarted = true
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun ensureBootstrapForegroundBeforeStop(hasIncomingIntent: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || foregroundStarted || !hasIncomingIntent) {
+            return
+        }
+        startFirewallForeground(blockedCount = 1)
     }
 
     private fun establishBlackholeTunnel(blockedPackages: List<String>): Boolean {
@@ -136,12 +161,15 @@ class NitroAppFirewallVpnService : VpnService() {
         runCatching { tunnelInterface?.close() }
         tunnelInterface = null
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
         }
+        foregroundStarted = false
         notifyStateChanged()
         stopSelf()
     }
@@ -152,7 +180,11 @@ class NitroAppFirewallVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         isRunning = false
+        foregroundStarted = false
         drainJob?.cancel()
         runCatching { tunnelInterface?.close() }
         tunnelInterface = null
@@ -176,6 +208,9 @@ class NitroAppFirewallVpnService : VpnService() {
         const val ACTION_FIREWALL_STATE_CHANGED = "com.nitro.hotspot.firewall.STATE_CHANGED"
 
         @Volatile
+        private var activeInstance: NitroAppFirewallVpnService? = null
+
+        @Volatile
         var isRunning: Boolean = false
             private set
 
@@ -195,6 +230,11 @@ class NitroAppFirewallVpnService : VpnService() {
 
         fun stop(context: Context) {
             val appCtx = context.applicationContext
+            val instance = activeInstance
+            if (instance != null) {
+                instance.stopFirewallInternal()
+                return
+            }
             if (!isRunning) {
                 isRunning = false
                 runCatching {
@@ -207,8 +247,14 @@ class NitroAppFirewallVpnService : VpnService() {
             val intent = Intent(appCtx, NitroAppFirewallVpnService::class.java).apply {
                 action = ACTION_STOP_FIREWALL
             }
-            runCatching {
-                appCtx.startService(intent)
+            val sent = runCatching { appCtx.startService(intent); true }.getOrDefault(false)
+            if (!sent) {
+                isRunning = false
+                runCatching {
+                    appCtx.sendBroadcast(Intent(ACTION_FIREWALL_STATE_CHANGED).apply {
+                        setPackage(appCtx.packageName)
+                    })
+                }
             }
         }
     }

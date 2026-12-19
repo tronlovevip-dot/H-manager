@@ -33,7 +33,7 @@ export function AdminSectionNotificationBanner({
             role="status"
             aria-live="polite"
             data-testid="admin-screen-notification-banner"
-            className="pointer-events-auto relative mx-auto w-full max-w-[540px] rounded-[18px] bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-sky-500/45 dark:border-[#00E5FF]/45 shadow-[0_14px_34px_-10px_rgba(2,132,199,0.35)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.88)] px-3 py-2.5 flex items-center gap-2 sm:gap-2.5"
+            className="pointer-events-auto relative mx-auto w-full max-w-[540px] rounded-[18px] hud-glass-panel border-sky-500/45 dark:border-[#00E5FF]/45 px-3 py-2.5 flex items-center gap-2 sm:gap-2.5"
           >
             <span
               aria-hidden="true"

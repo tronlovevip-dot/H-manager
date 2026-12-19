@@ -302,7 +302,7 @@ export async function runRealSpeedTest(
   } catch (err) {
     if (signal.aborted) throw err;
     useExternal = false;
-    serverLabel = 'بوابة الشبكة المحلية';
+    serverLabel = 'النظام المحلي';
     state.serverLabel = serverLabel;
   }
 

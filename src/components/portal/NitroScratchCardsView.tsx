@@ -33,6 +33,7 @@ import {
   softDeleteCustomerGift,
 } from '../../services/nitroCardsService';
 import {
+  loadLatestLocalNitroCardRoundForUser,
   loadLocalNitroCardRoundsForUser,
   saveLocalUserMyPrize,
 } from '../../services/localNitroDb';
@@ -289,14 +290,51 @@ export function NitroScratchCardsView({
   const refreshMyPrizesAndHistoryRef = useRef(refreshMyPrizesAndHistory);
   refreshMyPrizesAndHistoryRef.current = refreshMyPrizesAndHistory;
 
-  // Initial load: fetch active 6-card round from trusted server; if none & attempts >= 1, auto-create batch
+  const autoCreateAttemptKeyRef = useRef<string | null>(null);
+  const handleLoadMoreBatchRef = useRef<(() => Promise<void>) | null>(null);
+
+  // Initial load: pre-hydrate cached round immediately, then fetch active 6-card round from server/Firestore
   // Strictly keyed by (userUid, gameEnabled) so unstable parent callback identities NEVER re-run bootstrap.
   useEffect(() => {
     let cancelled = false;
+    autoCreateAttemptKeyRef.current = null;
+
+    const applyRoundState = (round: NitroScratchRoundPublicState) => {
+      setActiveRound(round);
+      const spentMap: Record<string, boolean> = {};
+      for (const c of round.cards) {
+        if (c.status === 'REVEALED' && c.outcome === 'LOSS') {
+          spentMap[c.cardId] = true;
+        }
+      }
+      setDisintegratedCardIds(spentMap);
+    };
+
     async function bootstrap() {
+      if (!activeRoundRef.current && userUid) {
+        try {
+          const localCached = await loadLatestLocalNitroCardRoundForUser(userUid);
+          if (!cancelled && localCached) {
+            applyRoundState(localCached);
+            setIsLoadingRound(false);
+          }
+        } catch {
+          // Non-fatal local cache miss
+        }
+      }
       if (!activeRoundRef.current) {
         setIsLoadingRound(true);
       }
+
+      const timeoutHandle =
+        typeof window !== 'undefined'
+          ? window.setTimeout(() => {
+              if (!cancelled) {
+                setIsLoadingRound(false);
+              }
+            }, 9000)
+          : null;
+
       try {
         const res = await fetchActiveNitroCardRound();
         if (cancelled) return;
@@ -306,17 +344,11 @@ export function NitroScratchCardsView({
         }
 
         if (res.round) {
-          setActiveRound(res.round);
-          // Mark any previously revealed LOSS cards as already spent so reload never replays shatter
-          const spentMap: Record<string, boolean> = {};
-          for (const c of res.round.cards) {
-            if (c.status === 'REVEALED' && c.outcome === 'LOSS') {
-              spentMap[c.cardId] = true;
-            }
-          }
-          setDisintegratedCardIds(spentMap);
+          applyRoundState(res.round);
           if (res.offlineFallback && res.messageAr) {
             setStatusNotice(res.messageAr);
+          } else {
+            setStatusNotice(null);
           }
         } else if (
           res.ok &&
@@ -331,6 +363,7 @@ export function NitroScratchCardsView({
           if (created.ok && created.round) {
             setActiveRound(created.round);
             setDisintegratedCardIds({});
+            setStatusNotice(null);
             if (typeof created.remainingAttempts === 'number') {
               notifyRemainingAttempts(created.remainingAttempts);
             }
@@ -340,7 +373,14 @@ export function NitroScratchCardsView({
         } else if (!res.ok && res.messageAr) {
           setStatusNotice(res.messageAr);
         }
+      } catch {
+        if (!cancelled && !activeRoundRef.current) {
+          setStatusNotice('تعذر تحميل مجموعة بطائق نيترو حالياً — اضغط على أي بطاقة لإعادة المحاولة.');
+        }
       } finally {
+        if (timeoutHandle !== null) {
+          window.clearTimeout(timeoutHandle);
+        }
         if (!cancelled) {
           setIsLoadingRound(false);
         }
@@ -424,7 +464,13 @@ export function NitroScratchCardsView({
           setStatusNotice(
             'نفذت محاولاتك حالياً — يمكنك الحصول على محاولات إضافية من الإعلانات أو الإدارة.'
           );
+          return;
         }
+        if (!isOnline) {
+          setStatusNotice('يتطلب تجهيز بطائق نيترو اتصالاً بالإنترنت.');
+          return;
+        }
+        void handleLoadMoreBatchRef.current?.();
         return;
       }
       if (!isOnline) {
@@ -617,6 +663,36 @@ export function NitroScratchCardsView({
 
     await refreshMyPrizesAndHistory();
   };
+  handleLoadMoreBatchRef.current = handleLoadMoreBatch;
+
+  // Auto-create a 6-card batch if attempts become available after mount (e.g. profile hydration or ad reward)
+  useEffect(() => {
+    if (
+      !userUid ||
+      activeRound ||
+      isLoadingRound ||
+      isCreatingRound ||
+      !effectiveGameEnabled ||
+      !isOnline ||
+      remainingAttempts < 1
+    ) {
+      return;
+    }
+    const attemptKey = `${userUid}:${remainingAttempts}`;
+    if (autoCreateAttemptKeyRef.current === attemptKey) {
+      return;
+    }
+    autoCreateAttemptKeyRef.current = attemptKey;
+    void handleLoadMoreBatchRef.current?.();
+  }, [
+    userUid,
+    activeRound,
+    isLoadingRound,
+    isCreatingRound,
+    effectiveGameEnabled,
+    isOnline,
+    remainingAttempts,
+  ]);
 
   const handleSoftDeleteLocalGift = useCallback(
     async (prizeDeliveryId: string) => {
@@ -794,7 +870,7 @@ export function NitroScratchCardsView({
                     disabled={
                       !effectiveGameEnabled ||
                       selectedCardId !== null ||
-                      !activeRound ||
+                      isCreatingRound ||
                       remainingAttempts <= 0 ||
                       !isOnline
                     }

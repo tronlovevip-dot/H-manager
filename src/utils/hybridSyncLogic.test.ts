@@ -243,4 +243,55 @@ test('compactRelayPayloadJson strips secrets and preserves valid JSON strictly w
   assert.equal('password' in keptFree, false);
 });
 
+test('Web and Android relay sync enforce outbox isolation, read receipts, admin listener re-subscription, and non-admin scan gating', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const root = process.cwd();
 
+  const relayTs = fs.readFileSync(
+    path.join(root, 'src/services/relaySyncService.ts'),
+    'utf8'
+  );
+  const syncQueueTs = fs.readFileSync(
+    path.join(root, 'src/services/db/syncQueueStore.ts'),
+    'utf8'
+  );
+  const roleDomainTs = fs.readFileSync(
+    path.join(root, 'src/state/useRoleScopedDataDomain.ts'),
+    'utf8'
+  );
+  const hybridKt = fs.readFileSync(
+    path.join(
+      root,
+      'app/src/main/java/com/nitro/hotspot/data/repository/HybridSyncRepository.kt'
+    ),
+    'utf8'
+  );
+
+  // 1. Web outbox owner isolation + safe event ID ACK cleanup
+  assert.ok(syncQueueTs.includes('ownerUid'));
+  assert.ok(syncQueueTs.includes('deleteSyncQueueItemsBySafeEventId'));
+  assert.ok(relayTs.includes('!item.ownerUid || item.ownerUid === params.senderUid'));
+  assert.ok(relayTs.includes('deleteSyncQueueItemsBySafeEventId(d.id)'));
+
+  // 2. Web handles SUPPORT_READ_RECEIPT, latestPullParams lock, poison-pill JSON recovery, and admin-only monitor scan
+  assert.ok(relayTs.includes("case 'SUPPORT_READ_RECEIPT':"));
+  assert.ok(relayTs.includes('latestPullParams = params'));
+  assert.ok(relayTs.includes('err instanceof SyntaxError'));
+  assert.ok(
+    /if\s*\(params\.isAdmin\)\s*\{[\s\S]*?fetchRelayMonitorSummary\(\)/.test(relayTs),
+    'fetchRelayMonitorSummary must only run for admins inside runHybridManualSync'
+  );
+
+  // 3. Web listens for Android WebView nitro:network-change and clears sync report on logout
+  assert.ok(roleDomainTs.includes("'nitro:network-change'"));
+  assert.ok(roleDomainTs.includes('setClientSyncReport(null)'));
+
+  // 4. Android HybridSyncRepository fixes admin listener race, pushMutex serialization, poison-pill JSONException, and admin-only scan
+  assert.ok(hybridKt.includes('authRepository.isVerifiedAdmin'));
+  assert.ok(hybridKt.includes('.drop(1)'));
+  assert.ok(hybridKt.includes('.distinctUntilChanged()'));
+  assert.ok(hybridKt.includes('pushMutex.withLock'));
+  assert.ok(hybridKt.includes('catch (e: JSONException)'));
+  assert.ok(hybridKt.includes('if (!authRepository.isVerifiedAdmin.value)'));
+});

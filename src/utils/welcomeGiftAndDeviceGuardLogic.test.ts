@@ -180,3 +180,76 @@ test('selectNextAvailableWelcomePrize picks FIFO and builds official welcome sup
   assert.ok(msgEmpty.includes('سالم'));
   assert.ok(!msgEmpty.includes('كود الجائزة:'));
 });
+
+test('Web and Android account flows align with firestore.rules welcome_prize_deliveries, token refresh, soft-delete gate, and native logout', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const root = process.cwd();
+
+  const welcomeSvcTs = fs.readFileSync(
+    path.join(root, 'src/services/welcomePrizeAndDeviceService.ts'),
+    'utf8'
+  );
+  const firebaseSvcTs = fs.readFileSync(
+    path.join(root, 'src/services/nitroFirebaseService.ts'),
+    'utf8'
+  );
+  const authDomainTs = fs.readFileSync(
+    path.join(root, 'src/state/useAuthDomain.ts'),
+    'utf8'
+  );
+  const authRepoKt = fs.readFileSync(
+    path.join(
+      root,
+      'app/src/main/java/com/nitro/hotspot/data/repository/AuthRepository.kt'
+    ),
+    'utf8'
+  );
+  const adminRepoKt = fs.readFileSync(
+    path.join(
+      root,
+      'app/src/main/java/com/nitro/hotspot/data/repository/AdminRepository.kt'
+    ),
+    'utf8'
+  );
+  const bridgeKt = fs.readFileSync(
+    path.join(
+      root,
+      'app/src/main/java/com/nitro/hotspot/web/NitroWebBridge.kt'
+    ),
+    'utf8'
+  );
+
+  // 1. Web welcome_prize_deliveries matches firestore.rules (prize_pool_id + status, never code_id/prize_code)
+  assert.ok(welcomeSvcTs.includes('prize_pool_id: picked.id'));
+  assert.ok(welcomeSvcTs.includes("status: 'DELIVERED'"));
+  assert.ok(!welcomeSvcTs.includes('code_id:'));
+  assert.ok(!welcomeSvcTs.includes('prize_code:'));
+  assert.ok(welcomeSvcTs.includes("'support_inbox'"));
+
+  // 2. Web auth blocks soft-deleted users immediately, normalizes name whitespace, sets Arabic email, and syncs native logout
+  assert.ok(firebaseSvcTs.includes("normalizedValue.replace(/\\s+/g, ' ').trim()"));
+  assert.ok(firebaseSvcTs.includes('AndroidBridge.signOutNativeAccount()'));
+  assert.ok(firebaseSvcTs.includes("Boolean(snap.data()?.is_deleted)"));
+  assert.ok(firebaseSvcTs.includes("Boolean(d?.is_deleted)"));
+  assert.ok(authDomainTs.includes('deviceHash:'));
+  assert.ok(authDomainTs.includes('uniquenessBackfilledUidRef.current = null'));
+
+  // 3. Android AuthRepository sets remaining_game_attempts=3, refreshes ID token on verification, and preserves last_deleted_uid
+  assert.ok(authRepoKt.includes('"remaining_game_attempts" to 3'));
+  assert.ok(authRepoKt.includes('refreshed.getIdToken(true).await()'));
+  assert.ok(authRepoKt.includes('hybridSyncRepository?.startLiveRelayListeners()'));
+  assert.ok(authRepoKt.includes('deviceSnap.getBoolean("welcome_gift_claimed") == true'));
+  assert.ok(!authRepoKt.includes('"last_deleted_uid" to ""'));
+  assert.ok(authRepoKt.includes('replace(Regex("\\\\s+"), " ")'));
+
+  // 4. Android AdminRepository purges all user subcollections and normalizes whitespace in name uniqueness cleanup
+  assert.ok(adminRepoKt.includes('"wifi_devices"'));
+  assert.ok(adminRepoKt.includes('"app_usage_inbox"'));
+  assert.ok(adminRepoKt.includes('"support_inbox"'));
+  assert.ok(adminRepoKt.includes('replace(Regex("\\\\s+"), " ")'));
+
+  // 5. Android NitroWebBridge exposes signOutNativeAccount
+  assert.ok(bridgeKt.includes('fun signOutNativeAccount()'));
+});
+

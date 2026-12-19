@@ -284,15 +284,21 @@ export async function claimAndDeliverWelcomeGiftViaSupportChat(params: {
     const existingDelivery = await getDoc(deliveryRef);
     if (existingDelivery.exists()) {
       const d = existingDelivery.data() as Record<string, unknown>;
+      const wasDelivered = d.status === 'DELIVERED';
       return {
-        delivered: true,
-        prizeCode: typeof d.prize_code === 'string' ? d.prize_code : null,
-        prizeProfile: typeof d.prize_profile === 'string' ? d.prize_profile : null,
-        reason: 'ALREADY_DELIVERED',
+        delivered: wasDelivered,
+        prizeCode: typeof d.masked_code === 'string' && d.masked_code ? d.masked_code : null,
+        prizeProfile:
+          typeof d.prize_profile === 'string' && d.prize_profile ? d.prize_profile : null,
+        reason: wasDelivered ? 'ALREADY_DELIVERED' : 'ALREADY_CLAIMED_DEVICE',
       };
     }
 
-    // Fetch 1 available welcome prize candidate
+    const deviceRef = doc(db, DEVICE_REGISTRY_COLLECTION, deviceHash);
+    const chatRef = doc(db, 'chats', uid);
+    const msgRef = doc(db, 'chats', uid, 'messages', `welcome_${uid}`);
+
+    // Fetch up to 5 available welcome prize candidates and retry across them on concurrent contention
     const availSnap = await getDocs(
       query(
         collection(db, WELCOME_PRIZE_POOL_COLLECTION),
@@ -313,149 +319,188 @@ export async function claimAndDeliverWelcomeGiftViaSupportChat(params: {
             Number(b.data.created_at_millis ?? 0) || a.id.localeCompare(b.id)
       );
 
-    if (candidates.length === 0) {
-      // Graceful welcome message without code when welcome stock is empty
-      const welcomeNoCode = buildWelcomeSupportMessageText({
-        fullName: safeName,
-        prizeCode: null,
+    for (const picked of candidates) {
+      const nowMillis = Date.now();
+      const outcome = await runTransaction(db, async (tx) => {
+        const [freshDelivery, freshPrize, freshDevice] = await Promise.all([
+          tx.get(deliveryRef),
+          tx.get(picked.ref),
+          tx.get(deviceRef),
+        ]);
+
+        if (freshDelivery.exists()) {
+          const dd = freshDelivery.data() as Record<string, unknown>;
+          return {
+            status: 'ALREADY_DELIVERED' as const,
+            code: String(dd.masked_code ?? ''),
+            profile: String(dd.prize_profile ?? ''),
+            messageText: '',
+          };
+        }
+
+        if (freshDevice.exists() && freshDevice.data()?.welcome_gift_claimed === true) {
+          return {
+            status: 'ALREADY_CLAIMED_DEVICE' as const,
+            code: null,
+            profile: null,
+            messageText: '',
+          };
+        }
+
+        if (!freshPrize.exists() || freshPrize.data()?.status !== 'AVAILABLE') {
+          return {
+            status: 'RETRY_NEXT' as const,
+            code: null,
+            profile: null,
+            messageText: '',
+          };
+        }
+
+        const prizeData = freshPrize.data() as Record<string, unknown>;
+        const prizeCode = String(prizeData.code ?? '').trim();
+        if (prizeCode.length < 4) {
+          return {
+            status: 'RETRY_NEXT' as const,
+            code: null,
+            profile: null,
+            messageText: '',
+          };
+        }
+        const maskedCode = String(prizeData.masked_code ?? maskPrizeCode(prizeCode)).slice(0, 64);
+        const prizeProfile = String(
+          prizeData.prize_profile ?? 'هدية ترحيب مستخدم جديد · نيترو'
+        ).slice(0, 120);
+
+        const messageText = buildWelcomeSupportMessageText({
+          fullName: safeName,
+          prizeCode,
+          prizeProfile,
+        });
+
+        tx.update(picked.ref, {
+          status: 'DELIVERED',
+          assigned_to_uid: uid,
+          assigned_to_name: safeName.slice(0, 120),
+          delivered_at_millis: nowMillis,
+          updated_at: serverTimestamp(),
+        });
+
+        tx.set(deliveryRef, {
+          uid,
+          prize_pool_id: picked.id,
+          masked_code: maskedCode,
+          prize_profile: prizeProfile,
+          status: 'DELIVERED',
+          device_hash: deviceHash,
+          delivered_at: serverTimestamp(),
+        });
+
+        if (freshDevice.exists()) {
+          tx.update(deviceRef, {
+            welcome_gift_claimed: true,
+            updated_at: serverTimestamp(),
+          });
+        }
+
+        tx.set(
+          chatRef,
+          {
+            uid,
+            user_name: safeName.slice(0, 120),
+            user_phone: safePhone.slice(0, 20),
+            last_message: messageText.slice(0, 200),
+            updated_at: serverTimestamp(),
+            unread_by_admin: 0,
+          },
+          { merge: true }
+        );
+
+        tx.set(msgRef, {
+          sender_id: 'system_welcome',
+          is_admin: true,
+          text: messageText,
+          timestamp: serverTimestamp(),
+        });
+
+        return {
+          status: 'DELIVERED' as const,
+          code: prizeCode,
+          profile: prizeProfile,
+          messageText,
+        };
       });
-      await mirrorWelcomeMessageLocally(uid, safeName, safePhone, welcomeNoCode);
+
+      if (outcome.status === 'RETRY_NEXT') {
+        continue;
+      }
+
+      if (outcome.status === 'DELIVERED' && outcome.messageText) {
+        await mirrorWelcomeMessageLocally(
+          uid,
+          safeName,
+          safePhone,
+          outcome.messageText
+        );
+        return {
+          delivered: true,
+          prizeCode: outcome.code,
+          prizeProfile: outcome.profile,
+          reason: 'DELIVERED',
+        };
+      }
+
       return {
-        delivered: false,
-        prizeCode: null,
-        prizeProfile: null,
-        reason: 'OUT_OF_STOCK',
+        delivered: outcome.status === 'ALREADY_DELIVERED',
+        prizeCode: outcome.code,
+        prizeProfile: outcome.profile,
+        reason: outcome.status,
       };
     }
 
-    const picked = candidates[0];
-    const nowMillis = Date.now();
-    const deviceRef = doc(db, DEVICE_REGISTRY_COLLECTION, deviceHash);
-    const chatRef = doc(db, 'chats', uid);
-    const msgRef = doc(db, 'chats', uid, 'messages', `welcome_${uid}`);
-
-    const outcome = await runTransaction(db, async (tx) => {
-      const [freshDelivery, freshPrize, freshDevice] = await Promise.all([
-        tx.get(deliveryRef),
-        tx.get(picked.ref),
-        tx.get(deviceRef),
-      ]);
-
-      if (freshDelivery.exists()) {
-        const dd = freshDelivery.data() as Record<string, unknown>;
-        return {
-          status: 'ALREADY_DELIVERED' as const,
-          code: String(dd.prize_code ?? ''),
-          profile: String(dd.prize_profile ?? ''),
-          messageText: '',
-        };
-      }
-
-      if (freshDevice.exists() && freshDevice.data()?.welcome_gift_claimed === true) {
-        return {
-          status: 'ALREADY_CLAIMED_DEVICE' as const,
-          code: null,
-          profile: null,
-          messageText: '',
-        };
-      }
-
-      if (!freshPrize.exists() || freshPrize.data()?.status !== 'AVAILABLE') {
-        return {
-          status: 'OUT_OF_STOCK' as const,
-          code: null,
-          profile: null,
-          messageText: '',
-        };
-      }
-
-      const prizeData = freshPrize.data() as Record<string, unknown>;
-      const prizeCode = String(prizeData.code ?? '').trim();
-      const maskedCode = String(prizeData.masked_code ?? maskPrizeCode(prizeCode));
-      const prizeProfile = String(
-        prizeData.prize_profile ?? 'هدية ترحيب مستخدم جديد · نيترو'
-      );
-
-      const messageText = buildWelcomeSupportMessageText({
-        fullName: safeName,
-        prizeCode,
-        prizeProfile,
-      });
-
-      tx.update(picked.ref, {
-        status: 'DELIVERED',
-        assigned_to_uid: uid,
-        assigned_to_name: safeName,
-        delivered_at_millis: nowMillis,
-        updated_at: serverTimestamp(),
-      });
-
-      tx.set(deliveryRef, {
+    // Graceful welcome message without code when welcome stock is empty (persisted to Firestore + local cache)
+    const welcomeNoCode = buildWelcomeSupportMessageText({
+      fullName: safeName,
+      prizeCode: null,
+    });
+    try {
+      const batch = writeBatch(db);
+      batch.set(deliveryRef, {
         uid,
-        code_id: picked.id,
-        prize_code: prizeCode,
-        masked_code: maskedCode,
-        prize_profile: prizeProfile,
+        prize_pool_id: '',
+        masked_code: '',
+        prize_profile: '',
+        status: 'OUT_OF_STOCK',
         device_hash: deviceHash,
-        delivered_at_millis: nowMillis,
         delivered_at: serverTimestamp(),
       });
-
-      if (freshDevice.exists()) {
-        tx.update(deviceRef, {
-          welcome_gift_claimed: true,
-          updated_at: serverTimestamp(),
-        });
-      }
-
-      tx.set(
+      batch.set(
         chatRef,
         {
           uid,
-          user_name: safeName,
-          user_phone: safePhone,
-          last_message: messageText.slice(0, 300),
+          user_name: safeName.slice(0, 120),
+          user_phone: safePhone.slice(0, 20),
+          last_message: welcomeNoCode.slice(0, 200),
           updated_at: serverTimestamp(),
           unread_by_admin: 0,
         },
         { merge: true }
       );
-
-      tx.set(msgRef, {
+      batch.set(msgRef, {
         sender_id: 'system_welcome',
         is_admin: true,
-        text: messageText,
+        text: welcomeNoCode,
         timestamp: serverTimestamp(),
       });
-
-      return {
-        status: 'DELIVERED' as const,
-        code: prizeCode,
-        profile: prizeProfile,
-        messageText,
-      };
-    });
-
-    if (outcome.status === 'DELIVERED' && outcome.messageText) {
-      await mirrorWelcomeMessageLocally(
-        uid,
-        safeName,
-        safePhone,
-        outcome.messageText
-      );
-      return {
-        delivered: true,
-        prizeCode: outcome.code,
-        prizeProfile: outcome.profile,
-        reason: 'DELIVERED',
-      };
+      await batch.commit();
+    } catch {
+      // Non-fatal: still mirror locally below
     }
-
+    await mirrorWelcomeMessageLocally(uid, safeName, safePhone, welcomeNoCode);
     return {
-      delivered: outcome.status === 'ALREADY_DELIVERED',
-      prizeCode: outcome.code,
-      prizeProfile: outcome.profile,
-      reason: outcome.status,
+      delivered: false,
+      prizeCode: null,
+      prizeProfile: null,
+      reason: 'OUT_OF_STOCK',
     };
   } catch {
     return {
@@ -543,24 +588,24 @@ export async function permanentlyDeleteCustomerAndReleaseDevice(params: {
       }
     }
 
-    // 1. Delete user subcollections (daily_usage, vouchers, wifi_devices, app_usage_inbox)
-    const [usageSnap, voucherSnap, wifiSnap, appUsageInboxSnap] = await Promise.all([
-      getDocs(collection(db, 'users', cleanUid, 'daily_usage')),
-      getDocs(collection(db, 'users', cleanUid, 'vouchers')),
-      getDocs(collection(db, 'users', cleanUid, 'wifi_devices')),
-      getDocs(collection(db, 'users', cleanUid, 'app_usage_inbox')).catch(() => null),
-    ]);
-    for (const d of usageSnap.docs) {
-      await deleteDoc(d.ref).catch(() => undefined);
-    }
-    for (const v of voucherSnap.docs) {
-      await deleteDoc(v.ref).catch(() => undefined);
-    }
-    for (const w of wifiSnap.docs) {
-      await deleteDoc(w.ref).catch(() => undefined);
-    }
-    if (appUsageInboxSnap) {
-      for (const item of appUsageInboxSnap.docs) {
+    // 1. Delete user subcollections (daily_usage, vouchers, wifi_devices, app_usage_inbox, support_inbox)
+    const [usageSnap, voucherSnap, wifiSnap, appUsageInboxSnap, supportInboxSnap] =
+      await Promise.all([
+        getDocs(collection(db, 'users', cleanUid, 'daily_usage')).catch(() => null),
+        getDocs(collection(db, 'users', cleanUid, 'vouchers')).catch(() => null),
+        getDocs(collection(db, 'users', cleanUid, 'wifi_devices')).catch(() => null),
+        getDocs(collection(db, 'users', cleanUid, 'app_usage_inbox')).catch(() => null),
+        getDocs(collection(db, 'users', cleanUid, 'support_inbox')).catch(() => null),
+      ]);
+    for (const snap of [
+      usageSnap,
+      voucherSnap,
+      wifiSnap,
+      appUsageInboxSnap,
+      supportInboxSnap,
+    ]) {
+      if (!snap) continue;
+      for (const item of snap.docs) {
         await deleteDoc(item.ref).catch(() => undefined);
       }
     }

@@ -325,13 +325,7 @@ export function NitroNetworkGuardGate({
       {/* Top Brand Header */}
       <header className="relative z-10 w-full max-w-md mx-auto flex items-center justify-between pt-1 pb-4">
         <div className="flex items-center gap-3">
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
-              isDark
-                ? 'bg-white/[0.04] border-white/10'
-                : 'bg-white/90 border-indigo-200/70 shadow-sm'
-            }`}
-          >
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center hud-glass-chip">
             <img
               src="./assets/aistudio/Picsart_26-12-13_08-52-25-789_8c3758ef.png"
               alt="NITRO"
@@ -374,17 +368,7 @@ export function NitroNetworkGuardGate({
 
       {/* Center Stage */}
       <main className="relative z-10 w-full max-w-md mx-auto my-auto py-3">
-        <section
-          className={`rounded-3xl p-6 sm:p-7 border transition-colors ${
-            isDark
-              ? 'bg-[#0C1021]/88 border-white/10 shadow-[0_24px_64px_-22px_rgba(0,0,0,0.88)]'
-              : 'bg-white/92 border-indigo-200/70 shadow-[0_22px_50px_-22px_rgba(15,23,42,0.16)]'
-          }`}
-          style={{
-            WebkitBackdropFilter: 'blur(18px)',
-            backdropFilter: 'blur(18px)',
-          }}
-        >
+        <section className="rounded-3xl p-6 sm:p-7 hud-glass-panel transition-colors">
           {/* Bespoke Vector Signal & Guard Emblem */}
           <div className="relative mx-auto mb-6 w-32 h-32 flex items-center justify-center">
             <div
@@ -467,13 +451,7 @@ export function NitroNetworkGuardGate({
           </p>
 
           {/* Live Network Telemetry Readout (clean hairline surface, zero pill clutter) */}
-          <div
-            className={`rounded-2xl px-4 py-3.5 mb-6 border ${
-              isDark
-                ? 'bg-white/[0.03] border-white/[0.08]'
-                : 'bg-slate-50/90 border-indigo-100'
-            }`}
-          >
+          <div className="rounded-2xl px-4 py-3.5 mb-6 hud-subpanel">
             <div className="flex items-center justify-between gap-3">
               <span
                 className={`text-xs font-medium shrink-0 ${
@@ -525,13 +503,9 @@ export function NitroNetworkGuardGate({
                     : 'border-indigo-100/80 text-slate-500'
                 }`}
               >
-                <span>بوابة الشبكة</span>
-                <span
-                  dir="ltr"
-                  className="font-semibold tabular-nums text-emerald-400"
-                  style={{ fontFamily: 'var(--font-mono)' }}
-                >
-                  {snapshot.gatewayIp}
+                <span>حالة النظام</span>
+                <span className="font-semibold text-emerald-500 dark:text-emerald-400">
+                  متصل وموثّق
                 </span>
               </div>
             )}

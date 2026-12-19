@@ -154,7 +154,9 @@ test('authenticateWithMikrotikGateway rejects unreachable gateway instead of all
   });
   assert.equal(res.ok, false);
   assert.equal(res.liveRouterConnected, false);
-  assert.ok(res.errorMessage && res.errorMessage.includes('10.0.0.1'));
+  assert.ok(res.errorMessage && res.errorMessage.includes('النظام'));
+  assert.ok(!res.errorMessage.includes('10.0.0.1'));
+  assert.ok(!res.errorMessage.includes('بوابة'));
 });
 
 test('authenticateWithMikrotikGateway rejects HTTP 200 login if /status returns login form or loggedIn=false (Web & Android)', async () => {
