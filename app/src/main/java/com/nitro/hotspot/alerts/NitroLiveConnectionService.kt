@@ -352,7 +352,7 @@ class NitroLiveConnectionService : Service() {
         val resolvedValidity = cleanIncomingValidity ?: if (sameVoucher) prev.validityRaw else null
         val resolvedExpires = if (sameVoucher) prev.expiresAtMillis else null
         val resolvedSpeed = prev.speedProfile.ifBlank {
-            NitroLiveNotificationPrefs.loadActiveSession(applicationContext)?.speedProfile.orEmpty()
+            NitroLiveNotificationPrefs.loadPersistedSessionSnapshot(applicationContext)?.speedProfile.orEmpty()
         }
 
         val wifiNow = AndroidSystemBridge.findTargetWifiNetwork(applicationContext, activeWifiNetwork) != null
