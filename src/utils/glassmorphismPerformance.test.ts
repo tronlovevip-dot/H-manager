@@ -142,7 +142,6 @@ test('All forms, cards, modals, drawers, gates, and banners adopt unified froste
     'src/components/portal/WeeklyWinnerHomeBanner.tsx',
     'src/components/portal/UtilitySideDrawer.tsx',
     'src/components/MandatoryUpdateGate.tsx',
-    'src/components/NitroNetworkGuardGate.tsx',
     'src/components/portal/DisableNotificationsGuideModal.tsx',
     'src/components/portal/FirstLaunchPermissionsModal.tsx',
     'src/components/portal/OnboardingGuideModal.tsx',

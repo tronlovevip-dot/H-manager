@@ -65,8 +65,10 @@ import {
   deleteCloudWheelWinnersByIds,
   inspectLegacyFirestoreCounts,
   migrateLegacyFirestoreToLocalMaster,
+  mirrorSupportMessageToCloudChat,
   publishResetEpochToCloud,
   pullRemoteWinnerTombstones,
+  pushPendingOutboxToRelay,
 } from '../services/relaySyncService';
 import {
   changeUserPassword,
@@ -769,7 +771,9 @@ export function PortalPreview({
     rejectedVoucherNotice,
     setRejectedVoucherNotice,
     handleRemoveSavedCard,
+    handleSwitchSessionSpeed,
     handleToggleSessionDataSaver,
+    isSwitchingSpeedOrUpdates,
     handleQrVoucherDetected,
     handleRefreshUsageAnalytics,
   } = useHotspotSessionDomain({
@@ -1587,6 +1591,23 @@ export function PortalPreview({
     });
     setAdminThreads(nextThreads);
     showBriefNotice(`تم إرسال رد MT إلى ${params.customerName}`);
+    if (firebaseUser) {
+      void Promise.allSettled([
+        mirrorSupportMessageToCloudChat({
+          threadUid: params.customerUid,
+          userName: params.customerName,
+          userPhone: params.customerPhone,
+          message: replyMsg,
+          isAdminSender: true,
+        }),
+        pushPendingOutboxToRelay({
+          senderUid: firebaseUser.uid,
+          isAdmin: true,
+        }),
+      ]).then(async () => {
+        setPendingSyncCount((await loadPendingSyncQueue()).length);
+      });
+    }
   }
 
   async function handleSendSupportMessage(text: string) {
@@ -1601,15 +1622,49 @@ export function PortalPreview({
         deliveryStatus: 'PENDING_SEND',
         syncState: 'LOCAL',
       };
+      const senderName = resolvedAccountName || 'مشترك نيترو';
+      const senderPhone = userProfile?.phone || '—';
       const nextThreads = await saveLocalSupportMessage({
         threadUid: localActorUid,
-        userName: resolvedAccountName || 'مشترك نيترو',
-        userPhone: userProfile?.phone || '—',
+        userName: senderName,
+        userPhone: senderPhone,
         message: msg,
         incrementUnreadForAdmin: true,
       });
       setAdminThreads(nextThreads);
       setPendingSyncCount((await loadPendingSyncQueue()).length);
+
+      if (firebaseUser && isVerifiedSession) {
+        const [mirrored, pushRes] = await Promise.all([
+          mirrorSupportMessageToCloudChat({
+            threadUid: localActorUid,
+            userName: senderName,
+            userPhone: senderPhone,
+            message: msg,
+            isAdminSender: false,
+          }),
+          pushPendingOutboxToRelay({
+            senderUid: firebaseUser.uid,
+            isAdmin: isCloudAdmin,
+          }).catch(() => ({ sentCount: 0, failedCount: 1, lastError: null })),
+        ]);
+        if (mirrored || pushRes.sentCount > 0) {
+          const deliveredThreads = await saveLocalSupportMessage({
+            threadUid: localActorUid,
+            userName: senderName,
+            userPhone: senderPhone,
+            message: {
+              ...msg,
+              deliveryStatus: 'DELIVERED',
+              syncState: 'SYNCED',
+            },
+            incrementUnreadForAdmin: false,
+            queueForSync: false,
+          });
+          setAdminThreads(deliveredThreads);
+        }
+        setPendingSyncCount((await loadPendingSyncQueue()).length);
+      }
     } finally {
       setIsChatSending(false);
     }
@@ -1942,7 +1997,7 @@ export function PortalPreview({
           onStatusPillClick={() => {
             setActiveRoute('home');
             if (session.loggedIn) {
-              setScreen((prev) => (prev === 'status' ? 'login' : 'status'));
+              setScreen('status');
             }
           }}
         />
@@ -2135,9 +2190,12 @@ export function PortalPreview({
                 <LiveSessionTelemetry
                   session={session}
                   sessionSpeedOption={sessionSpeedObj}
+                  speedOptions={config.speedOptions}
                   dailyMbSeries={isVerifiedSession ? realDailyMbSeries : undefined}
                   showDailyUsage={isVerifiedSession}
+                  onChangeSessionSpeed={handleSwitchSessionSpeed}
                   onToggleSessionDataSaver={handleToggleSessionDataSaver}
+                  isSwitchingSpeedOrUpdates={isSwitchingSpeedOrUpdates}
                   onOpenUsageAnalytics={
                     isVerifiedSession
                       ? () => {

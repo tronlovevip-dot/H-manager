@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
+import { getGoogleUpdatesDisplayCopy } from '../../config/hotspotConfig';
 import { AndroidBridge } from '../../utils/androidBridge';
-import { getDataSaverHudStatus } from '../../utils/hudThemeLogic';
 
 interface DataSaverModuleProps {
   enabled: boolean;
@@ -8,7 +8,7 @@ interface DataSaverModuleProps {
 }
 
 export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
-  const hudStatus = getDataSaverHudStatus(enabled);
+  const updatesCopy = getGoogleUpdatesDisplayCopy(enabled);
 
   function handleToggle() {
     const next = !enabled;
@@ -23,8 +23,8 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
         type="button"
         role="switch"
         aria-checked={enabled}
-        aria-label="إيقاف تحديثات جوجل"
-        title={`إيقاف تحديثات جوجل (${hudStatus.stateLabelAr})`}
+        aria-label={updatesCopy.titleAr}
+        title={`${updatesCopy.titleAr} (${updatesCopy.stateLabelAr})`}
         whileTap={{ scale: 0.985 }}
         transition={{ type: 'spring', stiffness: 460, damping: 28 }}
         onClick={handleToggle}
@@ -95,7 +95,7 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
           </span>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold leading-snug">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold leading-snug flex-wrap">
               <span
                 className={
                   enabled
@@ -103,23 +103,24 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
                     : 'text-slate-800 dark:text-slate-100'
                 }
               >
-                إيقاف تحديثات جوجل
+                {updatesCopy.titleAr}
               </span>
               <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
                 ·
               </span>
               <span
+                data-testid="data-saver-state-label"
                 className={`text-[11px] font-bold ${
                   enabled
                     ? 'text-emerald-700 dark:text-emerald-300'
                     : 'text-slate-500 dark:text-[#94A3B8]'
                 }`}
               >
-                {hudStatus.stateLabelAr}
+                {updatesCopy.stateLabelAr}
               </span>
             </div>
             <p className="text-[11px] leading-snug text-slate-600 dark:text-[#9CA8C7] line-clamp-2 sm:truncate mt-0.5">
-              يمنع تحديثات الخلفية التلقائية للحفاظ على رصيد الكرت
+              {updatesCopy.detailAr}
             </p>
           </div>
         </div>

@@ -63,6 +63,9 @@ export interface SimulatedSession {
   blockGoogleUpdates: boolean;
   bytesIn: number;
   bytesOut: number;
+  priorBytesIn?: number;
+  priorBytesOut?: number;
+  initialTotalBytes?: number;
   remainBytesTotal: number;
   sessionTimeLeft: string;
   uptime: string;

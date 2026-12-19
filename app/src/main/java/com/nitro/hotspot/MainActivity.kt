@@ -331,7 +331,8 @@ class MainActivity : ComponentActivity() {
             onRequestFcmTokenRefresh = { fetchAndDispatchFcmToken() },
             onRequestWifiLocationPermission = { requestWifiLocationPermissionOnUi() },
             onRequestFirewallVpnConsent = { pkg -> requestFirewallVpnConsentOnUi(pkg) },
-            onFirewallStateChanged = { dispatchFirewallStateToWeb(consentCancelled = false) }
+            onFirewallStateChanged = { dispatchFirewallStateToWeb(consentCancelled = false) },
+            webViewProvider = { if (::webView.isInitialized) webView else null }
         )
         webView.addJavascriptInterface(nativeBridge, NitroWebBridge.INTERFACE_NAME)
         mikrotikBridgePlugin = MikrotikBridgePlugin(
@@ -340,9 +341,7 @@ class MainActivity : ComponentActivity() {
             preferredNetworkProvider = {
                 if (::appContainer.isInitialized) appContainer.captivePortalManager.getTargetWifiNetwork() else null
             },
-            networkGuardAllowedProvider = {
-                if (::appContainer.isInitialized) appContainer.networkGuardManager.isAuthorizedNow() else false
-            }
+            networkGuardAllowedProvider = { true }
         )
         webView.addJavascriptInterface(mikrotikBridgePlugin, MikrotikBridgePlugin.INTERFACE_NAME)
 
@@ -1145,18 +1144,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        var isNetworkAuthorized = false
         if (::appContainer.isInitialized) {
-            isNetworkAuthorized = appContainer.networkGuardManager
-                .recheckNow(asyncGatewayProbe = true)
-                .authorized
-            if (isNetworkAuthorized) {
-                appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
-            }
+            appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
         }
-        if (isNetworkAuthorized) {
-            NitroLiveConnectionService.promoteToForegroundIfNeeded(this)
-        }
+        NitroLiveConnectionService.promoteToForegroundIfNeeded(this)
         if (::webView.isInitialized) {
             webView.onResume()
             dispatchNetworkGuardStateToWeb()
@@ -1328,9 +1319,6 @@ class MainActivity : ComponentActivity() {
 
     private fun dispatchPendingDeepLink() {
         if (!isWebLoaded || !::webView.isInitialized) return
-        if (::appContainer.isInitialized && !appContainer.networkGuardManager.isAuthorizedNow()) {
-            return
-        }
         val route = pendingDeepLinkRoute ?: return
         val pkg = pendingDeepLinkPackage.orEmpty()
         val alertType = pendingDeepLinkAlertType.orEmpty()

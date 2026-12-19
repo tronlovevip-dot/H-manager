@@ -3,9 +3,14 @@ package com.nitro.hotspot.web
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.WebView
 import androidx.core.graphics.drawable.toBitmap
 import com.nitro.hotspot.BuildConfig
 import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
@@ -23,6 +28,13 @@ import com.nitro.hotspot.di.AppContainer
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import com.nitro.hotspot.utils.UsageAnalyticsMath
 import java.io.ByteArrayOutputStream
+import java.net.CookieManager
+import java.net.CookiePolicy
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.URI
+import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -37,8 +49,8 @@ import org.json.JSONObject
 /**
  * Native JavaScript bridge exposed on `window.AndroidBridge` so the single-source-of-truth
  * Web frontend accesses real Android OS capabilities (haptics, NetworkStatsManager Wi-Fi usage,
- * Room session/alert persistence, native external URLs, notifications, and system bar theming)
- * without altering any Web UI or business logic.
+ * Room session/alert persistence, native external URLs, notifications, system bar theming, and
+ * Wi-Fi-bound MikroTik hotspot HTTP GET requests) without altering any Web UI or business logic.
  */
 class NitroWebBridge(
     private val context: Context,
@@ -51,13 +63,16 @@ class NitroWebBridge(
     private val onRequestFcmTokenRefresh: () -> Unit = {},
     private val onRequestWifiLocationPermission: () -> Unit = {},
     private val onRequestFirewallVpnConsent: (String?) -> Unit = {},
-    private val onFirewallStateChanged: () -> Unit = {}
+    private val onFirewallStateChanged: () -> Unit = {},
+    private val webViewProvider: () -> WebView? = { null }
 ) {
 
     private val appContext = context.applicationContext
     private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val iconBase64Cache = ConcurrentHashMap<String, String>()
+    private val hotspotCookieManager = CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER)
+    private val cookieLock = Any()
 
     fun destroy() {
         bridgeScope.cancel()
@@ -132,6 +147,280 @@ class NitroWebBridge(
             runCatching {
                 container.usageSessionRepository.endActiveSession()
             }
+        }
+    }
+
+    /**
+     * Async Wi-Fi-bound HTTP GET for MikroTik hotspot endpoints (`/login`, `/logout`, `/status`).
+     *
+     * Runs strictly on `Dispatchers.IO` (never Main Thread), enforces strict SSRF host/scheme/path
+     * allowlisting (`10.0.0.1`, `www.n.net`, or verified active Wi-Fi local gateway IP), binds directly
+     * to the active non-VPN Wi-Fi [Network] via `wifiNetwork.openConnection(url)` (with safe fallback
+     * to `url.openConnection()`), preserves session cookies via [hotspotCookieManager], and delivers
+     * escaped JSON back to the WebView via `webView.post { webView.evaluateJavascript(...) }`.
+     */
+    @JavascriptInterface
+    fun hotspotHttpGet(url: String, callbackId: String) {
+        val cleanCallbackId = callbackId.trim()
+        if (cleanCallbackId.isEmpty() || cleanCallbackId.length > 128) return
+
+        bridgeScope.launch(Dispatchers.IO) {
+            val resultJson = executeHotspotHttpGet(url.trim())
+            deliverHotspotHttpResult(cleanCallbackId, resultJson)
+        }
+    }
+
+    private fun executeHotspotHttpGet(rawUrl: String): JSONObject {
+        val activeWifiNetwork = findActiveWifiNetwork()
+        val activeGatewayIp = detectActiveWifiGatewayIp(activeWifiNetwork)
+        val initialUrl = validateAllowedHotspotUrl(rawUrl, activeGatewayIp)
+            ?: return JSONObject().apply {
+                put("ok", false)
+                put("statusCode", 0)
+                put("body", "")
+                put("errorMessage", "Blocked by hotspot URL allowlist")
+            }
+
+        var currentUrl = initialUrl
+        var redirectsRemaining = MAX_HOTSPOT_REDIRECTS
+
+        while (true) {
+            var connection: HttpURLConnection? = null
+            try {
+                val rawConn = if (activeWifiNetwork != null) {
+                    runCatching { activeWifiNetwork.openConnection(currentUrl) }
+                        .getOrElse { currentUrl.openConnection() }
+                } else {
+                    currentUrl.openConnection()
+                }
+                val httpConn = rawConn as? HttpURLConnection
+                    ?: return JSONObject().apply {
+                        put("ok", false)
+                        put("statusCode", 0)
+                        put("body", "")
+                        put("errorMessage", "Unsupported connection type")
+                    }
+                connection = httpConn
+                httpConn.requestMethod = "GET"
+                httpConn.connectTimeout = HOTSPOT_HTTP_TIMEOUT_MS
+                httpConn.readTimeout = HOTSPOT_HTTP_TIMEOUT_MS
+                httpConn.instanceFollowRedirects = false
+                httpConn.useCaches = false
+                httpConn.setRequestProperty("Cache-Control", "no-cache")
+                httpConn.setRequestProperty("Pragma", "no-cache")
+                httpConn.setRequestProperty("Accept", "application/json, text/javascript, text/html, */*")
+
+                applyStoredCookies(currentUrl, httpConn)
+
+                val statusCode = httpConn.responseCode
+                storeResponseCookies(currentUrl, httpConn)
+
+                if (statusCode in 300..399 && redirectsRemaining > 0) {
+                    val location = httpConn.getHeaderField("Location")?.trim().orEmpty()
+                    if (location.isNotEmpty()) {
+                        val resolved = runCatching { URL(currentUrl, location) }.getOrNull()
+                        val validatedNext = resolved?.let {
+                            validateAllowedHotspotUrl(it.toString(), activeGatewayIp)
+                        }
+                        if (validatedNext != null) {
+                            currentUrl = validatedNext
+                            redirectsRemaining -= 1
+                            continue
+                        }
+                    }
+                }
+
+                val stream = if (statusCode in 200..399) {
+                    runCatching { httpConn.inputStream }.getOrNull()
+                } else {
+                    httpConn.errorStream ?: runCatching { httpConn.inputStream }.getOrNull()
+                }
+                val bodyText = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { reader ->
+                    val sb = StringBuilder()
+                    val buf = CharArray(4096)
+                    var total = 0
+                    while (true) {
+                        val read = reader.read(buf)
+                        if (read <= 0) break
+                        val allowed = minOf(read, MAX_HOTSPOT_BODY_CHARS - total)
+                        if (allowed > 0) {
+                            sb.append(buf, 0, allowed)
+                            total += allowed
+                        }
+                        if (total >= MAX_HOTSPOT_BODY_CHARS) break
+                    }
+                    sb.toString()
+                }.orEmpty()
+
+                return JSONObject().apply {
+                    put("ok", statusCode in 200..399)
+                    put("statusCode", statusCode)
+                    put("body", bodyText)
+                    put("finalUrl", currentUrl.toString())
+                }
+            } catch (e: Exception) {
+                return JSONObject().apply {
+                    put("ok", false)
+                    put("statusCode", 0)
+                    put("body", "")
+                    put("finalUrl", currentUrl.toString())
+                    put("errorMessage", e.message ?: "Hotspot HTTP GET failed")
+                }
+            } finally {
+                runCatching { connection?.disconnect() }
+            }
+        }
+    }
+
+    private fun validateAllowedHotspotUrl(rawUrl: String, activeGatewayIp: String?): URL? {
+        if (rawUrl.isBlank() || rawUrl.length > 2048) return null
+        val parsed = runCatching { URL(rawUrl) }.getOrNull() ?: return null
+        val protocol = parsed.protocol.lowercase(Locale.ROOT)
+        if (protocol != "http" && protocol != "https") return null
+
+        val host = parsed.host.lowercase(Locale.ROOT)
+        if (host.isEmpty()) return null
+        val hostAllowed =
+            host == "10.0.0.1" ||
+                host == "www.n.net" ||
+                (activeGatewayIp != null && host == activeGatewayIp.lowercase(Locale.ROOT) && isPrivateIpv4(host))
+        if (!hostAllowed) return null
+
+        val normalizedPath = (parsed.path ?: "").trimEnd('/')
+        val pathAllowed =
+            normalizedPath == "/login" ||
+                normalizedPath == "/logout" ||
+                normalizedPath == "/status"
+        if (!pathAllowed) return null
+
+        return parsed
+    }
+
+    private fun isPrivateIpv4(host: String): Boolean {
+        val parts = host.split('.')
+        if (parts.size != 4) return false
+        val octets = parts.map { it.toIntOrNull() ?: return false }
+        if (octets.any { it < 0 || it > 255 }) return false
+        return octets[0] == 10 ||
+            (octets[0] == 192 && octets[1] == 168) ||
+            (octets[0] == 172 && octets[1] in 16..31)
+    }
+
+    private fun findActiveWifiNetwork(): Network? {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return null
+
+        val preferred = runCatching { container.captivePortalManager.getTargetWifiNetwork() }.getOrNull()
+        if (preferred != null) {
+            val caps = runCatching { cm.getNetworkCapabilities(preferred) }.getOrNull()
+            if (caps != null &&
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            ) {
+                return preferred
+            }
+        }
+
+        val active = cm.activeNetwork
+        if (active != null) {
+            val caps = runCatching { cm.getNetworkCapabilities(active) }.getOrNull()
+            if (caps != null &&
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            ) {
+                return active
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        val allNetworks = runCatching { cm.allNetworks }.getOrNull() ?: emptyArray()
+        for (network in allNetworks) {
+            val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: continue
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            ) {
+                return network
+            }
+        }
+        return null
+    }
+
+    private fun detectActiveWifiGatewayIp(wifiNetwork: Network?): String? {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm != null && wifiNetwork != null) {
+            val linkProps = runCatching { cm.getLinkProperties(wifiNetwork) }.getOrNull()
+            if (linkProps != null) {
+                for (route in linkProps.routes) {
+                    val gw = route.gateway
+                    if (route.isDefaultRoute && gw is Inet4Address) {
+                        val ip = gw.hostAddress?.trim().orEmpty()
+                        if (isPrivateIpv4(ip)) return ip
+                    }
+                }
+            }
+        }
+
+        return runCatching {
+            val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                ?: return@runCatching null
+            @Suppress("DEPRECATION")
+            val gwInt = wifiManager.dhcpInfo?.gateway ?: 0
+            if (gwInt == 0) return@runCatching null
+            val ip = String.format(
+                Locale.US,
+                "%d.%d.%d.%d",
+                gwInt and 0xff,
+                (gwInt shr 8) and 0xff,
+                (gwInt shr 16) and 0xff,
+                (gwInt shr 24) and 0xff
+            )
+            if (isPrivateIpv4(ip)) ip else null
+        }.getOrNull()
+    }
+
+    private fun applyStoredCookies(url: URL, connection: HttpURLConnection) {
+        val uri = runCatching { URI(url.protocol, url.userInfo, url.host, url.port, url.path, null, null) }
+            .getOrNull() ?: return
+        synchronized(cookieLock) {
+            val headers = runCatching {
+                hotspotCookieManager.get(uri, emptyMap())
+            }.getOrNull() ?: return
+            val cookieValues = headers["Cookie"] ?: headers["cookie"] ?: return
+            val merged = cookieValues.filter { it.isNotBlank() }.joinToString("; ")
+            if (merged.isNotEmpty()) {
+                connection.setRequestProperty("Cookie", merged)
+            }
+        }
+    }
+
+    private fun storeResponseCookies(url: URL, connection: HttpURLConnection) {
+        val uri = runCatching { URI(url.protocol, url.userInfo, url.host, url.port, url.path, null, null) }
+            .getOrNull() ?: return
+        val headerFields = runCatching { connection.headerFields }.getOrNull() ?: return
+        synchronized(cookieLock) {
+            runCatching { hotspotCookieManager.put(uri, headerFields) }
+        }
+    }
+
+    private fun deliverHotspotHttpResult(callbackId: String, resultJson: JSONObject) {
+        val webView = webViewProvider() ?: return
+        val quotedId = JSONObject.quote(callbackId)
+        val quotedPayload = JSONObject.quote(resultJson.toString())
+        val js = """
+            (function(){
+              var id = $quotedId;
+              var payload = $quotedPayload;
+              if (typeof window.__onAndroidHotspotHttpResult === 'function') {
+                window.__onAndroidHotspotHttpResult(id, payload);
+              } else {
+                window.dispatchEvent(new CustomEvent('nitro:hotspot-http-result', {
+                  detail: { callbackId: id, payload: payload }
+                }));
+              }
+            })();
+        """.trimIndent()
+        webView.post {
+            runCatching { webView.evaluateJavascript(js, null) }
         }
     }
 
@@ -870,5 +1159,8 @@ class NitroWebBridge(
         const val INTERFACE_NAME = "AndroidBridge"
         private const val PREFS_NAME = "nitro_web_bridge_prefs"
         private const val KEY_DATA_SAVER = "data_saver_enabled"
+        private const val HOTSPOT_HTTP_TIMEOUT_MS = 5000
+        private const val MAX_HOTSPOT_REDIRECTS = 4
+        private const val MAX_HOTSPOT_BODY_CHARS = 131_072
     }
 }

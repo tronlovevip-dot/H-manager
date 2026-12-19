@@ -9,7 +9,9 @@ import {
   maskUsedVoucherCode,
   mergeLiveSessionTelemetry,
   recordVerifiedLoginVoucher,
+  resolveCumulativeVoucherUsage,
   resolveGatewaySessionTransition,
+  resolvePriorVoucherUsageBaseline,
   usedVoucherStatusArabicLabel,
 } from './usageReorgLogic.ts';
 
@@ -548,4 +550,50 @@ test('open unlimited voucher (hasUnlimitedData + hasUnlimitedTime) stays ACTIVE 
   );
   assert.equal(updatedOpenVoucher?.status, 'ACTIVE');
   assert.equal(updatedOpenVoucher?.hasDataQuota, false);
+});
+
+test('resolvePriorVoucherUsageBaseline and resolveCumulativeVoucherUsage resume previously used card usage instead of 0%', () => {
+  const previousVoucher: UsedVoucherRecord = {
+    id: 'uv_44556677',
+    voucherCode: '44556677',
+    maskedCode: '•••• 6677',
+    packageName: '2M/4M',
+    speedProfile: '2M/4M',
+    status: 'ENDED',
+    firstLoginAtMillis: NOW - 86_400_000,
+    lastUsedAtMillis: NOW - 3_600_000,
+    totalBytesUsed: 600_000_000,
+    downloadBytesUsed: 520_000_000,
+    uploadBytesUsed: 80_000_000,
+    remainBytes: 400_000_000,
+    initialTotalBytes: 1_000_000_000,
+    sessionsCount: 2,
+  };
+
+  // Re-login on router where fresh session counters start at 0 but remainBytes is 400 MB
+  const baseline = resolvePriorVoucherUsageBaseline({
+    voucherCode: '44556677',
+    currentBytesIn: 0,
+    currentBytesOut: 0,
+    currentRemainBytes: 400_000_000,
+    existingVouchers: [previousVoucher],
+    dailyRecords: [],
+  });
+  assert.equal(baseline.priorBytesOut, 520_000_000);
+  assert.equal(baseline.priorBytesIn, 80_000_000);
+  assert.equal(baseline.initialTotalBytes, 1_000_000_000);
+
+  const cumulative = resolveCumulativeVoucherUsage({
+    currentBytesIn: 5_000_000,
+    currentBytesOut: 45_000_000,
+    priorBytesIn: baseline.priorBytesIn,
+    priorBytesOut: baseline.priorBytesOut,
+    remainBytesTotal: 350_000_000,
+    initialTotalBytes: baseline.initialTotalBytes,
+    hasDataQuota: true,
+  });
+  assert.equal(cumulative.effectiveBytesOut, 565_000_000);
+  assert.equal(cumulative.effectiveBytesIn, 85_000_000);
+  assert.equal(cumulative.effectiveUsedBytes, 650_000_000);
+  assert.equal(cumulative.effectiveTotalBytes, 1_000_000_000);
 });

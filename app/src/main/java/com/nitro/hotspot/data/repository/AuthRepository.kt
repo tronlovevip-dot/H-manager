@@ -693,7 +693,6 @@ class AuthRepository(
             val prevPhone = _currentUserProfile.value?.phone
                 ?: currentDoc.getString("phone").orEmpty()
 
-            val batch = firestore.batch()
             if (currentDoc.exists()) {
                 val updates = hashMapOf<String, Any>(
                     "full_name" to cleanName,
@@ -701,7 +700,7 @@ class AuthRepository(
                     "avatar_data" to safeAvatar,
                     "updated_at" to FieldValue.serverTimestamp()
                 )
-                batch.update(userRef, updates)
+                userRef.update(updates).await()
             } else {
                 val created = hashMapOf<String, Any>(
                     "uid" to user.uid,
@@ -714,49 +713,66 @@ class AuthRepository(
                     "created_at" to FieldValue.serverTimestamp(),
                     "updated_at" to FieldValue.serverTimestamp()
                 )
-                batch.set(userRef, created)
+                userRef.set(created).await()
             }
 
-            if (!isMt) {
-                val prevNameIdxId = prevName.takeIf { it.isNotBlank() }?.let { buildUniquenessDocId("name", it) }
-                if (prevNameIdxId != null && prevNameIdxId != nameIndexId) {
-                    val oldSnap = runCatching {
-                        firestore.collection(UNIQUENESS_COLLECTION).document(prevNameIdxId).get(Source.SERVER).await()
+            runCatching {
+                val idxBatch = firestore.batch()
+                var hasIdxWrites = false
+                if (!isMt) {
+                    val prevNameIdxId = prevName.takeIf { it.isNotBlank() }?.let { buildUniquenessDocId("name", it) }
+                    if (prevNameIdxId != null && prevNameIdxId != nameIndexId) {
+                        val oldSnap = runCatching {
+                            firestore.collection(UNIQUENESS_COLLECTION).document(prevNameIdxId).get(Source.SERVER).await()
+                        }.getOrNull()
+                        if (oldSnap?.exists() == true && oldSnap.getString("uid") == user.uid) {
+                            idxBatch.delete(firestore.collection(UNIQUENESS_COLLECTION).document(prevNameIdxId))
+                            hasIdxWrites = true
+                        }
+                    }
+                    val curNameSnap = runCatching {
+                        firestore.collection(UNIQUENESS_COLLECTION).document(nameIndexId).get(Source.SERVER).await()
                     }.getOrNull()
-                    if (oldSnap?.exists() == true && oldSnap.getString("uid") == user.uid) {
-                        batch.delete(firestore.collection(UNIQUENESS_COLLECTION).document(prevNameIdxId))
+                    if (curNameSnap?.exists() != true) {
+                        idxBatch.set(
+                            firestore.collection(UNIQUENESS_COLLECTION).document(nameIndexId),
+                            hashMapOf(
+                                "kind" to "NAME",
+                                "hash" to nameIndexId.removePrefix("name_"),
+                                "uid" to user.uid,
+                                "updated_at" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        hasIdxWrites = true
                     }
                 }
-                batch.set(
-                    firestore.collection(UNIQUENESS_COLLECTION).document(nameIndexId),
-                    hashMapOf(
-                        "kind" to "NAME",
-                        "hash" to nameIndexId.removePrefix("name_"),
-                        "uid" to user.uid,
-                        "updated_at" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
 
-            val prevPhoneIdxId = prevPhone.takeIf { it.isNotBlank() }?.let { buildUniquenessDocId("phone", it) }
-            if (prevPhoneIdxId != null && prevPhoneIdxId != phoneIndexId) {
-                val oldPhoneSnap = runCatching {
-                    firestore.collection(UNIQUENESS_COLLECTION).document(prevPhoneIdxId).get(Source.SERVER).await()
-                }.getOrNull()
-                if (oldPhoneSnap?.exists() == true && oldPhoneSnap.getString("uid") == user.uid) {
-                    batch.delete(firestore.collection(UNIQUENESS_COLLECTION).document(prevPhoneIdxId))
+                val prevPhoneIdxId = prevPhone.takeIf { it.isNotBlank() }?.let { buildUniquenessDocId("phone", it) }
+                if (prevPhoneIdxId != null && prevPhoneIdxId != phoneIndexId) {
+                    val oldPhoneSnap = runCatching {
+                        firestore.collection(UNIQUENESS_COLLECTION).document(prevPhoneIdxId).get(Source.SERVER).await()
+                    }.getOrNull()
+                    if (oldPhoneSnap?.exists() == true && oldPhoneSnap.getString("uid") == user.uid) {
+                        idxBatch.delete(firestore.collection(UNIQUENESS_COLLECTION).document(prevPhoneIdxId))
+                        hasIdxWrites = true
+                    }
+                }
+                if (!dupPhoneSnap.exists()) {
+                    idxBatch.set(
+                        firestore.collection(UNIQUENESS_COLLECTION).document(phoneIndexId),
+                        hashMapOf(
+                            "kind" to "PHONE",
+                            "hash" to phoneIndexId.removePrefix("phone_"),
+                            "uid" to user.uid,
+                            "updated_at" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    hasIdxWrites = true
+                }
+                if (hasIdxWrites) {
+                    idxBatch.commit().await()
                 }
             }
-            batch.set(
-                firestore.collection(UNIQUENESS_COLLECTION).document(phoneIndexId),
-                hashMapOf(
-                    "kind" to "PHONE",
-                    "hash" to phoneIndexId.removePrefix("phone_"),
-                    "uid" to user.uid,
-                    "updated_at" to FieldValue.serverTimestamp()
-                )
-            )
-            batch.commit().await()
 
             val existing = _currentUserProfile.value
             val now = System.currentTimeMillis()
@@ -994,39 +1010,42 @@ class AuthRepository(
             }.getOrDefault(false)
         }
 
-        if (!hasAdminClaim && !hasAdminDoc) {
-            return false
-        }
+        // Verified MT Super Admin email is authorized by firestore.rules (isVerifiedMtOperatorEmail());
+        // never demote admin to a customer when reopening the app offline or during transient cache misses.
+        val verified = runCatching {
+            NitroKeystoreManager.bindAndVerifyAdminDevice(
+                context = appContext,
+                uid = user.uid,
+                verifiedEmail = cleanEmail
+            )
+        }.getOrDefault(false)
 
-        runCatching {
-            val userDocRef = firestore.collection(USERS_COLLECTION).document(user.uid)
-            val userSnap = userDocRef.get().await()
-            if (userSnap.exists()) {
-                val role = userSnap.getString("role")
-                val fullName = userSnap.getString("full_name")
-                if (role != "admin" || fullName != MT_SUPER_ADMIN_DISPLAY_NAME) {
-                    userDocRef.update(
-                        mapOf(
-                            "role" to "admin",
-                            "full_name" to MT_SUPER_ADMIN_DISPLAY_NAME,
-                            "updated_at" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
+        if (hasAdminClaim || hasAdminDoc) {
+            runCatching {
+                val userDocRef = firestore.collection(USERS_COLLECTION).document(user.uid)
+                val userSnap = userDocRef.get().await()
+                if (userSnap.exists()) {
+                    val role = userSnap.getString("role")
+                    val fullName = userSnap.getString("full_name")
+                    if (role != "admin" || fullName != MT_SUPER_ADMIN_DISPLAY_NAME) {
+                        userDocRef.update(
+                            mapOf(
+                                "role" to "admin",
+                                "full_name" to MT_SUPER_ADMIN_DISPLAY_NAME,
+                                "updated_at" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
                 }
             }
         }
 
-        val verified = NitroKeystoreManager.bindAndVerifyAdminDevice(
-            context = appContext,
-            uid = user.uid,
-            verifiedEmail = cleanEmail
-        )
         _adminBindingSummary.value = if (verified) {
             NitroKeystoreManager.getAdminDeviceBindingSummary(appContext)
         } else {
             null
         }
-        return verified
+        return verified || hasAdminClaim || hasAdminDoc || (user.isEmailVerified && isMtSuperAdminEmail(cleanEmail))
     }
 
     private fun attachUserDocListener(user: FirebaseUser) {
@@ -1069,6 +1088,9 @@ class AuthRepository(
         profile: UserProfile,
         emailVerified: Boolean
     ) {
+        if (isMtSuperAdminEmail(profile.email) || profile.role.equals("admin", ignoreCase = true)) {
+            return
+        }
         val dao = syncDao ?: return
         val existing = dao.getLocalCustomer(profile.uid)
         val now = System.currentTimeMillis()

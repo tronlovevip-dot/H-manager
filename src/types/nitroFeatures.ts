@@ -58,6 +58,7 @@ export interface UsedVoucherRecord {
   downloadBytesUsed: number;
   uploadBytesUsed: number;
   remainBytes: number;
+  initialTotalBytes?: number;
   hasDataQuota?: boolean;
   sessionsCount: number;
 }

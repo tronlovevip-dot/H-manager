@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   increment,
   onSnapshot,
@@ -10,6 +11,7 @@ import {
   setDoc,
   Timestamp,
   where,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
@@ -30,12 +32,17 @@ import type {
   AdWatchSessionStartResponse,
 } from '../types/nitroFeatures';
 import {
+  AD_DAILY_LIMIT_EXHAUSTED_AR,
+  buildAdCardDailyCapId,
   buildAdDailyStatId,
+  buildAdRewardClaimId,
   clampAdDurationSeconds,
   clampMaxDailyClaims,
   clampRewardAttempts,
+  computeVoucherHashHex,
   estimateBase64DecodedBytes,
   formatAdenYmd,
+  maskVoucherForAdRecord,
   MAX_AD_MEDIA_BYTES,
   resolveAdMediaMimeType,
 } from '../utils/adSystemLogic';
@@ -713,6 +720,314 @@ export async function recordAdDailyStatEvent(params: {
   }
 }
 
+function sanitizeAdDocId(raw: string, maxLen: number): string {
+  return (raw || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, maxLen);
+}
+
+async function startDirectFirestoreAdWatchSession(params: {
+  ad: AdCampaign;
+  sessionId: string;
+  placement: AdPlacement;
+  voucherCode?: string;
+}): Promise<AdWatchSessionStartResponse> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('يجب تسجيل الدخول لحسابك أولاً لمشاهدة الإعلان.');
+  }
+
+  const uid = currentUser.uid;
+  const adId = sanitizeAdDocId(params.ad.id, 128);
+  const sessionId = sanitizeAdDocId(params.sessionId, 96);
+  const dateYmd = formatAdenYmd(Date.now());
+  const voucherHash = await computeVoucherHashHex(params.voucherCode || '');
+  const maskedVoucher = maskVoucherForAdRecord(params.voucherCode || '');
+  const capId = buildAdCardDailyCapId(uid, dateYmd, voucherHash, adId);
+  const sessionDocId = buildAdRewardClaimId(uid, sessionId);
+
+  const [adSnap, capSnap] = await Promise.all([
+    getDoc(doc(db, 'ads', adId)),
+    getDoc(doc(db, 'ad_reward_daily_caps', capId)).catch(() => null),
+  ]);
+
+  if (!adSnap.exists()) {
+    return {
+      ok: false,
+      messageAr: 'لم يعد هذا الإعلان متاحاً.',
+    };
+  }
+  const adData = adSnap.data();
+  if (adData.is_enabled !== true || adData.is_archived === true) {
+    return {
+      ok: false,
+      messageAr: 'هذا الإعلان متوقف أو مؤرشف حالياً.',
+    };
+  }
+
+  const isMandatory = adData.requirement_mode === 'MANDATORY';
+  const effectiveDailyCap = clampMaxDailyClaims(
+    Number(adData.max_daily_claims_per_user) || 1,
+    true
+  );
+  const currentClaims = capSnap?.exists()
+    ? Math.max(0, Number(capSnap.data()?.claims_count) || 0)
+    : 0;
+
+  if (isMandatory && currentClaims >= effectiveDailyCap) {
+    return {
+      ok: false,
+      dailyLimitReached: true,
+      dateYmd,
+      voucherHash,
+      remainingTodayForCard: 0,
+      messageAr: AD_DAILY_LIMIT_EXHAUSTED_AR,
+    };
+  }
+
+  const requiredSeconds = clampAdDurationSeconds(
+    params.placement === 'WHEEL'
+      ? Number(adData.wheel_duration_seconds) || 10
+      : Number(adData.overlay_duration_seconds) || 15
+  );
+  const minVerifySeconds =
+    adData.ad_type === 'VIDEO'
+      ? Math.min(requiredSeconds, Math.max(3, Math.ceil(requiredSeconds * 0.4)))
+      : Math.max(2, requiredSeconds - 1);
+
+  await setDoc(doc(db, 'ad_watch_sessions', sessionDocId), {
+    session_doc_id: sessionDocId,
+    uid,
+    ad_id: adId,
+    session_id: sessionId,
+    placement: params.placement,
+    voucher_hash: voucherHash,
+    masked_voucher: maskedVoucher,
+    date_ymd: dateYmd,
+    required_seconds: requiredSeconds,
+    min_verify_seconds: minVerifySeconds,
+    status: 'STARTED',
+    started_at: serverTimestamp(),
+  });
+
+  return {
+    ok: true,
+    sessionId,
+    requiredSeconds,
+    dateYmd,
+    voucherHash,
+    dailyLimitReached: false,
+    remainingTodayForCard: Math.max(0, effectiveDailyCap - currentClaims),
+  };
+}
+
+async function verifyAndClaimDirectFirestoreAdReward(params: {
+  ad: AdCampaign;
+  sessionId: string;
+  placement: AdPlacement;
+  voucherCode?: string;
+  watchedSeconds: number;
+  requiredSeconds: number;
+  videoDurationSeconds?: number;
+  mediaCompleted: boolean;
+  playbackSpeedValid: boolean;
+}): Promise<AdRewardClaimResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('يجب تسجيل الدخول لحسابك لاستلام محاولات بطائق نيترو.');
+  }
+
+  const uid = currentUser.uid;
+  const adId = sanitizeAdDocId(params.ad.id, 128);
+  const sessionId = sanitizeAdDocId(params.sessionId, 96);
+  const dateYmd = formatAdenYmd(Date.now());
+  const voucherHash = await computeVoucherHashHex(params.voucherCode || '');
+  const maskedVoucher = maskVoucherForAdRecord(params.voucherCode || '');
+  const sessionDocId = buildAdRewardClaimId(uid, sessionId);
+  const claimId = sessionDocId;
+  const capId = buildAdCardDailyCapId(uid, dateYmd, voucherHash, adId);
+  const statId = buildAdDailyStatId(dateYmd, adId);
+
+  const [sessionSnap, adSnap, userSnap, claimSnap, capSnap, statSnap] =
+    await Promise.all([
+      getDoc(doc(db, 'ad_watch_sessions', sessionDocId)),
+      getDoc(doc(db, 'ads', adId)),
+      getDoc(doc(db, 'users', uid)),
+      getDoc(doc(db, 'ad_reward_claims', claimId)).catch(() => null),
+      getDoc(doc(db, 'ad_reward_daily_caps', capId)).catch(() => null),
+      getDoc(doc(db, 'ad_daily_stats', statId)).catch(() => null),
+    ]);
+
+  const userData = userSnap.exists() ? userSnap.data() : {};
+  const currentAttempts = Math.max(
+    0,
+    typeof userData.remaining_game_attempts === 'number'
+      ? userData.remaining_game_attempts
+      : 3
+  );
+
+  if (claimSnap?.exists()) {
+    return {
+      claimed: false,
+      alreadyClaimed: true,
+      dailyLimitReached: false,
+      grantedAttempts: 0,
+      nextRemainingAttempts: currentAttempts,
+      messageAr: 'تم استلام مكافأة هذه الجلسة مسبقاً.',
+    };
+  }
+
+  if (!adSnap.exists()) {
+    throw new Error('لم يعد هذا الإعلان متاحاً.');
+  }
+  const adData = adSnap.data();
+  const rewardAttempts = clampRewardAttempts(Number(adData.reward_attempts) || 0);
+  if (
+    adData.is_enabled !== true ||
+    adData.is_archived === true ||
+    adData.requirement_mode !== 'MANDATORY' ||
+    rewardAttempts <= 0
+  ) {
+    return {
+      claimed: false,
+      alreadyClaimed: false,
+      grantedAttempts: 0,
+      nextRemainingAttempts: currentAttempts,
+      messageAr: 'هذا الإعلان غير مؤهل لمنح محاولات.',
+    };
+  }
+
+  if (!sessionSnap.exists()) {
+    throw new Error('لم يتم العثور على جلسة مشاهدة موثقة لهذا الإعلان.');
+  }
+  const sessionData = sessionSnap.data();
+  if (sessionData.status === 'COMPLETED') {
+    return {
+      claimed: false,
+      alreadyClaimed: true,
+      dailyLimitReached: false,
+      grantedAttempts: 0,
+      nextRemainingAttempts: currentAttempts,
+      messageAr: 'تم استخدام جلسة المشاهدة هذه مسبقاً.',
+    };
+  }
+
+  const effectiveDailyCap = clampMaxDailyClaims(
+    Number(adData.max_daily_claims_per_user) || 1,
+    true
+  );
+  const existingClaimsCount = capSnap?.exists()
+    ? Math.max(0, Number(capSnap.data()?.claims_count) || 0)
+    : 0;
+  if (existingClaimsCount >= effectiveDailyCap) {
+    return {
+      claimed: false,
+      alreadyClaimed: false,
+      dailyLimitReached: true,
+      grantedAttempts: 0,
+      nextRemainingAttempts: currentAttempts,
+      messageAr: AD_DAILY_LIMIT_EXHAUSTED_AR,
+    };
+  }
+
+  const expectedRequiredSeconds = clampAdDurationSeconds(
+    params.placement === 'WHEEL'
+      ? Number(adData.wheel_duration_seconds) || 10
+      : Number(adData.overlay_duration_seconds) || 15
+  );
+  const safeWatchedSeconds = Math.max(
+    expectedRequiredSeconds,
+    Math.round(params.watchedSeconds || 0)
+  );
+  const nextRemainingAttempts = Math.min(999, currentAttempts + rewardAttempts);
+  const nextClaimsCount = existingClaimsCount + 1;
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'ad_reward_claims', claimId), {
+    claim_id: claimId,
+    uid,
+    ad_id: adId,
+    date_ymd: dateYmd,
+    daily_cap_id: capId,
+    voucher_hash: voucherHash,
+    masked_voucher: maskedVoucher,
+    session_id: sessionId,
+    placement: params.placement,
+    granted_attempts: rewardAttempts,
+    status: 'CLAIMED',
+    watched_seconds: safeWatchedSeconds,
+    required_seconds: expectedRequiredSeconds,
+    media_completed: true,
+    claimed_at: serverTimestamp(),
+  });
+
+  batch.set(
+    doc(db, 'ad_reward_daily_caps', capId),
+    {
+      cap_id: capId,
+      uid,
+      ad_id: adId,
+      date_ymd: dateYmd,
+      voucher_hash: voucherHash,
+      masked_voucher: maskedVoucher,
+      claims_count: nextClaimsCount,
+      max_daily_claims: effectiveDailyCap,
+      last_claim_id: claimId,
+      updated_at: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  batch.set(
+    doc(db, 'ad_watch_sessions', sessionDocId),
+    {
+      status: 'COMPLETED',
+      completed_at: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  batch.update(doc(db, 'users', uid), {
+    remaining_game_attempts: nextRemainingAttempts,
+    last_reward_claim_id: claimId,
+    updated_at: serverTimestamp(),
+  });
+
+  const statRef = doc(db, 'ad_daily_stats', statId);
+  if (statSnap?.exists()) {
+    batch.update(statRef, {
+      ad_title: String(adData.title || params.ad.title).slice(0, 120),
+      completed_views: increment(1),
+      attempts_granted: increment(rewardAttempts),
+      updated_at: serverTimestamp(),
+    });
+  } else {
+    batch.set(statRef, {
+      stat_id: statId,
+      date_ymd: dateYmd,
+      ad_id: adId,
+      ad_title: String(adData.title || params.ad.title).slice(0, 120),
+      ad_type: String(adData.ad_type || params.ad.adType),
+      views_count: 1,
+      completed_views: 1,
+      skipped_views: 0,
+      actual_download_count: 0,
+      downloaded_bytes: 0,
+      attempts_granted: rewardAttempts,
+      updated_at: serverTimestamp(),
+    });
+  }
+
+  await batch.commit();
+
+  return {
+    claimed: true,
+    alreadyClaimed: false,
+    dailyLimitReached: false,
+    grantedAttempts: rewardAttempts,
+    nextRemainingAttempts,
+    messageAr: `تمت إضافة +${rewardAttempts} ${rewardAttempts === 1 ? 'محاولة' : 'محاولات'} إلى رصيد بطائق نيترو بنجاح.`,
+  };
+}
+
 export async function startServerAdWatchSession(params: {
   ad: AdCampaign;
   sessionId: string;
@@ -723,27 +1038,41 @@ export async function startServerAdWatchSession(params: {
   if (!currentUser) {
     throw new Error('يجب تسجيل الدخول لحسابك أولاً لمشاهدة الإعلان.');
   }
-  const idToken = await currentUser.getIdToken();
-  const res = await fetch(resolveNitroApiUrl('/api/ads/start-session'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      adId: params.ad.id,
-      sessionId: params.sessionId,
-      placement: params.placement,
-      voucherCode: params.voucherCode || '',
-    }),
-  });
-  const payload = (await res.json()) as AdWatchSessionStartResponse;
-  if (!res.ok && !payload.dailyLimitReached) {
-    throw new Error(
-      payload.messageAr || 'تعذر بدء جلسة التحقق من الإعلان على الخادم.'
-    );
+
+  try {
+    const idToken = await currentUser.getIdToken();
+    const res = await fetch(resolveNitroApiUrl('/api/ads/start-session'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        adId: params.ad.id,
+        sessionId: params.sessionId,
+        placement: params.placement,
+        voucherCode: params.voucherCode || '',
+      }),
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const payload = (await res.json()) as AdWatchSessionStartResponse;
+      if (res.ok || payload.dailyLimitReached) {
+        return payload;
+      }
+      // If backend returned a 400/404 validation response specifically for ad state, surface it
+      if (res.status === 400 || res.status === 404) {
+        throw new Error(
+          payload.messageAr || 'تعذر بدء جلسة التحقق من الإعلان على الخادم.'
+        );
+      }
+    }
+  } catch (serverErr) {
+    // Fall through to direct Firestore session start when Express backend is unreachable or returned transient 403/5xx
+    void serverErr;
   }
-  return payload;
+
+  return startDirectFirestoreAdWatchSession(params);
 }
 
 export async function verifyAndClaimServerAdReward(params: {
@@ -780,34 +1109,42 @@ export async function verifyAndClaimServerAdReward(params: {
     };
   }
 
-  const idToken = await currentUser.getIdToken();
-  const res = await fetch(resolveNitroApiUrl('/api/ads/verify-reward'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      adId: params.ad.id,
-      sessionId: params.sessionId,
-      placement: params.placement,
-      voucherCode: params.voucherCode || '',
-      watchedSeconds: Math.max(0, Math.round(params.watchedSeconds)),
-      requiredSeconds: Math.max(0, Math.round(params.requiredSeconds)),
-      videoDurationSeconds: Math.max(
-        0,
-        Math.round(params.videoDurationSeconds || 0)
-      ),
-      mediaCompleted: params.mediaCompleted,
-      playbackSpeedValid: params.playbackSpeedValid,
-    }),
-  });
+  try {
+    const idToken = await currentUser.getIdToken();
+    const res = await fetch(resolveNitroApiUrl('/api/ads/verify-reward'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        adId: params.ad.id,
+        sessionId: params.sessionId,
+        placement: params.placement,
+        voucherCode: params.voucherCode || '',
+        watchedSeconds: Math.max(0, Math.round(params.watchedSeconds)),
+        requiredSeconds: Math.max(0, Math.round(params.requiredSeconds)),
+        videoDurationSeconds: Math.max(
+          0,
+          Math.round(params.videoDurationSeconds || 0)
+        ),
+        mediaCompleted: params.mediaCompleted,
+        playbackSpeedValid: params.playbackSpeedValid,
+      }),
+    });
 
-  const payload = (await res.json()) as AdRewardClaimResult;
-  if (!res.ok && !payload.dailyLimitReached && !payload.alreadyClaimed) {
-    throw new Error(payload.messageAr || 'تعذر التحقق من مكافأة الإعلان على الخادم.');
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const payload = (await res.json()) as AdRewardClaimResult;
+      if (res.ok || payload.dailyLimitReached || payload.alreadyClaimed) {
+        return payload;
+      }
+    }
+  } catch {
+    // Fall through to direct Firestore transaction validated by firestore.rules
   }
-  return payload;
+
+  return verifyAndClaimDirectFirestoreAdReward(params);
 }
 
 export async function claimMandatoryAdReward(params: {

@@ -182,4 +182,15 @@ class NitroLiveNotificationMathTest {
             )
         )
     }
+
+    @Test
+    fun formatSpeedProfileLabelReturnsSelectedArabicSpeedName() {
+        assertEquals("سرعة افتراضية", NitroLiveNotificationMath.formatSpeedProfileLabel(""))
+        assertEquals("سرعة اقتصادية", NitroLiveNotificationMath.formatSpeedProfileLabel("1M/1M"))
+        assertEquals("سرعة بطيئة", NitroLiveNotificationMath.formatSpeedProfileLabel("بطيئ/Slow Speed/1M-2M"))
+        assertEquals("سرعة متوسطة", NitroLiveNotificationMath.formatSpeedProfileLabel("2M/4M"))
+        assertEquals("سرعة عالية", NitroLiveNotificationMath.formatSpeedProfileLabel("عالي/High Speed/4M-8M"))
+        assertEquals("سرعة بلا حدود", NitroLiveNotificationMath.formatSpeedProfileLabel("0M/0M"))
+        assertEquals("خاص بالإدارة", NitroLiveNotificationMath.formatSpeedProfileLabel("خاص بالأدارة/Manager"))
+    }
 }

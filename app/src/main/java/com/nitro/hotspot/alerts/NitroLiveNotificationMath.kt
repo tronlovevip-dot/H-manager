@@ -394,16 +394,16 @@ object NitroLiveNotificationMath {
 
     fun formatSpeedProfileLabel(rawSpeed: String?): String {
         val clean = sanitizeSpeedProfile(rawSpeed)
-        if (clean.isEmpty()) return "افتراضية"
+        if (clean.isEmpty()) return "سرعة افتراضية"
         val lower = clean.lowercase()
         return when {
-            lower == "1m/1m" || lower.contains("اقتصادي") || lower.contains("eco") -> "اقتصادي"
-            lower == "1m/2m" || lower.contains("بطي") || lower.contains("slow") -> "بطيئ"
-            lower == "2m/4m" || lower.contains("متوسط") || lower.contains("normal") -> "متوسط"
-            lower == "4m/8m" || lower.contains("عالي") || lower.contains("high") -> "عالي"
-            lower == "0m/0m" || lower.contains("بلا حدود") || lower.contains("nitro") -> "بلا حدود"
+            lower == "1m/1m" || lower.contains("اقتصادي") || lower.contains("eco") -> "سرعة اقتصادية"
+            lower == "1m/2m" || lower.contains("بطي") || lower.contains("slow") -> "سرعة بطيئة"
+            lower == "2m/4m" || lower.contains("متوسط") || lower.contains("normal") -> "سرعة متوسطة"
+            lower == "4m/8m" || lower.contains("عالي") || lower.contains("high") -> "سرعة عالية"
+            lower == "0m/0m" || lower.contains("بلا حدود") || lower.contains("nitro") -> "سرعة بلا حدود"
             lower.contains("إدارة") || lower.contains("أدارة") || lower.contains("manager") -> "خاص بالإدارة"
-            lower == "default" || lower == "افتراضي" || lower == "افتراضية" || lower == "السرعة الافتراضية" -> "افتراضية"
+            lower == "default" || lower == "افتراضي" || lower == "افتراضية" || lower == "السرعة الافتراضية" || lower == "سرعة افتراضية" -> "سرعة افتراضية"
             else -> {
                 val primary = clean.substringBefore('/').trim()
                 primary.ifEmpty { clean }

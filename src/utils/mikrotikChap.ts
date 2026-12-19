@@ -6,6 +6,11 @@
  * HTML/JS challenge extraction, and NITRO `domain` speed + updates-blocker formatting.
  */
 
+import {
+  GOOGLE_UPDATES_ACTIVE_VALUE,
+  GOOGLE_UPDATES_STOPPED_VALUE,
+} from '../config/hotspotConfig';
+
 export interface MikrotikChapChallenge {
   chapId: string;
   chapChallenge: string;
@@ -296,6 +301,11 @@ export function buildMikrotikDomainParam(
   if (cleanSpeed.includes('|*')) {
     return cleanSpeed;
   }
-  const blockerFlag = blockGoogleUpdates ? '*yes**' : '*no**';
-  return cleanSpeed ? `${cleanSpeed}|${blockerFlag}` : blockerFlag;
+  const blockerFlag = blockGoogleUpdates
+    ? GOOGLE_UPDATES_STOPPED_VALUE
+    : GOOGLE_UPDATES_ACTIVE_VALUE;
+  if (!cleanSpeed) {
+    return blockGoogleUpdates ? `|${blockerFlag}` : '';
+  }
+  return `${cleanSpeed}|${blockerFlag}`;
 }

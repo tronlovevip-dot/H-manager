@@ -449,22 +449,22 @@ export function sanitizeNotificationSpeedProfile(raw?: string | null): string {
 
 export function formatLiveSpeedProfileLabel(rawSpeed?: string | null): string {
   const clean = sanitizeNotificationSpeedProfile(rawSpeed);
-  if (!clean) return 'افتراضية';
+  if (!clean) return 'سرعة افتراضية';
   const lower = clean.toLowerCase();
   if (lower === '1m/1m' || lower.includes('اقتصادي') || lower.includes('eco')) {
-    return 'اقتصادي';
+    return 'سرعة اقتصادية';
   }
   if (lower === '1m/2m' || lower.includes('بطي') || lower.includes('slow')) {
-    return 'بطيئ';
+    return 'سرعة بطيئة';
   }
   if (lower === '2m/4m' || lower.includes('متوسط') || lower.includes('normal')) {
-    return 'متوسط';
+    return 'سرعة متوسطة';
   }
   if (lower === '4m/8m' || lower.includes('عالي') || lower.includes('high')) {
-    return 'عالي';
+    return 'سرعة عالية';
   }
   if (lower === '0m/0m' || lower.includes('بلا حدود') || lower.includes('nitro')) {
-    return 'بلا حدود';
+    return 'سرعة بلا حدود';
   }
   if (lower.includes('إدارة') || lower.includes('أدارة') || lower.includes('manager')) {
     return 'خاص بالإدارة';
@@ -473,9 +473,10 @@ export function formatLiveSpeedProfileLabel(rawSpeed?: string | null): string {
     lower === 'default' ||
     lower === 'افتراضي' ||
     lower === 'افتراضية' ||
-    lower === 'السرعة الافتراضية'
+    lower === 'السرعة الافتراضية' ||
+    lower === 'سرعة افتراضية'
   ) {
-    return 'افتراضية';
+    return 'سرعة افتراضية';
   }
   const primary = clean.split('/')[0]?.trim();
   return primary || clean;

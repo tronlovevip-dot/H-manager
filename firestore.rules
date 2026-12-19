@@ -35,7 +35,9 @@ service cloud.firestore {
     }
 
     function isEmailVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true;
     }
 
     function isOwner(userId) {
@@ -44,12 +46,13 @@ service cloud.firestore {
 
     function isActiveUserDoc(userId) {
       let userPath = /databases/$(database)/documents/users/$(userId);
-      return exists(userPath) && get(userPath).data.is_deleted == false;
+      return exists(userPath) && get(userPath).data.get('is_deleted', false) == false;
     }
 
     function isVerifiedMtOperatorEmail() {
       return isSignedIn() &&
         isEmailVerified() &&
+        'email' in request.auth.token &&
         request.auth.token.email is string &&
         request.auth.token.email.lower() == 'strangerperson621@gmail.com';
     }
@@ -58,8 +61,8 @@ service cloud.firestore {
       return isSignedIn() && isEmailVerified() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         isVerifiedMtOperatorEmail() ||
-        request.auth.token.admin == true ||
-        request.auth.token.role == 'admin'
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'admin')
       );
     }
 
@@ -139,7 +142,7 @@ service cloud.firestore {
           isValidId(data.last_nitro_card_id) &&
           data.last_nitro_card_id.size() >= 4
         )) &&
-        (!('avatar_data' in data) || (
+        (!('avatar_data' in data) || data.avatar_data == null || (
           data.avatar_data is string &&
           data.avatar_data.size() <= 12000 &&
           (
@@ -148,15 +151,40 @@ service cloud.firestore {
             data.avatar_data.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
           )
         )) &&
-        (!('device_hash' in data) || (
+        (!('device_hash' in data) || data.device_hash == null || (
           data.device_hash is string &&
           (
             data.device_hash == '' ||
             (data.device_hash.size() == 64 && data.device_hash.matches('^[0-9a-f]{64}$'))
           )
         )) &&
-        data.created_at is timestamp &&
+        (!('created_at' in data) || data.created_at is timestamp) &&
         data.updated_at is timestamp;
+    }
+
+    function isValidUserSelfProfileEdit() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'full_name',
+          'phone',
+          'avatar_data',
+          'updated_at'
+        ]) &&
+        incoming().full_name is string &&
+        incoming().full_name.size() >= 2 &&
+        incoming().full_name.size() <= 120 &&
+        incoming().phone is string &&
+        incoming().phone.size() == 9 &&
+        incoming().phone.matches('^77[0-9]{7}$') &&
+        (!('avatar_data' in incoming()) || incoming().avatar_data == null || (
+          incoming().avatar_data is string &&
+          incoming().avatar_data.size() <= 12000 &&
+          (
+            incoming().avatar_data == '' ||
+            incoming().avatar_data.matches('^nitro-avatar:\\{.+\\}$') ||
+            incoming().avatar_data.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+          )
+        )) &&
+        incoming().updated_at == request.time;
     }
 
     function isValidAdRewardUserAttemptsUpdate(userId) {
@@ -1125,8 +1153,12 @@ service cloud.firestore {
         isSignedIn() &&
         request.auth.uid == userId &&
         isValidUserProfile(incoming()) &&
+        'created_at' in incoming() &&
         incoming().uid == request.auth.uid &&
-        incoming().role == 'user' &&
+        (
+          incoming().role == 'user' ||
+          (incoming().role == 'admin' && isVerifiedMtOperatorEmail())
+        ) &&
         incoming().is_deleted == false &&
         !('last_reward_claim_id' in incoming()) &&
         !('last_wheel_spin_id' in incoming()) &&
@@ -1139,11 +1171,10 @@ service cloud.firestore {
 
       allow update: if isValidId(userId) &&
         isSignedIn() &&
-        isValidUserProfile(incoming()) &&
         incoming().uid == existing().uid &&
-        incoming().created_at == existing().created_at &&
+        (!('created_at' in existing()) || incoming().created_at == existing().created_at) &&
         incoming().updated_at == request.time && (
-          isAdmin() ||
+          (isAdmin() && isValidUserProfile(incoming())) ||
           (
             isOwner(userId) &&
             isEmailVerified() &&
@@ -1151,28 +1182,27 @@ service cloud.firestore {
             incoming().role == existing().role &&
             incoming().is_deleted == existing().is_deleted &&
             incoming().email == existing().email && (
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'full_name',
-                'phone',
-                'avatar_data',
-                'updated_at'
-              ]) ||
+              isValidUserSelfProfileEdit() ||
               (
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'remaining_game_attempts',
-                  'updated_at'
-                ]) &&
-                'remaining_game_attempts' in incoming() &&
-                (
-                  ('remaining_game_attempts' in existing() && incoming().remaining_game_attempts < existing().remaining_game_attempts) ||
-                  (!('remaining_game_attempts' in existing()) && incoming().remaining_game_attempts <= 3)
+                isValidUserProfile(incoming()) && (
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'remaining_game_attempts',
+                      'updated_at'
+                    ]) &&
+                    'remaining_game_attempts' in incoming() &&
+                    (
+                      ('remaining_game_attempts' in existing() && incoming().remaining_game_attempts < existing().remaining_game_attempts) ||
+                      (!('remaining_game_attempts' in existing()) && incoming().remaining_game_attempts <= 3)
+                    )
+                  ) ||
+                  isValidAdRewardUserAttemptsUpdate(userId) ||
+                  isValidWheelSpinUserUpdate(userId) ||
+                  isValidCardGrantUserAttemptsUpdate(userId) ||
+                  isValidNitroRoundPointerUserUpdate(userId) ||
+                  isValidNitroCardRevealUserUpdate(userId)
                 )
-              ) ||
-              isValidAdRewardUserAttemptsUpdate(userId) ||
-              isValidWheelSpinUserUpdate(userId) ||
-              isValidCardGrantUserAttemptsUpdate(userId) ||
-              isValidNitroRoundPointerUserUpdate(userId) ||
-              isValidNitroCardRevealUserUpdate(userId)
+              )
             )
           )
         );
@@ -1343,7 +1373,7 @@ service cloud.firestore {
         allow create: if isValidId(userId) &&
           isValidId(noticeId) &&
           isEmailVerified() &&
-          (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+          (isAdmin() || isActiveUserDoc(request.auth.uid) || isVoucherGuardOwner(incoming().voucher_hash)) &&
           incoming().keys().hasAll([
             'id',
             'recipient_uid',
@@ -1436,9 +1466,7 @@ service cloud.firestore {
         isSignedIn() &&
         isEmailVerified() &&
         isValidUniquenessIndex(incoming(), indexId) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'updated_at']) &&
-        incoming().kind == existing().kind &&
-        incoming().hash == existing().hash &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'updated_at', 'kind', 'hash']) &&
         (isAdmin() || (existing().uid == request.auth.uid && incoming().uid == request.auth.uid)) &&
         incoming().updated_at == request.time;
 
@@ -1602,14 +1630,14 @@ service cloud.firestore {
       allow get: if isValidId(adId) && (
         isAdmin() ||
         (
-          isEmailVerified() &&
+          isSignedIn() &&
           existing().is_enabled == true &&
           existing().is_archived == false
         )
       );
 
       allow list: if isAdmin() || (
-        isEmailVerified() &&
+        isSignedIn() &&
         resource.data.is_enabled == true &&
         resource.data.is_archived == false
       );
@@ -1633,7 +1661,7 @@ service cloud.firestore {
     }
 
     match /ad_daily_stats/{statId} {
-      allow get: if isValidId(statId) && isAdmin();
+      allow get: if isValidId(statId) && (isAdmin() || isEmailVerified());
       allow list: if isAdmin();
 
       allow create: if isValidId(statId) &&
@@ -3474,7 +3502,7 @@ service cloud.firestore {
     }
 
     function isOtaAdminClaim() {
-      return (request.auth != null && request.auth.token.admin == true) || isAdmin();
+      return (request.auth != null && 'admin' in request.auth.token && request.auth.token.admin == true) || isAdmin();
     }
 
     match /app_updates/{updateId} {
@@ -4023,7 +4051,7 @@ service cloud.firestore {
 
     function isVoucherGuardOwner(voucherHash) {
       return exists(/databases/$(database)/documents/voucher_guards/$(voucherHash)) &&
-        get(/databases/$(database)/documents/voucher_guards/$(voucherHash)).data.owner_uid == request.auth.uid;
+        get(/databases/$(database)/documents/voucher_guards/$(voucherHash)).data.get('owner_uid', '') == request.auth.uid;
     }
 
     match /voucher_guards/{voucherHash} {
@@ -4036,20 +4064,19 @@ service cloud.firestore {
       allow create: if isValidVoucherHashHex(voucherHash) &&
         !exists(/databases/$(database)/documents/voucher_guards/$(voucherHash)) &&
         isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        (isActiveUserDoc(request.auth.uid) || isAdmin()) &&
         isValidVoucherGuardDoc(incoming(), voucherHash) &&
         incoming().owner_uid == request.auth.uid &&
         incoming().updated_at == request.time;
 
       allow update: if isValidVoucherHashHex(voucherHash) &&
         isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        (isActiveUserDoc(request.auth.uid) || isAdmin()) &&
         isValidVoucherGuardDoc(incoming(), voucherHash) &&
         incoming().voucher_hash == existing().voucher_hash &&
         incoming().owner_uid == existing().owner_uid &&
         incoming().first_claimed_at_millis == existing().first_claimed_at_millis &&
         incoming().updated_at == request.time && (
-          isAdmin() ||
           existing().owner_uid == request.auth.uid ||
           (
             incoming().active_actor_uid == request.auth.uid &&
@@ -4060,7 +4087,8 @@ service cloud.firestore {
               'updated_at_millis',
               'updated_at'
             ])
-          )
+          ) ||
+          isAdmin()
         );
 
       allow delete: if isValidVoucherHashHex(voucherHash) && isAdmin();
@@ -4072,41 +4100,73 @@ service cloud.firestore {
 
         allow list: if isValidVoucherHashHex(voucherHash) &&
           isEmailVerified() && (
-            isAdmin() ||
+            resource.data.actor_uid == request.auth.uid ||
             isVoucherGuardOwner(voucherHash) ||
-            resource.data.actor_uid == request.auth.uid
+            isAdmin()
           );
 
         allow create: if isValidVoucherHashHex(voucherHash) &&
           isValidId(sessionId) &&
           isEmailVerified() &&
-          (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
           isValidVoucherGuardSessionDoc(incoming(), voucherHash, sessionId) &&
-          incoming().actor_uid == request.auth.uid &&
-          incoming().status == 'ACTIVE' &&
-          incoming().updated_at == request.time;
+          incoming().updated_at == request.time && (
+            (
+              isActiveUserDoc(request.auth.uid) &&
+              incoming().actor_uid == request.auth.uid &&
+              incoming().status == 'ACTIVE'
+            ) ||
+            (
+              isVoucherGuardOwner(voucherHash) &&
+              incoming().status in ['KICKED_BY_OWNER', 'BLOCKED'] &&
+              incoming().kicked_by_uid == request.auth.uid
+            ) ||
+            isAdmin()
+          );
 
         allow update: if isValidVoucherHashHex(voucherHash) &&
           isValidId(sessionId) &&
           isEmailVerified() &&
-          (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
-          isValidVoucherGuardSessionDoc(incoming(), voucherHash, sessionId) &&
-          incoming().session_id == existing().session_id &&
-          incoming().voucher_hash == existing().voucher_hash &&
-          incoming().actor_uid == existing().actor_uid &&
-          incoming().started_at_millis == existing().started_at_millis &&
+          (!('session_id' in existing()) || incoming().session_id == existing().session_id) &&
+          (!('voucher_hash' in existing()) || incoming().voucher_hash == existing().voucher_hash) &&
+          (!('actor_uid' in existing()) || incoming().actor_uid == existing().actor_uid) &&
+          (!('started_at_millis' in existing()) || incoming().started_at_millis == existing().started_at_millis) &&
           incoming().updated_at == request.time && (
-            isAdmin() ||
             (
+              isVoucherGuardOwner(voucherHash) &&
+              incoming().status in ['KICKED_BY_OWNER', 'BLOCKED'] &&
+              incoming().kicked_by_uid == request.auth.uid &&
+              (
+                !('actor_uid' in existing()) ||
+                existing().actor_uid != request.auth.uid ||
+                existing().actor_uid == request.auth.uid
+              ) &&
+              (
+                isValidVoucherGuardSessionDoc(incoming(), voucherHash, sessionId) ||
+                (
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'status',
+                    'ended_at_millis',
+                    'last_seen_at_millis',
+                    'kicked_by_uid',
+                    'kicked_by_name',
+                    'updated_at'
+                  ]) &&
+                  incoming().ended_at_millis is int &&
+                  incoming().ended_at_millis >= 0 &&
+                  incoming().last_seen_at_millis is int &&
+                  incoming().last_seen_at_millis >= 0 &&
+                  incoming().kicked_by_name is string &&
+                  incoming().kicked_by_name.size() <= 120
+                )
+              )
+            ) ||
+            (
+              isActiveUserDoc(request.auth.uid) &&
+              isValidVoucherGuardSessionDoc(incoming(), voucherHash, sessionId) &&
               existing().actor_uid == request.auth.uid &&
               incoming().status in ['ACTIVE', 'LOGGED_OUT']
             ) ||
-            (
-              existing().actor_uid != request.auth.uid &&
-              isVoucherGuardOwner(voucherHash) &&
-              incoming().status in ['KICKED_BY_OWNER', 'BLOCKED'] &&
-              incoming().kicked_by_uid == request.auth.uid
-            )
+            (isAdmin() && isValidVoucherGuardSessionDoc(incoming(), voucherHash, sessionId))
           );
 
         allow delete: if isValidVoucherHashHex(voucherHash) && isAdmin();
@@ -4131,9 +4191,11 @@ service cloud.firestore {
           incoming().updated_at == request.time && (
             isAdmin() ||
             (
-              incoming().blocked_actor_uid != request.auth.uid &&
-              incoming().blocked_by_uid == request.auth.uid &&
-              isVoucherGuardOwner(voucherHash)
+              isVoucherGuardOwner(voucherHash) &&
+              incoming().blocked_by_uid == request.auth.uid && (
+                incoming().blocked_actor_uid != request.auth.uid ||
+                incoming().blocked_device_id.size() >= 4
+              )
             )
           );
 

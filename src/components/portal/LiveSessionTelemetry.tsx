@@ -6,7 +6,10 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
+  Check,
   CreditCard,
+  Gauge,
+  Loader2,
   LogOut,
   RefreshCw,
   RefreshCwOff,
@@ -14,6 +17,7 @@ import {
   Timer,
   Zap,
 } from 'lucide-react';
+import { getGoogleUpdatesDisplayCopy } from '../../config/hotspotConfig';
 import type { SimulatedSession, SpeedOption } from '../../types/hotspot';
 import { AndroidBridge } from '../../utils/androidBridge';
 import {
@@ -27,13 +31,17 @@ import {
 } from '../../utils/hotspotLogic';
 import { computeSessionRunwayIntelligence } from '../../utils/predictiveIntelligenceLogic';
 import { calculateRemainingTimeGaugeStats } from '../../utils/telemetryVisualsLogic';
+import { resolveCumulativeVoucherUsage } from '../../utils/usageReorgLogic';
 
 interface LiveSessionTelemetryProps {
   session: SimulatedSession;
   sessionSpeedOption?: SpeedOption;
+  speedOptions?: SpeedOption[];
   dailyMbSeries?: number[];
   showDailyUsage?: boolean;
+  onChangeSessionSpeed?: (nextSpeedValue: string) => void;
   onToggleSessionDataSaver: () => void;
+  isSwitchingSpeedOrUpdates?: boolean;
   onOpenUsageAnalytics?: () => void;
   onVoucherLogout?: () => void;
   onRefreshTelemetry?: () => void;
@@ -45,29 +53,47 @@ const ZERO_SERIES = [0, 0, 0, 0, 0, 0, 0];
 export function LiveSessionTelemetry({
   session,
   sessionSpeedOption,
+  speedOptions = [],
   dailyMbSeries = ZERO_SERIES,
   showDailyUsage = false,
+  onChangeSessionSpeed,
   onToggleSessionDataSaver,
+  isSwitchingSpeedOrUpdates = false,
   onOpenUsageAnalytics,
   onVoucherLogout,
   onRefreshTelemetry,
   isRefreshing = false,
 }: LiveSessionTelemetryProps) {
   const [activeDayIndex, setActiveDayIndex] = useState<number | null>(null);
+  const visibleSpeedOptions = useMemo(
+    () => speedOptions.filter((opt) => opt.visible),
+    [speedOptions]
+  );
+  const updatesCopy = getGoogleUpdatesDisplayCopy(session.blockGoogleUpdates);
 
   const hasFiniteQuota =
     Boolean(session.hasDataQuota) || session.remainBytesTotal > 0;
   const isOpenUnlimitedBalance = !hasFiniteQuota;
 
+  const cumulativeUsage = resolveCumulativeVoucherUsage({
+    currentBytesIn: session.bytesIn,
+    currentBytesOut: session.bytesOut,
+    remainBytesTotal: session.remainBytesTotal,
+    hasDataQuota: hasFiniteQuota,
+    priorBytesIn: session.priorBytesIn,
+    priorBytesOut: session.priorBytesOut,
+    initialTotalBytes: session.initialTotalBytes,
+  });
+
   const usageStats = calculateUsageStats(
-    session.bytesIn + session.bytesOut,
+    cumulativeUsage.effectiveUsedBytes,
     session.remainBytesTotal,
     hasFiniteQuota
   );
 
   const balanceBreakdown = calculateBalanceBreakdown(
-    session.bytesIn,
-    session.bytesOut,
+    cumulativeUsage.effectiveBytesIn,
+    cumulativeUsage.effectiveBytesOut,
     session.remainBytesTotal,
     hasFiniteQuota
   );
@@ -111,16 +137,16 @@ export function LiveSessionTelemetry({
   const runwayInsight = useMemo(
     () =>
       computeSessionRunwayIntelligence({
-        bytesIn: session.bytesIn,
-        bytesOut: session.bytesOut,
+        bytesIn: cumulativeUsage.effectiveBytesIn,
+        bytesOut: cumulativeUsage.effectiveBytesOut,
         remainBytesTotal: session.remainBytesTotal,
         uptime: session.uptime,
         blockGoogleUpdates: session.blockGoogleUpdates,
         hasDataQuota: hasFiniteQuota,
       }),
     [
-      session.bytesIn,
-      session.bytesOut,
+      cumulativeUsage.effectiveBytesIn,
+      cumulativeUsage.effectiveBytesOut,
       session.remainBytesTotal,
       session.uptime,
       session.blockGoogleUpdates,
@@ -532,7 +558,7 @@ export function LiveSessionTelemetry({
                   className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums whitespace-nowrap mt-0.5"
                   data-testid="hero-download-value"
                 >
-                  {toArabicBytes(session.bytesOut)}
+                  {toArabicBytes(cumulativeUsage.effectiveBytesOut)}
                 </div>
               </div>
             </div>
@@ -549,7 +575,7 @@ export function LiveSessionTelemetry({
                   className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums whitespace-nowrap mt-0.5"
                   data-testid="hero-upload-value"
                 >
-                  {toArabicBytes(session.bytesIn)}
+                  {toArabicBytes(cumulativeUsage.effectiveBytesIn)}
                 </div>
               </div>
             </div>
@@ -720,18 +746,102 @@ export function LiveSessionTelemetry({
         </section>
       </div>
 
-      {/* 3. Session Google Updates Control & Local Break Link */}
+      {/* 3. Live MikroTik Speed Switcher (Active Session) */}
+      {onChangeSessionSpeed && visibleSpeedOptions.length > 0 && (
+        <section
+          aria-label="تغيير سرعة الباقة أثناء الاتصال"
+          data-testid="status-speed-switcher"
+          className="rounded-[22px] hud-glass-panel px-4 py-3.5 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+              <Gauge className="w-4 h-4 text-violet-600 dark:text-[#A78BFA] shrink-0" />
+              <span>تغيير سرعة الإنترنت</span>
+            </div>
+            {isSwitchingSpeedOrUpdates ? (
+              <span
+                data-testid="status-speed-switching-indicator"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-violet-700 dark:text-[#C4B5FD]"
+              >
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>جاري التبديل...</span>
+              </span>
+            ) : (
+              <span className="text-[11px] font-bold text-sky-700 dark:text-[#60A5FA] truncate max-w-[55%]">
+                {sessionSpeedOption?.name || session.speedValue || 'Manager'}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {visibleSpeedOptions.map((opt) => {
+              const isActive = opt.value === session.speedValue;
+              const shortLabel = opt.name.split('/').pop() || opt.name;
+              const rateBadge = opt.value || 'VIP';
+              return (
+                <button
+                  key={`${opt.value || 'manager'}-${opt.name}`}
+                  type="button"
+                  disabled={isSwitchingSpeedOrUpdates}
+                  aria-pressed={isActive}
+                  aria-label={`تبديل السرعة إلى ${opt.name}`}
+                  data-speed-value={opt.value}
+                  data-testid={`status-speed-btn-${opt.value || 'manager'}`}
+                  onClick={() => {
+                    if (isSwitchingSpeedOrUpdates || isActive) return;
+                    AndroidBridge.haptic('medium');
+                    onChangeSessionSpeed(opt.value);
+                  }}
+                  className={`min-h-[44px] rounded-xl px-2.5 py-2 border text-right flex items-center justify-between gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                    isSwitchingSpeedOrUpdates
+                      ? 'opacity-60 cursor-wait'
+                      : 'cursor-pointer active:scale-[0.98]'
+                  } ${
+                    isActive
+                      ? 'bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#4F46E5] text-white border-violet-300 dark:border-[#E9D5FF]/70 shadow-[0_6px_16px_rgba(109,40,217,0.35)]'
+                      : 'hud-glass-chip text-slate-700 dark:text-slate-200 hover:border-violet-500/50 dark:hover:border-[#A855F7]/60'
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-extrabold truncate">
+                      {shortLabel}
+                    </span>
+                    <span
+                      dir="ltr"
+                      className={`block text-[10px] font-mono font-bold tabular-nums ${
+                        isActive
+                          ? 'text-violet-100 dark:text-[#E9D5FF]'
+                          : 'text-sky-700 dark:text-[#60A5FA]'
+                      }`}
+                    >
+                      {rateBadge}
+                    </span>
+                  </span>
+                  {isActive && <Check className="w-3.5 h-3.5 shrink-0 text-white" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 4. Session Google Updates Control (Unified Copy & Real MikroTik Re-Login) */}
       <motion.button
         type="button"
         role="switch"
+        disabled={isSwitchingSpeedOrUpdates}
         aria-checked={session.blockGoogleUpdates}
-        aria-label="تحديثات جوجل في الجلسة"
-        whileTap={{ scale: 0.985 }}
+        aria-label={updatesCopy.titleAr}
+        data-testid="status-google-updates-toggle"
+        whileTap={isSwitchingSpeedOrUpdates ? undefined : { scale: 0.985 }}
         onClick={() => {
+          if (isSwitchingSpeedOrUpdates) return;
           AndroidBridge.haptic(session.blockGoogleUpdates ? 'light' : 'success');
           onToggleSessionDataSaver();
         }}
-        className={`group hud-control-unit w-full min-h-[64px] rounded-[22px] px-4 py-3 flex items-center justify-between gap-3 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+        className={`group hud-control-unit w-full min-h-[64px] rounded-[22px] px-4 py-3 flex items-center justify-between gap-3 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+          isSwitchingSpeedOrUpdates ? 'opacity-65 cursor-wait' : 'cursor-pointer'
+        } ${
           session.blockGoogleUpdates ? 'hud-control-unit-armed' : ''
         }`}
       >
@@ -743,7 +853,9 @@ export function LiveSessionTelemetry({
                 : 'bg-slate-900/5 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-slate-400'
             }`}
           >
-            {session.blockGoogleUpdates ? (
+            {isSwitchingSpeedOrUpdates ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : session.blockGoogleUpdates ? (
               <ShieldCheck className="w-5 h-5" />
             ) : (
               <RefreshCwOff className="w-5 h-5" />
@@ -751,16 +863,19 @@ export function LiveSessionTelemetry({
           </div>
           <div className="min-w-0 space-y-0.5">
             <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-              تحديثات جوجل (حماية الرصيد)
+              {updatesCopy.titleAr}
             </div>
             <div
+              data-testid="status-google-updates-state-label"
               className={`text-sm font-black ${
                 session.blockGoogleUpdates
                   ? 'text-sky-700 dark:text-[#00E5FF]'
                   : 'text-slate-900 dark:text-slate-200'
               }`}
             >
-              {session.blockGoogleUpdates ? 'تم إيقافها' : 'غير مُفعل'}
+              {isSwitchingSpeedOrUpdates
+                ? 'جاري تحديث الإعداد على الراوتر...'
+                : updatesCopy.stateLabelAr}
             </div>
           </div>
         </div>

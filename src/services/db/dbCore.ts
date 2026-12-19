@@ -367,6 +367,54 @@ export async function verifyOrBindTrustedAdminDevice(params: {
 }
 
 /**
+ * Verifies an existing local non-extractable ECDSA admin device binding (previously created
+ * only after verified cloud admin authentication) so the Super Admin account does not
+ * temporarily degrade into a regular customer when reopening the app offline.
+ */
+export async function hasVerifiedTrustedAdminBinding(params: {
+  uid: string;
+  email: string;
+}): Promise<boolean> {
+  const emailLower = params.email.trim().toLowerCase();
+  if (emailLower !== SUPER_ADMIN_EMAIL || !params.uid) {
+    return false;
+  }
+  if (!hasIndexedDb() || typeof crypto === 'undefined' || !crypto.subtle) {
+    return false;
+  }
+  try {
+    const rec = await getOneFromStore<StoredCryptoRecord>(
+      'crypto_keys',
+      'trusted_admin_ecdsa'
+    );
+    if (
+      !rec?.privateKey ||
+      !rec?.publicKey ||
+      rec.boundUid !== params.uid ||
+      rec.boundEmailLower !== emailLower
+    ) {
+      return false;
+    }
+    const challenge = new TextEncoder().encode(
+      `NITRO_MT_ADMIN_OFFLINE:${params.uid}:${emailLower}:${Date.now()}`
+    );
+    const sig = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      rec.privateKey,
+      toArrayBuffer(challenge)
+    );
+    return await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      rec.publicKey,
+      sig,
+      toArrayBuffer(challenge)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Safe one-time migration from legacy localStorage entries with full verified backup first.
  */
 export async function backupAndMigrateLegacyStorage(): Promise<void> {

@@ -271,7 +271,7 @@ test('getNetworkGuardPresentation returns exact required Arabic copy and context
   assert.equal(getNetworkGuardPresentation(browserSnap).showRecheckButton, true);
 });
 
-test('Android Native & Web contract check: real-time NetworkCallback, fail-closed bridges, and root gate wiring', () => {
+test('Android Native & Web contract check: Wi-Fi SSID guard is cleanly disabled and never blocks app entry or hotspot bridge', () => {
   const root = process.cwd();
   const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
 
@@ -287,19 +287,8 @@ test('Android Native & Web contract check: real-time NetworkCallback, fail-close
   const managerKt = read(
     'app/src/main/java/com/nitro/hotspot/network/NitroNetworkGuardManager.kt'
   );
-  assert.ok(managerKt.includes('FLAG_INCLUDE_LOCATION_INFO'));
-  assert.ok(managerKt.includes('LocationManager.MODE_CHANGED_ACTION'));
-  assert.ok(managerKt.includes('WifiManager.WIFI_STATE_CHANGED_ACTION'));
-  assert.ok(managerKt.includes('NitroLiveConnectionService.stop(appContext, clearSession = false)'));
-  assert.ok(managerKt.includes('NitroNotificationHelper.cancelCaptivePortalNotification(appContext)'));
-
-  const sysBridgeKt = read(
-    'app/src/main/java/com/nitro/hotspot/utils/AndroidSystemBridge.kt'
-  );
-  assert.ok(sysBridgeKt.includes('LocationManagerCompat.isLocationEnabled'));
-  assert.ok(sysBridgeKt.includes('Settings.Panel.ACTION_WIFI'));
-  assert.ok(sysBridgeKt.includes('Settings.ACTION_LOCATION_SOURCE_SETTINGS'));
-  assert.ok(sysBridgeKt.includes('sanitizeWifiSsid(callbackWifiInfo?.ssid)'));
+  assert.ok(managerKt.includes('NetworkGuardStatus.AUTHORIZED'));
+  assert.ok(managerKt.includes('fun isAuthorizedNow(): Boolean = true'));
 
   const webBridgeKt = read(
     'app/src/main/java/com/nitro/hotspot/web/NitroWebBridge.kt'
@@ -308,26 +297,21 @@ test('Android Native & Web contract check: real-time NetworkCallback, fail-close
   assert.ok(webBridgeKt.includes('fun recheckNetworkGuard(): String'));
   assert.ok(webBridgeKt.includes('fun openWifiSettings(): Boolean'));
   assert.ok(webBridgeKt.includes('fun openLocationSettings(): Boolean'));
-  assert.ok(webBridgeKt.includes('container.networkGuardManager.isAuthorizedNow()'));
 
   const mikrotikPluginKt = read(
     'app/src/main/java/com/nitro/hotspot/MikrotikBridgePlugin.kt'
   );
-  assert.ok(mikrotikPluginKt.includes('networkGuardAllowedProvider'));
-  assert.ok(mikrotikPluginKt.includes('NETWORK_GUARD_BLOCKED'));
+  assert.ok(!mikrotikPluginKt.includes('if (!isNetworkGuardAllowed())'));
 
   const mainActivityKt = read(
     'app/src/main/java/com/nitro/hotspot/MainActivity.kt'
   );
-  assert.ok(mainActivityKt.includes('appContainer.networkGuardManager.startObserving()'));
+  assert.ok(mainActivityKt.includes('networkGuardAllowedProvider = { true }'));
   assert.ok(mainActivityKt.includes(NETWORK_GUARD_STATE_EVENT_NAME));
-  assert.ok(mainActivityKt.includes('BLOCKED_NETWORK_GUARD'));
-  assert.ok(mainActivityKt.includes('data-testid="nitro-network-guard-gate"'));
 
   const appTsx = read('src/App.tsx');
-  assert.ok(appTsx.includes('<NitroNetworkGuardGate themeMode={themeMode}>'));
+  assert.ok(!appTsx.includes('<NitroNetworkGuardGate'));
 
   const gateTsx = read('src/components/NitroNetworkGuardGate.tsx');
-  assert.ok(gateTsx.includes('data-testid="nitro-network-guard-gate"'));
-  assert.ok(gateTsx.includes('if (snapshot.authorized && !isUnlockTransition)'));
+  assert.ok(gateTsx.includes('return <>{children}</>;'));
 });

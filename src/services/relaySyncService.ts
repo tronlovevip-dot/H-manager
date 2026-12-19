@@ -4,7 +4,10 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -39,6 +42,7 @@ import {
   buildRestockCustomerNotificationAr,
   NITRO_CARDS_WIN_MESSAGE_AR,
 } from '../utils/nitroCardsEngine';
+import { isAdminAccountRecord } from '../utils/adminHubLogic';
 import {
   compactRelayPayloadJson,
   estimateJsonUtf8Bytes,
@@ -67,6 +71,7 @@ import {
   loadLocalCustomers,
   loadLocalNitroCardRecords,
   loadLocalPrizeBackorders,
+  loadLocalSupportThreads,
   loadLocalUsedVouchers,
   loadLocalVoucherSessions,
   loadLocalWinners,
@@ -387,6 +392,7 @@ async function applyIncomingRelayEventLocally(
     case 'CUSTOMER_UPSERT': {
       const cust = parsed as unknown as AdminCustomerRecord;
       if (!cust.uid) return false;
+      if (isAdminAccountRecord(cust)) return true;
       await upsertLocalCustomer(
         {
           ...cust,
@@ -1040,7 +1046,6 @@ export function subscribeHybridRelayListener(params: {
   const unsubIn = onSnapshot(
     qIncoming,
     (snap) => {
-      if (snap.metadata.fromCache) return;
       if (snap.docs.length > 0) {
         void pullAndAckIncomingRelayEvents({
           receiverUid: params.uid,
@@ -1071,6 +1076,241 @@ export function subscribeHybridRelayListener(params: {
   return () => {
     unsubIn();
     unsubAck();
+  };
+}
+
+/**
+ * Mirrors a support chat message directly to Firestore /chats/{threadUid} and
+ * /chats/{threadUid}/messages/{messageId} for sub-second real-time delivery
+ * between customers and MT Admin (strictly compliant with firestore.rules).
+ */
+export async function mirrorSupportMessageToCloudChat(params: {
+  threadUid: string;
+  userName: string;
+  userPhone: string;
+  message: ChatMessage;
+  isAdminSender: boolean;
+}): Promise<boolean> {
+  const cleanThreadUid = (params.threadUid || '').trim();
+  const cleanText = (params.message.text || '').trim().slice(0, 2000);
+  const cleanMsgId = (params.message.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  if (!cleanThreadUid || !cleanText || !cleanMsgId) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+
+  const safeUserName = (params.userName || 'مشترك نيترو').trim().slice(0, 120) || 'مشترك نيترو';
+  const safeUserPhone = (params.userPhone || '').trim().slice(0, 20);
+  const threadRef = doc(db, 'chats', cleanThreadUid);
+  const msgRef = doc(db, 'chats', cleanThreadUid, 'messages', cleanMsgId);
+
+  try {
+    const existingThread = await getDoc(threadRef);
+    if (existingThread.exists()) {
+      if (params.isAdminSender) {
+        await updateDoc(threadRef, {
+          user_name: safeUserName,
+          user_phone: safeUserPhone,
+          last_message: cleanText,
+          updated_at: serverTimestamp(),
+          unread_by_admin: 0,
+        });
+      } else {
+        await updateDoc(threadRef, {
+          user_name: safeUserName,
+          user_phone: safeUserPhone,
+          last_message: cleanText,
+          updated_at: serverTimestamp(),
+          unread_by_admin: increment(1),
+        });
+      }
+    } else {
+      await setDoc(threadRef, {
+        uid: cleanThreadUid,
+        user_name: safeUserName,
+        user_phone: safeUserPhone,
+        last_message: cleanText,
+        updated_at: serverTimestamp(),
+        unread_by_admin: params.isAdminSender ? 0 : 1,
+      });
+    }
+
+    await setDoc(msgRef, {
+      sender_id: params.isAdminSender ? (params.message.senderId || 'mt_admin').slice(0, 128) : cleanThreadUid,
+      is_admin: Boolean(params.isAdminSender),
+      text: cleanText,
+      timestamp: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Real-time listener on Firestore /chats for instant Customer <-> Admin support messaging.
+ * Admin listens to all chat threads and pulls new messages immediately; customers listen
+ * directly to their own /chats/{uid}/messages stream.
+ */
+export function subscribeRealtimeSupportChats(params: {
+  uid: string;
+  isAdmin: boolean;
+  onHydrate?: () => Promise<void>;
+}): Unsubscribe {
+  const cleanUid = (params.uid || '').trim();
+  if (!cleanUid) return () => undefined;
+
+  if (params.isAdmin) {
+    let disposed = false;
+    const lastSeenThreadStamp = new Map<string, number>();
+
+    const unsubAdminChats = onSnapshot(
+      collection(db, 'chats'),
+      (snap) => {
+        if (disposed || snap.empty) return;
+        void (async () => {
+          try {
+            const localThreads = await loadLocalSupportThreads();
+            const knownMsgIds = new Set<string>();
+            for (const t of localThreads) {
+              for (const m of t.messages) knownMsgIds.add(m.id);
+            }
+
+            let changed = false;
+            for (const threadDoc of snap.docs) {
+              const td = threadDoc.data() as Record<string, unknown>;
+              const threadUid = String(td.uid ?? threadDoc.id);
+              const updatedMs =
+                (td.updated_at as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+              const prevSeen = lastSeenThreadStamp.get(threadUid) ?? -1;
+              if (updatedMs > 0 && updatedMs <= prevSeen) {
+                continue;
+              }
+              lastSeenThreadStamp.set(threadUid, updatedMs || Date.now());
+
+              const msgsSnap = await getDocs(
+                query(
+                  collection(db, 'chats', threadUid, 'messages'),
+                  orderBy('timestamp', 'desc'),
+                  limit(30)
+                )
+              );
+              const orderedDocs = [...msgsSnap.docs].reverse();
+              for (const msgDoc of orderedDocs) {
+                if (knownMsgIds.has(msgDoc.id)) continue;
+                const md = msgDoc.data() as Record<string, unknown>;
+                const text = String(md.text ?? '').trim();
+                if (!text) continue;
+                knownMsgIds.add(msgDoc.id);
+                const tsMillis =
+                  ((md.timestamp as { toMillis?: () => number } | undefined)?.toMillis?.() ??
+                    updatedMs) ||
+                  Date.now();
+                const isFromAdmin = Boolean(md.is_admin);
+                await saveLocalSupportMessage({
+                  threadUid,
+                  userName: String(td.user_name ?? 'مشترك نيترو'),
+                  userPhone: String(td.user_phone ?? ''),
+                  message: {
+                    id: msgDoc.id,
+                    senderId: String(md.sender_id ?? (isFromAdmin ? 'mt_admin' : threadUid)),
+                    isAdmin: isFromAdmin,
+                    text,
+                    timestampMillis: tsMillis,
+                    deliveryStatus: 'DELIVERED',
+                    syncState: 'SYNCED',
+                  },
+                  incrementUnreadForAdmin: !isFromAdmin,
+                  queueForSync: false,
+                });
+                changed = true;
+              }
+            }
+
+            if (changed && !disposed) {
+              await params.onHydrate?.();
+            }
+          } catch {
+            // Non-fatal: relaySyncService remains active as backup
+          }
+        })();
+      },
+      () => undefined
+    );
+
+    return () => {
+      disposed = true;
+      unsubAdminChats();
+    };
+  }
+
+  // Customer real-time listener on own /chats/{uid}/messages
+  let disposed = false;
+  const unsubCustomerMsgs = onSnapshot(
+    query(
+      collection(db, 'chats', cleanUid, 'messages'),
+      orderBy('timestamp', 'desc'),
+      limit(40)
+    ),
+    (snap) => {
+      if (disposed || snap.empty) return;
+      void (async () => {
+        try {
+          const localThreads = await loadLocalSupportThreads();
+          const knownMsgIds = new Set<string>();
+          let existingName = 'مشترك نيترو';
+          let existingPhone = '';
+          for (const t of localThreads) {
+            if (t.uid === cleanUid) {
+              existingName = t.userName || existingName;
+              existingPhone = t.userPhone || existingPhone;
+            }
+            for (const m of t.messages) knownMsgIds.add(m.id);
+          }
+
+          let changed = false;
+          const orderedDocs = [...snap.docs].reverse();
+          for (const msgDoc of orderedDocs) {
+            if (knownMsgIds.has(msgDoc.id)) continue;
+            const md = msgDoc.data() as Record<string, unknown>;
+            const text = String(md.text ?? '').trim();
+            if (!text) continue;
+            knownMsgIds.add(msgDoc.id);
+            const tsMillis =
+              (md.timestamp as { toMillis?: () => number } | undefined)?.toMillis?.() ??
+              Date.now();
+            const isFromAdmin = Boolean(md.is_admin);
+            await saveLocalSupportMessage({
+              threadUid: cleanUid,
+              userName: existingName,
+              userPhone: existingPhone,
+              message: {
+                id: msgDoc.id,
+                senderId: String(md.sender_id ?? (isFromAdmin ? 'mt_admin' : cleanUid)),
+                isAdmin: isFromAdmin,
+                text,
+                timestampMillis: tsMillis,
+                deliveryStatus: 'DELIVERED',
+                syncState: 'SYNCED',
+              },
+              incrementUnreadForAdmin: false,
+              queueForSync: false,
+            });
+            changed = true;
+          }
+
+          if (changed && !disposed) {
+            await params.onHydrate?.();
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      })();
+    },
+    () => undefined
+  );
+
+  return () => {
+    disposed = true;
+    unsubCustomerMsgs();
   };
 }
 
@@ -1357,13 +1597,18 @@ export async function migrateLegacyFirestoreToLocalMaster(): Promise<LegacyMigra
       }
 
       const totalBytes = dailyRecords.reduce((s, r) => s + r.bytesUsed, 0);
+      const migratedRole = data.role === 'admin' ? 'admin' : 'user';
+      const migratedEmail = String(data.email ?? '');
+      if (isAdminAccountRecord({ role: migratedRole, email: migratedEmail })) {
+        continue;
+      }
       await upsertLocalCustomer(
         {
           uid,
           fullName: String(data.full_name ?? ''),
-          email: String(data.email ?? ''),
+          email: migratedEmail,
           phone: String(data.phone ?? ''),
-          role: data.role === 'admin' ? 'admin' : 'user',
+          role: migratedRole,
           isDeleted: Boolean(data.is_deleted),
           remainingAttempts: Number(data.remaining_game_attempts ?? 3),
           totalAttempts: Math.max(3, Number(data.remaining_game_attempts ?? 3)),

@@ -767,8 +767,8 @@ test('Deep visual and CSS parity: extended -webkit- prefixes, vh fallbacks, inli
     path.join(root, 'src/components/portal/UtilitySideDrawer.tsx'),
     'utf8'
   );
-  assert.ok(drawerTsx.includes('WebkitPerspective'));
-  assert.ok(drawerTsx.includes('WebkitTransformStyle'));
+  assert.ok(drawerTsx.includes('grid-cols-3'));
+  assert.ok(drawerTsx.includes('auto-rows-fr'));
 
   const floatingBtnTsx = fs.readFileSync(
     path.join(root, 'src/components/portal/FloatingSupportButton.tsx'),

@@ -22,6 +22,16 @@ import type {
   WinnerTombstoneRecord,
 } from '../types/nitroFeatures';
 import { normalizeCardInput, validateCardCode } from './hotspotLogic';
+import { SUPER_ADMIN_EMAIL } from './adminAuthLogic';
+
+export function isAdminAccountRecord(rec: {
+  role?: string | null;
+  email?: string | null;
+}): boolean {
+  if (rec.role === 'admin') return true;
+  const email = (rec.email || '').trim().toLowerCase();
+  return email.length > 0 && email === SUPER_ADMIN_EMAIL;
+}
 
 export function maskPrizeCode(code: string): string {
   const clean = (code || '').trim();
@@ -281,9 +291,11 @@ export function mergeCustomersWithTombstones(params: {
 
   const byUid = new Map<string, AdminCustomerRecord>();
   for (const c of params.existing) {
+    if (isAdminAccountRecord(c)) continue;
     byUid.set(c.uid, c);
   }
   for (const inc of params.incoming) {
+    if (isAdminAccountRecord(inc)) continue;
     const cur = byUid.get(inc.uid);
     if (!cur || (inc.lastConnectedAtMillis ?? 0) >= (cur.lastConnectedAtMillis ?? 0)) {
       byUid.set(inc.uid, inc);
@@ -292,6 +304,7 @@ export function mergeCustomersWithTombstones(params: {
 
   const merged: AdminCustomerRecord[] = [];
   for (const c of byUid.values()) {
+    if (isAdminAccountRecord(c)) continue;
     const tomb = tombstoneMap.get(c.uid);
     if (tomb?.action === 'DELETE_PERMANENT') {
       continue;
@@ -323,7 +336,7 @@ export function filterAdminHubCustomers(params: {
   const sevenDaysMs = 7 * 86_400_000;
 
   return params.customers.filter((c) => {
-    if (c.isDeleted) return false;
+    if (c.isDeleted || isAdminAccountRecord(c)) return false;
     if (params.filter === 'DISABLED' && !c.isDisabled) return false;
     if (params.filter !== 'DISABLED' && c.isDisabled) return false;
 
@@ -721,7 +734,9 @@ export function computeAdminDashboardKpis(params: {
   winners: GameWinnerRecord[];
   threads: AdminSupportThread[];
 }): AdminDashboardKpis {
-  const activeCustomers = params.customers.filter((c) => !c.isDeleted);
+  const activeCustomers = params.customers.filter(
+    (c) => !c.isDeleted && !isAdminAccountRecord(c)
+  );
   const syncedCustomers = activeCustomers.filter(
     (c) => c.syncStatus === 'SYNCED' || (!c.syncStatus && c.lastSyncedAtMillis)
   ).length;
@@ -946,7 +961,9 @@ export function computeMultiUseVouchers(params: {
   customerVouchers: CustomerVoucherUsageRecord[];
   searchQuery?: string;
 }): MultiUseVoucherGroup[] {
-  const activeCustomers = params.customers.filter((c) => !c.isDeleted);
+  const activeCustomers = params.customers.filter(
+    (c) => !c.isDeleted && !isAdminAccountRecord(c)
+  );
   const byVoucher = new Map<
     string,
     {

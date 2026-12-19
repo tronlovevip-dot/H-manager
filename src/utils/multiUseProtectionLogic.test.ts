@@ -83,6 +83,18 @@ test('findActiveMultiUseIntrusion detects another user or another device on owne
     handledSessionIds: new Set(['sess_2']),
   });
   assert.equal(ignored, null);
+
+  // Even if sessions subcollection has not synced yet, guard metadata still triggers intrusion alert
+  const guardFallback = findActiveMultiUseIntrusion({
+    guard,
+    sessions: [],
+    ownerUid: 'owner_1',
+    ownerDeviceId: 'dev_owner',
+  });
+  assert.ok(guardFallback);
+  assert.equal(guardFallback.sessionId, 'sess_2');
+  assert.equal(guardFallback.actorUid, 'intruder_2');
+  assert.equal(guardFallback.actorName, 'محمد علي');
 });
 
 test('findMatchingActiveBlock matches active block by uid or deviceId and ignores inactive blocks', () => {
@@ -141,6 +153,41 @@ test('findMatchingActiveBlock matches active block by uid or deviceId and ignore
       deviceId: 'dev_3',
     }),
     null
+  );
+
+  // Same-account multi-device block must block only the other device, not the owner's primary device
+  const sameAccountBlocks: VoucherGuardBlockRecord[] = [
+    {
+      id: 'blk_self_dev2',
+      voucherHash: 'abcd1234abcd1234',
+      maskedCode: '•••• 5678',
+      blockedActorUid: 'owner_1',
+      blockedActorName: 'أحمد صالح',
+      blockedDeviceId: 'dev_second_phone',
+      blockedByUid: 'owner_1',
+      blockedByName: 'أحمد صالح',
+      isActive: true,
+      createdAtMillis: 2500,
+      unblockedAtMillis: null,
+    },
+  ];
+  assert.equal(
+    findMatchingActiveBlock({
+      blocks: sameAccountBlocks,
+      voucherHash: 'abcd1234abcd1234',
+      actorUid: 'owner_1',
+      deviceId: 'dev_owner_primary',
+    }),
+    null
+  );
+  assert.equal(
+    findMatchingActiveBlock({
+      blocks: sameAccountBlocks,
+      voucherHash: 'abcd1234abcd1234',
+      actorUid: 'owner_1',
+      deviceId: 'dev_second_phone',
+    })?.id,
+    'blk_self_dev2'
   );
 });
 

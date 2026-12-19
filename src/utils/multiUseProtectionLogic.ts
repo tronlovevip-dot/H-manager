@@ -81,7 +81,41 @@ export function findActiveMultiUseIntrusion(params: {
     })
     .sort((a, b) => b.lastSeenAtMillis - a.lastSeenAtMillis);
 
-  return candidates[0] ?? null;
+  if (candidates[0]) {
+    return candidates[0];
+  }
+
+  // Fallback: detect intrusion immediately from parent guard doc metadata
+  // even before the sessions subcollection listener finishes syncing.
+  const activeActorUid = (guard.activeActorUid || '').trim();
+  const activeSessionId = (guard.activeSessionId || '').trim();
+  if (
+    activeActorUid &&
+    activeActorUid !== ownerUid &&
+    activeSessionId &&
+    !handledSessionIds?.has(activeSessionId)
+  ) {
+    const alreadyKnownNonActive = sessions.some(
+      (s) => s.sessionId === activeSessionId && s.status !== 'ACTIVE'
+    );
+    if (!alreadyKnownNonActive) {
+      return {
+        sessionId: activeSessionId,
+        voucherHash: guard.voucherHash,
+        actorUid: activeActorUid,
+        actorName: (guard.activeActorName || '').trim() || 'مستخدم آخر',
+        deviceId: '',
+        status: 'ACTIVE',
+        startedAtMillis: guard.updatedAtMillis || Date.now(),
+        lastSeenAtMillis: guard.updatedAtMillis || Date.now(),
+        endedAtMillis: null,
+        kickedByUid: null,
+        kickedByName: null,
+      };
+    }
+  }
+
+  return null;
 }
 
 export function findMatchingActiveBlock(params: {
@@ -97,7 +131,11 @@ export function findMatchingActiveBlock(params: {
     params.blocks.find((b) => {
       if (!b.isActive) return false;
       if (b.voucherHash.toLowerCase() !== cleanHash) return false;
-      if (cleanUid && b.blockedActorUid === cleanUid) return true;
+      const isSameAccountDeviceBlock =
+        Boolean(b.blockedByUid) && b.blockedByUid === b.blockedActorUid;
+      if (!isSameAccountDeviceBlock && cleanUid && b.blockedActorUid === cleanUid) {
+        return true;
+      }
       if (cleanDevice && b.blockedDeviceId && b.blockedDeviceId === cleanDevice) {
         return true;
       }

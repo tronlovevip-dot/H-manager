@@ -7,8 +7,8 @@ const rulesContent = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'ut
 
 test('firestore.rules contains zero hardcoded email backdoors and enforces MT claims or /admins doc', () => {
   assert.equal(rulesContent.includes('tronlovevip@gmail.com'), false);
-  assert.ok(rulesContent.includes("request.auth.token.admin == true"));
-  assert.ok(rulesContent.includes("request.auth.token.role == 'admin'"));
+  assert.ok(rulesContent.includes("'admin' in request.auth.token && request.auth.token.admin == true"));
+  assert.ok(rulesContent.includes("'role' in request.auth.token && request.auth.token.role == 'admin'"));
   assert.ok(rulesContent.includes("exists(/databases/$(database)/documents/admins/$(request.auth.uid))"));
   assert.ok(rulesContent.includes('isEmailVerified()'));
   assert.ok(rulesContent.includes('isVerifiedMtOperatorEmail()'));

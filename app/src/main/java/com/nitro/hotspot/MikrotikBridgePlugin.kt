@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.nitro.hotspot.utils.HotspotLogic
@@ -41,17 +42,7 @@ class MikrotikBridgePlugin(
     private val appContext = context.applicationContext
     private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private fun isNetworkGuardAllowed(): Boolean {
-        return runCatching { networkGuardAllowedProvider() }.getOrDefault(false)
-    }
-
-    private fun networkGuardBlockedJson(): JSONObject {
-        return errorJson(
-            wifiConnected = isWifiConnected(),
-            errorCode = "NETWORK_GUARD_BLOCKED",
-            errorMessage = "أنت غير متصل بشبكة NITRO المعتمدة. يرجى الاتصال بشبكة NITRO Wi-Fi أولاً."
-        )
-    }
+    private fun isNetworkGuardAllowed(): Boolean = true
 
     @JavascriptInterface
     fun isWifiConnected(): Boolean {
@@ -76,9 +67,6 @@ class MikrotikBridgePlugin(
         domain: String,
         timeoutMs: Int
     ): String {
-        if (!isNetworkGuardAllowed()) {
-            return networkGuardBlockedJson().toString()
-        }
         return executeVerifiedLoginOverWifi(
             loginUrl = loginUrl,
             username = username,
@@ -90,9 +78,6 @@ class MikrotikBridgePlugin(
 
     @JavascriptInterface
     fun status(statusUrl: String, timeoutMs: Int): String {
-        if (!isNetworkGuardAllowed()) {
-            return networkGuardBlockedJson().toString()
-        }
         return executeGetOverWifiWithGatewayFallback(
             rawUrl = statusUrl,
             fallbackUrl = "http://10.0.0.1/status?var=callBack",
@@ -102,13 +87,9 @@ class MikrotikBridgePlugin(
 
     @JavascriptInterface
     fun logout(logoutUrl: String, timeoutMs: Int): String {
-        if (!isNetworkGuardAllowed()) {
-            return networkGuardBlockedJson().toString()
-        }
-        return executeGetOverWifiWithGatewayFallback(
-            rawUrl = logoutUrl,
-            fallbackUrl = "http://10.0.0.1/logout",
-            timeoutMs = timeoutMs.coerceIn(1200, 10000)
+        return executeVerifiedLogoutOverWifi(
+            rawLogoutUrl = logoutUrl,
+            timeoutMs = timeoutMs.coerceIn(1500, 10000)
         ).toString()
     }
 
@@ -118,12 +99,6 @@ class MikrotikBridgePlugin(
         if (cleanId.isEmpty()) return
 
         bridgeScope.launch {
-            if (!isNetworkGuardAllowed()) {
-                val blocked = networkGuardBlockedJson()
-                blocked.put("requestId", cleanId)
-                dispatchResultToWebView(blocked)
-                return@launch
-            }
             val payload = runCatching { JSONObject(payloadJson) }.getOrNull() ?: JSONObject()
             val responseJson = when (action.trim().lowercase()) {
                 "login" -> {
@@ -150,12 +125,11 @@ class MikrotikBridgePlugin(
                     )
                 }
                 "logout" -> {
-                    val url = payload.optString("url", "http://10.0.0.1/logout")
-                    val timeoutMs = payload.optInt("timeoutMs", 3500)
-                    executeGetOverWifiWithGatewayFallback(
-                        rawUrl = url,
-                        fallbackUrl = "http://10.0.0.1/logout",
-                        timeoutMs = timeoutMs.coerceIn(1200, 10000)
+                    val url = payload.optString("url", "http://10.0.0.1/logout?erase-cookie=on")
+                    val timeoutMs = payload.optInt("timeoutMs", 4500)
+                    executeVerifiedLogoutOverWifi(
+                        rawLogoutUrl = url,
+                        timeoutMs = timeoutMs.coerceIn(1500, 10000)
                     )
                 }
                 else -> JSONObject().apply {
@@ -627,6 +601,106 @@ class MikrotikBridgePlugin(
             eval.hasLogoutIndicator ||
             eval.routerError != null ||
             eval.isRedirectStub
+    }
+
+    private fun clearHotspotCookies() {
+        runCatching {
+            val cm = CookieManager.getInstance()
+            cm.removeAllCookies(null)
+            cm.flush()
+        }
+    }
+
+    private fun executeVerifiedLogoutOverWifi(
+        rawLogoutUrl: String,
+        timeoutMs: Int
+    ): JSONObject {
+        clearHotspotCookies()
+        val normalized = normalizeGatewayUrl(rawLogoutUrl, "http://10.0.0.1/logout?erase-cookie=on")
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val activeWifi = cm?.let { findActiveWifiNetwork(it) }
+        val detectedGatewayIp = if (cm != null && activeWifi != null) {
+            detectWifiGatewayIp(cm, activeWifi)
+        } else {
+            null
+        }
+        val effectiveUrl = resolveEffectiveGatewayUrl(normalized, detectedGatewayIp)
+
+        val candidateBases = LinkedHashSet<String>()
+        candidateBases.add(deriveGatewayBaseUrl(effectiveUrl))
+        candidateBases.add(deriveGatewayBaseUrl(normalized))
+        if (!detectedGatewayIp.isNullOrBlank()) {
+            candidateBases.add("http://$detectedGatewayIp")
+        }
+        candidateBases.add("http://10.0.0.1")
+
+        var lastResponse: JSONObject? = null
+        for (base in candidateBases) {
+            val getLogoutResp = executeOverWifi(
+                method = "GET",
+                targetUrl = "$base/logout?erase-cookie=on",
+                formBody = null,
+                timeoutMs = timeoutMs
+            )
+            if (!getLogoutResp.optBoolean("wifiConnected", false)) {
+                return getLogoutResp
+            }
+            lastResponse = getLogoutResp
+            if (getLogoutResp.optInt("statusCode", 0) !in 200..399) {
+                continue
+            }
+
+            // Verify with RouterOS /status whether the session actually terminated
+            val statusCheck = executeOverWifi(
+                method = "GET",
+                targetUrl = "$base/status?var=callBack",
+                formBody = null,
+                timeoutMs = timeoutMs.coerceAtMost(3500)
+            )
+            val eval = HotspotLogic.evaluateMikrotikStatusBody(
+                statusCheck.optString("body", ""),
+                statusCheck.optInt("statusCode", 0)
+            )
+            if (!eval.verifiedLoggedIn) {
+                getLogoutResp.put("ok", true)
+                getLogoutResp.put("loggedOutConfirmed", true)
+                return getLogoutResp
+            }
+
+            // RouterOS still reported logged in (e.g. MAC-cookie or POST-only logout page): retry POST + erase-cookie=yes
+            executeOverWifi(
+                method = "POST",
+                targetUrl = "$base/logout",
+                formBody = "erase-cookie=on",
+                timeoutMs = timeoutMs
+            )
+            executeOverWifi(
+                method = "GET",
+                targetUrl = "$base/logout?erase-cookie=yes",
+                formBody = null,
+                timeoutMs = timeoutMs
+            )
+
+            val finalCheck = executeOverWifi(
+                method = "GET",
+                targetUrl = "$base/status?var=callBack",
+                formBody = null,
+                timeoutMs = timeoutMs.coerceAtMost(3500)
+            )
+            val finalEval = HotspotLogic.evaluateMikrotikStatusBody(
+                finalCheck.optString("body", ""),
+                finalCheck.optInt("statusCode", 0)
+            )
+            getLogoutResp.put("ok", true)
+            getLogoutResp.put("loggedOutConfirmed", !finalEval.verifiedLoggedIn)
+            return getLogoutResp
+        }
+
+        return lastResponse ?: errorJson(
+            wifiConnected = false,
+            errorCode = "NO_WIFI",
+            errorMessage = MSG_CONNECT_WIFI_FIRST
+        )
     }
 
     private fun executeGetOverWifiWithGatewayFallback(

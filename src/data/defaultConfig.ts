@@ -1,4 +1,5 @@
 import type { HotspotConfig } from '../types/hotspot';
+import { SPEED_OPTIONS } from '../config/hotspotConfig';
 
 export const DEFAULT_HOTSPOT_CONFIG: HotspotConfig = {
   siteName: 'NITRO',
@@ -8,44 +9,7 @@ export const DEFAULT_HOTSPOT_CONFIG: HotspotConfig = {
   welcomeMessageV: false,
   textSlider1:
     'نيترو نت هي شبكة إنترنت متطورة تقدم خدمات الإنترنت عالي السرعة للمستخدمين. نحن نسعى لتوفير أفضل تجربة إنترنت بأسعار مناسبة وخدمة عملاء متميزة.',
-  speedOptions: [
-    {
-      value: '',
-      name: 'خاص بالأدارة/Manager',
-      default: false,
-      visible: true,
-    },
-    {
-      value: '1M/1M',
-      name: 'اقتصادي/Eco Speed/512k-M1',
-      default: false,
-      visible: true,
-    },
-    {
-      value: '1M/2M',
-      name: 'بطيئ/Slow Speed/1M-2M',
-      default: true,
-      visible: true,
-    },
-    {
-      value: '2M/4M',
-      name: 'متوسط/Normal Speed/2M-4M',
-      default: false,
-      visible: true,
-    },
-    {
-      value: '4M/8M',
-      name: 'عالي/High Speed/4M-8M',
-      default: false,
-      visible: true,
-    },
-    {
-      value: '0M/0M',
-      name: 'بلا حدود/Nitro Speed',
-      default: false,
-      visible: true,
-    },
-  ],
+  speedOptions: SPEED_OPTIONS.map((option) => ({ ...option })),
   imageCount: '0',
   imageV: false,
   packages: [

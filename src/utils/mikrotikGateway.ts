@@ -11,6 +11,11 @@ import {
   nativeMikrotikLogout,
   nativeMikrotikStatus,
 } from './mikrotikBridge';
+import {
+  hasAndroidHotspotHttpBridge,
+  hotspotHttpGet,
+  parseRouterResponsePayload,
+} from '../services/hotspotHttp';
 
 export const DEFAULT_HOTSPOT_GATEWAY_HOST = '10.0.0.1';
 export const DEFAULT_HOTSPOT_BASE_URL = `http://${DEFAULT_HOTSPOT_GATEWAY_HOST}`;
@@ -36,6 +41,7 @@ export interface MikrotikStatusSnapshot {
   sessionTimeLeft?: string;
   uptime?: string;
   validity?: string;
+  sps?: string;
   hasUnlimitedData?: boolean;
   hasUnlimitedTime?: boolean;
   hasTelemetryMetrics?: boolean;
@@ -181,19 +187,8 @@ function extractNitroStatusJsonObject(rawText: string): Record<string, unknown> 
     }
   }
 
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace === -1 || lastBrace <= firstBrace) return null;
-
-  try {
-    const parsed = JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    return null;
-  }
-  return null;
+  const parsed = parseRouterResponsePayload(trimmed);
+  return parsed.json;
 }
 
 export function parseMikrotikByteValue(val: unknown): number | undefined {
@@ -316,6 +311,7 @@ function buildStatusSnapshotFromJson(
       validity
   );
 
+  const sps = cleanRouterValue(data.sps ?? data.domain);
   const snapshot: MikrotikStatusSnapshot = {
     loggedIn: explicitLoggedIn,
     username: cleanRouterValue(
@@ -334,6 +330,7 @@ function buildStatusSnapshotFromJson(
     sessionTimeLeft,
     uptime,
     validity,
+    sps,
     hasUnlimitedData,
     hasUnlimitedTime,
     hasTelemetryMetrics,
@@ -343,6 +340,7 @@ function buildStatusSnapshotFromJson(
     explicitLoggedIn === true ||
       snapshot.username ||
       snapshot.ip ||
+      snapshot.sps ||
       hasTelemetryMetrics
   );
   return hasAnyTelemetry ? snapshot : null;
@@ -390,6 +388,7 @@ function mergeMikrotikStatusSnapshots(
     sessionTimeLeft,
     uptime,
     validity,
+    sps: primary.sps || secondary.sps,
     hasUnlimitedData,
     hasUnlimitedTime,
     hasTelemetryMetrics,
@@ -796,7 +795,7 @@ function canAttemptGatewayHttpFetch(targetUrl: string): boolean {
 }
 
 export function canProbeMikrotikGateway(loginEndpoint?: string): boolean {
-  if (hasNativeMikrotikBridge()) return true;
+  if (hasAndroidHotspotHttpBridge() || hasNativeMikrotikBridge()) return true;
   const urls = resolveHotspotGatewayUrls(loginEndpoint);
   if (!canAttemptGatewayHttpFetch(urls.statusApiUrl)) return false;
   if (
@@ -1171,30 +1170,47 @@ export async function authenticateWithMikrotikGateway(params: {
 
 export async function logoutFromMikrotikGateway(loginEndpoint?: string): Promise<boolean> {
   const urls = resolveHotspotGatewayUrls(loginEndpoint);
+  const logoutWithEraseCookie = urls.logoutUrl.includes('?')
+    ? `${urls.logoutUrl}&erase-cookie=on`
+    : `${urls.logoutUrl}?erase-cookie=on`;
+
   if (hasNativeMikrotikBridge()) {
-    const nativeRes = await nativeMikrotikLogout(urls.logoutUrl);
+    const nativeRes = await nativeMikrotikLogout(logoutWithEraseCookie);
     if (nativeRes !== null) {
       return Boolean(nativeRes.ok);
     }
   }
 
-  if (!canAttemptGatewayHttpFetch(urls.logoutUrl)) {
+  if (!canAttemptGatewayHttpFetch(logoutWithEraseCookie)) {
     return false;
   }
 
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 1600);
+  const timer = window.setTimeout(() => controller.abort(), 3200);
   try {
-    const res = await fetch(urls.logoutUrl, {
+    const res = await fetch(logoutWithEraseCookie, {
       method: 'GET',
       cache: 'no-store',
+      credentials: 'include',
       signal: controller.signal,
     });
-    return res.ok;
+    if (res.ok) return true;
   } catch {
-    return false;
+    // Fall through to no-cors logout beacon so RouterOS still processes /logout?erase-cookie=on
   } finally {
     window.clearTimeout(timer);
+  }
+
+  try {
+    await fetch(logoutWithEraseCookie, {
+      method: 'GET',
+      mode: 'no-cors',
+      cache: 'no-store',
+      credentials: 'include',
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -1323,6 +1339,33 @@ export async function probeMikrotikGatewayStatusDetailed(
 
   let sawExplicitLogout = false;
   let detectedHint: 'quota' | 'time' | null = null;
+
+  if (hasAndroidHotspotHttpBridge()) {
+    const directUrl = `${urls.baseUrl}/status?var=callBack`;
+    const androidGetRes = await hotspotHttpGet(directUrl, { timeoutMs: 3200 });
+    if (androidGetRes.ok && androidGetRes.body) {
+      const inspected = inspectPolledStatusBody(androidGetRes.body);
+      if (inspected.snapshot) {
+        workingStatusEndpointByBaseUrl.set(urls.baseUrl, '/status?var=callBack');
+        return {
+          snapshot: inspected.snapshot,
+          explicitlyLoggedOut: false,
+          expirationErrorHint: null,
+          wifiConnected: true,
+          bridgeResponded: true,
+        };
+      }
+      if (inspected.explicitlyLoggedOut) {
+        return {
+          snapshot: null,
+          explicitlyLoggedOut: true,
+          expirationErrorHint: inspected.expirationErrorHint,
+          wifiConnected: true,
+          bridgeResponded: true,
+        };
+      }
+    }
+  }
 
   if (hasNativeMikrotikBridge()) {
     let bridgeResponded = false;

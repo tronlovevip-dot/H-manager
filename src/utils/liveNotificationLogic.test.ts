@@ -425,12 +425,12 @@ test('telemetry formatters and card validity handle real data and missing fields
   // Speed profile sanitization & Arabic label formatting
   assert.equal(sanitizeNotificationSpeedProfile('$(speed)'), '');
   assert.equal(sanitizeNotificationSpeedProfile('--'), '');
-  assert.equal(formatLiveSpeedProfileLabel(''), 'افتراضية');
-  assert.equal(formatLiveSpeedProfileLabel('1M/1M'), 'اقتصادي');
-  assert.equal(formatLiveSpeedProfileLabel('بطيئ/Slow Speed/1M-2M'), 'بطيئ');
-  assert.equal(formatLiveSpeedProfileLabel('2M/4M'), 'متوسط');
-  assert.equal(formatLiveSpeedProfileLabel('عالي/High Speed/4M-8M'), 'عالي');
-  assert.equal(formatLiveSpeedProfileLabel('0M/0M'), 'بلا حدود');
+  assert.equal(formatLiveSpeedProfileLabel(''), 'سرعة افتراضية');
+  assert.equal(formatLiveSpeedProfileLabel('1M/1M'), 'سرعة اقتصادية');
+  assert.equal(formatLiveSpeedProfileLabel('بطيئ/Slow Speed/1M-2M'), 'سرعة بطيئة');
+  assert.equal(formatLiveSpeedProfileLabel('2M/4M'), 'سرعة متوسطة');
+  assert.equal(formatLiveSpeedProfileLabel('عالي/High Speed/4M-8M'), 'سرعة عالية');
+  assert.equal(formatLiveSpeedProfileLabel('0M/0M'), 'سرعة بلا حدود');
   assert.equal(formatLiveSpeedProfileLabel('خاص بالأدارة/Manager'), 'خاص بالإدارة');
   assert.equal(formatLiveSpeedProfileLabel('سرعة الألعاب/Gaming'), 'سرعة الألعاب');
 
@@ -668,8 +668,8 @@ test('Smart Live Notification persistence and Android notification reliability r
   assert.match(vpnService, /override fun onTimeout/);
 
   const guardManager = read('app/src/main/java/com/nitro/hotspot/network/NitroNetworkGuardManager.kt');
-  assert.match(guardManager, /transientSsidConfirmJob/);
-  assert.match(guardManager, /NitroLiveConnectionService\.onNetworkAuthorized/);
+  assert.match(guardManager, /fun isAuthorizedNow\(\): Boolean = true/);
+  assert.match(guardManager, /NetworkGuardStatus\.AUTHORIZED/);
 
   const captivePortal = read('app/src/main/java/com/nitro/hotspot/network/NitroCaptivePortalManager.kt');
   assert.match(captivePortal, /NitroLiveConnectionService\.onNetworkAuthorized/);

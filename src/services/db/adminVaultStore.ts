@@ -23,6 +23,7 @@ import {
   allocateWheelPrizeAtomically,
   canTransitionPrizeStatus,
   dedupeWinnersById,
+  isAdminAccountRecord,
   maskPrizeCode,
   mergeCustomersWithTombstones,
   mergeWinnerTombstones,
@@ -595,8 +596,9 @@ export async function loadLocalCustomers(): Promise<AdminCustomerRecord[]> {
     getAllFromStore<AdminCustomerRecord>('admin_customers'),
     getAllFromStore<TombstoneEvent>('admin_tombstones'),
   ]);
+  const nonAdminCustomers = customers.filter((c) => !isAdminAccountRecord(c));
   return mergeCustomersWithTombstones({
-    existing: customers,
+    existing: nonAdminCustomers,
     incoming: [],
     tombstones,
   });
@@ -610,6 +612,10 @@ export async function upsertLocalCustomer(
   customer: AdminCustomerRecord,
   queueForSync = true
 ): Promise<AdminCustomerRecord[]> {
+  if (isAdminAccountRecord(customer)) {
+    await deleteOneFromStore('admin_customers', customer.uid).catch(() => undefined);
+    return loadLocalCustomers();
+  }
   const tomb = await getOneFromStore<TombstoneEvent>(
     'admin_tombstones',
     customer.uid

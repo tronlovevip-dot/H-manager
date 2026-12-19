@@ -464,6 +464,18 @@ export function recordVerifiedLoginVoucher(params: {
       ? 'EXHAUSTED'
       : 'ACTIVE';
 
+  const existingInitialTotal = Math.max(
+    0,
+    Math.floor(existingVoucher?.initialTotalBytes ?? 0)
+  );
+  const computedInitialTotal = resolvedHasDataQuota
+    ? Math.max(
+        existingInitialTotal,
+        (existingVoucher?.totalBytesUsed ?? 0) + (existingVoucher?.remainBytes ?? 0),
+        totalSessionBytes + remain
+      )
+    : existingInitialTotal;
+
   const updatedVoucher: UsedVoucherRecord = existingVoucher
     ? {
         ...existingVoucher,
@@ -475,6 +487,7 @@ export function recordVerifiedLoginVoucher(params: {
         downloadBytesUsed: Math.max(existingVoucher.downloadBytesUsed, dl),
         uploadBytesUsed: Math.max(existingVoucher.uploadBytesUsed, ul),
         remainBytes: remain,
+        ...(computedInitialTotal > 0 ? { initialTotalBytes: computedInitialTotal } : {}),
         hasDataQuota: resolvedHasDataQuota,
         sessionsCount: existingVoucher.sessionsCount + (dupSession ? 0 : 1),
       }
@@ -491,6 +504,7 @@ export function recordVerifiedLoginVoucher(params: {
         downloadBytesUsed: dl,
         uploadBytesUsed: ul,
         remainBytes: remain,
+        ...(computedInitialTotal > 0 ? { initialTotalBytes: computedInitialTotal } : {}),
         hasDataQuota: resolvedHasDataQuota,
         sessionsCount: 1,
       };
@@ -520,6 +534,152 @@ export function recordVerifiedLoginVoucher(params: {
   };
 }
 
+export interface PriorVoucherUsageBaseline {
+  priorBytesIn: number;
+  priorBytesOut: number;
+  initialTotalBytes: number;
+}
+
+/**
+ * Computes prior historical consumption for a voucher before the current MikroTik session started,
+ * so re-logging into a previously used card resumes its real consumption instead of showing 0%.
+ */
+export function resolvePriorVoucherUsageBaseline(params: {
+  voucherCode: string;
+  existingVouchers: UsedVoucherRecord[];
+  dailyRecords: DailyUsagePoint[];
+  currentBytesIn?: number;
+  currentBytesOut?: number;
+  currentRemainBytes?: number;
+}): PriorVoucherUsageBaseline {
+  const cleanCode = normalizeCardInput(params.voucherCode || '', {
+    removeWhiteSpaces: true,
+    toArabicNumbers: true,
+  }).trim();
+  if (!cleanCode) {
+    return { priorBytesIn: 0, priorBytesOut: 0, initialTotalBytes: 0 };
+  }
+
+  const curIn = Math.max(0, Math.floor(params.currentBytesIn ?? 0));
+  const curOut = Math.max(0, Math.floor(params.currentBytesOut ?? 0));
+  const curRemain = Math.max(0, Math.floor(params.currentRemainBytes ?? 0));
+
+  const matchedVoucher = params.existingVouchers.find(
+    (v) =>
+      normalizeCardInput(v.voucherCode || '', {
+        removeWhiteSpaces: true,
+        toArabicNumbers: true,
+      }).trim() === cleanCode
+  );
+
+  let dailyRxSum = 0;
+  let dailyTxSum = 0;
+  let dailyTotalSum = 0;
+  for (const pt of params.dailyRecords) {
+    const ptCode = normalizeCardInput(pt.voucherCode || '', {
+      removeWhiteSpaces: true,
+      toArabicNumbers: true,
+    }).trim();
+    if (ptCode !== cleanCode) continue;
+    const { rx, tx } = resolveRxTxForPoint(pt);
+    dailyRxSum += rx;
+    dailyTxSum += tx;
+    dailyTotalSum += Math.max(0, Math.floor(pt.bytesUsed));
+  }
+
+  const storedUpload = Math.max(
+    Math.floor(matchedVoucher?.uploadBytesUsed ?? 0),
+    dailyTxSum
+  );
+  const storedDownload = Math.max(
+    Math.floor(matchedVoucher?.downloadBytesUsed ?? 0),
+    dailyRxSum
+  );
+  const storedTotal = Math.max(
+    Math.floor(matchedVoucher?.totalBytesUsed ?? 0),
+    dailyTotalSum,
+    storedUpload + storedDownload
+  );
+
+  // Subtract current router counters if the voucher record already included part of the active session
+  const priorBytesIn = Math.max(0, storedUpload - curIn);
+  const priorBytesOut = Math.max(
+    0,
+    Math.max(storedDownload, storedTotal - storedUpload) - curOut
+  );
+
+  const recordedInitialTotal = Math.max(
+    0,
+    Math.floor(matchedVoucher?.initialTotalBytes ?? 0)
+  );
+  const inferredInitialTotal =
+    curRemain > 0 || (matchedVoucher?.remainBytes ?? 0) > 0
+      ? Math.max(
+          recordedInitialTotal,
+          (matchedVoucher?.totalBytesUsed ?? 0) + (matchedVoucher?.remainBytes ?? 0),
+          priorBytesIn + priorBytesOut + curIn + curOut + curRemain
+        )
+      : recordedInitialTotal;
+
+  return {
+    priorBytesIn,
+    priorBytesOut,
+    initialTotalBytes: inferredInitialTotal,
+  };
+}
+
+export interface CumulativeVoucherUsage {
+  effectiveBytesIn: number;
+  effectiveBytesOut: number;
+  effectiveUsedBytes: number;
+  effectiveTotalBytes: number;
+}
+
+/**
+ * Combines prior voucher consumption with the live MikroTik session counters without double-counting,
+ * and reconciles against initialTotalBytes when quota decreased on another device.
+ */
+export function resolveCumulativeVoucherUsage(params: {
+  currentBytesIn: number;
+  currentBytesOut: number;
+  remainBytesTotal: number;
+  hasDataQuota: boolean;
+  priorBytesIn?: number;
+  priorBytesOut?: number;
+  initialTotalBytes?: number;
+}): CumulativeVoucherUsage {
+  const curIn = Math.max(0, Math.floor(params.currentBytesIn || 0));
+  const curOut = Math.max(0, Math.floor(params.currentBytesOut || 0));
+  const priorIn = Math.max(0, Math.floor(params.priorBytesIn || 0));
+  const priorOut = Math.max(0, Math.floor(params.priorBytesOut || 0));
+  const remain = Math.max(0, Math.floor(params.remainBytesTotal || 0));
+  const initialTotal = Math.max(0, Math.floor(params.initialTotalBytes || 0));
+
+  const effectiveBytesIn = priorIn + curIn;
+  let effectiveBytesOut = priorOut + curOut;
+  let effectiveUsedBytes = effectiveBytesIn + effectiveBytesOut;
+
+  if (params.hasDataQuota && initialTotal > 0) {
+    const inferredFromQuota = Math.max(0, initialTotal - remain);
+    if (inferredFromQuota > effectiveUsedBytes) {
+      const gap = inferredFromQuota - effectiveUsedBytes;
+      effectiveBytesOut += gap;
+      effectiveUsedBytes = inferredFromQuota;
+    }
+  }
+
+  const effectiveTotalBytes = params.hasDataQuota
+    ? Math.max(initialTotal, effectiveUsedBytes + remain)
+    : effectiveUsedBytes;
+
+  return {
+    effectiveBytesIn,
+    effectiveBytesOut,
+    effectiveUsedBytes,
+    effectiveTotalBytes,
+  };
+}
+
 export interface LiveSessionCounterWatermark {
   sessionId: string;
   voucherCode: string;
@@ -537,6 +697,9 @@ export interface MergeLiveTelemetryParams {
     blockGoogleUpdates: boolean;
     bytesIn: number;
     bytesOut: number;
+    priorBytesIn?: number;
+    priorBytesOut?: number;
+    initialTotalBytes?: number;
     remainBytesTotal: number;
     sessionTimeLeft: string;
     uptime: string;
@@ -673,6 +836,11 @@ export function mergeLiveSessionTelemetry(
     ip: snapshot.ip ?? currentSession.ip,
     bytesIn: liveTx,
     bytesOut: liveRx,
+    priorBytesIn: sameVoucherSession ? currentSession.priorBytesIn : undefined,
+    priorBytesOut: sameVoucherSession ? currentSession.priorBytesOut : undefined,
+    initialTotalBytes: sameVoucherSession
+      ? currentSession.initialTotalBytes
+      : undefined,
     remainBytesTotal: nextRemain,
     sessionTimeLeft: nextSessionTimeLeft,
     uptime: snapshot.uptime ?? (sameVoucherSession ? currentSession.uptime : '0h0m1s'),
@@ -757,6 +925,13 @@ export function mergeLiveSessionTelemetry(
       voucherChanged = true;
     }
 
+    const nextInitialTotal = voucherHasQuota
+      ? Math.max(
+          Math.floor(v.initialTotalBytes ?? 0),
+          nextVoucherTotal + nextRemain
+        )
+      : Math.floor(v.initialTotalBytes ?? 0);
+
     return {
       ...v,
       status: nextStatus,
@@ -765,6 +940,7 @@ export function mergeLiveSessionTelemetry(
       uploadBytesUsed: nextVoucherUl,
       totalBytesUsed: nextVoucherTotal,
       remainBytes: nextRemain,
+      ...(nextInitialTotal > 0 ? { initialTotalBytes: nextInitialTotal } : {}),
       hasDataQuota: voucherHasQuota,
     };
   });

@@ -22,6 +22,7 @@ import {
   filterAdminHubCustomers,
   filterAdminSupportThreads,
   filterWheelOnlyWinners,
+  isAdminAccountRecord,
   maskPrizeCode,
   mergeCustomersWithTombstones,
   mergeWinnerTombstones,
@@ -802,4 +803,70 @@ test('mergeWinnerTombstones, dedupeWinnersById, reconcileVisibleWinnerSelection,
     cloudFailedIdsCount: 0,
   });
   assert.equal(totalFail.outcome, 'FAILED');
+});
+
+test('isAdminAccountRecord excludes Super Admin strangerperson621@gmail.com and role=admin from customer lists and KPIs', () => {
+  const adminByEmail: AdminCustomerRecord = {
+    uid: 'uid-super-admin',
+    fullName: 'MT',
+    email: 'strangerperson621@gmail.com',
+    phone: '770000000',
+    role: 'user',
+    isDeleted: false,
+    remainingAttempts: 3,
+    totalAttempts: 3,
+    activeVoucher: '—',
+    bytesUsedTotal: 0,
+    remainBytesTotal: 0,
+    sessionTimeLeft: '',
+    dailyRecords: [],
+    createdAtMillis: 1000,
+    syncStatus: 'SYNCED',
+  };
+  const adminByRole: AdminCustomerRecord = {
+    ...adminByEmail,
+    uid: 'uid-role-admin',
+    email: 'other-admin@example.com',
+    role: 'admin',
+  };
+  const regularCustomer: AdminCustomerRecord = {
+    ...adminByEmail,
+    uid: 'uid-customer-1',
+    fullName: 'عميل حقيقي',
+    email: 'real.customer@example.com',
+    role: 'user',
+  };
+
+  assert.equal(isAdminAccountRecord(adminByEmail), true);
+  assert.equal(isAdminAccountRecord(adminByRole), true);
+  assert.equal(isAdminAccountRecord(regularCustomer), false);
+
+  const merged = mergeCustomersWithTombstones({
+    existing: [adminByEmail],
+    incoming: [adminByRole, regularCustomer],
+    tombstones: [],
+  });
+  assert.deepEqual(
+    merged.map((c) => c.uid),
+    ['uid-customer-1']
+  );
+
+  const filtered = filterAdminHubCustomers({
+    customers: [adminByEmail, adminByRole, regularCustomer],
+    searchQuery: '',
+    filter: 'ALL',
+    nowMs: 5000,
+  });
+  assert.deepEqual(
+    filtered.map((c) => c.uid),
+    ['uid-customer-1']
+  );
+
+  const kpis = computeAdminDashboardKpis({
+    customers: [adminByEmail, adminByRole, regularCustomer],
+    prizes: [],
+    winners: [],
+    threads: [],
+  });
+  assert.equal(kpis.totalCustomers, 1);
 });

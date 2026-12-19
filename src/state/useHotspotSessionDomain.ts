@@ -68,11 +68,29 @@ import {
   tickDurationString,
   validateCardCode,
 } from '../utils/hotspotLogic';
+import { savePreferredSpeedValue } from '../utils/predictiveIntelligenceLogic';
+import {
+  STATUS_POLL_INTERVAL_MS,
+  updatesBooleanToProtocolValue,
+} from '../config/hotspotConfig';
+import {
+  hasAndroidHotspotHttpBridge,
+  recordHotspotSpsDebug,
+} from '../services/hotspotHttp';
+import {
+  isStatusPollingPaused,
+  parseSpsDomain,
+  persistActiveCardAndSpeed,
+  switchSpeedOrUpdates,
+  userLogin,
+} from '../services/hotspotSpeedService';
 import { dateYmdDaysAgo, formatDateYmd } from '../utils/nitroFeaturesLogic';
 import {
   mergeLiveSessionTelemetry,
   recordVerifiedLoginVoucher,
+  resolveCumulativeVoucherUsage,
   resolveGatewaySessionTransition,
+  resolvePriorVoucherUsageBaseline,
   type LiveSessionCounterWatermark,
 } from '../utils/usageReorgLogic';
 import {
@@ -91,7 +109,11 @@ import {
   type MikrotikStatusSnapshot,
 } from '../utils/mikrotikGateway';
 import { resolveAuthorizedPortalRoute } from '../utils/adminAuthLogic';
-import { sanitizeNotificationVoucherCode } from '../utils/liveNotificationLogic';
+import { isAdminAccountRecord } from '../utils/adminHubLogic';
+import {
+  formatLiveSpeedProfileLabel,
+  sanitizeNotificationVoucherCode,
+} from '../utils/liveNotificationLogic';
 
 export interface UseHotspotSessionDomainParams {
   config: HotspotConfig;
@@ -223,6 +245,10 @@ export function useHotspotSessionDomain({
   const telemetryWatermarkRef = useRef<LiveSessionCounterWatermark | null>(null);
   const inFlightTelemetryPromiseRef = useRef<Promise<boolean> | null>(null);
   const lastQueuedTelemetryKeyRef = useRef<string>('');
+  const [isSwitchingSpeedOrUpdates, setIsSwitchingSpeedOrUpdates] =
+    useState(false);
+  const isSwitchingSpeedOrUpdatesRef = useRef(false);
+  const statusPollingPausedRef = useRef(false);
   const logoutCooldownUntilRef = useRef<number>(0);
   const logoutInFlightRef = useRef<Promise<unknown> | null>(null);
   const sawFiniteQuotaForVoucherRef = useRef<string>('');
@@ -334,14 +360,20 @@ export function useHotspotSessionDomain({
     return () => window.clearInterval(clockTimer);
   }, [screen, session.loggedIn]);
 
-  // Unified live MikroTik telemetry synchronizer (used for external login detection, 5s auto-poll, resume events, and manual refresh)
+  // Unified live MikroTik telemetry synchronizer (1000ms auto-poll when connected, paused during speed/updates switch)
   const syncLiveGatewayTelemetry = useCallback(async (): Promise<boolean> => {
+    if (statusPollingPausedRef.current || isStatusPollingPaused()) {
+      return false;
+    }
     if (inFlightTelemetryPromiseRef.current) {
       return inFlightTelemetryPromiseRef.current;
     }
 
     const run = (async (): Promise<boolean> => {
       try {
+        if (statusPollingPausedRef.current || isStatusPollingPaused()) {
+          return false;
+        }
         if (!sessionRef.current.loggedIn && logoutInFlightRef.current) {
           await logoutInFlightRef.current.catch(() => false);
         }
@@ -355,6 +387,9 @@ export function useHotspotSessionDomain({
         const probe = await probeMikrotikGatewayStatusDetailed(
           config.loginEndpoint
         );
+        if (statusPollingPausedRef.current || isStatusPollingPaused()) {
+          return false;
+        }
         const liveSnapshot = probe.snapshot;
         if (!liveSnapshot) {
           if (
@@ -496,9 +531,19 @@ export function useHotspotSessionDomain({
         if (transition.shouldTransitionToStatus) {
           setFailedAttempts(0);
           setScreen('status');
+          const matchedVoucherForTransition = currentVouchers.find(
+            (v) => v.voucherCode.trim() === transition.resolvedVoucher
+          );
+          const resolvedTransitionSpeedVal =
+            currentSession.speedValue ||
+            selectedSpeedValue ||
+            matchedVoucherForTransition?.speedProfile ||
+            '';
+          const transitionSpeedRaw =
+            config.speedOptions.find((s) => s.value === resolvedTransitionSpeedVal)
+              ?.name || resolvedTransitionSpeedVal;
           const transitionSpeedLabel =
-            config.speedOptions.find((s) => s.value === currentSession.speedValue)
-              ?.name || currentSession.speedValue;
+            formatLiveSpeedProfileLabel(transitionSpeedRaw);
           AndroidBridge.notifyLoginSuccess(
             sanitizeNotificationVoucherCode(transition.resolvedVoucher),
             transitionSpeedLabel
@@ -513,6 +558,24 @@ export function useHotspotSessionDomain({
           liveSnapshot.uptime ?? currentSession.uptime
         );
 
+        const priorBaselineForSync =
+          transition.shouldTransitionToStatus ||
+          currentSession.priorBytesIn === undefined
+            ? resolvePriorVoucherUsageBaseline({
+                voucherCode: transition.resolvedVoucher || currentSession.username,
+                existingVouchers: currentVouchers,
+                dailyRecords: currentDailyRecords,
+                currentBytesIn: liveSnapshot.bytesIn ?? currentSession.bytesIn,
+                currentBytesOut: liveSnapshot.bytesOut ?? currentSession.bytesOut,
+                currentRemainBytes:
+                  liveSnapshot.remainBytesTotal ?? currentSession.remainBytesTotal,
+              })
+            : {
+                priorBytesIn: currentSession.priorBytesIn ?? 0,
+                priorBytesOut: currentSession.priorBytesOut ?? 0,
+                initialTotalBytes: currentSession.initialTotalBytes ?? 0,
+              };
+
         const merged = mergeLiveSessionTelemetry({
           currentSession,
           snapshot: liveSnapshot,
@@ -526,17 +589,68 @@ export function useHotspotSessionDomain({
           nowMillis: Date.now(),
         });
 
+        const matchedVoucherAfterMerge = merged.nextVouchers.find(
+          (v) => v.voucherCode.trim() === merged.activeVoucher
+        );
+        const parsedSps = liveSnapshot.sps
+          ? parseSpsDomain(liveSnapshot.sps, config.speedOptions)
+          : null;
+        if (parsedSps) {
+          recordHotspotSpsDebug(parsedSps.rawSps, {
+            speedValue: parsedSps.speedValue,
+            googleUpdatesStopped: parsedSps.googleUpdatesStopped,
+          });
+        }
+        const resolvedActiveSpeedVal =
+          parsedSps?.matchedOption !== null && parsedSps?.matchedOption !== undefined
+            ? parsedSps.matchedOption.value
+            : merged.nextSession.speedValue ||
+              selectedSpeedValue ||
+              matchedVoucherAfterMerge?.speedProfile ||
+              '';
+        const resolvedBlockGoogleUpdates =
+          parsedSps?.googleUpdatesStopped !== undefined
+            ? parsedSps.googleUpdatesStopped
+            : merged.nextSession.blockGoogleUpdates;
+
+        if (
+          parsedSps?.matchedOption !== null &&
+          parsedSps?.matchedOption !== undefined &&
+          parsedSps.matchedOption.value !== selectedSpeedValue
+        ) {
+          setSelectedSpeedValue(parsedSps.matchedOption.value);
+          savePreferredSpeedValue(parsedSps.matchedOption.value);
+        }
+        if (
+          parsedSps?.googleUpdatesStopped !== undefined &&
+          parsedSps.googleUpdatesStopped !== blockGoogleUpdates
+        ) {
+          setBlockGoogleUpdates(parsedSps.googleUpdatesStopped);
+        }
+
+        const enrichedNextSession: SimulatedSession = {
+          ...merged.nextSession,
+          speedValue: resolvedActiveSpeedVal,
+          blockGoogleUpdates: resolvedBlockGoogleUpdates,
+          priorBytesIn: priorBaselineForSync.priorBytesIn,
+          priorBytesOut: priorBaselineForSync.priorBytesOut,
+          initialTotalBytes: Math.max(
+            priorBaselineForSync.initialTotalBytes,
+            Math.floor(matchedVoucherAfterMerge?.initialTotalBytes ?? 0)
+          ),
+        };
+
         telemetryWatermarkRef.current = merged.nextWatermark;
-        sessionRef.current = merged.nextSession;
+        sessionRef.current = enrichedNextSession;
         const cleanVoucherForSync = sanitizeNotificationVoucherCode(
-          merged.nextSession.username
+          enrichedNextSession.username
         );
         const resolvedQuotaKey = cleanVoucherForSync || 'ACTIVE';
         if (
           !liveSnapshot.hasUnlimitedData &&
           ((typeof liveSnapshot.remainBytesTotal === 'number' &&
             liveSnapshot.remainBytesTotal > 0) ||
-            merged.nextSession.remainBytesTotal > 0)
+            enrichedNextSession.remainBytesTotal > 0)
         ) {
           sawFiniteQuotaForVoucherRef.current = resolvedQuotaKey;
         } else if (
@@ -546,51 +660,57 @@ export function useHotspotSessionDomain({
         ) {
           sawFiniteQuotaForVoucherRef.current = '';
         }
-        const mergedConsumedBytes = Math.max(
-          0,
-          merged.nextSession.bytesIn + merged.nextSession.bytesOut
-        );
         const mergedHasTimeLimit =
-          merged.nextSession.sessionTimeLeft.trim().length > 0;
+          enrichedNextSession.sessionTimeLeft.trim().length > 0;
         const effectiveHasDataQuota =
-          Boolean(merged.nextSession.hasDataQuota) ||
+          Boolean(enrichedNextSession.hasDataQuota) ||
           sawFiniteQuotaForVoucherRef.current === resolvedQuotaKey ||
-          merged.nextSession.remainBytesTotal > 0;
+          enrichedNextSession.remainBytesTotal > 0;
+        const cumulativeForSync = resolveCumulativeVoucherUsage({
+          currentBytesIn: enrichedNextSession.bytesIn,
+          currentBytesOut: enrichedNextSession.bytesOut,
+          remainBytesTotal: enrichedNextSession.remainBytesTotal,
+          hasDataQuota: effectiveHasDataQuota,
+          priorBytesIn: enrichedNextSession.priorBytesIn,
+          priorBytesOut: enrichedNextSession.priorBytesOut,
+          initialTotalBytes: enrichedNextSession.initialTotalBytes,
+        });
         const remainKnown =
-          Boolean(merged.nextSession.remainBytesKnown) ||
+          Boolean(enrichedNextSession.remainBytesKnown) ||
           effectiveHasDataQuota ||
           Boolean(liveSnapshot.hasUnlimitedData);
         const timeKnown =
-          Boolean(merged.nextSession.timeLeftKnown) ||
+          Boolean(enrichedNextSession.timeLeftKnown) ||
           mergedHasTimeLimit ||
           Boolean(liveSnapshot.hasUnlimitedTime);
         const telemetryKnown = remainKnown || timeKnown;
         lastActiveSessionRef.current = {
           voucherCode: resolvedQuotaKey,
-          bytesIn: merged.nextSession.bytesIn,
-          bytesOut: merged.nextSession.bytesOut,
-          consumedBytes: mergedConsumedBytes,
-          remainBytesTotal: merged.nextSession.remainBytesTotal,
+          bytesIn: cumulativeForSync.effectiveBytesIn,
+          bytesOut: cumulativeForSync.effectiveBytesOut,
+          consumedBytes: cumulativeForSync.effectiveUsedBytes,
+          remainBytesTotal: enrichedNextSession.remainBytesTotal,
           hasDataQuota: effectiveHasDataQuota,
           hasTimeLimit: mergedHasTimeLimit,
           remainSeconds: mergedHasTimeLimit
-            ? parseDurationToSeconds(merged.nextSession.sessionTimeLeft)
+            ? parseDurationToSeconds(enrichedNextSession.sessionTimeLeft)
             : 0,
         };
-        setSession(merged.nextSession);
+        setSession(enrichedNextSession);
 
-        const activeSpeedProfile =
-          config.speedOptions.find((s) => s.value === merged.nextSession.speedValue)
-            ?.name || merged.nextSession.speedValue;
+        const activeSpeedRaw =
+          config.speedOptions.find((s) => s.value === resolvedActiveSpeedVal)
+            ?.name || resolvedActiveSpeedVal;
+        const activeSpeedProfile = formatLiveSpeedProfileLabel(activeSpeedRaw);
         AndroidBridge.syncLiveHotspotTelemetry({
           loggedIn: true,
           username: cleanVoucherForSync,
-          bytesIn: merged.nextSession.bytesIn,
-          bytesOut: merged.nextSession.bytesOut,
-          remainBytes: remainKnown ? merged.nextSession.remainBytesTotal : null,
-          uptime: merged.nextSession.uptime,
-          timeLeft: merged.nextSession.sessionTimeLeft,
-          validity: merged.nextSession.validity ?? liveSnapshot.validity ?? '',
+          bytesIn: cumulativeForSync.effectiveBytesIn,
+          bytesOut: cumulativeForSync.effectiveBytesOut,
+          remainBytes: remainKnown ? enrichedNextSession.remainBytesTotal : null,
+          uptime: enrichedNextSession.uptime,
+          timeLeft: enrichedNextSession.sessionTimeLeft,
+          validity: enrichedNextSession.validity ?? liveSnapshot.validity ?? '',
           hasDataQuota: effectiveHasDataQuota,
           hasTimeLimit: mergedHasTimeLimit,
           telemetryKnown,
@@ -700,7 +820,7 @@ export function useHotspotSessionDomain({
   // Unified Gateway Monitor:
   // - When logged out: detects isolated/external hotspot logins immediately on mount, config changes,
   //   app resume, window focus, visibility restore, Wi-Fi/network changes, and visible periodic checks.
-  // - When logged in: polls live telemetry every 5s and on resume/focus.
+  // - When logged in: polls `/status?var=callBack` every 1000ms ONLY while loggedIn && !statusPollingPaused.
   useEffect(() => {
     const canProbe = canProbeMikrotikGateway(config.loginEndpoint);
     if (!session.loggedIn && !canProbe) return;
@@ -709,18 +829,19 @@ export function useHotspotSessionDomain({
 
     const triggerPollIfVisible = () => {
       if (cancelled) return;
+      if (statusPollingPausedRef.current || isStatusPollingPaused()) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       void syncLiveGatewayTelemetry();
     };
 
     const initialTimer = session.loggedIn
-      ? window.setTimeout(triggerPollIfVisible, 1200)
+      ? window.setTimeout(triggerPollIfVisible, 1000)
       : window.setTimeout(() => {
           if (!cancelled) void syncLiveGatewayTelemetry();
         }, 0);
     const quotaTimer = window.setInterval(
       triggerPollIfVisible,
-      session.loggedIn ? 5000 : 4000
+      session.loggedIn ? STATUS_POLL_INTERVAL_MS : 4000
     );
 
     const handleVisibilityChange = () => {
@@ -913,16 +1034,18 @@ export function useHotspotSessionDomain({
   );
 
   const clearLocalHotspotSession = useCallback(
-    (options?: { skipGuardMark?: boolean; noticeMessage?: string }) => {
+    async (options?: { skipGuardMark?: boolean; noticeMessage?: string }) => {
       const prevSessionId = activeSessionIdRef.current;
       const prevUsername = sessionRef.current.username;
+      logoutCooldownUntilRef.current = Date.now() + 7000;
+
       if (!options?.skipGuardMark && prevSessionId && prevUsername) {
         void markGuardSessionLoggedOut({
           voucherCode: prevUsername,
           sessionId: prevSessionId,
         });
       }
-      logoutCooldownUntilRef.current = Date.now() + 3500;
+
       const logoutPromise = logoutFromMikrotikGateway(
         config.loginEndpoint
       ).finally(() => {
@@ -931,6 +1054,13 @@ export function useHotspotSessionDomain({
         }
       });
       logoutInFlightRef.current = logoutPromise;
+
+      // Await real RouterOS /logout?erase-cookie=on completion (bounded) before finalizing state
+      await Promise.race([
+        logoutPromise,
+        new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3800)),
+      ]);
+      logoutCooldownUntilRef.current = Date.now() + 4500;
 
       AndroidBridge.notifyLogout();
       AndroidBridge.syncLiveHotspotTelemetry({
@@ -967,14 +1097,14 @@ export function useHotspotSessionDomain({
   );
 
   function handleVoucherLogout() {
-    clearLocalHotspotSession({
+    void clearLocalHotspotSession({
       noticeMessage: 'تم تسجيل الخروج من الكرت في النظام.',
     });
   }
 
   const handleForceVoucherLogoutByOwner = useCallback(
     async (reasonMessageAr: string) => {
-      clearLocalHotspotSession({ skipGuardMark: true });
+      await clearLocalHotspotSession({ skipGuardMark: true });
       AndroidBridge.haptic('error');
       setPopup({
         open: true,
@@ -1079,8 +1209,9 @@ export function useHotspotSessionDomain({
     const speedOption = visibleSpeeds.find(
       (s) => s.value === selectedSpeedValue
     );
-    const speedLabel =
-      speedOption?.name || selectedSpeedValue || 'السرعة الافتراضية';
+    const speedLabel = formatLiveSpeedProfileLabel(
+      speedOption?.name || selectedSpeedValue
+    );
     const sessionId = `sess_${verifiedCode}_${Date.now()}`;
     const initialUptimeSeconds = parseDurationToSeconds(
       liveStatus?.uptime ?? '0h0m1s'
@@ -1118,13 +1249,39 @@ export function useHotspotSessionDomain({
       sawFiniteQuotaForVoucherRef.current = '';
     }
 
+    // Load historical voucher records from IndexedDB if state hasn't hydrated yet so
+    // previously-used vouchers resume their real consumption instead of displaying 0%.
+    const [storedVouchersForBaseline, storedDailyForBaseline] = await Promise.all([
+      usedVouchers.length > 0 ? Promise.resolve(usedVouchers) : loadLocalUsedVouchers(),
+      dailyUsageRecords.length > 0
+        ? Promise.resolve(dailyUsageRecords)
+        : loadLocalDailyUsage(),
+    ]);
+    const priorBaseline = resolvePriorVoucherUsageBaseline({
+      voucherCode: verifiedCode,
+      existingVouchers: storedVouchersForBaseline,
+      dailyRecords: storedDailyForBaseline,
+      currentBytesIn: freshIn,
+      currentBytesOut: freshOut,
+      currentRemainBytes: freshRemain,
+    });
+    const cumulativeLoginUsage = resolveCumulativeVoucherUsage({
+      currentBytesIn: freshIn,
+      currentBytesOut: freshOut,
+      remainBytesTotal: freshRemain,
+      hasDataQuota: hasFiniteQuota,
+      priorBytesIn: priorBaseline.priorBytesIn,
+      priorBytesOut: priorBaseline.priorBytesOut,
+      initialTotalBytes: priorBaseline.initialTotalBytes,
+    });
+
     const timeLeftStr = liveStatus?.sessionTimeLeft ?? '';
     const hasTimeLimit = timeLeftStr.trim().length > 0;
     lastActiveSessionRef.current = {
       voucherCode: sanitizeNotificationVoucherCode(verifiedCode) || 'ACTIVE',
-      bytesIn: freshIn,
-      bytesOut: freshOut,
-      consumedBytes: Math.max(0, freshIn + freshOut),
+      bytesIn: cumulativeLoginUsage.effectiveBytesIn,
+      bytesOut: cumulativeLoginUsage.effectiveBytesOut,
+      consumedBytes: cumulativeLoginUsage.effectiveUsedBytes,
       remainBytesTotal: freshRemain,
       hasDataQuota: hasFiniteQuota,
       hasTimeLimit,
@@ -1152,6 +1309,9 @@ export function useHotspotSessionDomain({
       blockGoogleUpdates,
       bytesIn: freshIn,
       bytesOut: freshOut,
+      priorBytesIn: priorBaseline.priorBytesIn,
+      priorBytesOut: priorBaseline.priorBytesOut,
+      initialTotalBytes: priorBaseline.initialTotalBytes,
       remainBytesTotal: freshRemain,
       uptime: liveStatus?.uptime ?? '0h0m1s',
       sessionTimeLeft: timeLeftStr,
@@ -1166,8 +1326,8 @@ export function useHotspotSessionDomain({
     AndroidBridge.syncLiveHotspotTelemetry({
       loggedIn: true,
       username: sanitizeNotificationVoucherCode(verifiedCode),
-      bytesIn: freshIn,
-      bytesOut: freshOut,
+      bytesIn: cumulativeLoginUsage.effectiveBytesIn,
+      bytesOut: cumulativeLoginUsage.effectiveBytesOut,
       remainBytes: remainKnown ? freshRemain : null,
       uptime: liveStatus?.uptime ?? '0h0m1s',
       timeLeft: timeLeftStr,
@@ -1259,52 +1419,65 @@ export function useHotspotSessionDomain({
       const updatedUsage = await loadLocalDailyUsage();
       setDailyUsageRecords(updatedUsage);
 
-      const existingCust = adminCustomers.find((c) => c.uid === localActorUid);
-      const customerRecord: AdminCustomerRecord = {
-        uid: localActorUid,
-        fullName:
-          userProfile?.fullName || existingCust?.fullName || 'مشترك نيترو',
-        email:
-          firebaseUser?.email ||
-          userProfile?.email ||
-          existingCust?.email ||
-          '',
-        phone: userProfile?.phone || existingCust?.phone || '',
-        avatarData: userProfile?.avatarData || existingCust?.avatarData || '',
-        role: isCloudAdmin ? 'admin' : 'user',
-        isDeleted: false,
-        isDisabled: existingCust?.isDisabled ?? false,
-        remainingAttempts:
-          userProfile?.remainingGameAttempts ??
-          existingCust?.remainingAttempts ??
-          0,
-        totalAttempts: Math.max(
-          0,
-          existingCust?.totalAttempts ??
+      const actorIsAdminAccount =
+        isCloudAdmin ||
+        isAdminAccountRecord({
+          role: userProfile?.role,
+          email: firebaseUser?.email || userProfile?.email || '',
+        });
+
+      let nextCustomers = adminCustomers;
+      if (!actorIsAdminAccount) {
+        const existingCust = adminCustomers.find((c) => c.uid === localActorUid);
+        const customerRecord: AdminCustomerRecord = {
+          uid: localActorUid,
+          fullName:
+            userProfile?.fullName || existingCust?.fullName || 'مشترك نيترو',
+          email:
+            firebaseUser?.email ||
+            userProfile?.email ||
+            existingCust?.email ||
+            '',
+          phone: userProfile?.phone || existingCust?.phone || '',
+          avatarData: userProfile?.avatarData || existingCust?.avatarData || '',
+          role: 'user',
+          isDeleted: false,
+          isDisabled: existingCust?.isDisabled ?? false,
+          remainingAttempts:
             userProfile?.remainingGameAttempts ??
-            0
-        ),
-        activeVoucher: verifiedCode,
-        bytesUsedTotal: updatedUsage.reduce((s, p) => s + p.bytesUsed, 0),
-        remainBytesTotal: freshRemain,
-        sessionTimeLeft:
-          liveStatus?.sessionTimeLeft?.trim() ||
-          (liveStatus?.hasUnlimitedTime || !hasTimeLimit ? 'مفتوح' : 'متصل'),
-        dailyRecords: updatedUsage,
-        createdAtMillis: existingCust?.createdAtMillis ?? Date.now(),
-        lastConnectedAtMillis: Date.now(),
-        lastSyncedAtMillis: existingCust?.lastSyncedAtMillis ?? null,
-        usedVouchersCount: recorded.vouchers.length,
-        sessionsCount: recorded.sessions.length,
-        syncStatus: 'PENDING_SYNC',
-        wheelWinsCount: existingCust?.wheelWinsCount ?? 0,
-        supportMessagesCount: existingCust?.supportMessagesCount ?? 0,
-      };
-      const nextCustomers = await upsertLocalCustomer(customerRecord, true);
-      setAdminCustomers(nextCustomers);
+            existingCust?.remainingAttempts ??
+            0,
+          totalAttempts: Math.max(
+            0,
+            existingCust?.totalAttempts ??
+              userProfile?.remainingGameAttempts ??
+              0
+          ),
+          activeVoucher: verifiedCode,
+          bytesUsedTotal: updatedUsage.reduce((s, p) => s + p.bytesUsed, 0),
+          remainBytesTotal: freshRemain,
+          sessionTimeLeft:
+            liveStatus?.sessionTimeLeft?.trim() ||
+            (liveStatus?.hasUnlimitedTime || !hasTimeLimit ? 'مفتوح' : 'متصل'),
+          dailyRecords: updatedUsage,
+          createdAtMillis: existingCust?.createdAtMillis ?? Date.now(),
+          lastConnectedAtMillis: Date.now(),
+          lastSyncedAtMillis: existingCust?.lastSyncedAtMillis ?? null,
+          usedVouchersCount: recorded.vouchers.length,
+          sessionsCount: recorded.sessions.length,
+          syncStatus: 'PENDING_SYNC',
+          wheelWinsCount: existingCust?.wheelWinsCount ?? 0,
+          supportMessagesCount: existingCust?.supportMessagesCount ?? 0,
+        };
+        nextCustomers = await upsertLocalCustomer(customerRecord, true);
+        setAdminCustomers(nextCustomers);
+      }
       setPendingSyncCount((await loadPendingSyncQueue()).length);
 
-      const totalCardBytesForTier = freshRemain + freshIn + freshOut;
+      const totalCardBytesForTier =
+        cumulativeLoginUsage.effectiveTotalBytes > 0
+          ? cumulativeLoginUsage.effectiveTotalBytes
+          : freshRemain + freshIn + freshOut;
       const totalCardSecondsForTier =
         (liveStatus?.uptime ? parseDurationToSeconds(liveStatus.uptime) : 0) +
         (liveStatus?.sessionTimeLeft
@@ -1313,7 +1486,7 @@ export function useHotspotSessionDomain({
 
       if (
         isVerifiedSession &&
-        !isCloudAdmin &&
+        !actorIsAdminAccount &&
         (totalCardBytesForTier > 0 || totalCardSecondsForTier > 0)
       ) {
         const grantRes = await claimFirstLoginCardAttempts({
@@ -1355,7 +1528,7 @@ export function useHotspotSessionDomain({
       }
     }
 
-    if (liveRouterConnected && verifiedCode) {
+    if (isVerifiedSession && verifiedCode) {
       void registerVoucherGuardAndSession({
         voucherCode: verifiedCode,
         actorUid: localActorUid,
@@ -1366,7 +1539,7 @@ export function useHotspotSessionDomain({
         voucherCode: verifiedCode,
         uid: localActorUid,
         accountName: userProfile?.fullName || 'مشترك نيترو',
-        bytesUsed: freshIn + freshOut,
+        bytesUsed: cumulativeLoginUsage.effectiveUsedBytes,
         secondsUsed: initialUptimeSeconds,
         remainBytes: freshRemain,
         sessionsCount: 1,
@@ -1487,13 +1660,51 @@ export function useHotspotSessionDomain({
       return;
     }
 
-    const authResult = await authenticateWithMikrotikGateway({
-      username: creds.username,
-      password: creds.password,
-      speedValue: selectedSpeedValue,
-      blockGoogleUpdates,
-      loginEndpoint: config.loginEndpoint,
-    });
+    const updatesValue = updatesBooleanToProtocolValue(blockGoogleUpdates);
+    let authResult: Awaited<ReturnType<typeof authenticateWithMikrotikGateway>>;
+
+    if (hasAndroidHotspotHttpBridge()) {
+      const directGetResult = await userLogin({
+        card: creds.username,
+        speedValue: selectedSpeedValue,
+        updatesValue,
+        baseUrl: config.loginEndpoint,
+      });
+
+      if (directGetResult.ok && directGetResult.loggedIn) {
+        const verifiedStatus = await pollMikrotikGatewayStatus(
+          config.loginEndpoint
+        );
+        authResult = {
+          ok: true,
+          liveRouterConnected: true,
+          statusSnapshot: verifiedStatus ?? undefined,
+        };
+      } else if (directGetResult.routerError) {
+        authResult = {
+          ok: false,
+          liveRouterConnected: true,
+          rejectedByRouter: true,
+          errorMessage: directGetResult.routerError,
+        };
+      } else {
+        authResult = await authenticateWithMikrotikGateway({
+          username: creds.username,
+          password: creds.password,
+          speedValue: selectedSpeedValue,
+          blockGoogleUpdates,
+          loginEndpoint: config.loginEndpoint,
+        });
+      }
+    } else {
+      authResult = await authenticateWithMikrotikGateway({
+        username: creds.username,
+        password: creds.password,
+        speedValue: selectedSpeedValue,
+        blockGoogleUpdates,
+        loginEndpoint: config.loginEndpoint,
+      });
+    }
 
     if (!authResult.ok || !authResult.liveRouterConnected) {
       // 2. Before displaying generic rejection error, verify if customer or other accounts used this card
@@ -1516,6 +1727,7 @@ export function useHotspotSessionDomain({
       return;
     }
 
+    persistActiveCardAndSpeed(creds.username, selectedSpeedValue, updatesValue);
     const liveStatus =
       authResult.statusSnapshot ??
       (await pollMikrotikGatewayStatus(config.loginEndpoint));
@@ -1565,13 +1777,51 @@ export function useHotspotSessionDomain({
         };
       }
 
-      const authResult = await authenticateWithMikrotikGateway({
-        username: creds.username,
-        password: creds.password,
-        speedValue: selectedSpeedValue,
-        blockGoogleUpdates,
-        loginEndpoint: config.loginEndpoint,
-      });
+      const updatesValue = updatesBooleanToProtocolValue(blockGoogleUpdates);
+      let authResult: Awaited<ReturnType<typeof authenticateWithMikrotikGateway>>;
+
+      if (hasAndroidHotspotHttpBridge()) {
+        const directGetResult = await userLogin({
+          card: creds.username,
+          speedValue: selectedSpeedValue,
+          updatesValue,
+          baseUrl: config.loginEndpoint,
+        });
+
+        if (directGetResult.ok && directGetResult.loggedIn) {
+          const verifiedStatus = await pollMikrotikGatewayStatus(
+            config.loginEndpoint
+          );
+          authResult = {
+            ok: true,
+            liveRouterConnected: true,
+            statusSnapshot: verifiedStatus ?? undefined,
+          };
+        } else if (directGetResult.routerError) {
+          authResult = {
+            ok: false,
+            liveRouterConnected: true,
+            rejectedByRouter: true,
+            errorMessage: directGetResult.routerError,
+          };
+        } else {
+          authResult = await authenticateWithMikrotikGateway({
+            username: creds.username,
+            password: creds.password,
+            speedValue: selectedSpeedValue,
+            blockGoogleUpdates,
+            loginEndpoint: config.loginEndpoint,
+          });
+        }
+      } else {
+        authResult = await authenticateWithMikrotikGateway({
+          username: creds.username,
+          password: creds.password,
+          speedValue: selectedSpeedValue,
+          blockGoogleUpdates,
+          loginEndpoint: config.loginEndpoint,
+        });
+      }
 
       if (!authResult.ok || !authResult.liveRouterConnected) {
         AndroidBridge.haptic('error');
@@ -1594,6 +1844,7 @@ export function useHotspotSessionDomain({
         };
       }
 
+      persistActiveCardAndSpeed(creds.username, selectedSpeedValue, updatesValue);
       const liveStatus =
         authResult.statusSnapshot ??
         (await pollMikrotikGatewayStatus(config.loginEndpoint));
@@ -1616,15 +1867,108 @@ export function useHotspotSessionDomain({
     setSavedCards(removeRecentVoucher(username));
   }
 
-  function handleToggleSessionDataSaver() {
-    const next = !session.blockGoogleUpdates;
-    setBlockGoogleUpdates(next);
-    AndroidBridge.toggleDataSaverVpn(next);
-    setSession((prev) => ({
-      ...prev,
-      blockGoogleUpdates: next,
-    }));
-  }
+  const executeLiveSpeedOrUpdatesSwitch = useCallback(
+    async (nextSpeedValue: string, nextBlockGoogleUpdates: boolean) => {
+      if (isSwitchingSpeedOrUpdatesRef.current) return;
+      const activeCard = sessionRef.current.username.trim();
+      if (!sessionRef.current.loggedIn || !activeCard) return;
+
+      isSwitchingSpeedOrUpdatesRef.current = true;
+      setIsSwitchingSpeedOrUpdates(true);
+      statusPollingPausedRef.current = true;
+
+      try {
+        const updatesValue = updatesBooleanToProtocolValue(nextBlockGoogleUpdates);
+        const result = await switchSpeedOrUpdates({
+          card: activeCard,
+          speedValue: nextSpeedValue,
+          updatesValue,
+          baseUrl: config.loginEndpoint,
+          onPauseChange: (paused) => {
+            statusPollingPausedRef.current = paused;
+          },
+        });
+
+        if (result.ok) {
+          setSelectedSpeedValue(nextSpeedValue);
+          savePreferredSpeedValue(nextSpeedValue);
+          setBlockGoogleUpdates(nextBlockGoogleUpdates);
+          AndroidBridge.toggleDataSaverVpn(nextBlockGoogleUpdates);
+
+          const updatedSession: SimulatedSession = {
+            ...sessionRef.current,
+            speedValue: nextSpeedValue,
+            blockGoogleUpdates: nextBlockGoogleUpdates,
+          };
+          sessionRef.current = updatedSession;
+          setSession(updatedSession);
+
+          const speedNameRaw =
+            config.speedOptions.find((s) => s.value === nextSpeedValue)?.name ||
+            nextSpeedValue;
+          const speedLabel = formatLiveSpeedProfileLabel(speedNameRaw);
+          AndroidBridge.syncLiveHotspotTelemetry({
+            loggedIn: true,
+            username: sanitizeNotificationVoucherCode(activeCard),
+            bytesIn: updatedSession.bytesIn,
+            bytesOut: updatedSession.bytesOut,
+            remainBytes: updatedSession.remainBytesKnown
+              ? updatedSession.remainBytesTotal
+              : null,
+            uptime: updatedSession.uptime,
+            timeLeft: updatedSession.sessionTimeLeft,
+            validity: updatedSession.validity ?? '',
+            hasDataQuota: Boolean(
+              updatedSession.hasDataQuota || updatedSession.remainBytesTotal > 0
+            ),
+            hasTimeLimit: updatedSession.sessionTimeLeft.trim().length > 0,
+            telemetryKnown: Boolean(
+              updatedSession.remainBytesKnown || updatedSession.timeLeftKnown
+            ),
+            speedProfile: speedLabel,
+          });
+          AndroidBridge.haptic('success');
+          onBriefNotice(`تم تطبيق الإعداد بنجاح (${speedLabel})`);
+        } else {
+          AndroidBridge.haptic('error');
+          onBriefNotice(
+            result.routerError ||
+              'تعذر تحديث السرعة أو تحديثات جوجل على الراوتر. تأكد من اتصالك بشبكة نيترو.'
+          );
+        }
+      } catch {
+        AndroidBridge.haptic('error');
+        onBriefNotice('حدث خطأ أثناء إعادة الاتصال بالراوتر لتطبيق التغيير.');
+      } finally {
+        statusPollingPausedRef.current = false;
+        isSwitchingSpeedOrUpdatesRef.current = false;
+        setIsSwitchingSpeedOrUpdates(false);
+        void syncLiveGatewayTelemetry();
+      }
+    },
+    [
+      config.loginEndpoint,
+      config.speedOptions,
+      onBriefNotice,
+      syncLiveGatewayTelemetry,
+    ]
+  );
+
+  const handleSwitchSessionSpeed = useCallback(
+    (nextSpeedValue: string) => {
+      void executeLiveSpeedOrUpdatesSwitch(
+        nextSpeedValue,
+        sessionRef.current.blockGoogleUpdates
+      );
+    },
+    [executeLiveSpeedOrUpdatesSwitch]
+  );
+
+  const handleToggleSessionDataSaver = useCallback(() => {
+    const currentSpeedValue = sessionRef.current.speedValue;
+    const nextUpdatesStopped = !sessionRef.current.blockGoogleUpdates;
+    void executeLiveSpeedOrUpdatesSwitch(currentSpeedValue, nextUpdatesStopped);
+  }, [executeLiveSpeedOrUpdatesSwitch]);
 
   function handleQrVoucherDetected(voucherCode: string) {
     setCardInput(voucherCode);
@@ -1748,7 +2092,9 @@ export function useHotspotSessionDomain({
     rejectedVoucherNotice,
     setRejectedVoucherNotice,
     handleRemoveSavedCard,
+    handleSwitchSessionSpeed,
     handleToggleSessionDataSaver,
+    isSwitchingSpeedOrUpdates,
     handleQrVoucherDetected,
     handleRefreshUsageAnalytics,
   };

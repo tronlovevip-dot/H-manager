@@ -5,6 +5,7 @@ export {
   decryptPrizeCodeLocally,
   encryptPrizeCodeLocally,
   hashPrizeCodeSha256,
+  hasVerifiedTrustedAdminBinding,
   subscribeLocalSyncChannel,
   verifyOrBindTrustedAdminDevice,
 } from './db/dbCore';

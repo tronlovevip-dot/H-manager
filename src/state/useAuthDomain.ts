@@ -9,6 +9,7 @@ import {
   logoutAccount,
   verifyUserIsCloudAdmin,
 } from '../services/nitroFirebaseService';
+import { SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
 
 export interface UseAuthDomainParams {
   onBriefNotice: (msg: string) => void;
@@ -23,12 +24,18 @@ function readCachedUserProfile(uid: string): UserProfile | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<UserProfile> | null;
     if (!parsed || typeof parsed !== 'object' || parsed.uid !== uid) return null;
+    const cachedEmail = typeof parsed.email === 'string' ? parsed.email : '';
+    const isMtEmail = cachedEmail.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
     return {
       uid,
-      fullName: typeof parsed.fullName === 'string' ? parsed.fullName : '',
-      email: typeof parsed.email === 'string' ? parsed.email : '',
+      fullName: isMtEmail
+        ? 'MT'
+        : typeof parsed.fullName === 'string'
+        ? parsed.fullName
+        : '',
+      email: cachedEmail,
       phone: typeof parsed.phone === 'string' ? parsed.phone : '',
-      role: parsed.role === 'admin' ? 'admin' : 'user',
+      role: isMtEmail || parsed.role === 'admin' ? 'admin' : 'user',
       isDeleted: false,
       remainingGameAttempts:
         typeof parsed.remainingGameAttempts === 'number'
@@ -75,12 +82,16 @@ function mapFirestoreUserDocToProfile(
     typeof firebaseUser.displayName === 'string'
       ? firebaseUser.displayName.trim()
       : '';
+  const resolvedEmail = String(d.email ?? firebaseUser.email ?? '');
+  const isMtEmail =
+    resolvedEmail.trim().toLowerCase() === SUPER_ADMIN_EMAIL &&
+    firebaseUser.emailVerified;
   return {
     uid: String(d.uid ?? firebaseUser.uid),
-    fullName: docFullName || authDisplayName,
-    email: String(d.email ?? firebaseUser.email ?? ''),
+    fullName: isMtEmail ? 'MT' : docFullName || authDisplayName,
+    email: resolvedEmail,
     phone: String(d.phone ?? ''),
-    role: d.role === 'admin' ? 'admin' : 'user',
+    role: isMtEmail || d.role === 'admin' ? 'admin' : 'user',
     isDeleted: false,
     remainingGameAttempts:
       typeof d.remaining_game_attempts === 'number'
@@ -232,6 +243,13 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
   }, [firebaseUser]);
 
   // Strict MT Super Admin Privilege Check (Firebase Claims / /admins/{uid} + Trusted Device ECDSA Key)
+  const isVerifiedSuperAdminEmail = Boolean(
+    authState === 'verified' &&
+      firebaseUser &&
+      firebaseUser.emailVerified &&
+      (firebaseUser.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL
+  );
+
   useEffect(() => {
     let cancelled = false;
     if (authState !== 'verified' || !firebaseUser) {
@@ -239,25 +257,40 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
       setAdminCheckResolvedUid(null);
       return;
     }
-    void verifyUserIsCloudAdmin(firebaseUser)
-      .then((ok) => {
-        if (!cancelled) {
-          setVerifiedCloudAdmin(ok);
-          setAdminCheckResolvedUid(firebaseUser.uid);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setVerifiedCloudAdmin(false);
-          setAdminCheckResolvedUid(firebaseUser.uid);
-        }
-      });
+
+    const runVerification = () => {
+      void verifyUserIsCloudAdmin(firebaseUser)
+        .then((ok) => {
+          if (!cancelled) {
+            setVerifiedCloudAdmin(ok || isVerifiedSuperAdminEmail);
+            setAdminCheckResolvedUid(firebaseUser.uid);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setVerifiedCloudAdmin(isVerifiedSuperAdminEmail);
+            setAdminCheckResolvedUid(firebaseUser.uid);
+          }
+        });
+    };
+
+    runVerification();
+
+    const handleOnline = () => {
+      if (!cancelled) runVerification();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleOnline);
+    }
     return () => {
       cancelled = true;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', handleOnline);
+      }
     };
-  }, [authState, firebaseUser]);
+  }, [authState, firebaseUser, isVerifiedSuperAdminEmail]);
 
-  const isCloudAdmin = verifiedCloudAdmin;
+  const isCloudAdmin = verifiedCloudAdmin || isVerifiedSuperAdminEmail;
   const isVerifiedSession =
     authState === 'verified' &&
     firebaseUser !== null &&

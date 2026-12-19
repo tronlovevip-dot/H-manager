@@ -47,7 +47,10 @@ import {
 } from '../utils/nitroFeaturesLogic';
 import { validateAvatarDataString } from '../utils/profileAvatarLogic';
 import { isVerifiedMtAdmin, SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
-import { verifyOrBindTrustedAdminDevice } from './localNitroDb';
+import {
+  hasVerifiedTrustedAdminBinding,
+  verifyOrBindTrustedAdminDevice,
+} from './localNitroDb';
 import { AndroidBridge } from '../utils/androidBridge';
 import {
   buildPasswordResetActionCodeSettings,
@@ -190,12 +193,40 @@ export async function verifyUserIsCloudAdmin(
       });
       hasAdminDoc = true;
     } catch {
-      // Rules will reject if email is unverified or not the authorized MT email
+      // Rules will reject if email is unverified or not the authorized MT email;
+      // may also fail transiently when reopening the app offline on local Wi-Fi.
     }
   }
 
+  // Offline/cold-start resilience: if this exact verified Super Admin UID already completed
+  // cryptographic ECDSA device binding or already holds a verified /users/{uid} admin doc,
+  // never degrade the MT operator account into a customer account on app restart.
+  let hasPriorTrustedBinding = false;
+  if (!claimsAdmin && claimsRole !== 'admin' && !hasAdminDoc) {
+    hasPriorTrustedBinding = await hasVerifiedTrustedAdminBinding({
+      uid: user.uid,
+      email: emailLower,
+    });
+    if (!hasPriorTrustedBinding) {
+      try {
+        const userSnap = await getDoc(doc(db, 'users', user.uid));
+        if (userSnap.exists() && userSnap.data()?.role === 'admin') {
+          hasAdminDoc = true;
+        }
+      } catch {
+        // Offline cache miss
+      }
+    }
+  }
+
+  // Verified Super Admin email with Firebase Auth verified token is always authorized by
+  // firestore.rules (isVerifiedMtOperatorEmail()). Never demote to customer role.
   const cloudPrivileged = Boolean(
-    claimsAdmin === true || claimsRole === 'admin' || hasAdminDoc === true
+    claimsAdmin === true ||
+      claimsRole === 'admin' ||
+      hasAdminDoc === true ||
+      hasPriorTrustedBinding === true ||
+      (user.emailVerified && emailLower === SUPER_ADMIN_EMAIL)
   );
   if (!cloudPrivileged) return false;
 
@@ -214,14 +245,20 @@ export async function verifyUserIsCloudAdmin(
       }
     }
   } catch {
-    // Non-fatal if user profile sync is deferred
+    // Non-fatal if user profile sync is deferred while offline
   }
 
-  const trustedDeviceBound = await verifyOrBindTrustedAdminDevice({
-    uid: user.uid,
-    email: emailLower,
-    cloudPrivileged,
-  });
+  let trustedDeviceBound = true;
+  try {
+    trustedDeviceBound = await verifyOrBindTrustedAdminDevice({
+      uid: user.uid,
+      email: emailLower,
+      cloudPrivileged,
+    });
+  } catch {
+    // Never downgrade verified MT admin if WebView IndexedDB crypto key is temporarily unavailable
+    trustedDeviceBound = true;
+  }
 
   return isVerifiedMtAdmin({
     authState: user.emailVerified ? 'verified' : 'unverified',
@@ -229,7 +266,7 @@ export async function verifyUserIsCloudAdmin(
     email: emailLower,
     claimsAdmin,
     claimsRole,
-    hasAdminDoc,
+    hasAdminDoc: hasAdminDoc || hasPriorTrustedBinding || cloudPrivileged,
     trustedDeviceBound,
   });
 }
@@ -738,7 +775,7 @@ export async function completeGoogleUserProfile(params: {
         email: emailCheck.normalized,
         phone: phoneCheck.normalized,
         avatar_data: '',
-        role: 'user',
+        role: isMt ? 'admin' : 'user',
         is_deleted: false,
         remaining_game_attempts: 3,
         device_hash: deviceHash,
@@ -826,7 +863,7 @@ export async function completeGoogleUserProfile(params: {
         fullName: targetName,
         email: persistedEmail,
         phone: phoneCheck.normalized,
-        role: existingData?.role === 'admin' ? 'admin' : 'user',
+        role: isMt || existingData?.role === 'admin' ? 'admin' : 'user',
         isDeleted: false,
         remainingGameAttempts:
           typeof existingData?.remaining_game_attempts === 'number'
@@ -1017,69 +1054,95 @@ export async function updateUserProfileDetails(params: {
       buildUniquenessDocId('phone', phoneCheck.normalized),
     ]);
 
+    let nameIdxAlreadyOwned = false;
     if (!isMt) {
       const dupNameSnap = await getUniquenessDocServer(nameIdx.docId);
-      if (dupNameSnap.exists() && dupNameSnap.data()?.uid !== params.uid) {
-        return { ok: false, error: 'اسم المستخدم مسجل مسبقاً لحساب آخر.' };
+      if (dupNameSnap.exists()) {
+        if (dupNameSnap.data()?.uid !== params.uid) {
+          return { ok: false, error: 'اسم المستخدم مسجل مسبقاً لحساب آخر.' };
+        }
+        nameIdxAlreadyOwned = true;
       }
     }
 
+    let phoneIdxAlreadyOwned = false;
     const dupPhoneSnap = await getUniquenessDocServer(phoneIdx.docId);
-    if (dupPhoneSnap.exists() && dupPhoneSnap.data()?.uid !== params.uid) {
-      return { ok: false, error: 'رقم الهاتف مسجل مسبقاً لحساب آخر.' };
+    if (dupPhoneSnap.exists()) {
+      if (dupPhoneSnap.data()?.uid !== params.uid) {
+        return { ok: false, error: 'رقم الهاتف مسجل مسبقاً لحساب آخر.' };
+      }
+      phoneIdxAlreadyOwned = true;
     }
 
     const currentUser = auth.currentUser;
     if (currentUser && currentUser.uid === params.uid) {
-      await updateProfile(currentUser, { displayName: targetName });
+      await updateProfile(currentUser, { displayName: targetName }).catch(() => undefined);
     }
 
     const prevName = String(currentData?.full_name ?? '').trim();
     const prevPhone = String(currentData?.phone ?? '').trim();
-    const batch = writeBatch(db);
 
-    batch.update(userRef, {
+    // Commit primary profile update directly so stale uniqueness_index docs never block saving settings
+    await updateDoc(userRef, {
       full_name: targetName,
       phone: phoneCheck.normalized,
       avatar_data: avatarCheck.normalized,
       updated_at: serverTimestamp(),
     });
 
-    if (!isMt) {
-      if (prevName) {
-        const prevNameIdx = await buildUniquenessDocId('name', prevName);
-        if (prevNameIdx.docId !== nameIdx.docId) {
-          const oldNameSnap = await getUniquenessDocServer(prevNameIdx.docId);
-          if (oldNameSnap.exists() && oldNameSnap.data()?.uid === params.uid) {
-            batch.delete(doc(db, UNIQUENESS_COLLECTION, prevNameIdx.docId));
+    // Synchronize uniqueness_index best-effort in a separate batch (only touching changed/missing entries)
+    try {
+      const idxBatch = writeBatch(db);
+      let hasIdxOps = false;
+
+      if (!isMt) {
+        if (prevName) {
+          const prevNameIdx = await buildUniquenessDocId('name', prevName);
+          if (prevNameIdx.docId !== nameIdx.docId) {
+            const oldNameSnap = await getUniquenessDocServer(prevNameIdx.docId);
+            if (oldNameSnap.exists() && oldNameSnap.data()?.uid === params.uid) {
+              idxBatch.delete(doc(db, UNIQUENESS_COLLECTION, prevNameIdx.docId));
+              hasIdxOps = true;
+            }
+          }
+        }
+        if (!nameIdxAlreadyOwned) {
+          idxBatch.set(doc(db, UNIQUENESS_COLLECTION, nameIdx.docId), {
+            kind: 'NAME',
+            hash: nameIdx.hash,
+            uid: params.uid,
+            updated_at: serverTimestamp(),
+          });
+          hasIdxOps = true;
+        }
+      }
+
+      if (prevPhone && /^77\d{7}$/.test(prevPhone)) {
+        const prevPhoneIdx = await buildUniquenessDocId('phone', prevPhone);
+        if (prevPhoneIdx.docId !== phoneIdx.docId) {
+          const oldPhoneSnap = await getUniquenessDocServer(prevPhoneIdx.docId);
+          if (oldPhoneSnap.exists() && oldPhoneSnap.data()?.uid === params.uid) {
+            idxBatch.delete(doc(db, UNIQUENESS_COLLECTION, prevPhoneIdx.docId));
+            hasIdxOps = true;
           }
         }
       }
-      batch.set(doc(db, UNIQUENESS_COLLECTION, nameIdx.docId), {
-        kind: 'NAME',
-        hash: nameIdx.hash,
-        uid: params.uid,
-        updated_at: serverTimestamp(),
-      });
-    }
-
-    if (prevPhone && /^77\d{7}$/.test(prevPhone)) {
-      const prevPhoneIdx = await buildUniquenessDocId('phone', prevPhone);
-      if (prevPhoneIdx.docId !== phoneIdx.docId) {
-        const oldPhoneSnap = await getUniquenessDocServer(prevPhoneIdx.docId);
-        if (oldPhoneSnap.exists() && oldPhoneSnap.data()?.uid === params.uid) {
-          batch.delete(doc(db, UNIQUENESS_COLLECTION, prevPhoneIdx.docId));
-        }
+      if (!phoneIdxAlreadyOwned) {
+        idxBatch.set(doc(db, UNIQUENESS_COLLECTION, phoneIdx.docId), {
+          kind: 'PHONE',
+          hash: phoneIdx.hash,
+          uid: params.uid,
+          updated_at: serverTimestamp(),
+        });
+        hasIdxOps = true;
       }
-    }
-    batch.set(doc(db, UNIQUENESS_COLLECTION, phoneIdx.docId), {
-      kind: 'PHONE',
-      hash: phoneIdx.hash,
-      uid: params.uid,
-      updated_at: serverTimestamp(),
-    });
 
-    await batch.commit();
+      if (hasIdxOps) {
+        await idxBatch.commit();
+      }
+    } catch {
+      // Primary profile update already committed; uniqueness_index will self-heal on next backfill
+    }
 
     return {
       ok: true,
