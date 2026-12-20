@@ -66,6 +66,7 @@ export interface NativeAndroidBridge {
   getNetworkGuardStateJson?: () => string;
   recheckNetworkGuard?: () => string;
   isNetworkGuardAuthorized?: () => boolean;
+  setAdminNetworkBypass?: (enabled: boolean) => boolean;
   openWifiSettings?: () => boolean;
   openLocationSettings?: () => boolean;
   closeCaptivePortal?: () => void;
@@ -108,6 +109,7 @@ export interface NativeAndroidBridge {
     body: string,
     targetRoute: string
   ) => boolean;
+  clearSupportNotifications?: () => boolean;
   showSessionAlertNotification?: (
     alertType: string,
     title: string,
@@ -597,29 +599,57 @@ export const AndroidBridge = {
   },
 
   getNetworkGuardState(): NetworkGuardSnapshot {
-    return {
-      supported: true,
-      status: 'AUTHORIZED',
-      authorized: true,
-      wifiConnected: true,
-      wifiEnabled: true,
-      ssid: null,
-      normalizedSsid: '',
-      matchedKeyword: null,
-      hiddenSsid: false,
-      locationPermissionGranted: true,
-      approximateLocationOnly: false,
-      locationServicesEnabled: true,
-      gatewayIp: null,
-      gatewayIsNitroSubnet: true,
-      mikrotikGatewayConfirmed: false,
-      sdkInt: 0,
-      checkedAtMillis: Date.now(),
-    };
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.getNetworkGuardStateJson
+    ) {
+      return evaluateNetworkGuardSnapshot({
+        supported: false,
+        wifiConnected: false,
+        locationPermissionGranted: false,
+        locationServicesEnabled: false,
+      });
+    }
+    try {
+      const raw = window.AndroidBridge.getNetworkGuardStateJson();
+      return this.parseNetworkGuardSnapshotJson(raw);
+    } catch {
+      return evaluateNetworkGuardSnapshot({
+        supported: true,
+        wifiConnected: false,
+        locationPermissionGranted: true,
+        locationServicesEnabled: true,
+      });
+    }
   },
 
   recheckNetworkGuard(): NetworkGuardSnapshot {
-    return this.getNetworkGuardState();
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.recheckNetworkGuard
+    ) {
+      return this.getNetworkGuardState();
+    }
+    try {
+      const raw = window.AndroidBridge.recheckNetworkGuard();
+      return this.parseNetworkGuardSnapshotJson(raw);
+    } catch {
+      return this.getNetworkGuardState();
+    }
+  },
+
+  setAdminNetworkBypass(enabled: boolean): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.setAdminNetworkBypass
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.setAdminNetworkBypass(Boolean(enabled)));
+    } catch {
+      return false;
+    }
   },
 
   openWifiSettings(): boolean {
@@ -1042,6 +1072,20 @@ export const AndroidBridge = {
           targetRoute
         )
       );
+    } catch {
+      return false;
+    }
+  },
+
+  clearSupportNotifications(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.clearSupportNotifications
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.clearSupportNotifications());
     } catch {
       return false;
     }

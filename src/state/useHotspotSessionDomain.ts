@@ -140,6 +140,7 @@ export interface UseHotspotSessionDomainParams {
   setActiveRoute: Dispatch<SetStateAction<PortalSubRoute>>;
   hydrateFromLocalStore: () => Promise<void>;
   onBriefNotice: (msg: string) => void;
+  isNetworkLocked?: boolean;
 }
 
 export function useHotspotSessionDomain({
@@ -165,6 +166,7 @@ export function useHotspotSessionDomain({
   setActiveRoute,
   hydrateFromLocalStore,
   onBriefNotice,
+  isNetworkLocked = false,
 }: UseHotspotSessionDomainParams) {
   const defaultSpeed = getDefaultSpeedOption(config.speedOptions);
 
@@ -1158,6 +1160,11 @@ export function useHotspotSessionDomain({
   }
 
   function handleUpdateAlertSettings(next: SmartAlertSettings) {
+    if (isNetworkLocked) {
+      AndroidBridge.haptic('error');
+      onBriefNotice('أنت غير متصل بشبكة نيترو — تم قفل تعديل التنبيهات مؤقتاً.');
+      return;
+    }
     const prevQuotaOn = alertSettings.quotaAlertEnabled !== false;
     const nextQuotaOn = next.quotaAlertEnabled !== false;
     const prevTimeOn = alertSettings.timeAlertEnabled !== false;
@@ -1618,6 +1625,11 @@ export function useHotspotSessionDomain({
 
   async function handleLoginSubmit(e?: FormEvent) {
     if (e) e.preventDefault();
+    if (isNetworkLocked) {
+      AndroidBridge.haptic('error');
+      onBriefNotice('أنت غير متصل بشبكة نيترو — اتصل بشبكة نيترو أولاً لتسجيل دخول الكرت.');
+      return;
+    }
     setCardTouched(true);
 
     const check = validateCardCode(cardInput);
@@ -1743,6 +1755,13 @@ export function useHotspotSessionDomain({
   async function handleQuickLoginSubmit(
     rawCode: string
   ): Promise<{ ok: boolean; errorMessage?: string }> {
+    if (isNetworkLocked) {
+      AndroidBridge.haptic('error');
+      return {
+        ok: false,
+        errorMessage: 'أنت غير متصل بشبكة نيترو — اتصل بشبكة نيترو أولاً لتسجيل دخول الكرت.',
+      };
+    }
     const normalized = normalizeCardInput(rawCode, {
       removeWhiteSpaces: true,
       toArabicNumbers: true,
@@ -1869,6 +1888,11 @@ export function useHotspotSessionDomain({
 
   const executeLiveSpeedOrUpdatesSwitch = useCallback(
     async (nextSpeedValue: string, nextBlockGoogleUpdates: boolean) => {
+      if (isNetworkLocked) {
+        AndroidBridge.haptic('error');
+        onBriefNotice('أنت غير متصل بشبكة نيترو — لا يمكن تغيير الإعدادات خارج الشبكة.');
+        return;
+      }
       if (isSwitchingSpeedOrUpdatesRef.current) return;
       const activeCard = sessionRef.current.username.trim();
       if (!sessionRef.current.loggedIn || !activeCard) return;
@@ -1949,6 +1973,7 @@ export function useHotspotSessionDomain({
     [
       config.loginEndpoint,
       config.speedOptions,
+      isNetworkLocked,
       onBriefNotice,
       syncLiveGatewayTelemetry,
     ]
@@ -1980,6 +2005,13 @@ export function useHotspotSessionDomain({
 
   const handleRefreshUsageAnalytics = useCallback(
     async (options?: { silent?: boolean }) => {
+      if (isNetworkLocked) {
+        if (!options?.silent) {
+          AndroidBridge.haptic('error');
+          onBriefNotice('أنت غير متصل بشبكة نيترو — تم إيقاف تحديث الاستهلاك مؤقتاً.');
+        }
+        return;
+      }
       logoutCooldownUntilRef.current = 0;
       setIsRefreshingTelemetry(true);
       try {
@@ -2002,7 +2034,13 @@ export function useHotspotSessionDomain({
         setIsRefreshingTelemetry(false);
       }
     },
-    [hydrateFromLocalStore, isVerifiedSession, onBriefNotice, syncLiveGatewayTelemetry]
+    [
+      hydrateFromLocalStore,
+      isNetworkLocked,
+      isVerifiedSession,
+      onBriefNotice,
+      syncLiveGatewayTelemetry,
+    ]
   );
 
   const openPortalLoginScreen = useCallback(() => {

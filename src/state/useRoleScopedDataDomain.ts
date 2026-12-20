@@ -39,6 +39,7 @@ import {
 import {
   fetchRelayMonitorSummary,
   runHybridManualSync,
+  subscribeCloudRegisteredCustomersForAdmin,
   subscribeHybridRelayListener,
   subscribeRealtimeSupportChats,
   syncRemoteResetEpoch,
@@ -275,6 +276,7 @@ export function useRoleScopedDataDomain({
           uid: firebaseUser.uid,
           isAdmin: isCloudAdmin,
           activeVoucherCode: activeVoucherCode || undefined,
+          forceCloudCustomersSync: !silent,
           onStatusChange: (status) => {
             setClientSyncReport((prev) => ({
               lastSyncedAtMillis: prev?.lastSyncedAtMillis ?? null,
@@ -379,6 +381,11 @@ export function useRoleScopedDataDomain({
       onHydrate: hydrateFromLocalStore,
     });
 
+    const unsubCloudCustomers = subscribeCloudRegisteredCustomersForAdmin({
+      isAdmin: isCloudAdmin,
+      onHydrate: hydrateFromLocalStore,
+    });
+
     const onOnline = () => {
       void triggerLiveHybridSync(true);
     };
@@ -400,6 +407,7 @@ export function useRoleScopedDataDomain({
     return () => {
       unsubRelay();
       unsubRealtimeChats();
+      unsubCloudCustomers();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('nitro:network-change', onNativeNetworkChange);
       document.removeEventListener('visibilitychange', onVisibility);

@@ -123,6 +123,7 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun onLoginSuccess(username: String, speedValue: String) {
+        if (!container.networkGuardManager.isAuthorizedOrAdminBypass()) return
         val cleanCode = NitroLiveNotificationMath.sanitizeVoucherCode(username)
         val cleanSpeed = speedValue.trim()
         container.mikrotikUsageRepository.resetExplicitLogoutFlag()
@@ -171,6 +172,15 @@ class NitroWebBridge(
     }
 
     private fun executeHotspotHttpGet(rawUrl: String): JSONObject {
+        if (!container.networkGuardManager.isAuthorizedOrAdminBypass()) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("statusCode", 0)
+                put("body", "")
+                put("errorCode", "NETWORK_GUARD_BLOCKED")
+                put("errorMessage", "أنت غير متصل بشبكة نيترو. يرجى الاتصال بشبكة نيترو أولاً.")
+            }
+        }
         val activeWifiNetwork = findActiveWifiNetwork()
         val activeGatewayIp = detectActiveWifiGatewayIp(activeWifiNetwork)
         val initialUrl = validateAllowedHotspotUrl(rawUrl, activeGatewayIp)
@@ -521,6 +531,14 @@ class NitroWebBridge(
     }
 
     @JavascriptInterface
+    fun setAdminNetworkBypass(enabled: Boolean): Boolean {
+        return runCatching {
+            container.networkGuardManager.setAdminBypass(enabled)
+            true
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
     fun openWifiSettings(): Boolean {
         return AndroidSystemBridge.openWifiSettings(appContext)
     }
@@ -605,6 +623,19 @@ class NitroWebBridge(
         customStartMillis: Long,
         customEndMillis: Long
     ): String {
+        if (!container.networkGuardManager.isAuthorizedOrAdminBypass()) {
+            return JSONObject().apply {
+                put("supported", true)
+                put("permissionGranted", container.appDataUsageRepository.hasUsageAccess())
+                put("period", period)
+                put("lastUpdatedMillis", System.currentTimeMillis())
+                put("totalWifiBytes", 0L)
+                put("totalMobileBytes", 0L)
+                put("totalBytes", 0L)
+                put("apps", JSONArray())
+                put("errorMessage", "أنت غير متصل بشبكة نيترو. يرجى الاتصال بشبكة نيترو لعرض الاستهلاك.")
+            }.toString()
+        }
         val resolvedPeriod = mapPeriod(period)
         val customRange = if (
             resolvedPeriod == AppUsagePeriod.CUSTOM &&
@@ -750,6 +781,9 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun saveSmartAlertSettingsJson(json: String): Boolean {
+        if (!container.networkGuardManager.isAuthorizedOrAdminBypass()) {
+            return false
+        }
         return runCatching {
             val obj = JSONObject(json)
             val resolvedThresholdMb = when {
@@ -950,6 +984,11 @@ class NitroWebBridge(
     }
 
     @JavascriptInterface
+    fun clearSupportNotifications(): Boolean {
+        return NitroNotificationHelper.cancelSupportNotifications(appContext)
+    }
+
+    @JavascriptInterface
     fun showSessionAlertNotification(
         alertType: String,
         title: String,
@@ -1065,6 +1104,9 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun saveLiveNotificationSettingsJson(json: String): Boolean {
+        if (!container.networkGuardManager.isAuthorizedOrAdminBypass()) {
+            return false
+        }
         return runCatching {
             val current = NitroLiveNotificationPrefs.loadSettings(appContext)
             val parsed = NitroLiveNotificationPrefs.parseSettingsFromJson(json, current)
@@ -1083,6 +1125,9 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun refreshLiveNotificationNow(): Boolean {
+        if (!container.networkGuardManager.isAuthorizedOrAdminBypass()) {
+            return false
+        }
         return runCatching {
             NitroLiveConnectionService.triggerRefresh(appContext)
             true

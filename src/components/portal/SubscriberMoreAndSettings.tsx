@@ -8,6 +8,7 @@ import {
   Coffee,
   Download,
   Gauge,
+  Lock,
   Moon,
   MoonStar,
   Shield,
@@ -41,8 +42,14 @@ import {
   isNotificationsSnoozed,
   NOTIFICATION_ACTION_DISABLE_LABEL_AR,
 } from '../../utils/notificationSnoozeLogic';
+import { resolveLiveBroadcastAccessPolicy } from '../../utils/liveBroadcastLockLogic';
+import {
+  getNitroLockedSectionLabelAr,
+  type NitroSectionLockPolicy,
+} from '../../utils/networkGuardLogic';
 import type { ThemeMode } from '../../utils/themeMode';
 import { MultiUseProtectionView } from './MultiUseProtectionView';
+import { NitroNetworkSectionLockCard } from './NitroNetworkSectionLockCard';
 import { SmartLiveNotificationCard } from './SmartLiveNotificationCard';
 
 export interface SubscriberMoreMultiUseProps {
@@ -67,15 +74,25 @@ interface SubscriberMoreViewProps {
   config: HotspotConfig;
   cloudApps?: NitroAppItem[];
   multiUseProps?: SubscriberMoreMultiUseProps;
+  isHotspotLoggedIn?: boolean;
+  isCloudAdmin?: boolean;
+  onBlockedAction?: (message: string) => void;
 }
 
 export function SubscriberMoreView({
   config,
   cloudApps = [],
   multiUseProps,
+  isHotspotLoggedIn = false,
+  isCloudAdmin = false,
+  onBlockedAction,
 }: SubscriberMoreViewProps) {
   const hasBroadcast = Boolean(config.moba?.trim());
   const hasBreak = Boolean(config.estr?.trim());
+  const liveBroadcastPolicy = resolveLiveBroadcastAccessPolicy({
+    isHotspotLoggedIn,
+    isCloudAdmin,
+  });
 
   return (
     <div className="space-y-4" data-testid="subscriber-more-view">
@@ -90,37 +107,70 @@ export function SubscriberMoreView({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {hasBroadcast && (
-            <a
-              href={config.moba}
-              target="_blank"
-              rel="noreferrer"
-              data-testid="more-live-broadcast-link"
-              onClick={(e) => {
-                AndroidBridge.haptic('light');
-                if (AndroidBridge.hasNativeInterface()) {
-                  e.preventDefault();
-                  AndroidBridge.openExternalUrl(config.moba);
-                }
-              }}
-              className="rounded-2xl hud-action-tile p-4 flex items-center justify-between gap-3 border border-emerald-500/35 dark:border-emerald-400/35 hover:border-emerald-500/60 transition-all"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-11 h-11 rounded-xl bg-emerald-500/14 dark:bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
-                  <Tv className="w-5 h-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-black text-slate-900 dark:text-white">
-                    البث المباشر
-                  </div>
-                  <div className="text-[11px] text-slate-600 dark:text-[#9CA8C7] truncate">
-                    مشاهدة القنوات والمباريات المحلية
+          {hasBroadcast &&
+            (liveBroadcastPolicy.locked ? (
+              <button
+                type="button"
+                aria-disabled="true"
+                data-locked="true"
+                data-testid="more-live-broadcast-link"
+                onClick={() => {
+                  AndroidBridge.haptic('error');
+                  onBlockedAction?.(liveBroadcastPolicy.alertMessageAr);
+                }}
+                className="w-full text-right rounded-2xl p-4 flex items-center justify-between gap-3 border border-amber-500/35 dark:border-amber-400/30 bg-slate-100/80 dark:bg-white/[0.04] opacity-80 cursor-not-allowed transition-all"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-11 h-11 rounded-xl bg-amber-500/14 dark:bg-amber-500/18 border border-amber-500/40 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
+                    <Lock className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-black text-slate-800 dark:text-slate-100">
+                        البث المباشر
+                      </span>
+                      <span className="text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                        {liveBroadcastPolicy.badgeLabelAr}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-[#9CA8C7] truncate">
+                      {liveBroadcastPolicy.subtitleAr}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <ChevronLeft className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
-            </a>
-          )}
+                <Lock className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
+              </button>
+            ) : (
+              <a
+                href={config.moba}
+                target="_blank"
+                rel="noreferrer"
+                data-testid="more-live-broadcast-link"
+                onClick={(e) => {
+                  AndroidBridge.haptic('light');
+                  if (AndroidBridge.hasNativeInterface()) {
+                    e.preventDefault();
+                    AndroidBridge.openExternalUrl(config.moba);
+                  }
+                }}
+                className="rounded-2xl hud-action-tile p-4 flex items-center justify-between gap-3 border border-emerald-500/35 dark:border-emerald-400/35 hover:border-emerald-500/60 transition-all"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-11 h-11 rounded-xl bg-emerald-500/14 dark:bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                    <Tv className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-slate-900 dark:text-white">
+                      البث المباشر
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-[#9CA8C7] truncate">
+                      {liveBroadcastPolicy.subtitleAr}
+                    </div>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+              </a>
+            ))}
 
           {hasBreak && (
             <a
@@ -302,6 +352,10 @@ interface SubscriberSettingsViewProps {
   onSnoozeNotifications12h?: () => void;
   onResumeNotifications?: () => void;
   onOpenDisableNotificationsGuide?: () => void;
+  networkLock?: NitroSectionLockPolicy;
+  isRecheckingNetwork?: boolean;
+  onRecheckNetwork?: () => void;
+  onOpenWifiSettings?: () => void;
 }
 
 export function SubscriberSettingsView({
@@ -315,7 +369,19 @@ export function SubscriberSettingsView({
   onSnoozeNotifications12h,
   onResumeNotifications,
   onOpenDisableNotificationsGuide,
+  networkLock,
+  isRecheckingNetwork = false,
+  onRecheckNetwork,
+  onOpenWifiSettings,
 }: SubscriberSettingsViewProps) {
+  const isAlertsLocked = Boolean(networkLock?.isLocked);
+  const safeUpdateAlertSettings = (next: SmartAlertSettings) => {
+    if (isAlertsLocked) {
+      AndroidBridge.haptic('error');
+      return;
+    }
+    onUpdateAlertSettings(next);
+  };
   const isDarkMode = themeMode === 'dark';
   const notificationsSnoozed = isNotificationsSnoozed(notificationSnoozeUntil);
   const quotaPct = Math.max(
@@ -453,28 +519,66 @@ export function SubscriberSettingsView({
       <SmartLiveNotificationCard
         session={session}
         onOpenPermissionsModal={onOpenPermissionsModal}
+        networkLock={networkLock}
+        isRecheckingNetwork={isRecheckingNetwork}
+        onRecheckNetwork={onRecheckNetwork}
+        onOpenWifiSettings={onOpenWifiSettings}
       />
 
       {/* التنبيهات المتخصصة */}
       <section
         data-testid="settings-specialized-alerts-section"
+        data-locked={isAlertsLocked ? 'true' : undefined}
         className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4 overflow-hidden"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-sky-500/14 dark:bg-[#00E5FF]/14 border border-sky-500/35 dark:border-[#00E5FF]/35 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
-              <Bell className="w-5 h-5" />
+            <span
+              className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+                isAlertsLocked
+                  ? 'bg-amber-500/14 dark:bg-amber-500/18 border-amber-500/40 dark:border-amber-400/40 text-amber-700 dark:text-amber-300'
+                  : 'bg-sky-500/14 dark:bg-[#00E5FF]/14 border-sky-500/35 dark:border-[#00E5FF]/35 text-sky-700 dark:text-[#00E5FF]'
+              }`}
+            >
+              {isAlertsLocked ? <Lock className="w-5 h-5" /> : <Bell className="w-5 h-5" />}
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                التنبيهات المتخصصة
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                  التنبيهات المتخصصة
+                </h3>
+                {isAlertsLocked && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>{networkLock?.badgeLabelAr ?? 'مغلق خارج الشبكة'}</span>
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
                 إشعارات فورية للرصيد المتبقي، وقت الجلسة، استهلاك التطبيقات، والصوت
               </p>
             </div>
           </div>
         </div>
+
+        {isAlertsLocked && networkLock && (
+          <NitroNetworkSectionLockCard
+            sectionLabelAr={getNitroLockedSectionLabelAr('smart-alerts')}
+            lockPolicy={networkLock}
+            isRechecking={isRecheckingNetwork}
+            onRecheck={() => onRecheckNetwork?.()}
+            onOpenWifiSettings={() => onOpenWifiSettings?.()}
+            compact
+            testId="smart-alerts-network-lock"
+          />
+        )}
+
+        <fieldset
+          disabled={isAlertsLocked}
+          className={`space-y-4 border-0 p-0 m-0 min-w-0 ${
+            isAlertsLocked ? 'opacity-50 pointer-events-none select-none' : ''
+          }`}
+        >
 
         {/* حالة الإشعارات المنسدلة (إيقاف مؤقت 12 ساعة / دليل إيقاف التنبيهات) */}
         {(onSnoozeNotifications12h || onResumeNotifications || onOpenDisableNotificationsGuide) && (
@@ -603,7 +707,7 @@ export function SubscriberSettingsView({
               label="تفعيل أو إيقاف تنبيه نسبة المتبقي من الكرت"
               onToggle={() => {
                 AndroidBridge.haptic('light');
-                onUpdateAlertSettings({
+                safeUpdateAlertSettings({
                   ...alertSettings,
                   quotaAlertEnabled: !quotaEnabled,
                 });
@@ -671,7 +775,7 @@ export function SubscriberSettingsView({
               aria-label="تحديد نسبة الرصيد المتبقي للتنبيه"
               data-testid="quota-warning-percent-slider"
               onChange={(e) =>
-                onUpdateAlertSettings({
+                safeUpdateAlertSettings({
                   ...alertSettings,
                   quotaWarningPercent: Number(e.target.value),
                 })
@@ -697,7 +801,7 @@ export function SubscriberSettingsView({
                   data-testid={`quota-preset-${pct}`}
                   onClick={() => {
                     AndroidBridge.haptic('light');
-                    onUpdateAlertSettings({
+                    safeUpdateAlertSettings({
                       ...alertSettings,
                       quotaWarningPercent: pct,
                     });
@@ -759,7 +863,7 @@ export function SubscriberSettingsView({
               label="تفعيل أو إيقاف تنبيه قرب انتهاء وقت الجلسة"
               onToggle={() => {
                 AndroidBridge.haptic('light');
-                onUpdateAlertSettings({
+                safeUpdateAlertSettings({
                   ...alertSettings,
                   timeAlertEnabled: !timeEnabled,
                 });
@@ -828,7 +932,7 @@ export function SubscriberSettingsView({
                   data-testid={`time-preset-${mins}`}
                   onClick={() => {
                     AndroidBridge.haptic('light');
-                    onUpdateAlertSettings({
+                    safeUpdateAlertSettings({
                       ...alertSettings,
                       timeWarningMinutes: mins,
                     });
@@ -866,7 +970,7 @@ export function SubscriberSettingsView({
               label="تفعيل أو إيقاف تنبيه استهلاك التطبيقات المرتفع"
               onToggle={() => {
                 AndroidBridge.haptic('light');
-                onUpdateAlertSettings({
+                safeUpdateAlertSettings({
                   ...alertSettings,
                   enabled: !alertSettings.enabled,
                 });
@@ -885,7 +989,7 @@ export function SubscriberSettingsView({
                 max={10240}
                 value={alertSettings.minThresholdMb}
                 onChange={(e) =>
-                  onUpdateAlertSettings({
+                  safeUpdateAlertSettings({
                     ...alertSettings,
                     minThresholdMb: Math.max(10, Number(e.target.value) || 50),
                   })
@@ -901,7 +1005,7 @@ export function SubscriberSettingsView({
               <select
                 value={alertSettings.sensitivity}
                 onChange={(e) =>
-                  onUpdateAlertSettings({
+                  safeUpdateAlertSettings({
                     ...alertSettings,
                     sensitivity: e.target.value as SmartAlertSensitivity,
                   })
@@ -965,13 +1069,14 @@ export function SubscriberSettingsView({
               const nextSound = !soundEnabled;
               HudAudio.setEnabled(nextSound);
               if (nextSound) HudAudio.play('ui-tap', { force: true });
-              onUpdateAlertSettings({
+              safeUpdateAlertSettings({
                 ...alertSettings,
                 soundAlertsEnabled: nextSound,
               });
             }}
           />
         </div>
+        </fieldset>
       </section>
     </div>
   );

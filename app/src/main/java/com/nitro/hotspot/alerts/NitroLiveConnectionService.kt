@@ -134,7 +134,7 @@ class NitroLiveConnectionService : Service() {
         }
 
         val hasPerm = AndroidSystemBridge.isLiveNotificationChannelEnabled(applicationContext)
-        if (!settings.enabled || !hasPerm) {
+        if (!settings.enabled || !hasPerm || !isNitroNetworkAuthorized(applicationContext)) {
             ensureBootstrapForegroundBeforeStop(settings, intent != null)
             stopMonitoringAndDismiss(clearSession = false)
             return START_NOT_STICKY
@@ -526,7 +526,7 @@ class NitroLiveConnectionService : Service() {
             while (isActive) {
                 val settings = NitroLiveNotificationPrefs.loadSettings(applicationContext)
                 val hasPerm = AndroidSystemBridge.isLiveNotificationChannelEnabled(applicationContext)
-                if (!settings.enabled || !hasPerm || !currentSnapshot.value.hotspotLoggedIn) {
+                if (!settings.enabled || !hasPerm || !currentSnapshot.value.hotspotLoggedIn || !isNitroNetworkAuthorized(applicationContext)) {
                     stopMonitoringAndDismiss(clearSession = !currentSnapshot.value.hotspotLoggedIn)
                     break
                 }
@@ -886,7 +886,10 @@ class NitroLiveConnectionService : Service() {
             )
 
             val settings = NitroLiveNotificationPrefs.loadSettings(appCtx)
-            if (settings.enabled && AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx)) {
+            if (settings.enabled &&
+                AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx) &&
+                isNitroNetworkAuthorized(appCtx)
+            ) {
                 startOrUpdate(appCtx, if (!resolvedTelemetryKnown) ACTION_REFRESH_NOW else ACTION_START_OR_UPDATE)
             } else {
                 broadcastRuntimeState(appCtx)
@@ -942,7 +945,10 @@ class NitroLiveConnectionService : Service() {
                 speedProfile = updated.speedProfile
             )
             val settings = NitroLiveNotificationPrefs.loadSettings(appCtx)
-            if (settings.enabled && AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx)) {
+            if (settings.enabled &&
+                AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx) &&
+                isNitroNetworkAuthorized(appCtx)
+            ) {
                 startOrUpdate(appCtx, if (!updated.telemetryKnown) ACTION_REFRESH_NOW else ACTION_START_OR_UPDATE)
             } else {
                 broadcastRuntimeState(appCtx)
@@ -955,7 +961,7 @@ class NitroLiveConnectionService : Service() {
             val isLoggedIn = _currentSnapshot.value.hotspotLoggedIn ||
                 NitroLiveNotificationPrefs.hasPersistedActiveSession(appCtx)
 
-            if (!settings.enabled || !hasPerm) {
+            if (!settings.enabled || !hasPerm || !isNitroNetworkAuthorized(appCtx)) {
                 stop(appCtx, clearSession = false)
                 return
             }
@@ -977,8 +983,8 @@ class NitroLiveConnectionService : Service() {
             val hasPerm = AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx)
             val isLoggedIn = _currentSnapshot.value.hotspotLoggedIn ||
                 NitroLiveNotificationPrefs.hasPersistedActiveSession(appCtx)
-            if (!settings.enabled || !hasPerm || !isLoggedIn) {
-                if ((!settings.enabled || !hasPerm) && _serviceRunning.value) {
+            if (!settings.enabled || !hasPerm || !isLoggedIn || !isNitroNetworkAuthorized(appCtx)) {
+                if ((!settings.enabled || !hasPerm || !isNitroNetworkAuthorized(appCtx)) && _serviceRunning.value) {
                     stop(appCtx, clearSession = false)
                 }
                 return
@@ -995,7 +1001,10 @@ class NitroLiveConnectionService : Service() {
         fun onNetworkAuthorized(context: Context) {
             val appCtx = context.applicationContext
             val settings = NitroLiveNotificationPrefs.loadSettings(appCtx)
-            if (!settings.enabled || !AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx)) {
+            if (!settings.enabled ||
+                !AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx) ||
+                !isNitroNetworkAuthorized(appCtx)
+            ) {
                 return
             }
             val isLoggedIn = _currentSnapshot.value.hotspotLoggedIn ||
@@ -1009,6 +1018,19 @@ class NitroLiveConnectionService : Service() {
         }
 
         /**
+         * Immediately pauses and dismisses the Smart Live Notification Foreground Service
+         * whenever the device is no longer verified on the NITRO Wi-Fi network.
+         */
+        fun onNetworkUnauthorized(context: Context) {
+            stop(context.applicationContext, clearSession = false)
+        }
+
+        private fun isNitroNetworkAuthorized(context: Context): Boolean {
+            val app = context.applicationContext as? NitroApplication ?: return false
+            return app.container.networkGuardManager.isAuthorizedNow()
+        }
+
+        /**
          * Handles Android 14/15 swipe-away of an ongoing FGS notification by re-attaching it to
          * the active Foreground Service (or re-posting silently) ONLY while enabled and logged in.
          */
@@ -1017,7 +1039,10 @@ class NitroLiveConnectionService : Service() {
             val now = System.currentTimeMillis()
             if ((now - lastRepostAtMillis) < REPOST_COOLDOWN_MS) return
             val settings = NitroLiveNotificationPrefs.loadSettings(appCtx)
-            if (!settings.enabled || !AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx)) {
+            if (!settings.enabled ||
+                !AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx) ||
+                !isNitroNetworkAuthorized(appCtx)
+            ) {
                 return
             }
             val isLoggedIn = _currentSnapshot.value.hotspotLoggedIn ||
@@ -1035,6 +1060,10 @@ class NitroLiveConnectionService : Service() {
 
         fun triggerRefresh(context: Context) {
             val appCtx = context.applicationContext
+            if (!isNitroNetworkAuthorized(appCtx)) {
+                stop(appCtx, clearSession = false)
+                return
+            }
             val instance = activeInstance
             if (instance != null && _serviceRunning.value) {
                 instance.triggerImmediateRefresh()
@@ -1118,7 +1147,10 @@ class NitroLiveConnectionService : Service() {
             appCtx: Context,
             settings: SmartLiveNotificationSettings
         ) {
-            if (!settings.enabled || !AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx)) {
+            if (!settings.enabled ||
+                !AndroidSystemBridge.isLiveNotificationChannelEnabled(appCtx) ||
+                !isNitroNetworkAuthorized(appCtx)
+            ) {
                 return
             }
             val wifiNow = AndroidSystemBridge.findTargetWifiNetwork(appCtx) != null

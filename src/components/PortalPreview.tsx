@@ -64,6 +64,7 @@ import {
   cleanupVerifiedLegacyFirestoreCollections,
   deleteCloudWheelWinnersByIds,
   inspectLegacyFirestoreCounts,
+  markCloudSupportThreadReadByAdmin,
   migrateLegacyFirestoreToLocalMaster,
   mirrorSupportMessageToCloudChat,
   publishResetEpochToCloud,
@@ -179,7 +180,10 @@ import { useAdsAndRewardsDomain } from '../state/useAdsAndRewardsDomain';
 import { useHotspotSessionDomain } from '../state/useHotspotSessionDomain';
 import { useWeeklyRewardsDomain } from '../state/useWeeklyRewardsDomain';
 import { useMultiUseProtection } from '../hooks/useMultiUseProtection';
+import { useNetworkGuard } from '../hooks/useNetworkGuard';
+import { getNitroLockedSectionLabelAr } from '../utils/networkGuardLogic';
 import { ErrorBoundary } from './ErrorBoundary';
+import { NitroNetworkSectionLockCard } from './portal/NitroNetworkSectionLockCard';
 import { NeonParticleField } from './portal/NeonParticleField';
 import { VoucherCommandDeck } from './portal/VoucherCommandDeck';
 import { SpeedSelectorGrid } from './portal/SpeedSelectorGrid';
@@ -429,6 +433,13 @@ export function PortalPreview({
     localActorUid,
     resolvedAccountName,
   } = useAuthDomain({ onBriefNotice: showBriefNotice });
+
+  const {
+    sectionLock,
+    isRechecking: isRecheckingNetwork,
+    recheckNow: recheckNetworkNow,
+    openWifiSettings: openNetworkWifiSettings,
+  } = useNetworkGuard(isCloudAdmin);
 
   const openOnboardingGuide = useCallback(
     (opts?: { firstTime?: boolean; uid?: string; userName?: string }) => {
@@ -799,6 +810,7 @@ export function PortalPreview({
     setActiveRoute,
     hydrateFromLocalStore,
     onBriefNotice: showBriefNotice,
+    isNetworkLocked: sectionLock.isLocked,
   });
 
   const {
@@ -858,8 +870,9 @@ export function PortalPreview({
   }, [config.speedOptions, selectedSpeedValue]);
 
   const handleSilentAutoRefreshUsage = useCallback(() => {
+    if (sectionLock.isLocked) return;
     void handleRefreshUsageAnalytics({ silent: true });
-  }, [handleRefreshUsageAnalytics]);
+  }, [handleRefreshUsageAnalytics, sectionLock.isLocked]);
 
   useEffect(() => {
     if (session.loggedIn) {
@@ -885,10 +898,15 @@ export function PortalPreview({
 
   const handleSelectPreferredSpeed = useCallback(
     (nextSpeedValue: string) => {
+      if (sectionLock.isLocked) {
+        AndroidBridge.haptic('error');
+        showBriefNotice('أنت غير متصل بشبكة نيترو — تم قفل اختيار السرعة مؤقتاً.');
+        return;
+      }
       setSelectedSpeedValue(nextSpeedValue);
       savePreferredSpeedValue(nextSpeedValue);
     },
-    [setSelectedSpeedValue]
+    [sectionLock.isLocked, setSelectedSpeedValue, showBriefNotice]
   );
 
   // 5. Weekly Rewards & Admin Hub Section Alerts Domain
@@ -1211,7 +1229,10 @@ export function PortalPreview({
     return thread?.messages ?? [];
   }, [adminThreads, localActorUid]);
 
+  const autoMarkedSupportNoticeIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
+    autoMarkedSupportNoticeIdsRef.current.clear();
     try {
       const raw = window.localStorage.getItem(
         `nitro_support_last_read_${localActorUid}`
@@ -1241,7 +1262,26 @@ export function PortalPreview({
       }
       return resolved;
     });
-  }, [activeRoute, subscriberChatMessages, localActorUid]);
+    AndroidBridge.clearSupportNotifications();
+    setForegroundPushNotice((prev) => {
+      if (!prev) return prev;
+      const dest = resolvePushActionDestination(prev.data, isCloudAdmin);
+      return dest.route === 'chat' ? null : prev;
+    });
+  }, [activeRoute, subscriberChatMessages, localActorUid, isCloudAdmin]);
+
+  useEffect(() => {
+    if (activeRoute !== 'chat' || isCloudAdmin) return;
+    const unreadNotices = supportInboxNotices.filter(
+      (notice) =>
+        !notice.isRead && !autoMarkedSupportNoticeIdsRef.current.has(notice.id)
+    );
+    if (unreadNotices.length === 0) return;
+    for (const notice of unreadNotices) {
+      autoMarkedSupportNoticeIdsRef.current.add(notice.id);
+      void markNoticeAsRead(notice);
+    }
+  }, [activeRoute, isCloudAdmin, supportInboxNotices, markNoticeAsRead]);
 
   function handleSelectBottomTab(tab: PortalBottomTab) {
     if (tab === 'usage-analytics') {
@@ -1556,15 +1596,38 @@ export function PortalPreview({
     openAdminSectionAndClear('inbox');
   }
 
-  function handleSelectAdminThread(uid: string) {
-    void updateLocalThreadReadStatus(uid).then(setAdminThreads);
-  }
+  const handleSelectAdminThread = useCallback(
+    (uid: string) => {
+      const cleanUid = (uid || '').trim();
+      if (!cleanUid) return;
+      setAdminThreads((prev) => {
+        let changed = false;
+        const next = prev.map((t) => {
+          if (t.uid === cleanUid && t.unreadByAdmin > 0) {
+            changed = true;
+            return { ...t, unreadByAdmin: 0 };
+          }
+          return t;
+        });
+        return changed ? next : prev;
+      });
+      void updateLocalThreadReadStatus(cleanUid).then(setAdminThreads);
+      if (firebaseUser && isCloudAdmin) {
+        void markCloudSupportThreadReadByAdmin(cleanUid);
+      }
+      AndroidBridge.clearSupportNotifications();
+    },
+    [firebaseUser, isCloudAdmin, setAdminThreads]
+  );
 
   async function handleUpdateThreadStatus(
     uid: string,
     status: 'OPEN' | 'RESOLVED' | 'PENDING_SYNC'
   ) {
     setAdminThreads(await updateLocalThreadReadStatus(uid, status));
+    if (firebaseUser && isCloudAdmin) {
+      void markCloudSupportThreadReadByAdmin(uid);
+    }
   }
 
   async function handleSendAdminReply(params: {
@@ -1590,6 +1653,7 @@ export function PortalPreview({
       incrementUnreadForAdmin: false,
     });
     setAdminThreads(nextThreads);
+    AndroidBridge.clearSupportNotifications();
     showBriefNotice(`تم إرسال رد MT إلى ${params.customerName}`);
     if (firebaseUser) {
       void Promise.allSettled([
@@ -2072,48 +2136,66 @@ export function PortalPreview({
                   </div>
                 )}
 
-                <form
-                  onSubmit={handleLoginSubmit}
-                  noValidate
-                  className="space-y-3"
-                >
-                  <VoucherCommandDeck
-                    cardInput={cardInput}
-                    onCardChange={handleCardChange}
-                    onCardBlur={() => setCardTouched(true)}
-                    cardValidation={cardValidation}
-                    showCardError={showCardError}
-                    showCardSuccess={showCardSuccess}
-                    isShaking={isShaking}
-                    isConnecting={isConnecting}
-                    savedCards={savedCards}
-                    availableGifts={
-                      isVerifiedSession && !isCloudAdmin
-                        ? customerMyPrizes
-                        : undefined
-                    }
-                    onSelectSavedCard={(username) => {
-                      setCardInput(username);
-                      setCardTouched(true);
-                    }}
-                    onRemoveSavedCard={handleRemoveSavedCard}
-                    onOpenQrScanner={() => setQrModalOpen(true)}
-                    onSubmit={handleLoginSubmit}
+                {sectionLock.isLocked ? (
+                  <NitroNetworkSectionLockCard
+                    sectionLabelAr={getNitroLockedSectionLabelAr('hotspot-login')}
+                    lockPolicy={sectionLock}
+                    isRechecking={isRecheckingNetwork}
+                    onRecheck={recheckNetworkNow}
+                    onOpenWifiSettings={openNetworkWifiSettings}
+                    testId="hotspot-login-network-lock"
                   />
-
-                  <div className="space-y-0.5">
-                    <SpeedSelectorGrid
-                      speedOptions={config.speedOptions}
-                      selectedSpeedValue={selectedSpeedValue}
-                      onSelectSpeed={handleSelectPreferredSpeed}
+                ) : (
+                  <form
+                    onSubmit={handleLoginSubmit}
+                    noValidate
+                    className="space-y-3"
+                  >
+                    <VoucherCommandDeck
+                      cardInput={cardInput}
+                      onCardChange={handleCardChange}
+                      onCardBlur={() => setCardTouched(true)}
+                      cardValidation={cardValidation}
+                      showCardError={showCardError}
+                      showCardSuccess={showCardSuccess}
+                      isShaking={isShaking}
+                      isConnecting={isConnecting}
+                      savedCards={savedCards}
+                      availableGifts={
+                        isVerifiedSession && !isCloudAdmin
+                          ? customerMyPrizes
+                          : undefined
+                      }
+                      onSelectSavedCard={(username) => {
+                        setCardInput(username);
+                        setCardTouched(true);
+                      }}
+                      onRemoveSavedCard={handleRemoveSavedCard}
+                      onOpenQrScanner={() => setQrModalOpen(true)}
+                      onSubmit={handleLoginSubmit}
                     />
 
-                    <DataSaverModule
-                      enabled={blockGoogleUpdates}
-                      onToggle={setBlockGoogleUpdates}
-                    />
-                  </div>
-                </form>
+                    <div className="space-y-0.5">
+                      <SpeedSelectorGrid
+                        speedOptions={config.speedOptions}
+                        selectedSpeedValue={selectedSpeedValue}
+                        onSelectSpeed={handleSelectPreferredSpeed}
+                      />
+
+                      <DataSaverModule
+                        enabled={blockGoogleUpdates}
+                        onToggle={(next) => {
+                          if (sectionLock.isLocked) {
+                            AndroidBridge.haptic('error');
+                            showBriefNotice('أنت غير متصل بشبكة نيترو — تم قفل الإعداد مؤقتاً.');
+                            return;
+                          }
+                          setBlockGoogleUpdates(next);
+                        }}
+                      />
+                    </div>
+                  </form>
+                )}
 
                 <WeeklyWinnerHomeBanner showcase={weeklyWinnerShowcase} />
 
@@ -2309,6 +2391,10 @@ export function PortalPreview({
                   }
                   subTabSignal={consumptionSubTabSignal}
                   highlightedPackageName={highlightedAppPackage}
+                  networkLock={sectionLock}
+                  isRecheckingNetwork={isRecheckingNetwork}
+                  onRecheckNetwork={recheckNetworkNow}
+                  onOpenWifiSettings={openNetworkWifiSettings}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -2387,6 +2473,9 @@ export function PortalPreview({
               <SubscriberMoreView
                 config={config}
                 cloudApps={cloudApps}
+                isHotspotLoggedIn={session.loggedIn}
+                isCloudAdmin={isCloudAdmin}
+                onBlockedAction={showBriefNotice}
                 multiUseProps={{
                   ownedGuards,
                   activeConnectedSessions,
@@ -2419,6 +2508,10 @@ export function PortalPreview({
                 onSnoozeNotifications12h={handleSnoozeNotifications12h}
                 onResumeNotifications={handleResumeNotifications}
                 onOpenDisableNotificationsGuide={handleOpenDisableNotificationsGuide}
+                networkLock={sectionLock}
+                isRecheckingNetwork={isRecheckingNetwork}
+                onRecheckNetwork={recheckNetworkNow}
+                onOpenWifiSettings={openNetworkWifiSettings}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2894,6 +2987,7 @@ export function PortalPreview({
         }}
         siteName={config.siteName}
         logoDataUrl={config.logoDataUrl}
+        isConsumptionLocked={sectionLock.isLocked}
       />
 
       {qrModalOpen && (

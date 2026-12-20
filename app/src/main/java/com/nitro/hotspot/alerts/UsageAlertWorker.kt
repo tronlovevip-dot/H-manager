@@ -81,6 +81,9 @@ class UsageAlertWorker(
             withContext(Dispatchers.IO) {
                 val app = context.applicationContext as? NitroApplication ?: return@withContext emptyList()
                 val container = app.container
+                if (!container.networkGuardManager.verifyAuthorizedNow()) {
+                    return@withContext emptyList()
+                }
                 val smartAlertDao = container.database.smartAlertDao()
                 val settingsEntity = smartAlertDao.getSettings() ?: SmartAlertSettingsEntity().also {
                     smartAlertDao.upsertSettings(it)

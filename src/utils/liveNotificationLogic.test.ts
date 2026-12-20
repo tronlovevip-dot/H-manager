@@ -668,8 +668,10 @@ test('Smart Live Notification persistence and Android notification reliability r
   assert.match(vpnService, /override fun onTimeout/);
 
   const guardManager = read('app/src/main/java/com/nitro/hotspot/network/NitroNetworkGuardManager.kt');
-  assert.match(guardManager, /fun isAuthorizedNow\(\): Boolean = true/);
+  assert.match(guardManager, /NetworkGuard\.probeNitroNetwork/);
+  assert.match(guardManager, /fun isAuthorizedOrAdminBypass\(\): Boolean/);
   assert.match(guardManager, /NetworkGuardStatus\.AUTHORIZED/);
+  assert.doesNotMatch(guardManager, /fun isAuthorizedNow\(\): Boolean = true/);
 
   const captivePortal = read('app/src/main/java/com/nitro/hotspot/network/NitroCaptivePortalManager.kt');
   assert.match(captivePortal, /NitroLiveConnectionService\.onNetworkAuthorized/);

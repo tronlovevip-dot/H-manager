@@ -159,6 +159,9 @@ object NitroLiveNotificationPrefs {
         return updatedAt > 0L && (System.currentTimeMillis() - updatedAt) <= 14L * 24L * 60L * 60L * 1000L
     }
 
+    fun loadActiveSession(context: Context): LiveTelemetrySnapshot? =
+        loadPersistedSessionSnapshot(context)
+
     fun loadPersistedSessionSnapshot(context: Context): LiveTelemetrySnapshot? {
         val sp = prefs(context)
         if (!hasPersistedActiveSession(context)) return null

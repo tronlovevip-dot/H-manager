@@ -52,6 +52,7 @@ export {
   ensureLocalSupportThreadForCustomer,
   loadLocalSupportThreads,
   saveLocalSupportMessage,
+  setLocalThreadUnreadByAdmin,
   updateLocalThreadReadStatus,
 } from './db/supportStore';
 

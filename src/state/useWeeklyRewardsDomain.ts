@@ -54,6 +54,8 @@ import {
   MAX_PINNED_ADMIN_SECTIONS,
   togglePinnedSection,
 } from '../utils/adminControlHubLogic';
+import { getTotalUnreadSupportCount } from '../utils/adminManagementLogic';
+import { AndroidBridge } from '../utils/androidBridge';
 import {
   appendNotificationLogEntries,
   clearSectionUnseenCount,
@@ -470,6 +472,53 @@ export function useWeeklyRewardsDomain({
     dbOpsLogs,
     pendingSyncCount,
     weeklyTopConsumerArchives,
+    activeRoute,
+    adminHubViewMode,
+    adminSection,
+  ]);
+
+  // Reconcile support inbox alerts whenever unread support count reaches 0 or Inbox is active
+  useEffect(() => {
+    if (!isCloudAdmin || !isVerifiedSession || !firebaseUser) return;
+    const unreadSupportTotal = getTotalUnreadSupportCount(adminThreads);
+    const isViewingInbox =
+      activeRoute === 'admin' &&
+      adminHubViewMode === 'section' &&
+      adminSection === 'inbox';
+    if (unreadSupportTotal > 0 && !isViewingInbox) return;
+
+    setNotificationLog((prevLog) => {
+      const hasUnreadInboxLog = prevLog.some(
+        (entry) => entry.sectionId === 'inbox' && !entry.isRead
+      );
+      if (!hasUnreadInboxLog) return prevLog;
+      const nextLog = markSectionNotificationsRead(prevLog, 'inbox');
+      persistLocalNotificationLog(firebaseUser.uid, nextLog);
+      return nextLog;
+    });
+
+    notificationQueueRef.current = notificationQueueRef.current.filter(
+      (item) => item.sectionId !== 'inbox'
+    );
+    setActiveScreenNotification((current) => {
+      if (!current || current.sectionId !== 'inbox') return current;
+      return notificationQueueRef.current.shift() ?? null;
+    });
+
+    if (unreadSupportTotal === 0) {
+      setSectionUnseenCounts((prev) => {
+        if (prev.inbox === 0) return prev;
+        const cleared: AdminSectionUnseenCounts = { ...prev, inbox: 0 };
+        persistLocalSectionUnseenCounts(firebaseUser.uid, cleared);
+        return cleared;
+      });
+      AndroidBridge.clearSupportNotifications();
+    }
+  }, [
+    isCloudAdmin,
+    isVerifiedSession,
+    firebaseUser,
+    adminThreads,
     activeRoute,
     adminHubViewMode,
     adminSection,

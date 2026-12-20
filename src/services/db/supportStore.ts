@@ -128,6 +128,24 @@ export async function updateLocalThreadReadStatus(
   return loadLocalSupportThreads();
 }
 
+export async function setLocalThreadUnreadByAdmin(
+  threadUid: string,
+  unreadByAdmin: number
+): Promise<boolean> {
+  const existing = await getOneFromStore<AdminSupportThread>(
+    'support_threads',
+    threadUid
+  );
+  if (!existing) return false;
+  const safeCount = Math.max(0, Math.floor(unreadByAdmin || 0));
+  if (existing.unreadByAdmin === safeCount) return false;
+  await putOneInStore('support_threads', {
+    ...existing,
+    unreadByAdmin: safeCount,
+  });
+  return true;
+}
+
 export async function ensureLocalSupportThreadForCustomer(params: {
   uid: string;
   userName: string;

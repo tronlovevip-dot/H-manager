@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, CreditCard, Smartphone } from 'lucide-react';
+import { BarChart3, CreditCard, Lock, Smartphone } from 'lucide-react';
 import type { PackageItem } from '../../types/hotspot';
 import type {
   AppUsagePeriod,
@@ -9,7 +9,12 @@ import type {
   UsedVoucherSessionRecord,
 } from '../../types/nitroFeatures';
 import { AndroidBridge } from '../../utils/androidBridge';
+import {
+  getNitroLockedSectionLabelAr,
+  type NitroSectionLockPolicy,
+} from '../../utils/networkGuardLogic';
 import { AppDataUsageView } from './AppDataUsageView';
+import { NitroNetworkSectionLockCard } from './NitroNetworkSectionLockCard';
 import { UsageAnalyticsView } from './UsageAnalyticsView';
 
 export type ConsumptionHubSubTab = 'all' | 'apps' | 'cards';
@@ -35,6 +40,10 @@ interface ConsumptionHubViewProps {
   initialSubTab?: ConsumptionHubSubTab;
   subTabSignal?: number;
   highlightedPackageName?: string | null;
+  networkLock?: NitroSectionLockPolicy;
+  isRecheckingNetwork?: boolean;
+  onRecheckNetwork?: () => void;
+  onOpenWifiSettings?: () => void;
 }
 
 const HUB_TABS: Array<{
@@ -68,6 +77,10 @@ export function ConsumptionHubView({
   initialSubTab = 'all',
   subTabSignal = 0,
   highlightedPackageName = null,
+  networkLock,
+  isRecheckingNetwork = false,
+  onRecheckNetwork,
+  onOpenWifiSettings,
 }: ConsumptionHubViewProps) {
   const [activeSubTab, setActiveSubTab] =
     useState<ConsumptionHubSubTab>(initialSubTab);
@@ -75,6 +88,41 @@ export function ConsumptionHubView({
   useEffect(() => {
     setActiveSubTab(initialSubTab);
   }, [initialSubTab, subTabSignal]);
+
+  if (networkLock?.isLocked) {
+    return (
+      <div
+        className="space-y-4"
+        data-testid="consumption-hub-view"
+        data-locked="true"
+      >
+        <section className="rounded-[24px] hud-glass-panel p-4 overflow-hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-amber-500/14 dark:bg-amber-500/18 border border-amber-500/40 dark:border-amber-400/40 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
+              <Lock className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+                الاستهلاك
+              </h1>
+              <p className="text-xs text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+                {networkLock.badgeLabelAr}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <NitroNetworkSectionLockCard
+          sectionLabelAr={getNitroLockedSectionLabelAr('consumption')}
+          lockPolicy={networkLock}
+          isRechecking={isRecheckingNetwork}
+          onRecheck={() => onRecheckNetwork?.()}
+          onOpenWifiSettings={() => onOpenWifiSettings?.()}
+          testId="consumption-network-lock"
+        />
+      </div>
+    );
+  }
 
   const showApps = activeSubTab === 'all' || activeSubTab === 'apps';
   const showCards = activeSubTab === 'all' || activeSubTab === 'cards';

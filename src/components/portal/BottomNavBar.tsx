@@ -4,6 +4,7 @@ import {
   Home,
   LayoutDashboard,
   LayoutGrid,
+  Lock,
   LogIn,
   Settings,
   Sparkles,
@@ -41,6 +42,7 @@ interface BottomNavBarProps {
   onOpenLogin?: () => void;
   siteName?: string;
   logoDataUrl?: string | null;
+  isConsumptionLocked?: boolean;
 }
 
 const SUBSCRIBER_NAV_ITEMS: Array<{
@@ -68,6 +70,7 @@ export function BottomNavBar({
   onOpenAdminHub,
   unreadAdminSupportCount = 0,
   onOpenLogin,
+  isConsumptionLocked = false,
 }: BottomNavBarProps) {
   if (!isAuthenticated) {
     if (activeRoute === 'profile') {
@@ -358,6 +361,7 @@ export function BottomNavBar({
     Icon: typeof Home;
   }) => {
     const isActive = effectiveTab === tab.id;
+    const isLockedTab = tab.id === 'usage-analytics' && isConsumptionLocked;
     const Icon = tab.Icon;
 
     return (
@@ -366,6 +370,7 @@ export function BottomNavBar({
         type="button"
         aria-current={isActive ? 'page' : undefined}
         data-testid={`bottom-nav-tab-${tab.id}`}
+        data-locked={isLockedTab ? 'true' : undefined}
         onClick={() => {
           AndroidBridge.haptic('light');
           onSelectTab(tab.id);
@@ -374,7 +379,7 @@ export function BottomNavBar({
           isActive
             ? 'bg-gradient-to-b from-sky-500/22 to-violet-500/22 dark:from-[#00E5FF]/[0.18] dark:to-[#8B5CF6]/[0.20] border border-sky-500/48 dark:border-[#00E5FF]/44 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.78),0_6px_16px_-6px_rgba(2,132,199,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_0_20px_-6px_rgba(0,229,255,0.48)]'
             : 'border border-transparent text-slate-700 hover:text-slate-950 hover:bg-white/55 hover:border-white/65 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.07] dark:hover:border-white/[0.10]'
-        }`}
+        } ${isLockedTab ? 'opacity-75' : ''}`}
       >
         {isActive && (
           <motion.span
@@ -394,6 +399,15 @@ export function BottomNavBar({
             strokeWidth={isActive ? 2.4 : 1.85}
             fill={isActive ? 'rgba(2, 132, 199, 0.14)' : 'none'}
           />
+          {isLockedTab && (
+            <span
+              data-testid="bottom-nav-consumption-lock-badge"
+              aria-label="مغلق خارج شبكة نيترو"
+              className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center ring-1 ring-white dark:ring-[#0B101D]"
+            >
+              <Lock className="w-2.5 h-2.5" strokeWidth={2.75} />
+            </span>
+          )}
         </span>
 
         <span

@@ -42,7 +42,10 @@ import {
   buildRestockCustomerNotificationAr,
   NITRO_CARDS_WIN_MESSAGE_AR,
 } from '../utils/nitroCardsEngine';
-import { isAdminAccountRecord } from '../utils/adminHubLogic';
+import {
+  isAdminAccountRecord,
+  mergeCloudUserDocIntoAdminCustomer,
+} from '../utils/adminHubLogic';
 import {
   compactRelayPayloadJson,
   estimateJsonUtf8Bytes,
@@ -93,6 +96,7 @@ import {
   saveLocalVoucherSessions,
   saveLocalWinner,
   setActiveResetEpoch,
+  setLocalThreadUnreadByAdmin,
   setSettingValue,
   toSafeRelayEventId,
   updateLocalThreadReadStatus,
@@ -1146,6 +1150,167 @@ export async function mirrorSupportMessageToCloudChat(params: {
 }
 
 /**
+ * Resets `unread_by_admin` to `0` on `/chats/{threadUid}` in Firestore when MT Admin reads a thread.
+ * Skips no-op writes if `unread_by_admin` is already 0 to conserve Firestore write quota.
+ */
+export async function markCloudSupportThreadReadByAdmin(
+  threadUid: string
+): Promise<boolean> {
+  const cleanThreadUid = (threadUid || '').trim();
+  if (!cleanThreadUid) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  if (!auth.currentUser) return false;
+
+  const threadRef = doc(db, 'chats', cleanThreadUid);
+  try {
+    const existing = await getDoc(threadRef);
+    if (!existing.exists()) return false;
+    const currentUnread = Number(existing.data()?.unread_by_admin ?? 0);
+    if (!Number.isFinite(currentUnread) || currentUnread <= 0) {
+      return true;
+    }
+    await updateDoc(threadRef, {
+      unread_by_admin: 0,
+      updated_at: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let lastCloudUsersSyncAtMillis = 0;
+const CLOUD_USERS_SYNC_THROTTLE_MS = 20_000;
+
+async function applyCloudUserDocsToLocalAdminStore(
+  docs: Array<{ id: string; data: () => Record<string, unknown> }>,
+  seenSignatures?: Map<string, string>
+): Promise<number> {
+  const existingLocalList = await loadLocalCustomers();
+  const existingByUid = new Map<string, AdminCustomerRecord>();
+  for (const c of existingLocalList) {
+    existingByUid.set(c.uid, c);
+  }
+
+  let appliedCount = 0;
+  const nowMillis = Date.now();
+
+  for (const d of docs) {
+    const data = d.data() as Record<string, unknown>;
+    const uid = String(data.uid ?? d.id).trim();
+    if (!uid) continue;
+
+    const updatedMs =
+      (data.updated_at as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+    const createdMs =
+      (data.created_at as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+    const sig = `${String(data.full_name ?? '')}|${String(data.email ?? '')}|${String(data.phone ?? '')}|${String(data.role ?? '')}|${Boolean(data.is_deleted)}|${String(data.remaining_game_attempts ?? '')}|${updatedMs}`;
+
+    const existingLocal = existingByUid.get(uid) ?? null;
+    if (seenSignatures && existingLocal && seenSignatures.get(uid) === sig) {
+      continue;
+    }
+
+    const merged = mergeCloudUserDocIntoAdminCustomer({
+      cloudDoc: {
+        docId: d.id,
+        uid: data.uid,
+        full_name: data.full_name,
+        email: data.email,
+        phone: data.phone,
+        role: data.role,
+        is_deleted: data.is_deleted,
+        remaining_game_attempts: data.remaining_game_attempts,
+        createdAtMillis: createdMs > 0 ? createdMs : null,
+      },
+      existingLocal,
+      nowMillis,
+    });
+
+    seenSignatures?.set(uid, sig);
+    if (!merged) continue;
+
+    await upsertLocalCustomer(merged, false);
+    existingByUid.set(uid, merged);
+    appliedCount += 1;
+  }
+
+  return appliedCount;
+}
+
+/**
+ * Pulls registered customer profiles directly from Cloud Firestore `/users` (bounded with `limit`)
+ * and merges them into the Admin's local IndexedDB customer directory without overwriting local telemetry.
+ */
+export async function syncCloudUsersToLocalAdminCustomers(options?: {
+  force?: boolean;
+  limitCount?: number;
+}): Promise<number> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
+  if (!auth.currentUser) return 0;
+
+  const now = Date.now();
+  if (
+    !options?.force &&
+    now - lastCloudUsersSyncAtMillis < CLOUD_USERS_SYNC_THROTTLE_MS
+  ) {
+    return 0;
+  }
+
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'users'), limit(options?.limitCount ?? 500))
+    );
+    if (snap.metadata.fromCache && snap.empty) {
+      return 0;
+    }
+    lastCloudUsersSyncAtMillis = Date.now();
+    return await applyCloudUserDocsToLocalAdminStore(snap.docs);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Real-time listener on Cloud Firestore `/users` (Admin only, bounded with `limit(500)`)
+ * so registered customers always appear immediately in Admin's Customers section across devices.
+ */
+export function subscribeCloudRegisteredCustomersForAdmin(params: {
+  isAdmin: boolean;
+  onHydrate?: () => Promise<void>;
+}): Unsubscribe {
+  if (!params.isAdmin) return () => undefined;
+  let disposed = false;
+  const seenSignatures = new Map<string, string>();
+
+  const unsub = onSnapshot(
+    query(collection(db, 'users'), limit(500)),
+    (snap) => {
+      if (disposed || (snap.metadata.fromCache && snap.empty)) return;
+      void (async () => {
+        try {
+          const applied = await applyCloudUserDocsToLocalAdminStore(
+            snap.docs,
+            seenSignatures
+          );
+          if (applied > 0 && !disposed) {
+            await params.onHydrate?.();
+          }
+        } catch {
+          // Non-fatal: manual sync fallback remains available
+        }
+      })();
+    },
+    () => undefined
+  );
+
+  return () => {
+    disposed = true;
+    unsub();
+  };
+}
+
+/**
  * Real-time listener on Firestore /chats for instant Customer <-> Admin support messaging.
  * Admin listens to all chat threads and pulls new messages immediately; customers listen
  * directly to their own /chats/{uid}/messages stream.
@@ -1160,7 +1325,7 @@ export function subscribeRealtimeSupportChats(params: {
 
   if (params.isAdmin) {
     let disposed = false;
-    const lastSeenThreadStamp = new Map<string, number>();
+    const lastSeenThreadKey = new Map<string, string>();
 
     const unsubAdminChats = onSnapshot(
       collection(db, 'chats'),
@@ -1169,6 +1334,9 @@ export function subscribeRealtimeSupportChats(params: {
         void (async () => {
           try {
             const localThreads = await loadLocalSupportThreads();
+            const localThreadByUid = new Map(
+              localThreads.map((t) => [t.uid, t])
+            );
             const knownMsgIds = new Set<string>();
             for (const t of localThreads) {
               for (const m of t.messages) knownMsgIds.add(m.id);
@@ -1180,11 +1348,16 @@ export function subscribeRealtimeSupportChats(params: {
               const threadUid = String(td.uid ?? threadDoc.id);
               const updatedMs =
                 (td.updated_at as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
-              const prevSeen = lastSeenThreadStamp.get(threadUid) ?? -1;
-              if (updatedMs > 0 && updatedMs <= prevSeen) {
+              const cloudUnread = Math.max(
+                0,
+                Math.floor(Number(td.unread_by_admin ?? 0) || 0)
+              );
+              const lastMsgText = String(td.last_message ?? '');
+              const threadStateKey = `${updatedMs}|${cloudUnread}|${lastMsgText.slice(0, 64)}`;
+              if (lastSeenThreadKey.get(threadUid) === threadStateKey) {
                 continue;
               }
-              lastSeenThreadStamp.set(threadUid, updatedMs || Date.now());
+              lastSeenThreadKey.set(threadUid, threadStateKey);
 
               const msgsSnap = await getDocs(
                 query(
@@ -1194,6 +1367,7 @@ export function subscribeRealtimeSupportChats(params: {
                 )
               );
               const orderedDocs = [...msgsSnap.docs].reverse();
+              let insertedForThread = false;
               for (const msgDoc of orderedDocs) {
                 if (knownMsgIds.has(msgDoc.id)) continue;
                 const md = msgDoc.data() as Record<string, unknown>;
@@ -1215,13 +1389,32 @@ export function subscribeRealtimeSupportChats(params: {
                     isAdmin: isFromAdmin,
                     text,
                     timestampMillis: tsMillis,
-                    deliveryStatus: 'DELIVERED',
+                    deliveryStatus: cloudUnread === 0 && !isFromAdmin ? 'READ' : 'DELIVERED',
                     syncState: 'SYNCED',
                   },
-                  incrementUnreadForAdmin: !isFromAdmin,
+                  incrementUnreadForAdmin: false,
                   queueForSync: false,
                 });
+                insertedForThread = true;
                 changed = true;
+              }
+
+              // Keep local unread counter strictly synchronized with Firestore's authoritative unread_by_admin
+              // so read threads never resurrect badges on refresh, reconnect, or across devices.
+              const existingLocal = localThreadByUid.get(threadUid);
+              if (cloudUnread === 0) {
+                if (insertedForThread || (existingLocal && existingLocal.unreadByAdmin > 0)) {
+                  await updateLocalThreadReadStatus(threadUid);
+                  changed = true;
+                }
+              } else {
+                const updatedUnread = await setLocalThreadUnreadByAdmin(
+                  threadUid,
+                  cloudUnread
+                );
+                if (updatedUnread) {
+                  changed = true;
+                }
               }
             }
 
@@ -1318,6 +1511,7 @@ export async function runHybridManualSync(params: {
   uid: string;
   isAdmin: boolean;
   activeVoucherCode?: string;
+  forceCloudCustomersSync?: boolean;
   onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
   onHydrate?: () => Promise<void>;
 }): Promise<ClientSyncReport> {
@@ -1344,6 +1538,7 @@ export async function runHybridManualSync(params: {
 
   let remoteTombstonesPulled = 0;
   let pendingCloudDeleteRetryFailures = 0;
+  let cloudCustomersPulled = 0;
   if (params.isAdmin) {
     try {
       const retryRes = await processPendingWinnerCloudDeletions(params.uid);
@@ -1351,6 +1546,13 @@ export async function runHybridManualSync(params: {
       remoteTombstonesPulled = await pullRemoteWinnerTombstones();
     } catch {
       // Non-fatal tombstone sync error; continue regular relay push/pull
+    }
+    try {
+      cloudCustomersPulled = await syncCloudUsersToLocalAdminCustomers({
+        force: params.forceCloudCustomersSync,
+      });
+    } catch {
+      // Non-fatal cloud users pull error
     }
   }
 
@@ -1376,7 +1578,7 @@ export async function runHybridManualSync(params: {
     track('FAILED');
   }
 
-  if (remoteTombstonesPulled > 0 && params.onHydrate) {
+  if ((remoteTombstonesPulled > 0 || cloudCustomersPulled > 0) && params.onHydrate) {
     await params.onHydrate();
   }
 

@@ -677,3 +677,142 @@ export function getNetworkGuardPresentation(
       };
   }
 }
+
+export const NITRO_LOGIN_PROBE_URL = 'http://www.n.net/login';
+export const NITRO_LOGIN_HTML_SIGNATURE =
+  'link-login-only="http://www.n.net/login"';
+
+export function matchesNitroLoginHtmlSignature(
+  html: string | null | undefined
+): boolean {
+  if (!html) return false;
+  return html.toLowerCase().includes(NITRO_LOGIN_HTML_SIGNATURE.toLowerCase());
+}
+
+export type NitroLockedSectionId =
+  | 'hotspot-login'
+  | 'smart-live-notification'
+  | 'consumption'
+  | 'smart-alerts';
+
+export interface NitroSectionLockPolicy {
+  isLocked: boolean;
+  isVerifying: boolean;
+  isAdminExempt: boolean;
+  status: NetworkGuardStatus;
+  badgeLabelAr: string;
+  titleAr: string;
+  messageAr: string;
+  helperAr: string;
+  showWifiSettingsButton: boolean;
+  showRecheckButton: boolean;
+}
+
+const SECTION_LABEL_AR: Record<NitroLockedSectionId, string> = {
+  'hotspot-login': 'تسجيل دخول الكرت',
+  'smart-live-notification': 'نظام الإشعارات الذكية',
+  consumption: 'الاستهلاك',
+  'smart-alerts': 'التنبيهات',
+};
+
+export function getNitroLockedSectionLabelAr(
+  sectionId: NitroLockedSectionId
+): string {
+  return SECTION_LABEL_AR[sectionId];
+}
+
+/**
+ * Computes whether the 4 NITRO-network-only sections (Hotspot Login, Smart Live
+ * Notification, Consumption, and Smart Alerts) and their underlying functions
+ * must be locked for the current user.
+ *
+ * - MT Admin (`isCloudAdmin === true`) is always exempt so remote administration
+ *   works over any network.
+ * - Browser previews without Android Native bridge (`supported === false`) stay
+ *   unlocked.
+ * - Android customers (`supported === true && !isCloudAdmin`) are locked whenever
+ *   `!guard.authorized`.
+ */
+export function resolveNitroSectionLockPolicy(
+  guard: NetworkGuardSnapshot,
+  isCloudAdmin: boolean
+): NitroSectionLockPolicy {
+  if (isCloudAdmin) {
+    return {
+      isLocked: false,
+      isVerifying: false,
+      isAdminExempt: true,
+      status: guard.status,
+      badgeLabelAr: 'متاح للإدارة',
+      titleAr: 'متاح لحساب الإدارة',
+      messageAr: '',
+      helperAr: '',
+      showWifiSettingsButton: false,
+      showRecheckButton: false,
+    };
+  }
+
+  if (!guard.supported || guard.authorized) {
+    return {
+      isLocked: false,
+      isVerifying: false,
+      isAdminExempt: false,
+      status: guard.status,
+      badgeLabelAr: 'متصل بشبكة نيترو',
+      titleAr: 'متصل بشبكة نيترو',
+      messageAr: '',
+      helperAr: '',
+      showWifiSettingsButton: false,
+      showRecheckButton: false,
+    };
+  }
+
+  if (guard.status === 'VERIFYING') {
+    return {
+      isLocked: true,
+      isVerifying: true,
+      isAdminExempt: false,
+      status: guard.status,
+      badgeLabelAr: 'جاري التحقق',
+      titleAr: 'جاري التحقق من اتصال شبكة نيترو',
+      messageAr:
+        'يتم الآن التحقق من اتصالك بشبكة نيترو عبر الواي فاي لفتح هذا القسم وتفعيل جميع وظائفه تلقائياً.',
+      helperAr: 'انتظر لحظات أو اضغط على إعادة الفحص.',
+      showWifiSettingsButton: true,
+      showRecheckButton: true,
+    };
+  }
+
+  if (guard.status === 'WIFI_DISCONNECTED') {
+    return {
+      isLocked: true,
+      isVerifying: false,
+      isAdminExempt: false,
+      status: guard.status,
+      badgeLabelAr: 'مغلق خارج الشبكة',
+      titleAr: 'أنت غير متصل بشبكة نيترو',
+      messageAr:
+        'هذا القسم وجميع وظائفه مغلقة حالياً لأن الهاتف غير متصل بشبكة Wi-Fi. يرجى الاتصال بشبكة نيترو ثم الضغط على إعادة الفحص.',
+      helperAr:
+        'يبقى تسجيل دخول حساب العميل وملفك الشخصي والدعم الفني متاحاً من أي اتصال.',
+      showWifiSettingsButton: true,
+      showRecheckButton: true,
+    };
+  }
+
+  return {
+    isLocked: true,
+    isVerifying: false,
+    isAdminExempt: false,
+    status: guard.status,
+    badgeLabelAr: 'مغلق خارج الشبكة',
+    titleAr: 'أنت غير متصل بشبكة نيترو',
+    messageAr:
+      'الشبكة المتصل بها حالياً ليست شبكة نيترو، لذلك تم إيقاف هذا القسم وجميع وظائفه مؤقتاً. اتصل بشبكة نيترو ثم اضغط على إعادة الفحص.',
+    helperAr:
+      'سيُفتح القسم وتعود جميع الوظائف تلقائياً فور الاتصال بشبكة نيترو.',
+    showWifiSettingsButton: true,
+    showRecheckButton: true,
+  };
+}
+

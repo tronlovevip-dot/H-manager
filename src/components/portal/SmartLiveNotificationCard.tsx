@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   Clock,
   Database,
+  Lock,
   Radio,
   RefreshCw,
   ShieldAlert,
@@ -32,9 +33,19 @@ import {
   type SmartLiveNotificationSettings,
 } from '../../utils/liveNotificationLogic';
 
+import {
+  getNitroLockedSectionLabelAr,
+  type NitroSectionLockPolicy,
+} from '../../utils/networkGuardLogic';
+import { NitroNetworkSectionLockCard } from './NitroNetworkSectionLockCard';
+
 interface SmartLiveNotificationCardProps {
   session?: SimulatedSession;
   onOpenPermissionsModal?: () => void;
+  networkLock?: NitroSectionLockPolicy;
+  isRecheckingNetwork?: boolean;
+  onRecheckNetwork?: () => void;
+  onOpenWifiSettings?: () => void;
 }
 
 interface LiveToggleRowProps {
@@ -118,7 +129,12 @@ function LiveToggleRow({
 export function SmartLiveNotificationCard({
   session,
   onOpenPermissionsModal,
+  networkLock,
+  isRecheckingNetwork = false,
+  onRecheckNetwork,
+  onOpenWifiSettings,
 }: SmartLiveNotificationCardProps) {
+  const isNetworkLocked = Boolean(networkLock?.isLocked);
   const [settings, setSettings] = useState<SmartLiveNotificationSettings>(() =>
     loadSmartLiveNotificationSettings()
   );
@@ -167,6 +183,10 @@ export function SmartLiveNotificationCard({
   }, [syncFromNative]);
 
   const updateSettings = (patch: Partial<SmartLiveNotificationSettings>) => {
+    if (isNetworkLocked) {
+      AndroidBridge.haptic('error');
+      return;
+    }
     AndroidBridge.haptic('light');
     const saved = saveSmartLiveNotificationSettings({
       ...settings,
@@ -188,6 +208,10 @@ export function SmartLiveNotificationCard({
   };
 
   const handleManualRefresh = () => {
+    if (isNetworkLocked) {
+      AndroidBridge.haptic('error');
+      return;
+    }
     AndroidBridge.haptic('light');
     setIsRefreshing(true);
     AndroidBridge.refreshLiveNotificationNow();
@@ -340,9 +364,10 @@ export function SmartLiveNotificationCard({
   return (
     <section
       data-testid="smart-live-notification-section"
+      data-locked={isNetworkLocked ? 'true' : undefined}
       className="relative rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4 overflow-hidden"
     >
-      {settings.enabled && resolvedRuntimeState !== 'PERMISSION_DENIED' && (
+      {settings.enabled && !isNetworkLocked && resolvedRuntimeState !== 'PERMISSION_DENIED' && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-8 top-0 h-[2px] bg-gradient-to-l from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
@@ -354,17 +379,27 @@ export function SmartLiveNotificationCard({
         <div className="flex items-center gap-3 min-w-0">
           <span
             className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 transition-colors ${
-              settings.enabled && resolvedRuntimeState !== 'PERMISSION_DENIED'
+              isNetworkLocked
+                ? 'bg-amber-500/14 dark:bg-amber-500/18 border-amber-500/40 dark:border-amber-400/40 text-amber-700 dark:text-amber-300'
+                : settings.enabled && resolvedRuntimeState !== 'PERMISSION_DENIED'
                 ? 'bg-sky-500/14 dark:bg-[#00E5FF]/15 border-sky-500/40 dark:border-[#00E5FF]/40 text-sky-700 dark:text-[#00E5FF]'
                 : 'bg-slate-200/70 dark:bg-white/[0.06] border-slate-300 dark:border-white/[0.12] text-slate-500 dark:text-[#9CA8C7]'
             }`}
           >
-            <Radio className="w-5 h-5" />
+            {isNetworkLocked ? <Lock className="w-5 h-5" /> : <Radio className="w-5 h-5" />}
           </span>
           <div className="min-w-0">
-            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
-              إشعار معلومات الاتصال الذكي
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
+                إشعار معلومات الاتصال الذكي
+              </h3>
+              {isNetworkLocked && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                  <Lock className="w-3 h-3 shrink-0" />
+                  <span>{networkLock?.badgeLabelAr ?? 'مغلق خارج الشبكة'}</span>
+                </span>
+              )}
+            </div>
             <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] mt-0.5">
               إشعار مستمر وصامت يعرض حالة الشبكة وقياس Ping والرصيد والوقت والصلاحية
             </p>
@@ -376,9 +411,10 @@ export function SmartLiveNotificationCard({
           role="switch"
           aria-checked={settings.enabled}
           aria-label="تفعيل أو إيقاف إشعار معلومات الاتصال الذكي"
+          disabled={isNetworkLocked}
           data-testid="smart-live-notif-master-toggle"
           onClick={() => updateSettings({ enabled: !settings.enabled })}
-          className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+          className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
         >
           <span
             className={`text-[11px] font-black transition-colors ${
@@ -402,6 +438,18 @@ export function SmartLiveNotificationCard({
           </span>
         </button>
       </div>
+
+      {isNetworkLocked && networkLock && (
+        <NitroNetworkSectionLockCard
+          sectionLabelAr={getNitroLockedSectionLabelAr('smart-live-notification')}
+          lockPolicy={networkLock}
+          isRechecking={isRecheckingNetwork}
+          onRecheck={() => onRecheckNetwork?.()}
+          onOpenWifiSettings={() => onOpenWifiSettings?.()}
+          compact
+          testId="smart-live-notification-network-lock"
+        />
+      )}
 
       {/* Truthful Runtime Status Banner */}
       <div
@@ -434,7 +482,7 @@ export function SmartLiveNotificationCard({
             </div>
           </div>
 
-          {resolvedRuntimeState === 'ACTIVE' && runtime.supported && (
+          {resolvedRuntimeState === 'ACTIVE' && runtime.supported && !isNetworkLocked && (
             <button
               type="button"
               data-testid="smart-live-notif-refresh-btn"
@@ -565,7 +613,7 @@ export function SmartLiveNotificationCard({
 
         <LiveToggleRow
           checked={settings.pingEnabled}
-          disabled={!settings.enabled}
+          disabled={!settings.enabled || isNetworkLocked}
           title="قياس استجابة النظام (Ping)"
           subtitle="فحص ذكي كل 10 ثوانٍ عبر Wi-Fi فقط مع توزيع الحمل وتوفير البطارية"
           icon={<Activity className="w-4 h-4" />}
@@ -576,7 +624,7 @@ export function SmartLiveNotificationCard({
 
         <LiveToggleRow
           checked={settings.showBalance}
-          disabled={!settings.enabled}
+          disabled={!settings.enabled || isNetworkLocked}
           title="عرض الرصيد المتبقي من الإنترنت"
           subtitle="إظهار المتبقي الفعلي من باقة الكرت بشكل منسّق (MB / GB)"
           icon={<Database className="w-4 h-4" />}
@@ -587,7 +635,7 @@ export function SmartLiveNotificationCard({
 
         <LiveToggleRow
           checked={settings.showTimeLeft}
-          disabled={!settings.enabled}
+          disabled={!settings.enabled || isNetworkLocked}
           title="عرض الوقت المتبقي للجلسة"
           subtitle="عداد حي للوقت المتبقي من الجلسة النشطة في النظام"
           icon={<Clock className="w-4 h-4" />}
@@ -598,7 +646,7 @@ export function SmartLiveNotificationCard({
 
         <LiveToggleRow
           checked={settings.showValidity}
-          disabled={!settings.enabled}
+          disabled={!settings.enabled || isNetworkLocked}
           title="عرض مدة صلاحية بطاقة الإنترنت"
           subtitle="يعرض الصلاحية الحقيقية من النظام أو «غير محددة» عند عدم توفرها"
           icon={<CalendarCheck className="w-4 h-4" />}

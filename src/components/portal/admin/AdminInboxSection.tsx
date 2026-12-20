@@ -113,6 +113,11 @@ export function AdminInboxSection({
     visibleThreads[0] ??
     null;
 
+  useEffect(() => {
+    if (!activeThread || activeThread.unreadByAdmin <= 0) return;
+    onSelectThread(activeThread.uid);
+  }, [activeThread?.uid, activeThread?.unreadByAdmin, onSelectThread]);
+
   function handleSelect(uid: string) {
     setSelectedUid(uid);
     if (onClearChatTarget && selectedChatTarget?.uid !== uid) {

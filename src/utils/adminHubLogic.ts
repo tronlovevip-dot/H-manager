@@ -1128,3 +1128,81 @@ export function resolveAdminInboxTargetThread(
   };
 }
 
+export interface CloudUserProfileDocInput {
+  docId: string;
+  uid?: unknown;
+  full_name?: unknown;
+  email?: unknown;
+  phone?: unknown;
+  role?: unknown;
+  is_deleted?: unknown;
+  remaining_game_attempts?: unknown;
+  createdAtMillis?: number | null;
+}
+
+/**
+ * Pure merge helper that converts a Cloud Firestore `/users/{uid}` profile document into
+ * an `AdminCustomerRecord`, preserving richer local hotspot telemetry (voucher, usage, daily records)
+ * while excluding operator/admin accounts (`strangerperson621@gmail.com` or `role === 'admin'`).
+ */
+export function mergeCloudUserDocIntoAdminCustomer(params: {
+  cloudDoc: CloudUserProfileDocInput;
+  existingLocal?: AdminCustomerRecord | null;
+  nowMillis?: number;
+}): AdminCustomerRecord | null {
+  const { cloudDoc, existingLocal } = params;
+  const nowMillis = params.nowMillis ?? Date.now();
+  const uid = String(cloudDoc.uid ?? cloudDoc.docId ?? '').trim();
+  if (!uid) return null;
+
+  const role: 'user' | 'admin' = cloudDoc.role === 'admin' ? 'admin' : 'user';
+  const email = String(cloudDoc.email ?? existingLocal?.email ?? '').trim();
+
+  if (isAdminAccountRecord({ role, email })) {
+    return null;
+  }
+
+  const fullName =
+    String(cloudDoc.full_name ?? '').trim() ||
+    existingLocal?.fullName?.trim() ||
+    'مشترك نيترو';
+  const phone = String(cloudDoc.phone ?? existingLocal?.phone ?? '').trim();
+  const isDeleted = Boolean(cloudDoc.is_deleted);
+  const rawAttempts = Number(cloudDoc.remaining_game_attempts);
+  const remainingAttempts = Number.isFinite(rawAttempts)
+    ? Math.max(0, Math.min(999, Math.floor(rawAttempts)))
+    : (existingLocal?.remainingAttempts ?? 3);
+
+  const createdAtMillis =
+    typeof cloudDoc.createdAtMillis === 'number' &&
+    Number.isFinite(cloudDoc.createdAtMillis) &&
+    cloudDoc.createdAtMillis > 0
+      ? cloudDoc.createdAtMillis
+      : existingLocal?.createdAtMillis || nowMillis;
+
+  return {
+    uid,
+    fullName,
+    email,
+    phone,
+    role,
+    isDeleted,
+    isDisabled: isDeleted || Boolean(existingLocal?.isDisabled),
+    remainingAttempts,
+    totalAttempts: Math.max(existingLocal?.totalAttempts ?? 3, remainingAttempts),
+    activeVoucher: existingLocal?.activeVoucher || '—',
+    bytesUsedTotal: existingLocal?.bytesUsedTotal ?? 0,
+    remainBytesTotal: existingLocal?.remainBytesTotal ?? 0,
+    sessionTimeLeft: existingLocal?.sessionTimeLeft || 'غير متصل',
+    dailyRecords: existingLocal?.dailyRecords ?? [],
+    createdAtMillis,
+    ...(existingLocal?.lastConnectedAtMillis !== undefined
+      ? { lastConnectedAtMillis: existingLocal.lastConnectedAtMillis }
+      : {}),
+    lastSyncedAtMillis: nowMillis,
+    usedVouchersCount: existingLocal?.usedVouchersCount ?? 0,
+    syncStatus: 'SYNCED',
+  };
+}
+
+

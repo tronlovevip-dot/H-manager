@@ -62,6 +62,7 @@ import com.nitro.hotspot.data.repository.FirewallRepository
 import com.nitro.hotspot.di.AppContainer
 import com.nitro.hotspot.firewall.NitroAppFirewallVpnService
 import com.nitro.hotspot.network.NetworkGuardEvaluation
+import com.nitro.hotspot.network.NetworkGuardStatus
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import com.nitro.hotspot.web.NitroWebAssetHandler
 import com.nitro.hotspot.web.NitroWebBridge
@@ -188,8 +189,11 @@ class MainActivity : ComponentActivity() {
         dispatchNetworkGuardStateToWeb(evaluation.toJsonObject().toString())
         if (evaluation.authorized && ::appContainer.isInitialized) {
             appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
+            NitroLiveConnectionService.onNetworkAuthorized(this)
             NitroLiveConnectionService.promoteToForegroundIfNeeded(this)
             dispatchPendingDeepLink()
+        } else if (evaluation.status != NetworkGuardStatus.VERIFYING) {
+            NitroLiveConnectionService.onNetworkUnauthorized(this)
         }
     }
 
@@ -341,7 +345,13 @@ class MainActivity : ComponentActivity() {
             preferredNetworkProvider = {
                 if (::appContainer.isInitialized) appContainer.captivePortalManager.getTargetWifiNetwork() else null
             },
-            networkGuardAllowedProvider = { true }
+            networkGuardAllowedProvider = {
+                if (::appContainer.isInitialized) {
+                    appContainer.networkGuardManager.isAuthorizedOrAdminBypass()
+                } else {
+                    false
+                }
+            }
         )
         webView.addJavascriptInterface(mikrotikBridgePlugin, MikrotikBridgePlugin.INTERFACE_NAME)
 

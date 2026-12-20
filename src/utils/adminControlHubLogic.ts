@@ -7,6 +7,7 @@ import type {
   WheelGovernanceConfig,
 } from '../types/nitroFeatures';
 import { getTotalUnreadSupportCount } from './adminManagementLogic';
+import { isAdminAccountRecord } from './adminHubLogic';
 
 export type AdminHubAccentTone =
   | 'cyan'
@@ -236,7 +237,9 @@ export function computeAdminControlHubMetrics(params: {
   return {
     unreadNotificationsCount: Math.max(0, params.unreadNotificationsCount ?? 0),
     totalNotificationsCount: Math.max(0, params.totalNotificationsCount ?? 0),
-    customersCount: params.customers.length,
+    customersCount: params.customers.filter(
+      (c) => !c.isDeleted && !isAdminAccountRecord(c)
+    ).length,
     topConsumersCount: Math.max(0, params.topConsumersCount ?? 0),
     weeklyArchivesCount: Math.max(0, params.weeklyArchivesCount ?? 0),
     winnersCount: params.winners.length,

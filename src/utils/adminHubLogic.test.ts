@@ -24,6 +24,7 @@ import {
   filterWheelOnlyWinners,
   isAdminAccountRecord,
   maskPrizeCode,
+  mergeCloudUserDocIntoAdminCustomer,
   mergeCustomersWithTombstones,
   mergeWinnerTombstones,
   parseLocalYmdEndMillis,
@@ -869,4 +870,112 @@ test('isAdminAccountRecord excludes Super Admin strangerperson621@gmail.com and 
     threads: [],
   });
   assert.equal(kpis.totalCustomers, 1);
+});
+
+test('mergeCloudUserDocIntoAdminCustomer hydrates fresh cloud /users records, preserves local telemetry, and excludes admin accounts', () => {
+  const now = 1_797_700_000_000;
+
+  // 1. Fresh registered customer from Firestore /users with no prior local record
+  const fresh = mergeCloudUserDocIntoAdminCustomer({
+    cloudDoc: {
+      docId: 'uid_cust_1',
+      uid: 'uid_cust_1',
+      full_name: 'أحمد العولقي',
+      email: 'ahmed@example.com',
+      phone: '771234567',
+      role: 'user',
+      is_deleted: false,
+      remaining_game_attempts: 4,
+      createdAtMillis: now - 60_000,
+    },
+    existingLocal: null,
+    nowMillis: now,
+  });
+  assert.ok(fresh);
+  assert.equal(fresh.uid, 'uid_cust_1');
+  assert.equal(fresh.fullName, 'أحمد العولقي');
+  assert.equal(fresh.email, 'ahmed@example.com');
+  assert.equal(fresh.phone, '771234567');
+  assert.equal(fresh.role, 'user');
+  assert.equal(fresh.isDeleted, false);
+  assert.equal(fresh.remainingAttempts, 4);
+  assert.equal(fresh.totalAttempts, 4);
+  assert.equal(fresh.syncStatus, 'SYNCED');
+  assert.equal(fresh.activeVoucher, '—');
+
+  // 2. Refreshing from Firestore /users preserves richer local hotspot telemetry
+  const localWithTelemetry: AdminCustomerRecord = {
+    ...fresh,
+    activeVoucher: '77410022',
+    bytesUsedTotal: 450_000_000,
+    remainBytesTotal: 550_000_000,
+    sessionTimeLeft: '3h 20m',
+    usedVouchersCount: 3,
+    lastConnectedAtMillis: now - 5_000,
+    dailyRecords: [
+      {
+        date: '2026-12-19',
+        voucherCode: '77410022',
+        bytesUsed: 450_000_000,
+        secondsUsed: 1800,
+      },
+    ],
+  };
+  const refreshed = mergeCloudUserDocIntoAdminCustomer({
+    cloudDoc: {
+      docId: 'uid_cust_1',
+      uid: 'uid_cust_1',
+      full_name: 'أحمد العولقي المحدث',
+      email: 'ahmed@example.com',
+      phone: '779999999',
+      role: 'user',
+      is_deleted: false,
+      remaining_game_attempts: 2,
+      createdAtMillis: now - 60_000,
+    },
+    existingLocal: localWithTelemetry,
+    nowMillis: now + 10_000,
+  });
+  assert.ok(refreshed);
+  assert.equal(refreshed.fullName, 'أحمد العولقي المحدث');
+  assert.equal(refreshed.phone, '779999999');
+  assert.equal(refreshed.remainingAttempts, 2);
+  assert.equal(refreshed.totalAttempts, 4);
+  assert.equal(refreshed.activeVoucher, '77410022');
+  assert.equal(refreshed.bytesUsedTotal, 450_000_000);
+  assert.equal(refreshed.remainBytesTotal, 550_000_000);
+  assert.equal(refreshed.sessionTimeLeft, '3h 20m');
+  assert.equal(refreshed.usedVouchersCount, 3);
+  assert.equal(refreshed.dailyRecords.length, 1);
+
+  // 3. Super Admin email and role=admin are always excluded
+  const skippedSuperAdmin = mergeCloudUserDocIntoAdminCustomer({
+    cloudDoc: {
+      docId: 'uid_admin_1',
+      uid: 'uid_admin_1',
+      full_name: 'MT',
+      email: 'strangerperson621@gmail.com',
+      phone: '770000000',
+      role: 'user',
+      is_deleted: false,
+    },
+    existingLocal: null,
+    nowMillis: now,
+  });
+  assert.equal(skippedSuperAdmin, null);
+
+  const skippedRoleAdmin = mergeCloudUserDocIntoAdminCustomer({
+    cloudDoc: {
+      docId: 'uid_admin_2',
+      uid: 'uid_admin_2',
+      full_name: 'Admin 2',
+      email: 'op@example.com',
+      phone: '770000001',
+      role: 'admin',
+      is_deleted: false,
+    },
+    existingLocal: null,
+    nowMillis: now,
+  });
+  assert.equal(skippedRoleAdmin, null);
 });

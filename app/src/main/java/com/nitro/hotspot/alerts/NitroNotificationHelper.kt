@@ -409,6 +409,21 @@ object NitroNotificationHelper {
         }.getOrDefault(false)
     }
 
+    fun cancelSupportNotifications(context: Context): Boolean {
+        return runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return false
+            var cancelledAny = false
+            for (sbn in nm.activeNotifications) {
+                if (sbn.id in 60_000..79_999) {
+                    nm.cancel(sbn.tag, sbn.id)
+                    cancelledAny = true
+                }
+            }
+            cancelledAny
+        }.getOrDefault(false)
+    }
+
     fun notifyMultiUseOwnerAlert(
         context: Context,
         incidentId: String,

@@ -8,5 +8,6 @@
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">10.0.0.1</domain>
         <domain includeSubdomains="true">www.n.net</domain>
+        <domain includeSubdomains="true">n.net</domain>
     </domain-config>
 </network-security-config>

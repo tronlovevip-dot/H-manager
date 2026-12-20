@@ -42,7 +42,8 @@ class MikrotikBridgePlugin(
     private val appContext = context.applicationContext
     private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private fun isNetworkGuardAllowed(): Boolean = true
+    private fun isNetworkGuardAllowed(): Boolean =
+        runCatching { networkGuardAllowedProvider() }.getOrDefault(false)
 
     @JavascriptInterface
     fun isWifiConnected(): Boolean {
@@ -154,6 +155,15 @@ class MikrotikBridgePlugin(
         domain: String,
         timeoutMs: Int
     ): JSONObject {
+        if (!isNetworkGuardAllowed()) {
+            return errorJson(
+                wifiConnected = isWifiConnected(),
+                errorCode = "NETWORK_GUARD_BLOCKED",
+                errorMessage = MSG_CONNECT_NITRO_FIRST
+            ).apply {
+                put("loggedIn", false)
+            }
+        }
         val requestedLoginUrl = normalizeGatewayUrl(loginUrl, "http://10.0.0.1/login")
         val clampedTimeout = timeoutMs.coerceIn(1500, 15000)
 
@@ -615,6 +625,13 @@ class MikrotikBridgePlugin(
         rawLogoutUrl: String,
         timeoutMs: Int
     ): JSONObject {
+        if (!isNetworkGuardAllowed()) {
+            return errorJson(
+                wifiConnected = isWifiConnected(),
+                errorCode = "NETWORK_GUARD_BLOCKED",
+                errorMessage = MSG_CONNECT_NITRO_FIRST
+            )
+        }
         clearHotspotCookies()
         val normalized = normalizeGatewayUrl(rawLogoutUrl, "http://10.0.0.1/logout?erase-cookie=on")
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -708,6 +725,13 @@ class MikrotikBridgePlugin(
         fallbackUrl: String,
         timeoutMs: Int
     ): JSONObject {
+        if (!isNetworkGuardAllowed()) {
+            return errorJson(
+                wifiConnected = isWifiConnected(),
+                errorCode = "NETWORK_GUARD_BLOCKED",
+                errorMessage = MSG_CONNECT_NITRO_FIRST
+            )
+        }
         val requestedUrl = normalizeGatewayUrl(rawUrl, fallbackUrl)
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val activeWifi = cm?.let { findActiveWifiNetwork(it) }
@@ -1010,6 +1034,8 @@ class MikrotikBridgePlugin(
         private const val MAX_BODY_CHARS = 262_144
         private const val MSG_CONNECT_WIFI_FIRST =
             "يرجى الاتصال بشبكة الواي فاي الخاصة بالشبكة أولاً قبل إدخال الكرت"
+        private const val MSG_CONNECT_NITRO_FIRST =
+            "أنت غير متصل بشبكة نيترو. يرجى الاتصال بشبكة نيترو أولاً."
         private val PROCESS_BIND_LOCK = Any()
     }
 }

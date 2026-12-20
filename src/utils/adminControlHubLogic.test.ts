@@ -175,3 +175,51 @@ test('pinned favorite shortcuts sanitize duplicates/invalid IDs and enforce max 
   assert.equal(r5.action, 'unpinned');
   assert.deepEqual(r5.next, ['inbox', 'wheel-winners']);
 });
+
+test('computeAdminControlHubMetrics excludes deleted/admin customers and reflects zero unread support after reading', () => {
+  const gov = createDefaultWheelGovernanceConfig({ packages: [] });
+  const metrics = computeAdminControlHubMetrics({
+    unreadNotificationsCount: 0,
+    totalNotificationsCount: 0,
+    customers: [
+      {
+        uid: 'c-active',
+        email: 'user1@example.com',
+        role: 'user',
+        isDeleted: false,
+      } as AdminCustomerRecord,
+      {
+        uid: 'c-deleted',
+        email: 'user2@example.com',
+        role: 'user',
+        isDeleted: true,
+      } as AdminCustomerRecord,
+      {
+        uid: 'c-super-admin',
+        email: 'strangerperson621@gmail.com',
+        role: 'user',
+        isDeleted: false,
+      } as AdminCustomerRecord,
+      {
+        uid: 'c-role-admin',
+        email: 'admin2@example.com',
+        role: 'admin',
+        isDeleted: false,
+      } as AdminCustomerRecord,
+    ],
+    topConsumersCount: 1,
+    weeklyArchivesCount: 0,
+    winners: [],
+    wheelGovernance: gov,
+    prizes: [],
+    threads: [{ uid: 'c-active', unreadByAdmin: 0 } as AdminSupportThread],
+    adsCount: 0,
+    dropdownItemsCount: 0,
+    pendingSyncCount: 0,
+  });
+
+  assert.equal(metrics.customersCount, 1);
+  assert.equal(getControlSectionMetricLabel('customers', metrics), '1 عميل');
+  assert.equal(metrics.unreadThreadsCount, 0);
+  assert.equal(getControlSectionMetricLabel('inbox', metrics), 'محدّث');
+});

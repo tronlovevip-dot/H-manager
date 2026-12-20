@@ -271,47 +271,177 @@ test('getNetworkGuardPresentation returns exact required Arabic copy and context
   assert.equal(getNetworkGuardPresentation(browserSnap).showRecheckButton, true);
 });
 
-test('Android Native & Web contract check: Wi-Fi SSID guard is cleanly disabled and never blocks app entry or hotspot bridge', () => {
+test('NITRO HTML login signature matcher validates exact case-insensitive signature', async () => {
+  const {
+    NITRO_LOGIN_PROBE_URL,
+    NITRO_LOGIN_HTML_SIGNATURE,
+    matchesNitroLoginHtmlSignature,
+  } = await import('./networkGuardLogic');
+
+  assert.equal(NITRO_LOGIN_PROBE_URL, 'http://www.n.net/login');
+  assert.equal(
+    NITRO_LOGIN_HTML_SIGNATURE,
+    'link-login-only="http://www.n.net/login"'
+  );
+  assert.equal(
+    matchesNitroLoginHtmlSignature(
+      '<form link-login-only="http://www.n.net/login"></form>'
+    ),
+    true
+  );
+  assert.equal(
+    matchesNitroLoginHtmlSignature(
+      '<div LINK-LOGIN-ONLY="HTTP://WWW.N.NET/LOGIN"></div>'
+    ),
+    true
+  );
+  assert.equal(
+    matchesNitroLoginHtmlSignature(
+      '<div link-login-only="http://other.net/login"></div>'
+    ),
+    false
+  );
+  assert.equal(matchesNitroLoginHtmlSignature(''), false);
+  assert.equal(matchesNitroLoginHtmlSignature(null), false);
+});
+
+test('resolveNitroSectionLockPolicy locks customers off-NITRO, unlocks on-NITRO, and always exempts MT Admin', async () => {
+  const { resolveNitroSectionLockPolicy } = await import('./networkGuardLogic');
+
+  const offNetwork = evaluateNetworkGuardSnapshot({
+    supported: true,
+    wifiConnected: true,
+    rawSsid: 'Home-WiFi',
+    locationPermissionGranted: true,
+    locationServicesEnabled: true,
+  });
+
+  const customerLocked = resolveNitroSectionLockPolicy(offNetwork, false);
+  assert.equal(customerLocked.isLocked, true);
+  assert.equal(customerLocked.isAdminExempt, false);
+  assert.equal(customerLocked.showRecheckButton, true);
+  assert.equal(customerLocked.showWifiSettingsButton, true);
+
+  const adminExempt = resolveNitroSectionLockPolicy(offNetwork, true);
+  assert.equal(adminExempt.isLocked, false);
+  assert.equal(adminExempt.isAdminExempt, true);
+
+  const onNitro = evaluateNetworkGuardSnapshot({
+    supported: true,
+    wifiConnected: true,
+    rawSsid: 'NITRO',
+    locationPermissionGranted: true,
+    locationServicesEnabled: true,
+    mikrotikGatewayConfirmed: true,
+  });
+  const customerUnlocked = resolveNitroSectionLockPolicy(onNitro, false);
+  assert.equal(customerUnlocked.isLocked, false);
+  assert.equal(customerUnlocked.isAdminExempt, false);
+
+  const wifiOff = evaluateNetworkGuardSnapshot({
+    supported: true,
+    wifiConnected: false,
+    locationPermissionGranted: true,
+    locationServicesEnabled: true,
+  });
+  const customerWifiOff = resolveNitroSectionLockPolicy(wifiOff, false);
+  assert.equal(customerWifiOff.isLocked, true);
+  assert.equal(customerWifiOff.status, 'WIFI_DISCONNECTED');
+});
+
+test('resolveLiveBroadcastAccessPolicy locks Live Broadcast for customers without hotspot login', async () => {
+  const { resolveLiveBroadcastAccessPolicy } = await import(
+    './liveBroadcastLockLogic'
+  );
+
+  const lockedCustomer = resolveLiveBroadcastAccessPolicy({
+    isHotspotLoggedIn: false,
+    isCloudAdmin: false,
+  });
+  assert.equal(lockedCustomer.locked, true);
+  assert.ok(lockedCustomer.alertMessageAr.includes('كود الهوتسبوت'));
+
+  const loggedInCustomer = resolveLiveBroadcastAccessPolicy({
+    isHotspotLoggedIn: true,
+    isCloudAdmin: false,
+  });
+  assert.equal(loggedInCustomer.locked, false);
+
+  const adminNotLoggedIn = resolveLiveBroadcastAccessPolicy({
+    isHotspotLoggedIn: false,
+    isCloudAdmin: true,
+  });
+  assert.equal(adminNotLoggedIn.locked, false);
+});
+
+test('Android Native & Web contract check: NetworkGuard probes http://www.n.net/login over TRANSPORT_WIFI and enforces section & service locks', () => {
   const root = process.cwd();
   const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-  const matcherKt = read(
-    'app/src/main/java/com/nitro/hotspot/network/NitroNetworkGuardMatcher.kt'
+  const networkGuardKt = read(
+    'app/src/main/java/com/nitro/hotspot/network/NetworkGuard.kt'
   );
-  assert.ok(matcherKt.includes('Normalizer.Form.NFKC'));
-  assert.ok(matcherKt.includes('Normalizer.Form.NFD'));
-  assert.ok(matcherKt.includes('\\u0640'));
-  assert.ok(matcherKt.includes('normalized.contains("nitro")'));
-  assert.ok(matcherKt.includes('normalized.contains("نيترو")'));
+  assert.ok(networkGuardKt.includes('http://www.n.net/login'));
+  assert.ok(
+    networkGuardKt.includes('link-login-only=\\"http://www.n.net/login\\"')
+  );
+  assert.ok(networkGuardKt.includes('ignoreCase = true'));
+  assert.ok(networkGuardKt.includes('TRANSPORT_WIFI'));
+  assert.ok(networkGuardKt.includes('wifiNetwork.openConnection(url)'));
+  assert.ok(networkGuardKt.includes('PROBE_TIMEOUT_MS = 2000'));
+  assert.ok(networkGuardKt.includes('useCaches = false'));
+
+  const secXml = read('app/src/main/res/xml/network_security_config.xml');
+  assert.ok(secXml.includes('cleartextTrafficPermitted="true"'));
+  assert.ok(secXml.includes('>www.n.net<'));
+  assert.ok(secXml.includes('>n.net<'));
+
+  const manifestXml = read('app/src/main/AndroidManifest.xml');
+  assert.ok(
+    manifestXml.includes(
+      'android:networkSecurityConfig="@xml/network_security_config"'
+    )
+  );
 
   const managerKt = read(
     'app/src/main/java/com/nitro/hotspot/network/NitroNetworkGuardManager.kt'
   );
-  assert.ok(managerKt.includes('NetworkGuardStatus.AUTHORIZED'));
-  assert.ok(managerKt.includes('fun isAuthorizedNow(): Boolean = true'));
+  assert.ok(managerKt.includes('NetworkGuard.probeNitroNetwork'));
+  assert.ok(managerKt.includes('TRANSPORT_WIFI'));
+  assert.ok(managerKt.includes('fun isAuthorizedOrAdminBypass(): Boolean'));
 
   const webBridgeKt = read(
     'app/src/main/java/com/nitro/hotspot/web/NitroWebBridge.kt'
   );
   assert.ok(webBridgeKt.includes('fun getNetworkGuardStateJson(): String'));
   assert.ok(webBridgeKt.includes('fun recheckNetworkGuard(): String'));
+  assert.ok(webBridgeKt.includes('fun isNetworkGuardAuthorized(): Boolean'));
+  assert.ok(
+    webBridgeKt.includes('fun setAdminNetworkBypass(enabled: Boolean): Boolean')
+  );
   assert.ok(webBridgeKt.includes('fun openWifiSettings(): Boolean'));
-  assert.ok(webBridgeKt.includes('fun openLocationSettings(): Boolean'));
 
   const mikrotikPluginKt = read(
     'app/src/main/java/com/nitro/hotspot/MikrotikBridgePlugin.kt'
   );
-  assert.ok(!mikrotikPluginKt.includes('if (!isNetworkGuardAllowed())'));
+  assert.ok(mikrotikPluginKt.includes('if (!isNetworkGuardAllowed())'));
 
   const mainActivityKt = read(
     'app/src/main/java/com/nitro/hotspot/MainActivity.kt'
   );
-  assert.ok(mainActivityKt.includes('networkGuardAllowedProvider = { true }'));
+  assert.ok(mainActivityKt.includes('isAuthorizedOrAdminBypass()'));
+  assert.ok(mainActivityKt.includes('onNetworkUnauthorized'));
   assert.ok(mainActivityKt.includes(NETWORK_GUARD_STATE_EVENT_NAME));
 
-  const appTsx = read('src/App.tsx');
-  assert.ok(!appTsx.includes('<NitroNetworkGuardGate'));
+  const liveSvcKt = read(
+    'app/src/main/java/com/nitro/hotspot/alerts/NitroLiveConnectionService.kt'
+  );
+  assert.ok(liveSvcKt.includes('fun onNetworkUnauthorized'));
+  assert.ok(liveSvcKt.includes('isNitroNetworkAuthorized'));
 
-  const gateTsx = read('src/components/NitroNetworkGuardGate.tsx');
-  assert.ok(gateTsx.includes('return <>{children}</>;'));
+  const alertWorkerKt = read(
+    'app/src/main/java/com/nitro/hotspot/alerts/UsageAlertWorker.kt'
+  );
+  assert.ok(alertWorkerKt.includes('verifyAuthorizedNow()'));
 });
+
