@@ -19,6 +19,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -428,6 +429,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                if (callback == null) return
+                val safeOrigin = origin.orEmpty()
+                val originHost = runCatching { Uri.parse(safeOrigin).host?.lowercase().orEmpty() }
+                    .getOrDefault("")
+                val isTrustedOrigin = originHost == NitroWebAssetHandler.ASSET_HOST
+                val hasForegroundLocation = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    ) == PackageManager.PERMISSION_GRANTED
+                callback.invoke(safeOrigin, isTrustedOrigin && hasForegroundLocation, false)
+            }
+
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>,
@@ -519,6 +540,7 @@ class MainActivity : ComponentActivity() {
         settings.textZoom = 100
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setGeolocationEnabled(true)
 
         // Prevent Android OS system dark/light theme from altering Web CSS colors, blur, or shadows
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
@@ -638,7 +660,9 @@ class MainActivity : ComponentActivity() {
                 Manifest.permission.ACCESS_FINE_LOCATION
             )
             if (alreadyRequested && !canShowRationale) {
-                AndroidSystemBridge.openAppDetailsSettings(this, packageName)
+                // Never forcibly kick the user out of the app into Android App Info settings.
+                dispatchPermissionsStatusToWeb()
+                dispatchWifiStatusToWeb()
                 return@runOnUiThread
             }
             prefs.edit().putBoolean(KEY_ASKED_WIFI_LOCATION, true).apply()

@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   getDocs,
   limit,
@@ -33,6 +34,7 @@ import {
   normalizeOptionalUrl,
   normalizeSha256,
   OTA_DOC_ID_REGEX,
+  OTA_HTTPS_URL_REGEX,
   sortOtaUpdatesNewestFirst,
   validateOtaComment,
   validateOtaUpdatePayload,
@@ -371,6 +373,13 @@ export function createDemoOtaController(storage?: StorageAdapter | null) {
       }
       const nextMandatory =
         options?.mandatory !== undefined ? options.mandatory : target.mandatory;
+      const nextApkUrl =
+        options?.apkUrl !== undefined
+          ? normalizeOptionalUrl(options.apkUrl)
+          : target.apkUrl;
+      if (nextApkUrl && !OTA_HTTPS_URL_REGEX.test(nextApkUrl)) {
+        throw new Error('رابط ملف APK يجب أن يكون رابط HTTPS صالحاً.');
+      }
 
       const currentFloor = Math.max(
         state.activeUpdate?.deploymentVersion ?? 0,
@@ -386,10 +395,14 @@ export function createDemoOtaController(storage?: StorageAdapter | null) {
         deploymentVersion: effectiveDeploymentVersion,
         comment: nextComment,
         mandatory: nextMandatory,
+        ...(nextApkUrl ? { apkUrl: nextApkUrl } : { apkUrl: undefined }),
         status: 'published',
         publishedAt: nowMillis,
         updatedAt: nowMillis,
       };
+      if (!nextApkUrl) {
+        delete updatedRecord.apkUrl;
+      }
 
       const highestDeploymentVersion = Math.max(
         effectiveDeploymentVersion,
@@ -516,6 +529,61 @@ export function createDemoOtaController(storage?: StorageAdapter | null) {
 
       writeDemoOtaState({ updates: nextUpdates, activeUpdate: nextActive }, storage);
       return nextActive;
+    },
+
+    updateActiveUpdateApkUrl(
+      nextApkUrlRaw: string,
+      nowMillis: number = Date.now()
+    ): ActiveOtaUpdateConfig {
+      assertDevAllowed();
+      const state = readDemoOtaState(storage);
+      if (!state.activeUpdate) {
+        throw new Error('لا يوجد تحديث نشط حالياً لتعديل رابط الحزمة.');
+      }
+      const normalized = normalizeOptionalUrl(nextApkUrlRaw);
+      if (normalized && !OTA_HTTPS_URL_REGEX.test(normalized)) {
+        throw new Error('رابط ملف APK يجب أن يكون رابط HTTPS صالحاً.');
+      }
+      const nextMandatory = normalized ? state.activeUpdate.mandatory : false;
+      const nextActive: ActiveOtaUpdateConfig = {
+        ...state.activeUpdate,
+        mandatory: nextMandatory,
+        updatedAt: nowMillis,
+      };
+      if (normalized) {
+        nextActive.apkUrl = normalized;
+      } else {
+        delete nextActive.apkUrl;
+      }
+      const nextUpdates = state.updates.map((item) => {
+        if (item.id !== state.activeUpdate?.activeUpdateId) return item;
+        const copy: OtaUpdateRecord = {
+          ...item,
+          mandatory: nextMandatory,
+          updatedAt: nowMillis,
+        };
+        if (normalized) {
+          copy.apkUrl = normalized;
+        } else {
+          delete copy.apkUrl;
+        }
+        return copy;
+      });
+      writeDemoOtaState({ updates: nextUpdates, activeUpdate: nextActive }, storage);
+      return nextActive;
+    },
+
+    clearActiveUpdate(nowMillis: number = Date.now()): void {
+      assertDevAllowed();
+      const state = readDemoOtaState(storage);
+      if (!state.activeUpdate) return;
+      const activeId = state.activeUpdate.activeUpdateId;
+      const nextUpdates = state.updates.map((item) =>
+        item.id === activeId
+          ? { ...item, mandatory: false, updatedAt: nowMillis }
+          : item
+      );
+      writeDemoOtaState({ updates: nextUpdates, activeUpdate: null }, storage);
     },
 
     rejectPendingUpdate(
@@ -855,6 +923,13 @@ export async function approveAndPublishUpdate(
       }
       const nextMandatory =
         options?.mandatory !== undefined ? options.mandatory : targetRecord.mandatory;
+      const nextApkUrl =
+        options?.apkUrl !== undefined
+          ? normalizeOptionalUrl(options.apkUrl)
+          : targetRecord.apkUrl;
+      if (nextApkUrl && !OTA_HTTPS_URL_REGEX.test(nextApkUrl)) {
+        throw new Error('رابط ملف APK يجب أن يكون رابط HTTPS صالحاً.');
+      }
 
       const currentFloor = Math.max(
         activeConfig?.deploymentVersion ?? 0,
@@ -871,14 +946,18 @@ export async function approveAndPublishUpdate(
         currentFloor
       );
 
-      tx.update(updateRef, {
+      const updateFields: Record<string, unknown> = {
         status: 'published',
         deploymentVersion: effectiveDeploymentVersion,
         comment: nextComment,
         mandatory: nextMandatory,
         publishedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (options?.apkUrl !== undefined) {
+        updateFields.apkUrl = nextApkUrl ? nextApkUrl : deleteField();
+      }
+      tx.update(updateRef, updateFields);
 
       const activePayload: Record<string, unknown> = {
         activeUpdateId: updateId,
@@ -896,8 +975,8 @@ export async function approveAndPublishUpdate(
             : serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      if (targetRecord.apkUrl) {
-        activePayload.apkUrl = targetRecord.apkUrl;
+      if (nextApkUrl) {
+        activePayload.apkUrl = nextApkUrl;
       }
 
       tx.set(activeRef, activePayload);
@@ -912,6 +991,11 @@ export async function approveAndPublishUpdate(
         publishedAt: nowMillis,
         updatedAt: nowMillis,
       };
+      if (nextApkUrl) {
+        publishedRecord.apkUrl = nextApkUrl;
+      } else {
+        delete publishedRecord.apkUrl;
+      }
       const nextActive: ActiveOtaUpdateConfig = {
         activeUpdateId: updateId,
         deploymentVersion: effectiveDeploymentVersion,
@@ -920,7 +1004,7 @@ export async function approveAndPublishUpdate(
         zipUrl: targetRecord.zipUrl,
         sha256: targetRecord.sha256,
         minNativeVersionCode: targetRecord.minNativeVersionCode,
-        ...(targetRecord.apkUrl ? { apkUrl: targetRecord.apkUrl } : {}),
+        ...(nextApkUrl ? { apkUrl: nextApkUrl } : {}),
         comment: nextComment,
         mandatory: nextMandatory,
         createdAt: targetRecord.createdAt || nowMillis,
@@ -1189,6 +1273,120 @@ export async function updateActiveUpdateMandatory(
     handleFirestoreError(
       error,
       OperationType.UPDATE,
+      `${CONFIG_COLLECTION}/${ACTIVE_UPDATE_DOC_ID}`
+    );
+  }
+}
+
+/**
+ * Atomically sets or removes the HTTPS `apkUrl` on `config/active_update` and its linked
+ * `app_updates/{activeUpdateId}` document. Removing the APK bundle (`""`) automatically
+ * disables `mandatory` so clients are never trapped by an un-installable forced update.
+ */
+export async function updateActiveUpdateApkUrl(
+  nextApkUrlRaw: string
+): Promise<ActiveOtaUpdateConfig> {
+  const normalized = normalizeOptionalUrl(nextApkUrlRaw);
+  if (normalized && !OTA_HTTPS_URL_REGEX.test(normalized)) {
+    throw new Error('رابط ملف APK يجب أن يكون رابط HTTPS صالحاً.');
+  }
+
+  if (isOtaLocalDemoModeActive()) {
+    return createDemoOtaController().updateActiveUpdateApkUrl(nextApkUrlRaw);
+  }
+
+  const activeRef = doc(db, CONFIG_COLLECTION, ACTIVE_UPDATE_DOC_ID);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const activeSnap = await tx.get(activeRef);
+      if (!activeSnap.exists()) {
+        throw new Error('لا يوجد تحديث نشط حالياً لتعديل رابط الحزمة.');
+      }
+
+      const currentActive = mapDocToActiveUpdateConfig(activeSnap.data());
+      const linkedUpdateRef =
+        currentActive.activeUpdateId && OTA_DOC_ID_REGEX.test(currentActive.activeUpdateId)
+          ? doc(db, APP_UPDATES_COLLECTION, currentActive.activeUpdateId)
+          : null;
+      const linkedSnap = linkedUpdateRef ? await tx.get(linkedUpdateRef) : null;
+
+      const nextMandatory = normalized ? currentActive.mandatory : false;
+      const patch: Record<string, unknown> = {
+        apkUrl: normalized ? normalized : deleteField(),
+        mandatory: nextMandatory,
+        updatedAt: serverTimestamp(),
+      };
+
+      tx.update(activeRef, patch);
+      if (linkedUpdateRef && linkedSnap?.exists()) {
+        tx.update(linkedUpdateRef, patch);
+      }
+
+      const updated: ActiveOtaUpdateConfig = {
+        ...currentActive,
+        mandatory: nextMandatory,
+        updatedAt: Date.now(),
+      };
+      if (normalized) {
+        updated.apkUrl = normalized;
+      } else {
+        delete updated.apkUrl;
+      }
+      return updated;
+    });
+  } catch (error) {
+    if (error instanceof Error && !error.message.includes('permission')) {
+      throw error;
+    }
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `${CONFIG_COLLECTION}/${ACTIVE_UPDATE_DOC_ID}`
+    );
+  }
+}
+
+/**
+ * Atomically cancels and removes `config/active_update`, clearing mandatory updates
+ * across all client devices immediately and unlocking the former active record for deletion.
+ */
+export async function clearActiveUpdate(): Promise<void> {
+  if (isOtaLocalDemoModeActive()) {
+    createDemoOtaController().clearActiveUpdate();
+    return;
+  }
+
+  const activeRef = doc(db, CONFIG_COLLECTION, ACTIVE_UPDATE_DOC_ID);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const activeSnap = await tx.get(activeRef);
+      if (!activeSnap.exists()) {
+        return;
+      }
+      const currentActive = mapDocToActiveUpdateConfig(activeSnap.data());
+      const linkedUpdateRef =
+        currentActive.activeUpdateId && OTA_DOC_ID_REGEX.test(currentActive.activeUpdateId)
+          ? doc(db, APP_UPDATES_COLLECTION, currentActive.activeUpdateId)
+          : null;
+      const linkedSnap = linkedUpdateRef ? await tx.get(linkedUpdateRef) : null;
+
+      if (linkedUpdateRef && linkedSnap?.exists()) {
+        tx.update(linkedUpdateRef, {
+          mandatory: false,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      tx.delete(activeRef);
+    });
+  } catch (error) {
+    if (error instanceof Error && !error.message.includes('permission')) {
+      throw error;
+    }
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
       `${CONFIG_COLLECTION}/${ACTIVE_UPDATE_DOC_ID}`
     );
   }

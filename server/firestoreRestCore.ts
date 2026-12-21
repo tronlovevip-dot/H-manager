@@ -394,7 +394,11 @@ export async function authenticateCallerOptional(
 ): Promise<AuthenticatedCaller | null> {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.trim()) return null;
-  return authenticateCaller(req);
+  try {
+    return await authenticateCaller(req);
+  } catch {
+    return null;
+  }
 }
 
 const VERIFIED_MT_OPERATOR_EMAIL = 'strangerperson621@gmail.com';

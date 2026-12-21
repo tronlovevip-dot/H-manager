@@ -75,8 +75,58 @@ export async function fetchLatestGithubOtaRelease(
   const releaseJson = (await response.json()) as GithubReleaseApiPayload;
   const parsed = parseGithubReleaseToOtaInput(releaseJson);
 
+  if (!parsed.hasApk) {
+    const fallbackApkUrl = await discoverLatestGithubApkUrl(repoSlug);
+    if (fallbackApkUrl) {
+      return {
+        ...parsed,
+        input: {
+          ...parsed.input,
+          apkUrl: fallbackApkUrl,
+        },
+        hasApk: true,
+        repoSlug,
+      };
+    }
+  }
+
   return {
     ...parsed,
     repoSlug,
   };
+}
+
+async function discoverLatestGithubApkUrl(repoSlug: string): Promise<string | null> {
+  const candidateEndpoints = [
+    `https://api.github.com/repos/${repoSlug}/releases/tags/android-apk-latest`,
+    `https://api.github.com/repos/${repoSlug}/releases?per_page=10`,
+  ];
+
+  for (const url of candidateEndpoints) {
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/vnd.github+json' },
+        cache: 'no-store',
+      });
+      if (!res.ok) continue;
+      const body = (await res.json()) as GithubReleaseApiPayload | GithubReleaseApiPayload[];
+      const releases = Array.isArray(body) ? body : [body];
+      for (const rel of releases) {
+        if (!rel || rel.draft) continue;
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const apkAsset = assets.find((asset) => {
+          const name = asset?.name?.trim().toLowerCase() ?? '';
+          const dl = asset?.browser_download_url?.trim() ?? '';
+          return name.endsWith('.apk') && dl.startsWith('https://');
+        });
+        if (apkAsset?.browser_download_url) {
+          return apkAsset.browser_download_url.trim();
+        }
+      }
+    } catch {
+      // Ignore fallback discovery failure and proceed with OTA-only release
+    }
+  }
+  return null;
 }

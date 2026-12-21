@@ -1,10 +1,14 @@
 import {
+  Timestamp,
   collection,
   doc,
   getDoc,
   getDocs,
   limit,
   query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
   where,
 } from 'firebase/firestore';
 import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
@@ -15,6 +19,8 @@ import {
   fetchDirectMatchDetailsSummary,
   getFallbackFootballLeagues,
 } from './footballDirectFallback';
+
+export const ALL_LEAGUES_SLUG = 'all';
 import {
   FOOTBALL_CACHE_STORAGE_PREFIX,
   FOOTBALL_TTL_LEADERBOARD_MS,
@@ -361,6 +367,73 @@ async function buildAuthHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+function isTimestampStale(updatedAtIso: string | null, maxAgeMs: number): boolean {
+  if (!updatedAtIso) return true;
+  const parsed = Date.parse(updatedAtIso);
+  if (!Number.isFinite(parsed) || parsed <= 0) return true;
+  // Guard against future-skewed client clocks by only marking stale if age exceeds maxAgeMs
+  // or if updatedAt is more than 30 days in the past relative to Date.now().
+  const ageMs = Date.now() - parsed;
+  if (ageMs < 0) return false;
+  return ageMs > maxAgeMs;
+}
+
+async function isCurrentUserAdminForCache(): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user) return false;
+  try {
+    const tokenRes = await user.getIdTokenResult();
+    if (tokenRes?.claims?.admin === true || tokenRes?.claims?.role === 'admin') {
+      return true;
+    }
+  } catch {
+    // Ignore token claim lookup errors
+  }
+  return (user.email || '').trim().toLowerCase() === 'strangerperson621@gmail.com';
+}
+
+function persistFootballCacheDocOpportunistically(
+  docId: string,
+  payload: Record<string, unknown>
+): void {
+  void isCurrentUserAdminForCache()
+    .then(async (isAdminUser) => {
+      if (!isAdminUser) return;
+      await setDoc(
+        doc(db, 'football_cache', docId),
+        {
+          ...payload,
+          updatedAtMillis: Date.now(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    })
+    .catch(() => {
+      // Silent best-effort cache sync for admins
+    });
+}
+
+function sortMergedFootballMatches(events: FootballMatchItem[]): FootballMatchItem[] {
+  const now = Date.now();
+  return [...events].sort((a, b) => {
+    const aLive = !a.completed && a.state === 'in';
+    const bLive = !b.completed && b.state === 'in';
+    if (aLive !== bLive) return aLive ? -1 : 1;
+
+    const aUpcoming = !a.completed && a.state !== 'in';
+    const bUpcoming = !b.completed && b.state !== 'in';
+    if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+
+    const aTime = a.lockAtMillis ?? (a.date ? Date.parse(a.date) : now);
+    const bTime = b.lockAtMillis ?? (b.date ? Date.parse(b.date) : now);
+    if (aUpcoming && bUpcoming) {
+      return aTime - bTime;
+    }
+    return bTime - aTime;
+  });
+}
+
 // ====================== 1. LEAGUES (TTL: 24h) ======================
 
 export async function getFootballLeagues(options?: {
@@ -387,7 +460,8 @@ export async function getFootballLeagues(options?: {
   }
 
   // Primary read: aggregated Firestore doc via one-time getDoc()
-  if (auth.currentUser) {
+  let staleLeagues: { leagues: FootballLeagueItem[]; updatedAt: string | null } | null = null;
+  if (auth.currentUser && !options?.forceRefresh) {
     const docPath = 'football_cache/leagues_index';
     try {
       const snap = await getDoc(doc(db, 'football_cache', 'leagues_index'));
@@ -401,8 +475,11 @@ export async function getFootballLeagues(options?: {
             toIsoStringMaybe(data.updatedAt) ||
             toIsoStringMaybe(data.updatedAtMillis) ||
             new Date().toISOString();
-          writeFootballLocalCache(cacheKey, { leagues, updatedAt }, FOOTBALL_TTL_LEAGUES_MS);
-          return { leagues, updatedAt, source: 'firestore_cache' };
+          if (!isTimestampStale(updatedAt, FOOTBALL_TTL_LEAGUES_MS)) {
+            writeFootballLocalCache(cacheKey, { leagues, updatedAt }, FOOTBALL_TTL_LEAGUES_MS);
+            return { leagues, updatedAt, source: 'firestore_cache' };
+          }
+          staleLeagues = { leagues, updatedAt };
         }
       }
     } catch (err) {
@@ -410,7 +487,7 @@ export async function getFootballLeagues(options?: {
     }
   }
 
-  // Secondary fallback: backend server route (never calls ESPN directly from browser)
+  // Secondary fallback: backend server route
   const headers = await buildAuthHeaders();
   const res = await tryFetchNitroJsonApi<{
     ok?: boolean;
@@ -433,29 +510,32 @@ export async function getFootballLeagues(options?: {
     };
   }
 
-  if (!res.available) {
-    const fallbackLeagues = getFallbackFootballLeagues();
-    const updatedAt = new Date().toISOString();
-    writeFootballLocalCache(
-      cacheKey,
-      { leagues: fallbackLeagues, updatedAt },
-      FOOTBALL_TTL_LEAGUES_MS
-    );
+  if (staleLeagues && staleLeagues.leagues.length > 0) {
+    writeFootballLocalCache(cacheKey, staleLeagues, FOOTBALL_TTL_LEAGUES_MS);
     return {
-      leagues: fallbackLeagues,
-      updatedAt,
-      source: 'server_api',
+      leagues: staleLeagues.leagues,
+      updatedAt: staleLeagues.updatedAt,
+      source: 'firestore_cache',
     };
   }
 
+  // Automatic client catalog fallback whenever backend API is unavailable or returns non-2xx
+  const fallbackLeagues = getFallbackFootballLeagues();
+  const updatedAt = new Date().toISOString();
+  writeFootballLocalCache(
+    cacheKey,
+    { leagues: fallbackLeagues, updatedAt },
+    FOOTBALL_TTL_LEAGUES_MS
+  );
+  persistFootballCacheDocOpportunistically('leagues_index', {
+    docType: 'leagues_index',
+    count: fallbackLeagues.length,
+    leagues: fallbackLeagues,
+  });
   return {
-    leagues: [],
-    updatedAt: null,
-    source: 'empty',
-    error:
-      res.available && res.data.error
-        ? res.data.error
-        : 'تعذر تحميل قائمة البطولات حالياً. تأكد من الاتصال وحاول مجدداً.',
+    leagues: fallbackLeagues,
+    updatedAt,
+    source: 'server_api',
   };
 }
 
@@ -489,8 +569,9 @@ export async function getLeagueScoreboard(
     }
   }
 
-  // Primary read: aggregated Firestore doc via getDoc()
-  if (auth.currentUser) {
+  // Primary read: aggregated Firestore doc via getDoc() (skipped when stale or forceRefresh)
+  let staleScoreboard: { events: FootballMatchItem[]; updatedAt: string | null } | null = null;
+  if (auth.currentUser && !options?.forceRefresh) {
     const docId = `scoreboard_${cleanSlug}`;
     const docPath = `football_cache/${docId}`;
     try {
@@ -503,20 +584,23 @@ export async function getLeagueScoreboard(
           toIsoStringMaybe(data.updatedAtMillis) ||
           new Date().toISOString();
         const ttlMs = resolveScoreboardCacheTtlMs(events);
-        writeFootballLocalCache(cacheKey, { events, updatedAt }, ttlMs);
-        return {
-          events,
-          updatedAt,
-          source: 'firestore_cache',
-          hasLive: hasLiveMatchInScoreboard(events),
-        };
+        if (!isTimestampStale(updatedAt, ttlMs)) {
+          writeFootballLocalCache(cacheKey, { events, updatedAt }, ttlMs);
+          return {
+            events,
+            updatedAt,
+            source: 'firestore_cache',
+            hasLive: hasLiveMatchInScoreboard(events),
+          };
+        }
+        staleScoreboard = { events, updatedAt };
       }
     } catch (err) {
       logStructuredFirestoreError(err, OperationType.GET, docPath);
     }
   }
 
-  // Secondary fallback: backend API (if Firestore cache doc not synced yet)
+  // Secondary fallback: backend API
   const headers = await buildAuthHeaders();
   const res = await tryFetchNitroJsonApi<{
     ok?: boolean;
@@ -541,22 +625,36 @@ export async function getLeagueScoreboard(
     };
   }
 
-  if (!res.available) {
-    const direct = await fetchDirectFootballScoreboard(cleanSlug);
-    if (direct) {
-      const ttlMs = resolveScoreboardCacheTtlMs(direct.events);
-      writeFootballLocalCache(
-        cacheKey,
-        { events: direct.events, updatedAt: direct.updatedAt },
-        ttlMs
-      );
-      return {
-        events: direct.events,
-        updatedAt: direct.updatedAt,
-        source: 'server_api',
-        hasLive: hasLiveMatchInScoreboard(direct.events),
-      };
-    }
+  // Direct public scoreboard fetch whenever backend API is unavailable OR returns an error
+  const direct = await fetchDirectFootballScoreboard(cleanSlug);
+  if (direct) {
+    const ttlMs = resolveScoreboardCacheTtlMs(direct.events);
+    writeFootballLocalCache(
+      cacheKey,
+      { events: direct.events, updatedAt: direct.updatedAt },
+      ttlMs
+    );
+    persistFootballCacheDocOpportunistically(`scoreboard_${cleanSlug}`, {
+      docType: 'scoreboard',
+      leagueSlug: cleanSlug,
+      eventsCount: direct.events.length,
+      events: direct.events,
+    });
+    return {
+      events: direct.events,
+      updatedAt: direct.updatedAt,
+      source: 'server_api',
+      hasLive: hasLiveMatchInScoreboard(direct.events),
+    };
+  }
+
+  if (staleScoreboard) {
+    return {
+      events: staleScoreboard.events,
+      updatedAt: staleScoreboard.updatedAt,
+      source: 'firestore_cache',
+      hasLive: hasLiveMatchInScoreboard(staleScoreboard.events),
+    };
   }
 
   return {
@@ -564,10 +662,97 @@ export async function getLeagueScoreboard(
     updatedAt: null,
     source: 'empty',
     hasLive: false,
-    error:
-      res.available && res.data.error
-        ? res.data.error
-        : 'تعذر تحميل مباريات هذه البطولة حالياً. اضغط على «إعادة المحاولة».',
+    error: 'تعذر تحميل مباريات هذه البطولة حالياً. اضغط على «إعادة المحاولة».',
+  };
+}
+
+export async function getAllLeaguesScoreboard(
+  leagueSlugs: string[],
+  options?: { forceRefresh?: boolean }
+): Promise<{
+  events: FootballMatchItem[];
+  updatedAt: string | null;
+  source: FootballDataSource;
+  hasLive: boolean;
+  error?: string;
+}> {
+  const uniqueSlugs = Array.from(
+    new Set(
+      (leagueSlugs.length > 0
+        ? leagueSlugs
+        : getFallbackFootballLeagues().map((l) => l.slug)
+      )
+        .map((s) => s.trim().toLowerCase())
+        .filter((s) => Boolean(s) && s !== ALL_LEAGUES_SLUG)
+    )
+  ).slice(0, 17);
+
+  const cacheKey = 'scoreboard_all_leagues';
+  if (!options?.forceRefresh) {
+    const cached = readFootballLocalCache<{
+      events: FootballMatchItem[];
+      updatedAt: string | null;
+    }>(cacheKey);
+    if (cached.hit) {
+      return {
+        events: cached.value.events,
+        updatedAt: cached.value.updatedAt,
+        source: 'local_cache',
+        hasLive: hasLiveMatchInScoreboard(cached.value.events),
+      };
+    }
+  }
+
+  const results = await Promise.allSettled(
+    uniqueSlugs.map((slug) =>
+      getLeagueScoreboard(slug, { forceRefresh: options?.forceRefresh })
+    )
+  );
+
+  const byEventId = new Map<string, FootballMatchItem>();
+  let latestUpdatedAt: string | null = null;
+  let succeededCount = 0;
+
+  for (let idx = 0; idx < results.length; idx++) {
+    const settled = results[idx];
+    if (settled.status !== 'fulfilled') continue;
+    const item = settled.value;
+    if (item.source !== 'empty') {
+      succeededCount += 1;
+    }
+    if (item.updatedAt && (!latestUpdatedAt || item.updatedAt > latestUpdatedAt)) {
+      latestUpdatedAt = item.updatedAt;
+    }
+    const fallbackSlug = uniqueSlugs[idx];
+    for (const ev of item.events) {
+      if (!ev.id || byEventId.has(ev.id)) continue;
+      byEventId.set(ev.id, {
+        ...ev,
+        leagueSlug: ev.leagueSlug || fallbackSlug,
+      });
+    }
+  }
+
+  const mergedEvents = sortMergedFootballMatches(Array.from(byEventId.values()));
+  const updatedAt = latestUpdatedAt || new Date().toISOString();
+
+  if (succeededCount > 0 || mergedEvents.length > 0) {
+    const ttlMs = resolveScoreboardCacheTtlMs(mergedEvents);
+    writeFootballLocalCache(cacheKey, { events: mergedEvents, updatedAt }, ttlMs);
+    return {
+      events: mergedEvents,
+      updatedAt,
+      source: 'server_api',
+      hasLive: hasLiveMatchInScoreboard(mergedEvents),
+    };
+  }
+
+  return {
+    events: [],
+    updatedAt: null,
+    source: 'empty',
+    hasLive: false,
+    error: 'تعذر تحميل مباريات البطولات حالياً. تأكد من الاتصال واضغط «إعادة المحاولة».',
   };
 }
 
@@ -603,7 +788,12 @@ export async function getLeagueStandings(
   }
 
   // Primary read: aggregated Firestore doc via getDoc()
-  if (auth.currentUser) {
+  let staleStandings: {
+    groups: FootballStandingGroup[];
+    season: number | null;
+    updatedAt: string | null;
+  } | null = null;
+  if (auth.currentUser && !options?.forceRefresh) {
     const docId = `standings_${cleanSlug}`;
     const docPath = `football_cache/${docId}`;
     try {
@@ -618,13 +808,18 @@ export async function getLeagueStandings(
           toIsoStringMaybe(data.updatedAt) ||
           toIsoStringMaybe(data.updatedAtMillis) ||
           new Date().toISOString();
-        writeFootballLocalCache(cacheKey, { groups, season, updatedAt }, FOOTBALL_TTL_STANDINGS_MS);
-        return {
-          groups,
-          season,
-          updatedAt,
-          source: 'firestore_cache',
-        };
+        if (groups.length > 0 && !isTimestampStale(updatedAt, FOOTBALL_TTL_STANDINGS_MS)) {
+          writeFootballLocalCache(cacheKey, { groups, season, updatedAt }, FOOTBALL_TTL_STANDINGS_MS);
+          return {
+            groups,
+            season,
+            updatedAt,
+            source: 'firestore_cache',
+          };
+        }
+        if (groups.length > 0) {
+          staleStandings = { groups, season, updatedAt };
+        }
       }
     } catch (err) {
       logStructuredFirestoreError(err, OperationType.GET, docPath);
@@ -644,7 +839,7 @@ export async function getLeagueStandings(
     headers,
   });
 
-  if (res.available && res.ok && Array.isArray(res.data.groups)) {
+  if (res.available && res.ok && Array.isArray(res.data.groups) && res.data.groups.length > 0) {
     const groups = res.data.groups;
     const season = typeof res.data.season === 'number' ? res.data.season : null;
     const updatedAt = res.data.updatedAt || new Date().toISOString();
@@ -657,21 +852,35 @@ export async function getLeagueStandings(
     };
   }
 
-  if (!res.available) {
-    const direct = await fetchDirectFootballStandings(cleanSlug);
-    if (direct) {
-      writeFootballLocalCache(
-        cacheKey,
-        { groups: direct.groups, season: direct.season, updatedAt: direct.updatedAt },
-        FOOTBALL_TTL_STANDINGS_MS
-      );
-      return {
-        groups: direct.groups,
-        season: direct.season,
-        updatedAt: direct.updatedAt,
-        source: 'server_api',
-      };
-    }
+  const direct = await fetchDirectFootballStandings(cleanSlug);
+  if (direct && direct.groups.length > 0) {
+    writeFootballLocalCache(
+      cacheKey,
+      { groups: direct.groups, season: direct.season, updatedAt: direct.updatedAt },
+      FOOTBALL_TTL_STANDINGS_MS
+    );
+    persistFootballCacheDocOpportunistically(`standings_${cleanSlug}`, {
+      docType: 'standings',
+      leagueSlug: cleanSlug,
+      season: direct.season ?? new Date().getUTCFullYear(),
+      groupsCount: direct.groups.length,
+      groups: direct.groups,
+    });
+    return {
+      groups: direct.groups,
+      season: direct.season,
+      updatedAt: direct.updatedAt,
+      source: 'server_api',
+    };
+  }
+
+  if (staleStandings) {
+    return {
+      groups: staleStandings.groups,
+      season: staleStandings.season,
+      updatedAt: staleStandings.updatedAt,
+      source: 'firestore_cache',
+    };
   }
 
   return {
@@ -679,10 +888,7 @@ export async function getLeagueStandings(
     season: null,
     updatedAt: null,
     source: 'empty',
-    error:
-      res.available && res.data.error
-        ? res.data.error
-        : 'جدول الترتيب غير متاح حالياً لهذه البطولة.',
+    error: 'جدول الترتيب غير متاح حالياً لهذه البطولة.',
   };
 }
 
@@ -957,11 +1163,239 @@ export async function getMyPointsLedger(): Promise<{
 
 // ====================== 6. SAVE PREDICTION & MATCH DETAILS ======================
 
+async function submitMatchPredictionDirectFirestore(params: {
+  leagueSlug: string;
+  eventId: string;
+  predictedHome: number;
+  predictedAway: number;
+  homeTeamName?: string;
+  awayTeamName?: string;
+  lockAtMillis?: number | null;
+  kickoffIso?: string | null;
+}): Promise<{
+  ok: boolean;
+  prediction?: UserMatchPrediction;
+  entryFeeCharged?: number;
+  nitroPoints?: number;
+  error?: string;
+}> {
+  const user = auth.currentUser;
+  if (!user) {
+    return { ok: false, error: 'يرجى تسجيل الدخول بحسابك أولاً لحفظ التوقع.' };
+  }
+
+  const cleanEventId = params.eventId.trim();
+  const cleanSlug = params.leagueSlug.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(cleanEventId) || cleanSlug.length < 2) {
+    return { ok: false, error: 'بيانات المباراة غير صالحة لحفظ التوقع.' };
+  }
+
+  const parsedLockAt =
+    typeof params.lockAtMillis === 'number' && Number.isFinite(params.lockAtMillis) && params.lockAtMillis > 0
+      ? Math.floor(params.lockAtMillis)
+      : params.kickoffIso
+      ? Date.parse(params.kickoffIso)
+      : NaN;
+
+  if (!Number.isFinite(parsedLockAt) || parsedLockAt <= 0) {
+    return { ok: false, error: 'تعذر التحقق من توقيت بدء المباراة. حاول تحديث القائمة.' };
+  }
+
+  const safeHomeName = (params.homeTeamName || 'الفريق المستضيف').trim().slice(0, 100);
+  const safeAwayName = (params.awayTeamName || 'الفريق الضيف').trim().slice(0, 100);
+  const predictionId = `${user.uid}_${cleanEventId}`;
+  const entryKey = (await computeLocalMatchEntryKey(cleanEventId, user.uid)) || user.uid.slice(0, 12);
+
+  try {
+    const txResult = await runTransaction(db, async (tx) => {
+      const predRef = doc(db, 'predictions', predictionId);
+      const userRef = doc(db, 'users', user.uid);
+      const cacheRef = doc(db, 'football_cache', `match_predictions_${cleanEventId}`);
+
+      const [predSnap, userSnap, cacheSnap] = await Promise.all([
+        tx.get(predRef),
+        tx.get(userRef),
+        tx.get(cacheRef),
+      ]);
+
+      const userData = userSnap.exists() ? (userSnap.data() as Record<string, unknown>) : null;
+      const displayName = String(
+        userData?.full_name || user.displayName || user.email?.split('@')[0] || 'مشترك نيترو'
+      )
+        .trim()
+        .slice(0, 60);
+
+      let entryFeeCharged = 0;
+      let nextNitroPoints: number | undefined =
+        typeof userData?.remaining_game_attempts === 'number'
+          ? Math.max(0, Math.floor(userData.remaining_game_attempts))
+          : undefined;
+
+      if (predSnap.exists()) {
+        const existing = predSnap.data() as Record<string, unknown>;
+        if (existing.settled === true) {
+          throw new Error('ALREADY_SETTLED');
+        }
+        tx.update(predRef, {
+          predictedHome: params.predictedHome,
+          predictedAway: params.predictedAway,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const currentPoints = nextNitroPoints ?? 0;
+        if (!userSnap.exists() || currentPoints < 1) {
+          throw new Error('INSUFFICIENT_NITRO_POINTS');
+        }
+        nextNitroPoints = currentPoints - 1;
+        entryFeeCharged = 1;
+
+        tx.update(userRef, {
+          remaining_game_attempts: nextNitroPoints,
+          updated_at: serverTimestamp(),
+        });
+
+        tx.set(predRef, {
+          id: predictionId,
+          userId: user.uid,
+          eventId: cleanEventId,
+          leagueSlug: cleanSlug,
+          predictionKind: 'match',
+          predictedHome: params.predictedHome,
+          predictedAway: params.predictedAway,
+          homeTeamName: safeHomeName,
+          awayTeamName: safeAwayName,
+          lockAt: Timestamp.fromMillis(parsedLockAt),
+          lockAtMillis: parsedLockAt,
+          entryFee: 1,
+          settled: false,
+          awardedPoints: 0,
+          scoringType: 'pending',
+          actualHome: null,
+          actualAway: null,
+          settledAt: null,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      // Atomically maintain pre-lock match_predictions cache summary
+      const nextEntry = {
+        entryKey,
+        displayName: displayName || 'مشترك نيترو',
+        predictedHome: params.predictedHome,
+        predictedAway: params.predictedAway,
+        status: 'pending',
+        tier: 'pending',
+        pointsDelta: 0,
+      };
+
+      if (cacheSnap.exists()) {
+        const existingCache = cacheSnap.data() as Record<string, unknown>;
+        if (existingCache.settled !== true) {
+          const prevEntries = Array.isArray(existingCache.entries)
+            ? (existingCache.entries as Array<Record<string, unknown>>)
+            : [];
+          const filtered = prevEntries.filter((e) => e && e.entryKey !== entryKey);
+          const mergedEntries = [...filtered, nextEntry].slice(0, 300);
+          tx.update(cacheRef, {
+            leagueSlug: cleanSlug,
+            lockAtMillis: parsedLockAt,
+            summary: {
+              total: mergedEntries.length,
+              exactCount: 0,
+              winCount: 0,
+              drawCount: 0,
+              lostCount: 0,
+              pendingCount: mergedEntries.length,
+            },
+            entries: mergedEntries,
+            updatedAtMillis: Date.now(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } else {
+        tx.set(cacheRef, {
+          docType: 'match_predictions',
+          eventId: cleanEventId,
+          leagueSlug: cleanSlug,
+          lockAtMillis: parsedLockAt,
+          settled: false,
+          actualHome: null,
+          actualAway: null,
+          summary: {
+            total: 1,
+            exactCount: 0,
+            winCount: 0,
+            drawCount: 0,
+            lostCount: 0,
+            pendingCount: 1,
+          },
+          entries: [nextEntry],
+          updatedAtMillis: Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return { entryFeeCharged, nextNitroPoints };
+    });
+
+    clearFootballLocalCache(`match_predictions_${cleanEventId}`);
+    return {
+      ok: true,
+      entryFeeCharged: txResult.entryFeeCharged,
+      nitroPoints: txResult.nextNitroPoints,
+      prediction: {
+        id: predictionId,
+        userId: user.uid,
+        eventId: cleanEventId,
+        leagueSlug: cleanSlug,
+        predictionKind: 'match',
+        predictedHome: params.predictedHome,
+        predictedAway: params.predictedAway,
+        homeTeamName: safeHomeName,
+        awayTeamName: safeAwayName,
+        lockAt: new Date(parsedLockAt).toISOString(),
+        lockAtMillis: parsedLockAt,
+        settled: false,
+        awardedPoints: 0,
+        scoringType: 'pending',
+        actualHome: null,
+        actualAway: null,
+      },
+    };
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    if (rawMsg === 'INSUFFICIENT_NITRO_POINTS') {
+      return {
+        ok: false,
+        error: 'رصيد نقاط نيترو غير كافٍ. تحتاج 1 نقطة نيترو للدخول في التوقع.',
+      };
+    }
+    if (rawMsg === 'ALREADY_SETTLED') {
+      return { ok: false, error: 'تمت تسوية هذه المباراة بالفعل ولا يمكن تعديل التوقع.' };
+    }
+    if (rawMsg.toLowerCase().includes('permission')) {
+      return {
+        ok: false,
+        error: 'أُغلق وقت التخمين لهذه المباراة أو تعذر التحقق من صلاحية الحساب.',
+      };
+    }
+    return {
+      ok: false,
+      error: 'تعذر حفظ التوقع حالياً. تأكد من اتصالك بالإنترنت وحاول مجدداً.',
+    };
+  }
+}
+
 export async function submitMatchPrediction(params: {
   leagueSlug: string;
   eventId: string;
   predictedHome: number;
   predictedAway: number;
+  homeTeamName?: string;
+  awayTeamName?: string;
+  lockAtMillis?: number | null;
+  kickoffIso?: string | null;
 }): Promise<{
   ok: boolean;
   prediction?: UserMatchPrediction;
@@ -1021,10 +1455,10 @@ export async function submitMatchPrediction(params: {
         predictionKind: 'match',
         predictedHome: params.predictedHome,
         predictedAway: params.predictedAway,
-        homeTeamName: res.data.homeTeamName || '',
-        awayTeamName: res.data.awayTeamName || '',
-        lockAt: res.data.lockAt || null,
-        lockAtMillis: Number(res.data.lockAtMillis || 0),
+        homeTeamName: res.data.homeTeamName || params.homeTeamName || '',
+        awayTeamName: res.data.awayTeamName || params.awayTeamName || '',
+        lockAt: res.data.lockAt || params.kickoffIso || null,
+        lockAtMillis: Number(res.data.lockAtMillis || params.lockAtMillis || 0),
         settled: false,
         awardedPoints: 0,
         scoringType: 'pending',
@@ -1034,13 +1468,252 @@ export async function submitMatchPrediction(params: {
     };
   }
 
-  return {
-    ok: false,
-    error:
-      res.available && res.data.error
-        ? res.data.error
-        : 'تعذر الاتصال بخادم التوقعات حالياً. تحقق من الإنترنت وحاول مجدداً.',
-  };
+  // If the server explicitly rejected with a 4xx business error (e.g. insufficient points / locked),
+  // surface that error directly; otherwise fall back seamlessly to direct Firestore transaction.
+  if (res.available && res.status >= 400 && res.status < 404 && res.data.error) {
+    return { ok: false, error: res.data.error };
+  }
+
+  return submitMatchPredictionDirectFirestore(params);
+}
+
+async function redeemPredictionPrizeDirectFirestore(): Promise<RedeemPredictionPrizeResult> {
+  const user = auth.currentUser;
+  if (!user) {
+    return { ok: false, error: 'يرجى تسجيل الدخول بحسابك أولاً لاستبدال الجائزة.' };
+  }
+
+  try {
+    const availQuery = query(
+      collection(db, 'game_prize_pool'),
+      where('status', '==', 'AVAILABLE'),
+      limit(10)
+    );
+    const availSnap = await getDocs(availQuery);
+    if (availSnap.empty) {
+      return {
+        ok: false,
+        error: 'لا توجد كروت جوائز متاحة في المخزن حالياً. يرجى المحاولة لاحقاً.',
+      };
+    }
+
+    const candidates = [...availSnap.docs]
+      .sort((a, b) => {
+        const aData = a.data() as Record<string, unknown>;
+        const bData = b.data() as Record<string, unknown>;
+        const aMs = Number(aData.created_at_millis ?? aData.added_at_millis ?? 0);
+        const bMs = Number(bData.created_at_millis ?? bData.added_at_millis ?? 0);
+        return aMs - bMs;
+      })
+      .slice(0, 5);
+
+    for (const candidateDoc of candidates) {
+      const prizeId = candidateDoc.id;
+      const nowMs = Date.now();
+      const redemptionId = `redeem_${user.uid.slice(0, 10)}_${nowMs.toString(36)}`;
+      const messageId = `pred_msg_${redemptionId}`;
+
+      try {
+        const txResult = await runTransaction(db, async (tx) => {
+          const profileRef = doc(db, 'football_profiles', user.uid);
+          const prizeRef = doc(db, 'game_prize_pool', prizeId);
+          const ledgerRef = doc(db, 'points_ledger', redemptionId);
+          const myPrizeRef = doc(db, 'user_my_prizes', redemptionId);
+          const userRef = doc(db, 'users', user.uid);
+          const chatRef = doc(db, 'chats', user.uid);
+          const msgRef = doc(db, 'chats', user.uid, 'messages', messageId);
+
+          const [profileSnap, prizeSnap, userSnap, chatSnap] = await Promise.all([
+            tx.get(profileRef),
+            tx.get(prizeRef),
+            tx.get(userRef),
+            tx.get(chatRef),
+          ]);
+
+          if (!profileSnap.exists()) {
+            throw new Error('NO_PROFILE');
+          }
+          const profileData = profileSnap.data() as Record<string, unknown>;
+          const prevPredPoints = Number(profileData.predictionPoints || 0);
+          const totalPoints = Number(profileData.totalPoints || 0);
+          if (prevPredPoints < 10) {
+            throw new Error('NOT_ENOUGH_POINTS');
+          }
+
+          if (!prizeSnap.exists()) {
+            throw new Error('PRIZE_TAKEN');
+          }
+          const prizeData = prizeSnap.data() as Record<string, unknown>;
+          if (prizeData.status !== 'AVAILABLE') {
+            throw new Error('PRIZE_TAKEN');
+          }
+
+          const rawCode = String(prizeData.code || '').trim();
+          if (rawCode.length < 4) {
+            throw new Error('PRIZE_TAKEN');
+          }
+          const maskedCode =
+            typeof prizeData.masked_code === 'string' && prizeData.masked_code.trim()
+              ? prizeData.masked_code.trim().slice(0, 64)
+              : rawCode.length > 4
+                ? `${rawCode.slice(0, 2)}****${rawCode.slice(-2)}`
+                : '****';
+          const prizeProfile =
+            String(
+              prizeData.prize_profile || prizeData.profile_label || 'كرت جائزة نيترو'
+            )
+              .trim()
+              .slice(0, 120) || 'كرت جائزة نيترو';
+
+          const userData = userSnap.exists()
+            ? (userSnap.data() as Record<string, unknown>)
+            : {};
+          const customerName =
+            String(
+              userData.full_name ||
+                userData.display_name ||
+                profileData.displayName ||
+                user.displayName ||
+                'مشترك نيترو'
+            )
+              .trim()
+              .slice(0, 120) || 'مشترك نيترو';
+          const customerPhone = String(userData.phone || '')
+            .trim()
+            .slice(0, 20);
+          const systemMessageText = `🎉 مبروك! تم استبدال ${prevPredPoints} نقطة توقعات بكرت جائزة (${prizeProfile}).\n🔑 كود الكرت: ${rawCode}\nيمكنك نسخ الكود واستخدامه الآن، كما تم حفظه في صندوق جوائزك.`;
+
+          tx.update(prizeRef, {
+            status: 'REWARDED',
+            assigned_to_uid: user.uid,
+            assigned_to_name: customerName.slice(0, 80),
+            delivered_at_millis: nowMs,
+            updated_at: serverTimestamp(),
+          });
+
+          tx.update(profileRef, {
+            predictionPoints: 0,
+            lastRedemptionId: redemptionId,
+            lastRedemptionPrizeId: prizeId,
+            updatedAt: serverTimestamp(),
+          });
+
+          tx.set(ledgerRef, {
+            id: redemptionId,
+            userId: user.uid,
+            predictionId: redemptionId,
+            eventId: prizeId,
+            leagueSlug: 'prize_redemption',
+            pointsDelta: -prevPredPoints,
+            previousTotalPoints: totalPoints,
+            newTotalPoints: totalPoints,
+            previousPredictionPoints: prevPredPoints,
+            newPredictionPoints: 0,
+            scoringType: 'prizeRedemption',
+            predictedHome: 0,
+            predictedAway: 0,
+            actualHome: 0,
+            actualAway: 0,
+            prizeId,
+            maskedCode,
+            source: 'prediction_prize_redemption',
+            settledByUid: user.uid,
+            createdAt: serverTimestamp(),
+          });
+
+          tx.set(myPrizeRef, {
+            prize_delivery_id: redemptionId,
+            uid: user.uid,
+            card_id: redemptionId,
+            round_id: 'match_predictions',
+            prize_id: prizeId,
+            prize_profile: prizeProfile,
+            prize_code: rawCode,
+            masked_code: maskedCode,
+            source_game: 'MATCH_PREDICTIONS',
+            status: 'DELIVERED',
+            awarded_at_millis: nowMs,
+            delivered_at_millis: nowMs,
+            acknowledged_at_millis: null,
+            fulfilled_from_backorder: false,
+            delivered_at: serverTimestamp(),
+          });
+
+          if (chatSnap.exists()) {
+            tx.update(chatRef, {
+              user_name: customerName,
+              user_phone: customerPhone,
+              last_message: systemMessageText.slice(0, 200),
+              updated_at: serverTimestamp(),
+            });
+          } else {
+            tx.set(chatRef, {
+              uid: user.uid,
+              user_name: customerName,
+              user_phone: customerPhone,
+              last_message: systemMessageText.slice(0, 200),
+              unread_by_admin: 0,
+              updated_at: serverTimestamp(),
+            });
+          }
+
+          tx.set(msgRef, {
+            sender_id: 'system_predictions',
+            is_admin: true,
+            text: systemMessageText,
+            timestamp: serverTimestamp(),
+          });
+
+          return {
+            prizeCode: rawCode,
+            maskedCode,
+            prizeProfile,
+            previousPredictionPoints: prevPredPoints,
+            leaderboardPoints: totalPoints,
+            systemMessageText,
+          };
+        });
+
+        return {
+          ok: true,
+          redemptionId,
+          prizeId,
+          prizeCode: txResult.prizeCode,
+          maskedCode: txResult.maskedCode,
+          prizeProfile: txResult.prizeProfile,
+          previousPredictionPoints: txResult.previousPredictionPoints,
+          newPredictionPoints: 0,
+          leaderboardPoints: txResult.leaderboardPoints,
+          systemMessageId: messageId,
+          systemMessageText: txResult.systemMessageText,
+          messageAr: `مبروك! تم استبدال ${txResult.previousPredictionPoints} نقطة توقعات بكرت جائزة (${txResult.prizeProfile}) وإرسال رسالة من النظام بالكود إلى رسائلك.`,
+        };
+      } catch (candidateErr) {
+        const msg = candidateErr instanceof Error ? candidateErr.message : String(candidateErr);
+        if (msg === 'PRIZE_TAKEN') {
+          continue;
+        }
+        throw candidateErr;
+      }
+    }
+
+    return {
+      ok: false,
+      error: 'الكروت المتاحة تم سحبها للتو، حاول مجدداً بعد لحظات.',
+    };
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    if (rawMsg === 'NOT_ENOUGH_POINTS' || rawMsg === 'NO_PROFILE') {
+      return { ok: false, error: 'تحتاج إلى 10 نقاط توقعات على الأقل لاستبدال الجائزة.' };
+    }
+    if (rawMsg === 'NO_PRIZE' || rawMsg === 'PRIZE_TAKEN') {
+      return { ok: false, error: 'الكرت لم يعد متاحاً، حاول مجدداً لسحب كرت آخر.' };
+    }
+    return {
+      ok: false,
+      error: 'تعذر تنفيذ استبدال الجائزة حالياً. تحقق من الاتصال وحاول مجدداً.',
+    };
+  }
 }
 
 export async function redeemPredictionPrize(): Promise<RedeemPredictionPrizeResult> {
@@ -1065,13 +1738,15 @@ export async function redeemPredictionPrize(): Promise<RedeemPredictionPrizeResu
     return res.data;
   }
 
-  return {
-    ok: false,
-    error:
-      res.available && res.data.error
-        ? res.data.error
-        : 'تعذر تنفيذ استبدال الجائزة حالياً. تحقق من الاتصال وحاول مجدداً.',
-  };
+  if (
+    res.available &&
+    ((res.status >= 400 && res.status < 404) || res.status === 409) &&
+    res.data.error
+  ) {
+    return { ok: false, error: res.data.error };
+  }
+
+  return redeemPredictionPrizeDirectFirestore();
 }
 
 export async function getMatchDetailsSummary(
@@ -1108,20 +1783,15 @@ export async function getMatchDetailsSummary(
     return { summary: res.data.summary };
   }
 
-  if (!res.available) {
-    const directSummary = await fetchDirectMatchDetailsSummary(cleanSlug, cleanEventId);
-    if (directSummary) {
-      writeFootballLocalCache(cacheKey, directSummary, FOOTBALL_TTL_MATCH_DETAIL_MS);
-      return { summary: directSummary };
-    }
+  const directSummary = await fetchDirectMatchDetailsSummary(cleanSlug, cleanEventId);
+  if (directSummary) {
+    writeFootballLocalCache(cacheKey, directSummary, FOOTBALL_TTL_MATCH_DETAIL_MS);
+    return { summary: directSummary };
   }
 
   return {
     summary: null,
-    error:
-      res.available && res.data.error
-        ? res.data.error
-        : 'تعذر تحميل تفاصيل وأحداث المباراة حالياً. حاول مجدداً.',
+    error: 'تعذر تحميل تفاصيل وأحداث المباراة حالياً. حاول مجدداً.',
   };
 }
 
@@ -1402,12 +2072,100 @@ export async function adminSyncFootballFromEspn(options?: {
     return res.data;
   }
 
+  // Direct client-side Admin sync fallback to Firestore football_cache/* when backend route is unreachable
+  const isAdminUser = await isCurrentUserAdminForCache();
+  if (!isAdminUser) {
+    return {
+      ok: false,
+      error: 'تعذر تنفيذ مزامنة المباريات. تأكد من صلاحية الإدارة والاتصال.',
+    };
+  }
+
+  const allLeagues = getFallbackFootballLeagues();
+  const targetSlugs =
+    options?.leagueSlugs && options.leagueSlugs.length > 0
+      ? options.leagueSlugs
+      : options?.includeAllLeagues
+      ? allLeagues.map((l) => l.slug)
+      : allLeagues.slice(0, 7).map((l) => l.slug);
+
+  const syncedScoreboards: string[] = [];
+  const syncedStandings: string[] = [];
+  let writtenDocsCount = 0;
+  let errorsCount = 0;
+
+  try {
+    await setDoc(doc(db, 'football_cache', 'leagues_index'), {
+      docType: 'leagues_index',
+      count: allLeagues.length,
+      leagues: allLeagues,
+      updatedAtMillis: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+    writtenDocsCount += 1;
+  } catch {
+    errorsCount += 1;
+  }
+
+  await Promise.allSettled(
+    targetSlugs.map(async (slug) => {
+      try {
+        const directScoreboard = await fetchDirectFootballScoreboard(slug);
+        if (directScoreboard) {
+          await setDoc(doc(db, 'football_cache', `scoreboard_${slug}`), {
+            docType: 'scoreboard',
+            leagueSlug: slug,
+            eventsCount: directScoreboard.events.length,
+            events: directScoreboard.events,
+            updatedAtMillis: Date.now(),
+            updatedAt: serverTimestamp(),
+          });
+          syncedScoreboards.push(slug);
+          writtenDocsCount += 1;
+        }
+      } catch {
+        errorsCount += 1;
+      }
+
+      if (options?.includeStandings ?? true) {
+        try {
+          const directStandings = await fetchDirectFootballStandings(slug);
+          if (directStandings && directStandings.groups.length > 0) {
+            await setDoc(doc(db, 'football_cache', `standings_${slug}`), {
+              docType: 'standings',
+              leagueSlug: slug,
+              season: directStandings.season ?? new Date().getUTCFullYear(),
+              groupsCount: directStandings.groups.length,
+              groups: directStandings.groups,
+              updatedAtMillis: Date.now(),
+              updatedAt: serverTimestamp(),
+            });
+            syncedStandings.push(slug);
+            writtenDocsCount += 1;
+          }
+        } catch {
+          errorsCount += 1;
+        }
+      }
+    })
+  );
+
+  clearFootballLocalCache();
+  if (writtenDocsCount > 0) {
+    return {
+      ok: true,
+      leaguesIndexed: allLeagues.length,
+      syncedScoreboards,
+      syncedStandings,
+      writtenDocsCount,
+      errorsCount,
+      syncedAt: new Date().toISOString(),
+    };
+  }
+
   return {
     ok: false,
-    error:
-      res.available && res.data.error
-        ? res.data.error
-        : 'تعذر تنفيذ مزامنة المباريات من الخادم. تأكد من صلاحية الإدارة والاتصال.',
+    error: 'تعذر تنفيذ مزامنة المباريات حالياً. تحقق من الاتصال وحاول مجدداً.',
   };
 }
 

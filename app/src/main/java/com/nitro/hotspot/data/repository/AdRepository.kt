@@ -464,7 +464,7 @@ class AdRepository(
                     alreadyClaimed = false,
                     grantedAttempts = 0,
                     nextRemainingAttempts = 0,
-                    messageAr = "هذا الإعلان اختياري ولا يمنح محاولات."
+                    messageAr = "هذا الإعلان اختياري ولا يمنح نقاط نيترو."
                 )
             }
             if (!mediaCompleted) {
@@ -624,7 +624,7 @@ class AdRepository(
                     dailyLimitReached = false,
                     grantedAttempts = grantCount,
                     nextRemainingAttempts = nextAttempts,
-                    messageAr = "اكتملت مشاهدة الإعلان! حصلت على $grantCount محاولات إضافية"
+                    messageAr = "اكتملت مشاهدة الإعلان! حصلت على $grantCount نقطة نيترو إضافية"
                 )
             }.await()
 

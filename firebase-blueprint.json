@@ -2124,6 +2124,19 @@
         "connection_count": {
           "type": "integer"
         },
+        "lat": {
+          "type": ["number", "null"]
+        },
+        "lng": {
+          "type": ["number", "null"]
+        },
+        "accuracy": {
+          "type": ["number", "null"]
+        },
+        "captured_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -2143,6 +2156,62 @@
         "last_connected_at_millis",
         "connection_count",
         "created_at",
+        "updated_at"
+      ]
+    },
+    "AdminWifiDevicesIndex": {
+      "title": "AdminWifiDevicesIndex",
+      "description": "Low-read pre-aggregated index of customer Wi-Fi devices and median coordinates for the Admin Device Locations section (Admin-only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "schema_version": { "type": "integer" },
+        "generated_at": { "type": "string", "format": "date-time" },
+        "updated_by_uid": { "type": "string" },
+        "total_devices": { "type": "integer" },
+        "mapped_devices": { "type": "integer" },
+        "unmapped_devices_count": { "type": "integer" },
+        "top_device": { "type": ["object", "null"] },
+        "devices": { "type": "array" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "schema_version",
+        "generated_at",
+        "updated_by_uid",
+        "total_devices",
+        "mapped_devices",
+        "unmapped_devices_count",
+        "top_device",
+        "devices",
+        "updated_at"
+      ]
+    },
+    "AggregatedWifiDevice": {
+      "title": "AggregatedWifiDevice",
+      "description": "Aggregated Wi-Fi access point with median coordinates and deduplicated connected customers (Admin-only).",
+      "type": "object",
+      "properties": {
+        "device_id": { "type": "string" },
+        "doc_id": { "type": "string" },
+        "ssid": { "type": ["string", "null"] },
+        "bssid": { "type": ["string", "null"] },
+        "lat": { "type": ["number", "null"] },
+        "lng": { "type": ["number", "null"] },
+        "accuracy": { "type": ["number", "null"] },
+        "client_count": { "type": "integer" },
+        "last_seen_at": { "type": "string", "format": "date-time" },
+        "connected_clients": { "type": "array" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "device_id",
+        "ssid",
+        "bssid",
+        "client_count",
+        "last_seen_at",
+        "connected_clients",
         "updated_at"
       ]
     },
@@ -2651,7 +2720,19 @@
       "schema": {
         "$ref": "#/entities/CustomerWifiDevice"
       },
-      "description": "Per-customer Wi-Fi SSID/BSSID connection history isolated strictly to the owning subscriber UID and Admin."
+      "description": "Per-customer Wi-Fi SSID/BSSID connection history with optional foreground coordinates isolated strictly to the owning subscriber UID and Admin."
+    },
+    "/admin_cache/{cacheId}": {
+      "schema": {
+        "$ref": "#/entities/AdminWifiDevicesIndex"
+      },
+      "description": "Admin-only low-read aggregated caches such as wifi_devices_index."
+    },
+    "/wifi_devices/{deviceId}": {
+      "schema": {
+        "$ref": "#/entities/AggregatedWifiDevice"
+      },
+      "description": "Admin-only aggregated Wi-Fi devices with median coordinates and connected client summaries."
     },
     "/users/{userId}/app_usage_inbox/{docId}": {
       "schema": {

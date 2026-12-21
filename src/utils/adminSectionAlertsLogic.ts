@@ -59,6 +59,7 @@ export function createEmptyUnseenCounts(): AdminSectionUnseenCounts {
   return {
     notifications: 0,
     customers: 0,
+    'device-locations': 0,
     'top-consumers': 0,
     'wheel-winners': 0,
     'wheel-control': 0,
@@ -117,6 +118,7 @@ export function resetAllAdminUnseenCounts(): AdminSectionUnseenCounts {
 const VALID_LOG_SECTION_IDS = new Set<AdminTabSection>([
   'notifications',
   'customers',
+  'device-locations',
   'top-consumers',
   'wheel-winners',
   'wheel-control',

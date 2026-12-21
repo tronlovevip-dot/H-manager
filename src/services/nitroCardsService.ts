@@ -579,8 +579,10 @@ export async function adminPublishFulfilledPrizeToCloud(
  */
 export async function fulfillBackordersAndPublishToCloud() {
   const result = await autoFulfillLocalBackordersAfterRestock();
-  for (const item of result.fulfilled) {
-    void adminPublishFulfilledPrizeToCloud(item.delivery);
+  if (result.fulfilled.length > 0) {
+    await Promise.allSettled(
+      result.fulfilled.map((item) => adminPublishFulfilledPrizeToCloud(item.delivery))
+    );
   }
   return result;
 }

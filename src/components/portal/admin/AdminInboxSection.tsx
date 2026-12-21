@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   CheckCheck,
   MessageSquare,
@@ -77,6 +77,8 @@ export function AdminInboxSection({
   const [statusFilter, setStatusFilter] = useState<ThreadStatusFilter>('ALL');
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const sendingRef = useRef(false);
 
   const effectiveThreads = useMemo(() => {
     if (!selectedChatTarget) return threads;
@@ -126,11 +128,14 @@ export function AdminInboxSection({
     onSelectThread(uid);
   }
 
-  async function submitReply(text: string) {
+  async function submitReply(text: string, fromDraft = false) {
     const clean = text.trim();
-    if (!clean || !activeThread || sending) return;
+    if (!clean || !activeThread || sending || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
-    setReplyText('');
+    if (fromDraft) {
+      setReplyText('');
+    }
     try {
       await onSendReply({
         customerUid: activeThread.uid,
@@ -138,14 +143,32 @@ export function AdminInboxSection({
         customerPhone: activeThread.userPhone,
         text: clean,
       });
+    } catch {
+      if (fromDraft) {
+        setReplyText((prev) => (prev ? prev : clean));
+      }
     } finally {
+      sendingRef.current = false;
       setSending(false);
+    }
+  }
+
+  async function handleToggleThreadStatus() {
+    if (!activeThread || statusBusy) return;
+    setStatusBusy(true);
+    try {
+      await onUpdateThreadStatus(
+        activeThread.uid,
+        activeThread.status === 'RESOLVED' ? 'OPEN' : 'RESOLVED'
+      );
+    } finally {
+      setStatusBusy(false);
     }
   }
 
   function handleFormSubmit(e: FormEvent) {
     e.preventDefault();
-    void submitReply(replyText);
+    void submitReply(replyText, true);
   }
 
   return (
@@ -267,13 +290,9 @@ export function AdminInboxSection({
 
             <button
               type="button"
-              onClick={() =>
-                void onUpdateThreadStatus(
-                  activeThread.uid,
-                  activeThread.status === 'RESOLVED' ? 'OPEN' : 'RESOLVED'
-                )
-              }
-              className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black border inline-flex items-center gap-1 cursor-pointer shrink-0 ${
+              disabled={statusBusy}
+              onClick={() => void handleToggleThreadStatus()}
+              className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black border inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50 ${
                 activeThread.status === 'RESOLVED'
                   ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-700 dark:text-emerald-300'
                   : 'hud-action-tile text-violet-700 dark:text-[#C4B5FD]'
@@ -341,8 +360,9 @@ export function AdminInboxSection({
               <button
                 key={quick}
                 type="button"
-                onClick={() => void submitReply(quick)}
-                className="min-h-[34px] px-2.5 py-1 rounded-xl hud-action-tile text-[10.5px] font-bold text-violet-700 dark:text-[#C4B5FD] whitespace-nowrap shrink-0 cursor-pointer"
+                disabled={sending}
+                onClick={() => void submitReply(quick, false)}
+                className="min-h-[34px] px-2.5 py-1 rounded-xl hud-action-tile text-[10.5px] font-bold text-violet-700 dark:text-[#C4B5FD] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 {quick}
               </button>

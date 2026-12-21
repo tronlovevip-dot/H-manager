@@ -50,6 +50,13 @@ export const ADMIN_CONTROL_CENTER_SECTIONS: ReadonlyArray<AdminControlSectionDes
       tone: 'cyan',
     },
     {
+      id: 'device-locations',
+      title: 'أماكن الأجهزة',
+      shortTitle: 'أماكن الأجهزة',
+      subtitle: 'خريطة أجهزة واي فاي العملاء، الأكثر اتصالاً، والانتقال المباشر للعميل',
+      tone: 'fuchsia',
+    },
+    {
       id: 'top-consumers',
       title: 'أفضل العملاء والفائز الأسبوعي',
       shortTitle: 'الفائز الأسبوعي',
@@ -132,6 +139,7 @@ export const ADMIN_SECTION_META_MAP: Record<
 export const ADMIN_SECTION_TITLE_MAP: Record<AdminTabSection, string> = {
   notifications: 'مركز التنبيهات والأحداث',
   customers: 'إدارة العملاء',
+  'device-locations': 'أماكن الأجهزة',
   'top-consumers': 'أفضل العملاء والفائز الأسبوعي',
   'wheel-winners': 'الفائزون ببطائق نيترو',
   'wheel-control': 'إعدادات بطائق نيترو',
@@ -205,6 +213,8 @@ export interface AdminControlHubSummaryMetrics {
   unreadNotificationsCount?: number;
   totalNotificationsCount?: number;
   customersCount: number;
+  wifiDevicesCount?: number;
+  mappedWifiDevicesCount?: number;
   topConsumersCount?: number;
   weeklyArchivesCount?: number;
   winnersCount: number;
@@ -222,6 +232,8 @@ export function computeAdminControlHubMetrics(params: {
   unreadNotificationsCount?: number;
   totalNotificationsCount?: number;
   customers: AdminCustomerRecord[];
+  wifiDevicesCount?: number;
+  mappedWifiDevicesCount?: number;
   topConsumersCount?: number;
   weeklyArchivesCount?: number;
   winners: GameWinnerRecord[];
@@ -240,6 +252,8 @@ export function computeAdminControlHubMetrics(params: {
     customersCount: params.customers.filter(
       (c) => !c.isDeleted && !isAdminAccountRecord(c)
     ).length,
+    wifiDevicesCount: Math.max(0, params.wifiDevicesCount ?? 0),
+    mappedWifiDevicesCount: Math.max(0, params.mappedWifiDevicesCount ?? 0),
     topConsumersCount: Math.max(0, params.topConsumersCount ?? 0),
     weeklyArchivesCount: Math.max(0, params.weeklyArchivesCount ?? 0),
     winnersCount: params.winners.length,
@@ -270,6 +284,14 @@ export function getControlSectionMetricLabel(
     }
     case 'customers':
       return `${metrics.customersCount} عميل`;
+    case 'device-locations': {
+      const total = Math.max(0, metrics.wifiDevicesCount ?? 0);
+      const mapped = Math.max(0, metrics.mappedWifiDevicesCount ?? 0);
+      if (total > 0) {
+        return mapped > 0 ? `${total} جهاز · ${mapped} على الخريطة` : `${total} جهاز`;
+      }
+      return 'خريطة المواقع';
+    }
     case 'top-consumers': {
       const activeTop = Math.max(0, metrics.topConsumersCount ?? 0);
       const archives = Math.max(0, metrics.weeklyArchivesCount ?? 0);

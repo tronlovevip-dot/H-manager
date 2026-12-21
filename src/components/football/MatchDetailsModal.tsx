@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity,
@@ -52,6 +52,9 @@ function ModalTeamCrest({
   abbreviation?: string;
 }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [logo]);
   const initials = (abbreviation || name.slice(0, 2)).toUpperCase().slice(0, 3);
 
   if (!logo || failed) {
@@ -129,13 +132,26 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
   const [showScheduleDetails, setShowScheduleDetails] = useState<boolean>(false);
   const [nowMillis, setNowMillis] = useState<number>(() => Date.now());
 
+  const mountedRef = useRef(true);
+  const detailsReqIdRef = useRef(0);
+  const predictionsReqIdRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const loadDetails = useCallback(
     async (forceRefresh = false) => {
+      const reqId = ++detailsReqIdRef.current;
       setLoading(true);
       setError(null);
       const res = await getMatchDetailsSummary(match.leagueSlug, match.id, {
         forceRefresh,
       });
+      if (!mountedRef.current || reqId !== detailsReqIdRef.current) return;
       setSummary(res.summary);
       setError(res.error || null);
       setLoading(false);
@@ -145,12 +161,14 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
 
   const loadMatchPredictions = useCallback(
     async (forceRefresh = false) => {
+      const reqId = ++predictionsReqIdRef.current;
       setPredictionsLoading(true);
       setPredictionsError(null);
       const res = await getMatchPredictionsSummary(match.id, {
         forceRefresh,
         lockAtMillis: match.lockAtMillis ?? undefined,
       });
+      if (!mountedRef.current || reqId !== predictionsReqIdRef.current) return;
       setMatchPredictions(res);
       setPredictionsError(res.error || null);
       setPredictionsLoading(false);

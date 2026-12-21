@@ -7,6 +7,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -15,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 import { saveLocalSupportMessage } from './localNitroDb';
+import { mirrorSupportMessageToCloudChat } from './relaySyncService';
 import type {
   AdminCustomerRecord,
   ChatMessage,
@@ -570,48 +572,63 @@ export async function executeWeeklyWinnerPrizeDeliveries(params: {
 
   for (const item of plan.allocations) {
     const deliveryRef = doc(db, DELIVERIES_COLLECTION, item.deliveryRecord.deliveryId);
-    const alreadyExistsSnap = await getDoc(deliveryRef);
-    if (alreadyExistsSnap.exists()) {
+    const codeRef = doc(db, PRIZE_CODES_COLLECTION, item.updatedPrizeCodeRecord.id);
+
+    const committed = await runTransaction(db, async (tx) => {
+      const [deliverySnap, codeSnap] = await Promise.all([
+        tx.get(deliveryRef),
+        tx.get(codeRef),
+      ]);
+      if (deliverySnap.exists()) {
+        return false;
+      }
+      if (!codeSnap.exists() || codeSnap.data()?.status !== 'AVAILABLE') {
+        return false;
+      }
+
+      // 1. Mark prize code as SENT atomically
+      tx.set(codeRef, {
+        id: item.updatedPrizeCodeRecord.id,
+        code: item.updatedPrizeCodeRecord.code,
+        code_hash: item.updatedPrizeCodeRecord.codeHash,
+        masked_code: item.updatedPrizeCodeRecord.maskedCode,
+        label: item.updatedPrizeCodeRecord.label,
+        status: 'SENT',
+        assigned_week_id: item.updatedPrizeCodeRecord.assignedWeekId || params.archive.weekId,
+        assigned_winner_uid: item.updatedPrizeCodeRecord.assignedWinnerUid || item.winner.uid,
+        assigned_winner_name:
+          item.updatedPrizeCodeRecord.assignedWinnerName || item.winner.customerName,
+        sent_at_millis: item.updatedPrizeCodeRecord.sentAtMillis || Date.now(),
+        created_at_millis: item.updatedPrizeCodeRecord.createdAtMillis,
+        created_by_uid: item.updatedPrizeCodeRecord.createdByUid || actorUid,
+        updated_at: serverTimestamp(),
+      });
+
+      // 2. Create private idempotent winner delivery receipt atomically
+      tx.set(deliveryRef, {
+        delivery_id: item.deliveryRecord.deliveryId,
+        week_id: item.deliveryRecord.weekId,
+        start_ymd: item.deliveryRecord.startYmd,
+        end_ymd: item.deliveryRecord.endYmd,
+        winner_uid: item.deliveryRecord.winnerUid,
+        winner_name: item.deliveryRecord.winnerName,
+        prize_code: item.deliveryRecord.prizeCode,
+        masked_code: item.deliveryRecord.maskedCode,
+        gift_label: item.deliveryRecord.giftLabel,
+        sent_at_millis: item.deliveryRecord.sentAtMillis,
+        sent_by_uid: actorUid,
+        acknowledged_at_millis: 0,
+        updated_at: serverTimestamp(),
+      });
+
+      return true;
+    });
+
+    if (!committed) {
       continue;
     }
 
-    // 1. Mark prize code as SENT
-    const codeRef = doc(db, PRIZE_CODES_COLLECTION, item.updatedPrizeCodeRecord.id);
-    await setDoc(codeRef, {
-      id: item.updatedPrizeCodeRecord.id,
-      code: item.updatedPrizeCodeRecord.code,
-      code_hash: item.updatedPrizeCodeRecord.codeHash,
-      masked_code: item.updatedPrizeCodeRecord.maskedCode,
-      label: item.updatedPrizeCodeRecord.label,
-      status: 'SENT',
-      assigned_week_id: item.updatedPrizeCodeRecord.assignedWeekId || params.archive.weekId,
-      assigned_winner_uid: item.updatedPrizeCodeRecord.assignedWinnerUid || item.winner.uid,
-      assigned_winner_name:
-        item.updatedPrizeCodeRecord.assignedWinnerName || item.winner.customerName,
-      sent_at_millis: item.updatedPrizeCodeRecord.sentAtMillis || Date.now(),
-      created_at_millis: item.updatedPrizeCodeRecord.createdAtMillis,
-      created_by_uid: item.updatedPrizeCodeRecord.createdByUid || actorUid,
-      updated_at: serverTimestamp(),
-    });
-
-    // 2. Create private idempotent winner delivery receipt
-    await setDoc(deliveryRef, {
-      delivery_id: item.deliveryRecord.deliveryId,
-      week_id: item.deliveryRecord.weekId,
-      start_ymd: item.deliveryRecord.startYmd,
-      end_ymd: item.deliveryRecord.endYmd,
-      winner_uid: item.deliveryRecord.winnerUid,
-      winner_name: item.deliveryRecord.winnerName,
-      prize_code: item.deliveryRecord.prizeCode,
-      masked_code: item.deliveryRecord.maskedCode,
-      gift_label: item.deliveryRecord.giftLabel,
-      sent_at_millis: item.deliveryRecord.sentAtMillis,
-      sent_by_uid: actorUid,
-      acknowledged_at_millis: 0,
-      updated_at: serverTimestamp(),
-    });
-
-    // 3. Dispatch automatic congratulatory message into winner's Support Chat thread
+    // 3. Dispatch automatic congratulatory message into winner's Support Chat thread (local + cloud)
     const cust = customersByUid.get(item.winner.uid);
     const chatMsg: ChatMessage = {
       id: `weekly-prize-${item.deliveryRecord.deliveryId}`,
@@ -628,6 +645,13 @@ export async function executeWeeklyWinnerPrizeDeliveries(params: {
       userPhone: cust?.phone || '',
       message: chatMsg,
       incrementUnreadForAdmin: false,
+    });
+    await mirrorSupportMessageToCloudChat({
+      threadUid: item.winner.uid,
+      userName: item.winner.customerName,
+      userPhone: cust?.phone || '',
+      message: chatMsg,
+      isAdminSender: true,
     });
 
     sentCount += 1;

@@ -83,6 +83,8 @@ export function AdminPrizeInventorySection({
     'ALL'
   );
   const [busy, setBusy] = useState(false);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [pendingDelete, setPendingDelete] = useState<{
     title: string;
@@ -100,28 +102,42 @@ export function AdminPrizeInventorySection({
   );
 
   async function handleBuildPreview() {
+    if (previewBusy || !rawBulkText.trim()) return;
+    setPreviewBusy(true);
     setFeedback(null);
-    // Compute pre-commit SHA-256 map + synchronous preview without logging plaintext codes
-    const prePreview = buildBulkPrizeImportPreview({
-      rawText: rawBulkText,
-      existingCodeHashes: new Set(),
-      hashSyncFn: computeDeterministicCodeFingerprint,
-    });
+    try {
+      // Compute pre-commit SHA-256 map + synchronous preview without logging plaintext codes
+      const prePreview = buildBulkPrizeImportPreview({
+        rawText: rawBulkText,
+        existingCodeHashes: new Set(),
+        hashSyncFn: computeDeterministicCodeFingerprint,
+      });
 
-    const shaMatches = new Set<string>();
-    for (const code of prePreview.validCodes) {
-      const sha = await hashPrizeCodeSha256(code);
-      if (knownShaHashes.has(sha)) {
-        shaMatches.add(computeDeterministicCodeFingerprint(code));
+      const shaMatches = new Set<string>();
+      for (const code of prePreview.validCodes) {
+        const sha = await hashPrizeCodeSha256(code);
+        if (knownShaHashes.has(sha)) {
+          shaMatches.add(computeDeterministicCodeFingerprint(code));
+        }
       }
-    }
 
-    const finalPreview = buildBulkPrizeImportPreview({
-      rawText: rawBulkText,
-      existingCodeHashes: shaMatches,
-      hashSyncFn: computeDeterministicCodeFingerprint,
-    });
-    setPreview(finalPreview);
+      const finalPreview = buildBulkPrizeImportPreview({
+        rawText: rawBulkText,
+        existingCodeHashes: shaMatches,
+        hashSyncFn: computeDeterministicCodeFingerprint,
+      });
+      setPreview(finalPreview);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'تعذر التحقق من قائمة الكروت حالياً. حاول مجدداً.',
+      });
+    } finally {
+      setPreviewBusy(false);
+    }
   }
 
   function handleSelectPrizeCategory(nextCategory: PrizePoolCategory) {
@@ -140,7 +156,7 @@ export function AdminPrizeInventorySection({
   }
 
   async function handleCommitImport() {
-    if (!preview || preview.validCodes.length === 0) return;
+    if (busy || !preview || preview.validCodes.length === 0) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -250,7 +266,7 @@ export function AdminPrizeInventorySection({
   }
 
   async function handleConfirmDelete() {
-    if (!pendingDelete || !onDeletePrizes) return;
+    if (deleteBusy || !pendingDelete || !onDeletePrizes) return;
     setDeleteBusy(true);
     try {
       const targetIds = pendingDelete.summary.ids;
@@ -275,6 +291,28 @@ export function AdminPrizeInventorySection({
       });
     } finally {
       setDeleteBusy(false);
+    }
+  }
+
+  async function handleStatusTransition(
+    id: string,
+    nextStatus: PrizeVoucherStatus
+  ) {
+    if (statusBusyId === id) return;
+    setStatusBusyId(id);
+    setFeedback(null);
+    try {
+      await onUpdatePrizeStatus(id, nextStatus);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'تعذر تحديث حالة كرت الجائزة حالياً.',
+      });
+    } finally {
+      setStatusBusyId(null);
     }
   }
 
@@ -391,13 +429,13 @@ export function AdminPrizeInventorySection({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={!rawBulkText.trim()}
+            disabled={!rawBulkText.trim() || previewBusy || busy}
             onClick={() => void handleBuildPreview()}
             data-testid="preview-bulk-prizes-btn"
-            className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>معاينة التحقق قبل الحفظ</span>
+            <span>{previewBusy ? 'جاري الفحص...' : 'معاينة التحقق قبل الحفظ'}</span>
           </button>
 
           {preview && preview.validCodes.length > 0 && (
@@ -703,10 +741,11 @@ export function AdminPrizeInventorySection({
                       canTransitionPrizeStatus('AVAILABLE', 'RESERVED') && (
                         <button
                           type="button"
+                          disabled={statusBusyId === item.id}
                           onClick={() =>
-                            void onUpdatePrizeStatus(item.id, 'RESERVED')
+                            void handleStatusTransition(item.id, 'RESERVED')
                           }
-                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-amber-700 dark:text-amber-200 cursor-pointer"
+                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-amber-700 dark:text-amber-200 cursor-pointer disabled:opacity-50"
                         >
                           حجز مؤقت
                         </button>
@@ -715,10 +754,11 @@ export function AdminPrizeInventorySection({
                       canTransitionPrizeStatus('ASSIGNED', 'DELIVERED') && (
                         <button
                           type="button"
+                          disabled={statusBusyId === item.id}
                           onClick={() =>
-                            void onUpdatePrizeStatus(item.id, 'DELIVERED')
+                            void handleStatusTransition(item.id, 'DELIVERED')
                           }
-                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-violet-700 dark:text-[#E9D5FF] cursor-pointer"
+                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-violet-700 dark:text-[#E9D5FF] cursor-pointer disabled:opacity-50"
                         >
                           تأكيد التسليم
                         </button>
@@ -727,10 +767,11 @@ export function AdminPrizeInventorySection({
                       canTransitionPrizeStatus('DELIVERED', 'REDEEMED') && (
                         <button
                           type="button"
+                          disabled={statusBusyId === item.id}
                           onClick={() =>
-                            void onUpdatePrizeStatus(item.id, 'REDEEMED')
+                            void handleStatusTransition(item.id, 'REDEEMED')
                           }
-                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer disabled:opacity-50"
                         >
                           تم التفعيل
                         </button>

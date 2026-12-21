@@ -238,7 +238,7 @@ export function getNativeAndroidVersionCode(): number {
 
 function isNativeCapacitorRuntime(): boolean {
   try {
-    return Capacitor.isNativePlatform();
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() !== 'web';
   } catch {
     return false;
   }
@@ -257,10 +257,21 @@ export function isNativeOtaRuntime(): boolean {
 
 export function hasNativeAndroidHostBridge(): boolean {
   if (typeof window === 'undefined') return false;
-  return Boolean(
-    window.AndroidBridge?.getNativeAppInfoJson ||
-      window.AndroidBridge?.openExternalUrl
-  );
+  const bridge = window.AndroidBridge;
+  if (!bridge || typeof bridge.getNativeAppInfoJson !== 'function') {
+    return false;
+  }
+  try {
+    const raw = bridge.getNativeAppInfoJson();
+    if (!raw || typeof raw !== 'string') return false;
+    const parsed = JSON.parse(raw) as { packageName?: unknown; versionCode?: unknown };
+    return (
+      typeof parsed?.packageName === 'string' &&
+      parsed.packageName.trim().length > 0
+    );
+  } catch {
+    return false;
+  }
 }
 
 function emitProgress(

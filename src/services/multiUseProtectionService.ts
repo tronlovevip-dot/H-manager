@@ -875,28 +875,42 @@ export function subscribeSupportInboxNotices(
   recipientUid: string,
   onData: (notices: SupportInboxNotificationRecord[]) => void
 ): Unsubscribe {
+  let disposed = false;
+  let cloudSnapshotReceived = false;
+
   void loadLocalSupportInboxNotices().then((local) => {
+    if (disposed || cloudSnapshotReceived) return;
     onData(local.filter((n) => !recipientUid || n.recipientUid === recipientUid));
   });
 
   if (!recipientUid || !auth.currentUser || !auth.currentUser.emailVerified) {
-    return () => undefined;
+    return () => {
+      disposed = true;
+    };
   }
 
-  return onSnapshot(
+  const unsub = onSnapshot(
     collection(db, 'users', recipientUid, 'support_inbox'),
     async (snap) => {
+      cloudSnapshotReceived = true;
       const cloudNotices = snap.docs.map((d) =>
         mapSupportInboxDoc(d.data() as Record<string, unknown>, d.id)
       );
       for (const n of cloudNotices) {
         await saveLocalSupportInboxNotice(n);
       }
+      if (disposed) return;
       const merged = await loadLocalSupportInboxNotices();
+      if (disposed) return;
       onData(merged.filter((n) => n.recipientUid === recipientUid));
     },
     () => undefined
   );
+
+  return () => {
+    disposed = true;
+    unsub();
+  };
 }
 
 export async function markSupportInboxNoticeRead(

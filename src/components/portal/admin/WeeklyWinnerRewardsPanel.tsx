@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
@@ -66,15 +66,34 @@ export function WeeklyWinnerRewardsPanel({
   const [codeLabelInput, setCodeLabelInput] = useState(
     rewardConfig.giftLabel || DEFAULT_WEEKLY_GIFT_LABEL
   );
+  const [labelDirty, setLabelDirty] = useState(false);
   const [templateInput, setTemplateInput] = useState(
     rewardConfig.messageTemplate || DEFAULT_WEEKLY_CONGRATS_TEMPLATE
   );
+  const [templateDirty, setTemplateDirty] = useState(false);
   const [showTemplateEditor, setShowTemplateEditor] = useState(false);
   const [filter, setFilter] = useState<CodeFilter>('AVAILABLE');
   const [revealCodes, setRevealCodes] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!labelDirty) {
+      setCodeLabelInput(rewardConfig.giftLabel || DEFAULT_WEEKLY_GIFT_LABEL);
+    }
+  }, [rewardConfig.giftLabel, labelDirty]);
+
+  useEffect(() => {
+    if (!templateDirty) {
+      setTemplateInput(
+        rewardConfig.messageTemplate || DEFAULT_WEEKLY_CONGRATS_TEMPLATE
+      );
+    }
+  }, [rewardConfig.messageTemplate, templateDirty]);
 
   const availableCount = useMemo(
     () => prizeCodes.filter((c) => c.status === 'AVAILABLE').length,
@@ -111,6 +130,11 @@ export function WeeklyWinnerRewardsPanel({
     try {
       AndroidBridge.haptic('light');
       await onToggleHomeVisibility(!showcase.isVisible);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'تعذر تحديث عرض الفائز بالرئيسية.',
+      });
     } finally {
       setBusyAction(null);
     }
@@ -124,9 +148,19 @@ export function WeeklyWinnerRewardsPanel({
       AndroidBridge.haptic('light');
       await onSaveRewardConfig({
         autoSendEnabled: !rewardConfig.autoSendEnabled,
-        giftLabel: codeLabelInput.trim() || rewardConfig.giftLabel || DEFAULT_WEEKLY_GIFT_LABEL,
+        giftLabel:
+          (labelDirty ? codeLabelInput.trim() : '') ||
+          rewardConfig.giftLabel ||
+          DEFAULT_WEEKLY_GIFT_LABEL,
         messageTemplate:
-          templateInput.trim() || rewardConfig.messageTemplate || DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
+          (templateDirty ? templateInput.trim() : '') ||
+          rewardConfig.messageTemplate ||
+          DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'تعذر تحديث إعداد الإرسال التلقائي.',
       });
     } finally {
       setBusyAction(null);
@@ -143,8 +177,18 @@ export function WeeklyWinnerRewardsPanel({
         giftLabel: codeLabelInput.trim() || DEFAULT_WEEKLY_GIFT_LABEL,
         messageTemplate: templateInput.trim() || DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
       });
-      setFeedback('تم حفظ إعدادات نص التهنئة ووصف الجائزة.');
+      setLabelDirty(false);
+      setTemplateDirty(false);
+      setFeedback({
+        type: 'ok',
+        text: 'تم حفظ إعدادات نص التهنئة ووصف الجائزة.',
+      });
       setShowTemplateEditor(false);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'تعذر حفظ إعدادات نص التهنئة.',
+      });
     } finally {
       setBusyAction(null);
     }
@@ -166,7 +210,15 @@ export function WeeklyWinnerRewardsPanel({
       if (res.addedCount > 0) parts.push(`تمت إضافة ${res.addedCount} كود`);
       if (res.duplicateCount > 0) parts.push(`تجاهل ${res.duplicateCount} مكرر`);
       if (res.invalidLines.length > 0) parts.push(`${res.invalidLines.length} سطر غير صالح`);
-      setFeedback(parts.join(' · ') || 'لم يتم العثور على أكواد صالحة للإضافة.');
+      setFeedback({
+        type: res.addedCount > 0 ? 'ok' : 'err',
+        text: parts.join(' · ') || 'لم يتم العثور على أكواد صالحة للإضافة.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'تعذر إضافة الأكواد إلى الصندوق.',
+      });
     } finally {
       setBusyAction(null);
     }
@@ -179,16 +231,46 @@ export function WeeklyWinnerRewardsPanel({
     try {
       const res = await onSendPrizeNowForArchive(latestFinalizedArchive);
       if (res.sentCount > 0) {
-        setFeedback(
-          res.outOfStockCount > 0
-            ? `تم إرسال ${res.sentCount} كود وبقي ${res.outOfStockCount} فائز بانتظار أكواد إضافية.`
-            : `تم إرسال كود الجائزة إلى ${res.sentCount} فائز عبر صندوق الدعم وحسابه بنجاح.`
-        );
+        setFeedback({
+          type: 'ok',
+          text:
+            res.outOfStockCount > 0
+              ? `تم إرسال ${res.sentCount} كود وبقي ${res.outOfStockCount} فائز بانتظار أكواد إضافية.`
+              : `تم إرسال كود الجائزة إلى ${res.sentCount} فائز عبر صندوق الدعم وحسابه بنجاح.`,
+        });
       } else if (res.outOfStockCount > 0) {
-        setFeedback('صندوق الأكواد فارغ حالياً — أضف كوداً أولاً ثم اضغط الإرسال.');
+        setFeedback({
+          type: 'err',
+          text: 'صندوق الأكواد فارغ حالياً — أضف كوداً أولاً ثم اضغط الإرسال.',
+        });
       } else {
-        setFeedback('تم تسليم الجائزة لجميع فائزي هذا الأسبوع مسبقاً.');
+        setFeedback({
+          type: 'ok',
+          text: 'تم تسليم الجائزة لجميع فائزي هذا الأسبوع مسبقاً.',
+        });
       }
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'تعذر إرسال كود الجائزة حالياً.',
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDeleteCode(codeId: string) {
+    if (busyAction) return;
+    setBusyAction(`delete:${codeId}`);
+    setFeedback(null);
+    try {
+      await onDeletePrizeCode(codeId);
+      setFeedback({ type: 'ok', text: 'تم حذف الكود من صندوق الجوائز.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'تعذر حذف الكود حالياً.',
+      });
     } finally {
       setBusyAction(null);
     }
@@ -380,7 +462,10 @@ export function WeeklyWinnerRewardsPanel({
                 id="weekly-prize-label-input"
                 type="text"
                 value={codeLabelInput}
-                onChange={(e) => setCodeLabelInput(e.target.value)}
+                onChange={(e) => {
+                  setLabelDirty(true);
+                  setCodeLabelInput(e.target.value);
+                }}
                 placeholder="مثال: كرت 5 جيجا مجاني"
                 className="w-full min-h-[42px] rounded-xl hud-input-chassis px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
               />
@@ -417,7 +502,10 @@ export function WeeklyWinnerRewardsPanel({
               <textarea
                 rows={2}
                 value={templateInput}
-                onChange={(e) => setTemplateInput(e.target.value)}
+                onChange={(e) => {
+                  setTemplateDirty(true);
+                  setTemplateInput(e.target.value);
+                }}
                 className="w-full rounded-xl hud-input-chassis px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/50"
               />
               <div className="flex justify-end">
@@ -435,8 +523,15 @@ export function WeeklyWinnerRewardsPanel({
         </div>
 
         {feedback && (
-          <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-            {feedback}
+          <p
+            role={feedback.type === 'err' ? 'alert' : 'status'}
+            className={`text-xs font-bold ${
+              feedback.type === 'err'
+                ? 'text-rose-700 dark:text-rose-300'
+                : 'text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            {feedback.text}
           </p>
         )}
 
@@ -528,9 +623,10 @@ export function WeeklyWinnerRewardsPanel({
                   {rec.status !== 'SENT' && (
                     <button
                       type="button"
-                      onClick={() => onDeletePrizeCode(rec.id)}
+                      disabled={busyAction !== null}
+                      onClick={() => void handleDeleteCode(rec.id)}
                       aria-label="حذف الكود"
-                      className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                      className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-rose-500 hover:bg-rose-500/10 cursor-pointer disabled:opacity-40"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

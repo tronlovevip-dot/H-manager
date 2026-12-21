@@ -29,6 +29,7 @@ import {
   AD_DAILY_LIMIT_EXHAUSTED_AR,
   computeRemainingAdSeconds,
   createForegroundWatchTracker,
+  formatAdPlaybackErrorMessage,
   getAdPlacementDurationSeconds,
   isPlaybackRateValid,
   stepForegroundWatchTracker,
@@ -159,9 +160,10 @@ export function AdDisplayOverlay({
         } catch (err) {
           if (cancelled) return;
           setSessionErrorMsg(
-            err instanceof Error
-              ? err.message
-              : 'تعذر بدء جلسة التحقق من الإعلان على الخادم.'
+            formatAdPlaybackErrorMessage(
+              err,
+              'تعذر بدء جلسة التحقق من الإعلان على الخادم.'
+            )
           );
           setSessionState('blocked');
           return;
@@ -202,9 +204,10 @@ export function AdDisplayOverlay({
       } catch (err) {
         if (cancelled) return;
         setSessionErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'تعذر تحميل محتوى الإعلان من السحابة، يرجى المحاولة لاحقاً.'
+          formatAdPlaybackErrorMessage(
+            err,
+            'تعذر تحميل محتوى الإعلان من السحابة، يرجى المحاولة لاحقاً.'
+          )
         );
         setSessionState('blocked');
       } finally {
@@ -291,9 +294,10 @@ export function AdDisplayOverlay({
         }
       } catch (err) {
         setSessionErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'تعذر التحقق من مكافأة الإعلان على الخادم.'
+          formatAdPlaybackErrorMessage(
+            err,
+            'تعذر التحقق من مكافأة الإعلان على الخادم.'
+          )
         );
         setSessionState('blocked');
       } finally {

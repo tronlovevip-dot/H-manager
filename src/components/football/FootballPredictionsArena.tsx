@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
@@ -20,6 +20,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ALL_LEAGUES_SLUG,
+  getAllLeaguesScoreboard,
   getFootballLeagues,
   getLeaderboardTop50,
   getLeagueScoreboard,
@@ -81,6 +83,9 @@ function TeamCrest({
   size?: 'sm' | 'md';
 }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [logo]);
   const initials = (abbreviation || name.slice(0, 2)).toUpperCase().slice(0, 3);
   const dimClass = size === 'sm' ? 'w-7 h-7 rounded-lg text-[9px]' : 'w-10 h-10 rounded-2xl text-[11px]';
 
@@ -132,7 +137,7 @@ export function FootballPredictionsArena({
   const [leagues, setLeagues] = useState<FootballLeagueItem[]>([]);
   const [leaguesLoading, setLeaguesLoading] = useState<boolean>(true);
   const [leaguesError, setLeaguesError] = useState<string | null>(null);
-  const [selectedSlug, setSelectedSlug] = useState<string>('eng.1');
+  const [selectedSlug, setSelectedSlug] = useState<string>(ALL_LEAGUES_SLUG);
   const [showAllLeagues, setShowAllLeagues] = useState<boolean>(false);
   const [leagueSearchQuery, setLeagueSearchQuery] = useState<string>('');
   const [matchFilter, setMatchFilter] = useState<MatchFilterMode>('all');
@@ -191,47 +196,99 @@ export function FootballPredictionsArena({
     return map;
   }, [predictions]);
 
+  const leagueBySlug = useMemo(() => {
+    const map = new Map<string, FootballLeagueItem>();
+    for (const l of leagues) {
+      map.set(l.slug, l);
+    }
+    return map;
+  }, [leagues]);
+
+  const effectiveStandingsSlug = useMemo(() => {
+    if (selectedSlug && selectedSlug !== ALL_LEAGUES_SLUG) {
+      return selectedSlug;
+    }
+    return leagues[0]?.slug || 'eng.1';
+  }, [selectedSlug, leagues]);
+
+  const mountedRef = useRef(true);
+  const leaguesReqIdRef = useRef(0);
+  const scoreboardReqIdRef = useRef(0);
+  const standingsReqIdRef = useRef(0);
+  const leaderboardReqIdRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const loadLeagues = useCallback(async (forceRefresh = false) => {
+    const reqId = ++leaguesReqIdRef.current;
     setLeaguesLoading(true);
     setLeaguesError(null);
     const res = await getFootballLeagues({ forceRefresh });
+    if (!mountedRef.current || reqId !== leaguesReqIdRef.current) return;
     setLeagues(res.leagues);
     setLeaguesError(res.error || null);
     setLeaguesLoading(false);
     if (res.leagues.length > 0) {
       setSelectedSlug((prev) =>
-        res.leagues.some((l) => l.slug === prev) ? prev : res.leagues[0].slug
+        prev === ALL_LEAGUES_SLUG || res.leagues.some((l) => l.slug === prev)
+          ? prev
+          : ALL_LEAGUES_SLUG
       );
     }
   }, []);
 
-  const loadScoreboard = useCallback(async (slug: string, forceRefresh = false) => {
-    setMatchesLoading(true);
-    setMatchesError(null);
-    const res = await getLeagueScoreboard(slug, { forceRefresh });
-    setMatches(res.events);
-    setMatchesUpdatedAt(res.updatedAt);
-    setMatchesError(res.error || null);
-    setMatchesLoading(false);
-  }, []);
+  const loadScoreboard = useCallback(
+    async (slug: string, forceRefresh = false, leagueList?: FootballLeagueItem[]) => {
+      const reqId = ++scoreboardReqIdRef.current;
+      setMatchesLoading(true);
+      setMatchesError(null);
+      if (slug === ALL_LEAGUES_SLUG) {
+        const slugs = (leagueList ?? leagues).map((l) => l.slug);
+        const res = await getAllLeaguesScoreboard(slugs, { forceRefresh });
+        if (!mountedRef.current || reqId !== scoreboardReqIdRef.current) return;
+        setMatches(res.events);
+        setMatchesUpdatedAt(res.updatedAt);
+        setMatchesError(res.error || null);
+        setMatchesLoading(false);
+        return;
+      }
+      const res = await getLeagueScoreboard(slug, { forceRefresh });
+      if (!mountedRef.current || reqId !== scoreboardReqIdRef.current) return;
+      setMatches(res.events);
+      setMatchesUpdatedAt(res.updatedAt);
+      setMatchesError(res.error || null);
+      setMatchesLoading(false);
+    },
+    [leagues]
+  );
 
   const loadStandings = useCallback(async (slug: string, forceRefresh = false) => {
+    const reqId = ++standingsReqIdRef.current;
+    const targetSlug = slug === ALL_LEAGUES_SLUG ? effectiveStandingsSlug : slug;
     setStandingsLoading(true);
     setStandingsError(null);
-    const res = await getLeagueStandings(slug, { forceRefresh });
+    const res = await getLeagueStandings(targetSlug, { forceRefresh });
+    if (!mountedRef.current || reqId !== standingsReqIdRef.current) return;
     setStandingsGroups(res.groups);
     setStandingsUpdatedAt(res.updatedAt);
     setStandingsError(res.error || null);
     setStandingsLoading(false);
-  }, []);
+  }, [effectiveStandingsSlug]);
 
   const loadLeaderboardAndLedger = useCallback(async (forceRefresh = false) => {
+    const reqId = ++leaderboardReqIdRef.current;
     setLeaderboardLoading(true);
     setLeaderboardError(null);
     const [lbRes, ledgerRes] = await Promise.all([
       getLeaderboardTop50({ forceRefresh }),
       getMyPointsLedger(),
     ]);
+    if (!mountedRef.current || reqId !== leaderboardReqIdRef.current) return;
     setLeaderboard(lbRes.entries);
     setLeaderboardUpdatedAt(lbRes.updatedAt);
     setLedger(ledgerRes.entries);
@@ -249,12 +306,41 @@ export function FootballPredictionsArena({
   }, [selectedSlug, loadScoreboard]);
 
   useEffect(() => {
-    if (activeTab === 'standings' && selectedSlug) {
-      void loadStandings(selectedSlug, false);
+    if (activeTab === 'standings' && effectiveStandingsSlug) {
+      void loadStandings(effectiveStandingsSlug, false);
     } else if (activeTab === 'leaderboard') {
       void loadLeaderboardAndLedger(false);
     }
-  }, [activeTab, selectedSlug, loadStandings, loadLeaderboardAndLedger]);
+  }, [activeTab, effectiveStandingsSlug, loadStandings, loadLeaderboardAndLedger]);
+
+  // Automatic background refresh on resume/focus & periodic timer (no manual admin sync required)
+  const hasLiveMatches = useMemo(
+    () => matches.some((m) => !m.completed && m.state === 'in'),
+    [matches]
+  );
+
+  useEffect(() => {
+    if (activeTab !== 'matches' || !selectedSlug) return;
+    const intervalMs = hasLiveMatches ? 60_000 : 5 * 60_000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadScoreboard(selectedSlug, true);
+      }
+    }, intervalMs);
+    const onAutoResume = () => {
+      if (document.visibilityState === 'visible') {
+        void loadScoreboard(selectedSlug, false);
+        onRefreshUserPoints?.();
+      }
+    };
+    window.addEventListener('nitro:app-resume', onAutoResume);
+    document.addEventListener('visibilitychange', onAutoResume);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('nitro:app-resume', onAutoResume);
+      document.removeEventListener('visibilitychange', onAutoResume);
+    };
+  }, [activeTab, selectedSlug, hasLiveMatches, loadScoreboard, onRefreshUserPoints]);
 
   // Seed draft scores from saved predictions
   useEffect(() => {
@@ -318,6 +404,7 @@ export function FootballPredictionsArena({
   }
 
   async function handleSavePrediction(match: FootballMatchItem) {
+    if (savingEventId === match.id) return;
     if (!isMatchOpenForPrediction(match)) {
       setFeedbackBanner({
         type: 'error',
@@ -331,37 +418,57 @@ export function FootballPredictionsArena({
     setFeedbackBanner(null);
     AndroidBridge.haptic('light');
 
-    const res = await submitMatchPrediction({
-      leagueSlug: match.leagueSlug || selectedSlug,
-      eventId: match.id,
-      predictedHome: draft.home,
-      predictedAway: draft.away,
-    });
+    const resolvedSlug =
+      match.leagueSlug ||
+      (selectedSlug !== ALL_LEAGUES_SLUG ? selectedSlug : effectiveStandingsSlug);
 
-    setSavingEventId(null);
+    try {
+      const res = await submitMatchPrediction({
+        leagueSlug: resolvedSlug,
+        eventId: match.id,
+        predictedHome: draft.home,
+        predictedAway: draft.away,
+        homeTeamName: match.homeTeam.name,
+        awayTeamName: match.awayTeam.name,
+        lockAtMillis: match.lockAtMillis,
+        kickoffIso: match.lockAt || match.date,
+      });
 
-    if (res.ok && res.prediction) {
-      if (typeof res.nitroPoints === 'number') {
-        onNitroPointsChange?.(res.nitroPoints);
+      if (!mountedRef.current) return;
+
+      if (res.ok && res.prediction) {
+        if (typeof res.nitroPoints === 'number') {
+          onNitroPointsChange?.(res.nitroPoints);
+        }
+        onPredictionSaved({
+          ...res.prediction,
+          homeTeamName: res.prediction.homeTeamName || match.homeTeam.name,
+          awayTeamName: res.prediction.awayTeamName || match.awayTeam.name,
+        });
+        const feeNote =
+          res.entryFeeCharged && res.entryFeeCharged > 0
+            ? ' (تم خصم 1 نقطة نيترو كرسم دخول وتُسترد عند الفوز)'
+            : '';
+        setFeedbackBanner({
+          type: 'success',
+          message: `تم حفظ توقعك (${match.homeTeam.name} ${draft.home} - ${draft.away} ${match.awayTeam.name}) بنجاح.${feeNote}`,
+        });
+      } else {
+        setFeedbackBanner({
+          type: 'error',
+          message: res.error || 'تعذر حفظ التوقع حالياً.',
+        });
       }
-      onPredictionSaved({
-        ...res.prediction,
-        homeTeamName: res.prediction.homeTeamName || match.homeTeam.name,
-        awayTeamName: res.prediction.awayTeamName || match.awayTeam.name,
-      });
-      const feeNote =
-        res.entryFeeCharged && res.entryFeeCharged > 0
-          ? ' (تم خصم 1 نقطة نيترو كرسم دخول وتُسترد عند الفوز)'
-          : '';
-      setFeedbackBanner({
-        type: 'success',
-        message: `تم حفظ توقعك (${match.homeTeam.name} ${draft.home} - ${draft.away} ${match.awayTeam.name}) بنجاح.${feeNote}`,
-      });
-    } else {
+    } catch (err) {
+      if (!mountedRef.current) return;
       setFeedbackBanner({
         type: 'error',
-        message: res.error || 'تعذر حفظ التوقع حالياً.',
+        message: err instanceof Error ? err.message : 'تعذر حفظ التوقع حالياً.',
       });
+    } finally {
+      if (mountedRef.current) {
+        setSavingEventId(null);
+      }
     }
   }
 
@@ -371,28 +478,40 @@ export function FootballPredictionsArena({
     setFeedbackBanner(null);
     AndroidBridge.haptic('medium');
 
-    const res = await redeemPredictionPrize();
-    setRedeemingPrize(false);
+    try {
+      const res = await redeemPredictionPrize();
+      if (!mountedRef.current) return;
 
-    if (res.ok && res.prizeCode) {
-      setRedeemedPrize(res);
-      setCopiedRedeemedCode(false);
-      onPredictionPointsChange?.(res.newPredictionPoints ?? 0);
-      onRefreshUserPoints?.();
-      if (activeTab === 'leaderboard') {
-        void loadLeaderboardAndLedger(true);
+      if (res.ok && res.prizeCode) {
+        setRedeemedPrize(res);
+        setCopiedRedeemedCode(false);
+        onPredictionPointsChange?.(res.newPredictionPoints ?? 0);
+        onRefreshUserPoints?.();
+        if (activeTab === 'leaderboard') {
+          void loadLeaderboardAndLedger(true);
+        }
+        setFeedbackBanner({
+          type: 'success',
+          message:
+            res.messageAr ||
+            'تم استبدال نقاط التوقعات بكرت جائزة وإرسال رسالة النظام بكود الجائزة إلى حسابك.',
+        });
+      } else {
+        setFeedbackBanner({
+          type: 'error',
+          message: res.error || 'تعذر استبدال الجائزة حالياً. حاول مجدداً.',
+        });
       }
-      setFeedbackBanner({
-        type: 'success',
-        message:
-          res.messageAr ||
-          'تم استبدال نقاط التوقعات بكرت جائزة وإرسال رسالة النظام بكود الجائزة إلى حسابك.',
-      });
-    } else {
+    } catch (err) {
+      if (!mountedRef.current) return;
       setFeedbackBanner({
         type: 'error',
-        message: res.error || 'تعذر استبدال الجائزة حالياً. حاول مجدداً.',
+        message: err instanceof Error ? err.message : 'تعذر استبدال الجائزة حالياً. حاول مجدداً.',
       });
+    } finally {
+      if (mountedRef.current) {
+        setRedeemingPrize(false);
+      }
     }
   }
 
@@ -567,6 +686,23 @@ export function FootballPredictionsArena({
                 data-testid="league-selector-bar"
                 className="flex flex-wrap items-center gap-1.5"
               >
+                <button
+                  type="button"
+                  data-testid="league-btn-all"
+                  onClick={() => {
+                    AndroidBridge.haptic('light');
+                    setSelectedSlug(ALL_LEAGUES_SLUG);
+                  }}
+                  className={`min-h-[34px] px-3 rounded-xl border inline-flex items-center gap-1.5 text-[11px] font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer backdrop-blur-md ${
+                    selectedSlug === ALL_LEAGUES_SLUG
+                      ? 'bg-gradient-to-l from-[#00E5FF]/30 to-[#8B5CF6]/35 border-[#00E5FF]/70 text-white shadow-sm'
+                      : 'bg-slate-900/65 border-white/15 text-slate-200 hover:bg-slate-900/85 hover:text-white'
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5 text-[#00E5FF] shrink-0" />
+                  <span>الكل</span>
+                </button>
+
                 {visibleLeagues.length === 0 ? (
                   <span className="text-[11px] font-semibold text-slate-300 py-1">
                     لا توجد دوريات مطابقة للبحث
@@ -817,12 +953,12 @@ export function FootballPredictionsArena({
         <FootballAdminMiniPanel
           isAdmin={isAdmin}
           leagues={leagues}
-          currentLeagueSlug={selectedSlug}
+          currentLeagueSlug={effectiveStandingsSlug}
           currentMatches={matches}
           onDataUpdated={() => {
             void loadLeagues(true);
             void loadScoreboard(selectedSlug, true);
-            if (activeTab === 'standings') void loadStandings(selectedSlug, true);
+            if (activeTab === 'standings') void loadStandings(effectiveStandingsSlug, true);
             if (activeTab === 'leaderboard') void loadLeaderboardAndLedger(true);
             onRefreshUserPoints?.();
           }}
@@ -930,20 +1066,32 @@ export function FootballPredictionsArena({
                     data-testid={`match-card-${match.id}`}
                     className="cyber-card rounded-[22px] p-4 space-y-3.5 flex flex-col justify-between"
                   >
-                    {/* Header: Live Clock / Status + Prediction Status Badge */}
+                    {/* Header: League Badge (in All mode) + Live Clock / Status + Prediction Status Badge */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="text-[11px] font-bold text-slate-600 dark:text-[#94A3B8] truncate tabular-nums">
-                        {isLive ? (
-                          <span className="text-rose-600 dark:text-rose-400 font-extrabold">
-                            مباشر {match.clock || ''}
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-[#94A3B8] truncate tabular-nums min-w-0">
+                        {selectedSlug === ALL_LEAGUES_SLUG && match.leagueSlug && (
+                          <span className="px-2 py-0.5 rounded-md bg-sky-500/12 dark:bg-[#00E5FF]/12 border border-sky-500/25 dark:border-[#00E5FF]/30 text-[10px] font-extrabold text-sky-800 dark:text-[#00E5FF] shrink-0">
+                            {getArabicLeagueName(
+                              leagueBySlug.get(match.leagueSlug) || {
+                                slug: match.leagueSlug,
+                                name: match.leagueSlug,
+                              }
+                            )}
                           </span>
-                        ) : match.completed ? (
-                          <span className="text-slate-700 dark:text-slate-200 font-extrabold">
-                            {translateMatchStatusToArabic(match.statusDetail)}
-                          </span>
-                        ) : (
-                          <span>بدء المباراة: {schedule.kickoffShortAr}</span>
                         )}
+                        <span className="truncate">
+                          {isLive ? (
+                            <span className="text-rose-600 dark:text-rose-400 font-extrabold">
+                              مباشر {match.clock || ''}
+                            </span>
+                          ) : match.completed ? (
+                            <span className="text-slate-700 dark:text-slate-200 font-extrabold">
+                              {translateMatchStatusToArabic(match.statusDetail)}
+                            </span>
+                          ) : (
+                            <span>بدء المباراة: {schedule.kickoffShortAr}</span>
+                          )}
+                        </span>
                       </div>
 
                       <span

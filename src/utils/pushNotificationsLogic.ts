@@ -118,6 +118,7 @@ const ALLOWED_CLIENT_ROUTES = new Set<PortalSubRoute>([
 const ALLOWED_ADMIN_SECTIONS = new Set<AdminTabSection>([
   'notifications',
   'customers',
+  'device-locations',
   'top-consumers',
   'wheel-winners',
   'wheel-control',

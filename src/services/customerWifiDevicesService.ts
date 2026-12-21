@@ -18,6 +18,9 @@ import {
   buildDeterministicWifiDocId,
   buildWifiStorageKey,
   mergeCustomerWifiDeviceLists,
+  sanitizeCapturedAtUtc,
+  sanitizeGeoAccuracy,
+  sanitizeGeoCoordinatePair,
   sanitizeWifiBssid,
   sanitizeWifiSsid,
   sortCustomerWifiDevicesNewestFirst,
@@ -31,6 +34,81 @@ import {
 import { auth, db } from './firebaseClient';
 
 const STORE_NAME = 'customer_wifi_devices';
+
+export interface ForegroundGeolocationFix {
+  lat: number;
+  lng: number;
+  accuracy: number | null;
+  capturedAt: string;
+}
+
+/**
+ * Safely captures a one-shot foreground geolocation fix on Web / WebView using
+ * `navigator.geolocation.getCurrentPosition` with a bounded timeout.
+ * Never throws or blocks if the user denies permission, GPS is off, or API is unavailable.
+ */
+export async function captureForegroundGeolocationSafe(
+  timeoutMs = 4500
+): Promise<ForegroundGeolocationFix | null> {
+  if (
+    typeof navigator === 'undefined' ||
+    !('geolocation' in navigator) ||
+    typeof navigator.geolocation?.getCurrentPosition !== 'function'
+  ) {
+    return null;
+  }
+
+  const safeTimeoutMs = Math.min(10_000, Math.max(1000, Math.floor(timeoutMs)));
+
+  return new Promise<ForegroundGeolocationFix | null>((resolve) => {
+    let settled = false;
+    const finish = (value: ForegroundGeolocationFix | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timerId);
+      resolve(value);
+    };
+
+    const timerId = setTimeout(() => {
+      finish(null);
+    }, safeTimeoutMs + 500);
+
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const coords = sanitizeGeoCoordinatePair(
+            position?.coords?.latitude,
+            position?.coords?.longitude
+          );
+          if (!coords) {
+            finish(null);
+            return;
+          }
+          const accuracy = sanitizeGeoAccuracy(position?.coords?.accuracy);
+          const capturedAt =
+            sanitizeCapturedAtUtc(position?.timestamp, Date.now()) ??
+            new Date().toISOString();
+          finish({
+            lat: coords.lat,
+            lng: coords.lng,
+            accuracy,
+            capturedAt,
+          });
+        },
+        () => {
+          finish(null);
+        },
+        {
+          enableHighAccuracy: false,
+          timeout: safeTimeoutMs,
+          maximumAge: 60_000,
+        }
+      );
+    } catch {
+      finish(null);
+    }
+  });
+}
 
 function toMillis(val: unknown): number {
   if (!val) return 0;
@@ -99,6 +177,12 @@ function mapFirestoreDocToWifiRecord(
     Number.isFinite(data.connection_count)
       ? Math.max(1, Math.floor(data.connection_count))
       : 1;
+  const coords = sanitizeGeoCoordinatePair(data.lat, data.lng);
+  const accuracy = coords ? sanitizeGeoAccuracy(data.accuracy) : null;
+  const capturedAt = sanitizeCapturedAtUtc(
+    data.captured_at ?? data.capturedAt,
+    lastMillis
+  );
 
   return {
     id: docId,
@@ -113,6 +197,10 @@ function mapFirestoreDocToWifiRecord(
     pendingIncrement: 0,
     syncState: 'SYNCED',
     updatedAtMillis: toMillis(data.updated_at) || lastMillis,
+    lat: coords?.lat ?? null,
+    lng: coords?.lng ?? null,
+    accuracy,
+    capturedAt,
   };
 }
 
@@ -133,12 +221,20 @@ async function syncWifiRecordToFirestore(
     1,
     Math.floor(localRecord.pendingIncrement ?? localRecord.connectionCount ?? 1)
   );
+  const localCoords = sanitizeGeoCoordinatePair(localRecord.lat, localRecord.lng);
+  const localAccuracy = localCoords
+    ? sanitizeGeoAccuracy(localRecord.accuracy)
+    : null;
+  const localCapturedAt = sanitizeCapturedAtUtc(
+    localRecord.capturedAt,
+    localRecord.lastConnectedAtMillis
+  );
 
   const committed = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) {
       const safeInitialCount = Math.min(500, Math.max(1, pendingInc));
-      const payload = {
+      const payload: Record<string, unknown> = {
         id: localRecord.id,
         uid: localRecord.uid,
         network_key: localRecord.networkKey,
@@ -150,12 +246,24 @@ async function syncWifiRecordToFirestore(
         created_at: serverTimestamp(),
         updated_at: serverTimestamp(),
       };
+      if (localCoords) {
+        payload.lat = localCoords.lat;
+        payload.lng = localCoords.lng;
+        payload.accuracy = localAccuracy;
+      }
+      if (localCapturedAt) {
+        payload.captured_at = localCapturedAt;
+      }
       tx.set(ref, payload);
       return {
         ...localRecord,
-        connectionCount: payload.connection_count,
+        connectionCount: safeInitialCount,
         pendingIncrement: 0,
         syncState: 'SYNCED' as const,
+        lat: localCoords?.lat ?? null,
+        lng: localCoords?.lng ?? null,
+        accuracy: localAccuracy,
+        capturedAt: localCapturedAt,
       };
     }
 
@@ -178,20 +286,46 @@ async function syncWifiRecordToFirestore(
 
     const existingSsid = sanitizeWifiSsid(existing.ssid);
     const existingBssid = sanitizeWifiBssid(existing.bssid);
+    const existingCoords = sanitizeGeoCoordinatePair(existing.lat, existing.lng);
+    const existingAccuracy = existingCoords
+      ? sanitizeGeoAccuracy(existing.accuracy)
+      : null;
+    const existingCapturedAt = sanitizeCapturedAtUtc(
+      existing.captured_at,
+      existingLast
+    );
+
     const nextFirst = Math.min(existingFirst, localRecord.firstConnectedAtMillis);
     const nextLast = Math.max(existingLast, localRecord.lastConnectedAtMillis);
     const nextCount = Math.min(1_000_000, existingCount + Math.min(500, pendingInc));
     const nextSsid = localRecord.ssid ?? existingSsid ?? null;
     const nextBssid = localRecord.bssid ?? existingBssid ?? null;
+    const nextCoords = localCoords ?? existingCoords;
+    const nextAccuracy = localCoords ? localAccuracy : existingAccuracy;
+    const nextCapturedAt = localCoords
+      ? localCapturedAt
+      : existingCoords
+        ? existingCapturedAt ?? localCapturedAt
+        : localCapturedAt ?? existingCapturedAt;
 
-    tx.update(ref, {
+    const updatePayload: Record<string, unknown> = {
       ssid: nextSsid,
       bssid: nextBssid,
       first_connected_at_millis: nextFirst,
       last_connected_at_millis: nextLast,
       connection_count: nextCount,
       updated_at: serverTimestamp(),
-    });
+    };
+    if (nextCoords) {
+      updatePayload.lat = nextCoords.lat;
+      updatePayload.lng = nextCoords.lng;
+      updatePayload.accuracy = nextAccuracy;
+    }
+    if (nextCapturedAt) {
+      updatePayload.captured_at = nextCapturedAt;
+    }
+
+    tx.update(ref, updatePayload);
 
     return {
       ...localRecord,
@@ -203,6 +337,10 @@ async function syncWifiRecordToFirestore(
       pendingIncrement: 0,
       syncState: 'SYNCED' as const,
       updatedAtMillis: nextLast,
+      lat: nextCoords?.lat ?? null,
+      lng: nextCoords?.lng ?? null,
+      accuracy: nextAccuracy,
+      capturedAt: nextCapturedAt,
     };
   });
 
@@ -215,12 +353,15 @@ async function syncWifiRecordToFirestore(
 }
 
 /**
- * Records a detected Android Wi-Fi connection for the signed-in customer.
+ * Records a detected Wi-Fi connection for the signed-in customer.
+ * Attaches foreground coordinates from the native snapshot if present, or falls back safely
+ * to one-shot `navigator.geolocation.getCurrentPosition` without blocking on denial/GPS off.
  * Saves locally immediately (offline-safe) and syncs to Firestore when online.
  */
 export async function recordAndroidWifiConnectionForCustomer(params: {
   uid: string;
   snapshot: NativeWifiConnectionSnapshot;
+  allowWebGeolocationFallback?: boolean;
 }): Promise<{
   saved: CustomerWifiDeviceRecord | null;
   synced: boolean;
@@ -230,14 +371,43 @@ export async function recordAndroidWifiConnectionForCustomer(params: {
     return { saved: null, synced: false };
   }
 
+  const eventMillis = params.snapshot.timestampMillis || Date.now();
+  const nativeCoords = sanitizeGeoCoordinatePair(
+    params.snapshot.lat,
+    params.snapshot.lng
+  );
+  let resolvedLat: number | null = nativeCoords?.lat ?? null;
+  let resolvedLng: number | null = nativeCoords?.lng ?? null;
+  let resolvedAccuracy: number | null = nativeCoords
+    ? sanitizeGeoAccuracy(params.snapshot.accuracy)
+    : null;
+  let resolvedCapturedAt: string | null = sanitizeCapturedAtUtc(
+    params.snapshot.capturedAt,
+    eventMillis
+  );
+
+  if (!nativeCoords && params.allowWebGeolocationFallback !== false) {
+    const webFix = await captureForegroundGeolocationSafe(4000);
+    if (webFix) {
+      resolvedLat = webFix.lat;
+      resolvedLng = webFix.lng;
+      resolvedAccuracy = webFix.accuracy;
+      resolvedCapturedAt = webFix.capturedAt;
+    }
+  }
+
   const existingLocal = await loadLocalCustomerWifiDevices(uid);
   const { record, records } = upsertCustomerWifiDeviceRecord({
     existingRecords: existingLocal,
     uid,
     rawSsid: params.snapshot.ssid,
     rawBssid: params.snapshot.bssid,
-    connectedAtMillis: params.snapshot.timestampMillis || Date.now(),
+    connectedAtMillis: eventMillis,
     markPendingSync: true,
+    rawLat: resolvedLat,
+    rawLng: resolvedLng,
+    rawAccuracy: resolvedAccuracy,
+    rawCapturedAt: resolvedCapturedAt,
   });
 
   await saveLocalWifiRecords(records);

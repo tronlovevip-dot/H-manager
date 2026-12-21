@@ -7,6 +7,7 @@ import {
   increment,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -33,6 +34,7 @@ import type {
 } from '../types/nitroFeatures';
 import {
   AD_DAILY_LIMIT_EXHAUSTED_AR,
+  AD_VIDEO_CHUNK_RAW_BYTES,
   buildAdCardDailyCapId,
   buildAdDailyStatId,
   buildAdRewardClaimId,
@@ -41,9 +43,11 @@ import {
   clampRewardAttempts,
   computeVoucherHashHex,
   estimateBase64DecodedBytes,
+  formatAdPlaybackErrorMessage,
   formatAdenYmd,
   maskVoucherForAdRecord,
   MAX_AD_MEDIA_BYTES,
+  MAX_FIRESTORE_CHUNKED_VIDEO_BYTES,
   resolveAdMediaMimeType,
 } from '../utils/adSystemLogic';
 import { resolveNitroApiUrl } from '../utils/apiBaseUrl';
@@ -253,8 +257,95 @@ export function subscribeUserDailyAdCaps(
 }
 
 const MAX_INLINE_IMAGE_DATA_URL_CHARS = 680_000;
-const STORAGE_UPLOAD_INACTIVITY_TIMEOUT_MS = 45_000;
-const STORAGE_UPLOAD_MAX_TIMEOUT_MS = 600_000;
+const STORAGE_UPLOAD_INACTIVITY_TIMEOUT_MS = 20_000;
+const STORAGE_UPLOAD_MAX_TIMEOUT_MS = 300_000;
+const FIRESTORE_CHUNKS_URL_PREFIX = 'firestore-chunks://ads/';
+
+function isManagedNonStoragePath(path: string): boolean {
+  return (
+    !path ||
+    path.startsWith('firestore_inline/') ||
+    path.startsWith('firestore_chunks/') ||
+    path.startsWith('external_https/')
+  );
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const sliceSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += sliceSize) {
+    const sub = bytes.subarray(i, Math.min(i + sliceSize, bytes.length));
+    binary += String.fromCharCode(...sub);
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8Array(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+async function deleteAdMediaChunks(adId: string): Promise<void> {
+  try {
+    const chunksSnap = await getDocs(collection(db, 'ads', adId, 'media_chunks'));
+    if (chunksSnap.empty) return;
+    const batch = writeBatch(db);
+    chunksSnap.docs.forEach((chunkDoc) => batch.delete(chunkDoc.ref));
+    await batch.commit();
+  } catch {
+    // Best-effort chunk cleanup
+  }
+}
+
+async function uploadVideoChunksToFirestore(
+  adId: string,
+  file: File,
+  mimeType: string,
+  onUploadProgress?: (percent: number) => void
+): Promise<{
+  mediaUrl: string;
+  storagePath: string;
+  fileSizeBytes: number;
+}> {
+  if (file.size > MAX_FIRESTORE_CHUNKED_VIDEO_BYTES) {
+    throw new Error(
+      'خدمة التخزين السحابي غير مفعّلة للفيديوهات الكبيرة حالياً. يرجى اختيار فيديو بحجم أقل من 12 ميجابايت ليتم حفظه تلقائياً، أو لصق رابط فيديو HTTPS مباشر.'
+    );
+  }
+
+  onUploadProgress?.(12);
+  const buffer = await file.arrayBuffer();
+  const allBytes = new Uint8Array(buffer);
+  const totalChunks = Math.max(1, Math.ceil(allBytes.length / AD_VIDEO_CHUNK_RAW_BYTES));
+
+  await deleteAdMediaChunks(adId);
+
+  for (let i = 0; i < totalChunks; i += 1) {
+    const start = i * AD_VIDEO_CHUNK_RAW_BYTES;
+    const end = Math.min(start + AD_VIDEO_CHUNK_RAW_BYTES, allBytes.length);
+    const slice = allBytes.subarray(start, end);
+    const chunkId = `chunk_${String(i).padStart(3, '0')}`;
+    await setDoc(doc(db, 'ads', adId, 'media_chunks', chunkId), {
+      chunk_index: i,
+      total_chunks: totalChunks,
+      mime_type: mimeType.slice(0, 128),
+      data_b64: uint8ArrayToBase64(slice),
+      updated_at: serverTimestamp(),
+    });
+    const pct = Math.min(94, 15 + Math.round(((i + 1) / totalChunks) * 79));
+    onUploadProgress?.(pct);
+  }
+
+  return {
+    mediaUrl: `${FIRESTORE_CHUNKS_URL_PREFIX}${adId}`,
+    storagePath: `firestore_chunks/${adId}`,
+    fileSizeBytes: allBytes.length,
+  };
+}
 
 async function compressImageFileToDataUrl(
   file: File,
@@ -341,6 +432,13 @@ export async function saveAdCampaign(
   let fileSizeBytes = existingAd?.fileSizeBytes ?? input.fileSizeBytes ?? 0;
 
   const previousStoragePath = existingAd?.storagePath || '';
+
+  const directHttpsUrl =
+    !input.mediaFile &&
+    typeof input.mediaUrl === 'string' &&
+    /^https:\/\/\S+$/i.test(input.mediaUrl.trim())
+      ? input.mediaUrl.trim().slice(0, 2048)
+      : '';
 
   if (input.adType === 'TEXT') {
     mediaUrl = '';
@@ -442,7 +540,7 @@ export async function saveAdCampaign(
       mimeType = resolvedMime;
       fileSizeBytes = file.size;
       onUploadProgress?.(95);
-    } catch (storageErr) {
+    } catch {
       if (input.adType === 'IMAGE') {
         onUploadProgress?.(65);
         const compressedDataUrl = await compressImageFileToDataUrl(file);
@@ -452,14 +550,29 @@ export async function saveAdCampaign(
         fileSizeBytes = estimateBase64DecodedBytes(compressedDataUrl);
         onUploadProgress?.(95);
       } else {
-        throw storageErr;
+        const chunked = await uploadVideoChunksToFirestore(
+          adId,
+          file,
+          resolvedMime,
+          onUploadProgress
+        );
+        mediaUrl = chunked.mediaUrl;
+        storagePath = chunked.storagePath;
+        mimeType = resolvedMime;
+        fileSizeBytes = chunked.fileSizeBytes;
+        onUploadProgress?.(96);
       }
     }
+  } else if (directHttpsUrl && directHttpsUrl !== existingAd?.mediaUrl) {
+    mediaUrl = directHttpsUrl;
+    storagePath = `external_https/${adId}`;
+    mimeType = input.adType === 'VIDEO' ? 'video/mp4' : 'image/jpeg';
+    fileSizeBytes = 0;
   } else if (!mediaUrl || !storagePath) {
     throw new Error(
       input.adType === 'IMAGE'
-        ? 'يرجى رفع صورة الإعلان أولاً.'
-        : 'يرجى رفع فيديو الإعلان أولاً.'
+        ? 'يرجى رفع صورة الإعلان أو لصق رابط HTTPS مباشر أولاً.'
+        : 'يرجى رفع فيديو الإعلان أو لصق رابط فيديو HTTPS مباشر أولاً.'
     );
   }
 
@@ -518,13 +631,16 @@ export async function saveAdCampaign(
 
   if (
     previousStoragePath &&
-    !previousStoragePath.startsWith('firestore_inline/') &&
     previousStoragePath !== storagePath
   ) {
-    try {
-      await deleteObject(storageRef(storage, previousStoragePath));
-    } catch {
-      // Ignore if old file was already removed
+    if (previousStoragePath.startsWith('firestore_chunks/')) {
+      await deleteAdMediaChunks(adId);
+    } else if (!isManagedNonStoragePath(previousStoragePath)) {
+      try {
+        await deleteObject(storageRef(storage, previousStoragePath));
+      } catch {
+        // Ignore if old file was already removed
+      }
     }
   }
 
@@ -588,7 +704,9 @@ export async function setAdArchived(ad: AdCampaign, isArchived: boolean): Promis
 }
 
 export async function deleteAdCampaign(ad: AdCampaign): Promise<void> {
-  if (ad.storagePath && !ad.storagePath.startsWith('firestore_inline/')) {
+  if (ad.storagePath.startsWith('firestore_chunks/')) {
+    await deleteAdMediaChunks(ad.id);
+  } else if (ad.storagePath && !isManagedNonStoragePath(ad.storagePath)) {
     try {
       await deleteObject(storageRef(storage, ad.storagePath));
     } catch (err) {
@@ -620,6 +738,79 @@ export async function fetchCachedAdMedia(
       revokeAfterUse: false,
       cacheHit: true,
       bytesTransferred: 0,
+    };
+  }
+
+  if (mediaUrl.startsWith(FIRESTORE_CHUNKS_URL_PREFIX)) {
+    const adId = sanitizeAdDocId(
+      mediaUrl.slice(FIRESTORE_CHUNKS_URL_PREFIX.length),
+      128
+    );
+    const cacheKeyUrl = `https://nitro-local-cache.invalid/ad-chunks/${adId}`;
+
+    try {
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const cache = await window.caches.open(AD_MEDIA_CACHE_NAME);
+        const cachedRes = await cache.match(cacheKeyUrl);
+        if (cachedRes) {
+          const blob = await cachedRes.blob();
+          return {
+            playableUrl: URL.createObjectURL(blob),
+            revokeAfterUse: true,
+            cacheHit: true,
+            bytesTransferred: 0,
+          };
+        }
+      }
+    } catch {
+      // Continue to Firestore chunks fetch
+    }
+
+    const chunksSnap = await getDocs(collection(db, 'ads', adId, 'media_chunks'));
+    if (chunksSnap.empty) {
+      throw new Error('تعذر العثور على أجزاء فيديو الإعلان في السحابة.');
+    }
+
+    const sortedDocs = chunksSnap.docs
+      .map((d) => d.data())
+      .sort((a, b) => Number(a.chunk_index || 0) - Number(b.chunk_index || 0));
+
+    let mimeType = 'video/mp4';
+    const parts: BlobPart[] = [];
+    for (const chunk of sortedDocs) {
+      if (typeof chunk.mime_type === 'string' && chunk.mime_type) {
+        mimeType = chunk.mime_type;
+      }
+      if (typeof chunk.data_b64 === 'string' && chunk.data_b64) {
+        const bytes = base64ToUint8Array(chunk.data_b64);
+        parts.push(
+          bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+        );
+      }
+    }
+
+    if (parts.length === 0) {
+      throw new Error('بيانات فيديو الإعلان غير مكتملة.');
+    }
+
+    const blob = new Blob(parts, { type: mimeType });
+    try {
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const cache = await window.caches.open(AD_MEDIA_CACHE_NAME);
+        await cache.put(
+          cacheKeyUrl,
+          new Response(blob, { headers: { 'Content-Type': mimeType } })
+        );
+      }
+    } catch {
+      // Ignore cache write errors
+    }
+
+    return {
+      playableUrl: URL.createObjectURL(blob),
+      revokeAfterUse: true,
+      cacheHit: false,
+      bytesTransferred: blob.size > 0 ? blob.size : Math.max(0, declaredBytes),
     };
   }
 
@@ -737,95 +928,104 @@ async function startDirectFirestoreAdWatchSession(params: {
 
   const uid = currentUser.uid;
   const adId = sanitizeAdDocId(params.ad.id, 128);
-  const sessionId = sanitizeAdDocId(params.sessionId, 96);
+  const sessionId = sanitizeAdDocId(params.sessionId, 64);
   const dateYmd = formatAdenYmd(Date.now());
   const voucherHash = await computeVoucherHashHex(params.voucherCode || '');
   const maskedVoucher = maskVoucherForAdRecord(params.voucherCode || '');
   const capId = buildAdCardDailyCapId(uid, dateYmd, voucherHash, adId);
   const sessionDocId = buildAdRewardClaimId(uid, sessionId);
 
-  const [adSnap, capSnap] = await Promise.all([
-    getDoc(doc(db, 'ads', adId)),
-    getDoc(doc(db, 'ad_reward_daily_caps', capId)).catch(() => null),
-  ]);
+  try {
+    const [adSnap, capSnap] = await Promise.all([
+      getDoc(doc(db, 'ads', adId)),
+      getDoc(doc(db, 'ad_reward_daily_caps', capId)).catch(() => null),
+    ]);
 
-  if (!adSnap.exists()) {
-    return {
-      ok: false,
-      messageAr: 'لم يعد هذا الإعلان متاحاً.',
-    };
-  }
-  const adData = adSnap.data();
-  if (adData.is_enabled !== true || adData.is_archived === true) {
-    return {
-      ok: false,
-      messageAr: 'هذا الإعلان متوقف أو مؤرشف حالياً.',
-    };
-  }
-  if (
-    (params.placement === 'WHEEL' && adData.show_in_wheel !== true) ||
-    (params.placement === 'OVERLAY' && adData.show_in_overlay !== true)
-  ) {
-    return {
-      ok: false,
-      messageAr: 'هذا الإعلان غير مخصص للعرض في هذا الموضع.',
-    };
-  }
+    if (!adSnap.exists()) {
+      return {
+        ok: false,
+        messageAr: 'لم يعد هذا الإعلان متاحاً.',
+      };
+    }
+    const adData = adSnap.data();
+    if (adData.is_enabled !== true || adData.is_archived === true) {
+      return {
+        ok: false,
+        messageAr: 'هذا الإعلان متوقف أو مؤرشف حالياً.',
+      };
+    }
+    if (
+      (params.placement === 'WHEEL' && adData.show_in_wheel !== true) ||
+      (params.placement === 'OVERLAY' && adData.show_in_overlay !== true)
+    ) {
+      return {
+        ok: false,
+        messageAr: 'هذا الإعلان غير مخصص للعرض في هذا الموضع.',
+      };
+    }
 
-  const isMandatory = adData.requirement_mode === 'MANDATORY';
-  const effectiveDailyCap = clampMaxDailyClaims(
-    Number(adData.max_daily_claims_per_user) || 1,
-    true
-  );
-  const currentClaims = capSnap?.exists()
-    ? Math.max(0, Number(capSnap.data()?.claims_count) || 0)
-    : 0;
+    const isMandatory = adData.requirement_mode === 'MANDATORY';
+    const effectiveDailyCap = clampMaxDailyClaims(
+      Number(adData.max_daily_claims_per_user) || 1,
+      true
+    );
+    const currentClaims = capSnap?.exists()
+      ? Math.max(0, Number(capSnap.data()?.claims_count) || 0)
+      : 0;
 
-  if (isMandatory && currentClaims >= effectiveDailyCap) {
+    if (isMandatory && currentClaims >= effectiveDailyCap) {
+      return {
+        ok: false,
+        dailyLimitReached: true,
+        dateYmd,
+        voucherHash,
+        remainingTodayForCard: 0,
+        messageAr: AD_DAILY_LIMIT_EXHAUSTED_AR,
+      };
+    }
+
+    const requiredSeconds = clampAdDurationSeconds(
+      params.placement === 'WHEEL'
+        ? Number(adData.wheel_duration_seconds) || 10
+        : Number(adData.overlay_duration_seconds) || 15
+    );
+    const minVerifySeconds =
+      adData.ad_type === 'VIDEO'
+        ? Math.min(requiredSeconds, Math.max(3, Math.ceil(requiredSeconds * 0.4)))
+        : Math.max(2, requiredSeconds - 1);
+
+    await setDoc(doc(db, 'ad_watch_sessions', sessionDocId), {
+      session_doc_id: sessionDocId,
+      uid,
+      ad_id: adId,
+      session_id: sessionId,
+      placement: params.placement,
+      voucher_hash: voucherHash,
+      masked_voucher: maskedVoucher,
+      date_ymd: dateYmd,
+      required_seconds: requiredSeconds,
+      min_verify_seconds: minVerifySeconds,
+      status: 'STARTED',
+      started_at: serverTimestamp(),
+    });
+
     return {
-      ok: false,
-      dailyLimitReached: true,
+      ok: true,
+      sessionId,
+      requiredSeconds,
       dateYmd,
       voucherHash,
-      remainingTodayForCard: 0,
-      messageAr: AD_DAILY_LIMIT_EXHAUSTED_AR,
+      dailyLimitReached: false,
+      remainingTodayForCard: Math.max(0, effectiveDailyCap - currentClaims),
     };
+  } catch (err) {
+    throw new Error(
+      formatAdPlaybackErrorMessage(
+        err,
+        'تعذر بدء جلسة التحقق من الإعلان حالياً، يرجى المحاولة مجدداً.'
+      )
+    );
   }
-
-  const requiredSeconds = clampAdDurationSeconds(
-    params.placement === 'WHEEL'
-      ? Number(adData.wheel_duration_seconds) || 10
-      : Number(adData.overlay_duration_seconds) || 15
-  );
-  const minVerifySeconds =
-    adData.ad_type === 'VIDEO'
-      ? Math.min(requiredSeconds, Math.max(3, Math.ceil(requiredSeconds * 0.4)))
-      : Math.max(2, requiredSeconds - 1);
-
-  await setDoc(doc(db, 'ad_watch_sessions', sessionDocId), {
-    session_doc_id: sessionDocId,
-    uid,
-    ad_id: adId,
-    session_id: sessionId,
-    placement: params.placement,
-    voucher_hash: voucherHash,
-    masked_voucher: maskedVoucher,
-    date_ymd: dateYmd,
-    required_seconds: requiredSeconds,
-    min_verify_seconds: minVerifySeconds,
-    status: 'STARTED',
-    started_at: serverTimestamp(),
-  });
-
-  return {
-    ok: true,
-    sessionId,
-    requiredSeconds,
-    dateYmd,
-    voucherHash,
-    dailyLimitReached: false,
-    remainingTodayForCard: Math.max(0, effectiveDailyCap - currentClaims),
-  };
 }
 
 async function verifyAndClaimDirectFirestoreAdReward(params: {
@@ -846,195 +1046,225 @@ async function verifyAndClaimDirectFirestoreAdReward(params: {
 
   const uid = currentUser.uid;
   const adId = sanitizeAdDocId(params.ad.id, 128);
-  const sessionId = sanitizeAdDocId(params.sessionId, 96);
-  const dateYmd = formatAdenYmd(Date.now());
+  const sessionId = sanitizeAdDocId(params.sessionId, 64);
   const voucherHash = await computeVoucherHashHex(params.voucherCode || '');
   const maskedVoucher = maskVoucherForAdRecord(params.voucherCode || '');
   const sessionDocId = buildAdRewardClaimId(uid, sessionId);
   const claimId = sessionDocId;
-  const capId = buildAdCardDailyCapId(uid, dateYmd, voucherHash, adId);
-  const statId = buildAdDailyStatId(dateYmd, adId);
 
-  const [sessionSnap, adSnap, userSnap, claimSnap, capSnap, statSnap] =
-    await Promise.all([
-      getDoc(doc(db, 'ad_watch_sessions', sessionDocId)),
-      getDoc(doc(db, 'ads', adId)),
-      getDoc(doc(db, 'users', uid)),
-      getDoc(doc(db, 'ad_reward_claims', claimId)).catch(() => null),
-      getDoc(doc(db, 'ad_reward_daily_caps', capId)).catch(() => null),
-      getDoc(doc(db, 'ad_daily_stats', statId)).catch(() => null),
-    ]);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const sessionRef = doc(db, 'ad_watch_sessions', sessionDocId);
+      const adRef = doc(db, 'ads', adId);
+      const userRef = doc(db, 'users', uid);
+      const claimRef = doc(db, 'ad_reward_claims', claimId);
 
-  const userData = userSnap.exists() ? userSnap.data() : {};
-  const currentAttempts = Math.max(
-    0,
-    typeof userData.remaining_game_attempts === 'number'
-      ? userData.remaining_game_attempts
-      : 3
-  );
+      const [sessionSnap, adSnap, userSnap, claimSnap] = await Promise.all([
+        tx.get(sessionRef),
+        tx.get(adRef),
+        tx.get(userRef),
+        tx.get(claimRef),
+      ]);
 
-  if (claimSnap?.exists()) {
-    return {
-      claimed: false,
-      alreadyClaimed: true,
-      dailyLimitReached: false,
-      grantedAttempts: 0,
-      nextRemainingAttempts: currentAttempts,
-      messageAr: 'تم استلام مكافأة هذه الجلسة مسبقاً.',
-    };
-  }
+      const userData = userSnap.exists() ? userSnap.data() : {};
+      const currentAttempts = Math.max(
+        0,
+        typeof userData.remaining_game_attempts === 'number'
+          ? userData.remaining_game_attempts
+          : 3
+      );
 
-  if (!adSnap.exists()) {
-    throw new Error('لم يعد هذا الإعلان متاحاً.');
-  }
-  const adData = adSnap.data();
-  const rewardAttempts = clampRewardAttempts(Number(adData.reward_attempts) || 0);
-  if (
-    adData.is_enabled !== true ||
-    adData.is_archived === true ||
-    adData.requirement_mode !== 'MANDATORY' ||
-    rewardAttempts <= 0
-  ) {
-    return {
-      claimed: false,
-      alreadyClaimed: false,
-      grantedAttempts: 0,
-      nextRemainingAttempts: currentAttempts,
-      messageAr: 'هذا الإعلان غير مؤهل لمنح نقاط نيترو.',
-    };
-  }
+      if (claimSnap.exists()) {
+        return {
+          claimed: false,
+          alreadyClaimed: true,
+          dailyLimitReached: false,
+          grantedAttempts: 0,
+          nextRemainingAttempts: currentAttempts,
+          messageAr: 'تم استلام مكافأة هذه الجلسة مسبقاً.',
+        };
+      }
 
-  if (!sessionSnap.exists()) {
-    throw new Error('لم يتم العثور على جلسة مشاهدة موثقة لهذا الإعلان.');
-  }
-  const sessionData = sessionSnap.data();
-  if (sessionData.status === 'COMPLETED') {
-    return {
-      claimed: false,
-      alreadyClaimed: true,
-      dailyLimitReached: false,
-      grantedAttempts: 0,
-      nextRemainingAttempts: currentAttempts,
-      messageAr: 'تم استخدام جلسة المشاهدة هذه مسبقاً.',
-    };
-  }
+      if (!adSnap.exists()) {
+        throw new Error('لم يعد هذا الإعلان متاحاً.');
+      }
+      const adData = adSnap.data();
+      const rewardAttempts = clampRewardAttempts(Number(adData.reward_attempts) || 0);
+      if (
+        adData.is_enabled !== true ||
+        adData.is_archived === true ||
+        adData.requirement_mode !== 'MANDATORY' ||
+        rewardAttempts <= 0
+      ) {
+        return {
+          claimed: false,
+          alreadyClaimed: false,
+          grantedAttempts: 0,
+          nextRemainingAttempts: currentAttempts,
+          messageAr: 'هذا الإعلان غير مؤهل لمنح نقاط نيترو.',
+        };
+      }
 
-  const effectiveDailyCap = clampMaxDailyClaims(
-    Number(adData.max_daily_claims_per_user) || 1,
-    true
-  );
-  const existingClaimsCount = capSnap?.exists()
-    ? Math.max(0, Number(capSnap.data()?.claims_count) || 0)
-    : 0;
-  if (existingClaimsCount >= effectiveDailyCap) {
-    return {
-      claimed: false,
-      alreadyClaimed: false,
-      dailyLimitReached: true,
-      grantedAttempts: 0,
-      nextRemainingAttempts: currentAttempts,
-      messageAr: AD_DAILY_LIMIT_EXHAUSTED_AR,
-    };
-  }
+      if (!sessionSnap.exists()) {
+        throw new Error('لم يتم العثور على جلسة مشاهدة موثقة لهذا الإعلان.');
+      }
+      const sessionData = sessionSnap.data();
+      if (sessionData.status === 'COMPLETED') {
+        return {
+          claimed: false,
+          alreadyClaimed: true,
+          dailyLimitReached: false,
+          grantedAttempts: 0,
+          nextRemainingAttempts: currentAttempts,
+          messageAr: 'تم استخدام جلسة المشاهدة هذه مسبقاً.',
+        };
+      }
 
-  const expectedRequiredSeconds = clampAdDurationSeconds(
-    params.placement === 'WHEEL'
-      ? Number(adData.wheel_duration_seconds) || 10
-      : Number(adData.overlay_duration_seconds) || 15
-  );
-  const safeWatchedSeconds = Math.max(
-    expectedRequiredSeconds,
-    Math.round(params.watchedSeconds || 0)
-  );
-  const nextRemainingAttempts = Math.min(1_000_000, currentAttempts + rewardAttempts);
-  const nextClaimsCount = existingClaimsCount + 1;
+      const rawSessionDateYmd =
+        typeof sessionData.date_ymd === 'string' ? sessionData.date_ymd.trim() : '';
+      const dateYmd = /^\d{4}-\d{2}-\d{2}$/.test(rawSessionDateYmd)
+        ? rawSessionDateYmd
+        : formatAdenYmd(Date.now());
+      const capId = buildAdCardDailyCapId(uid, dateYmd, voucherHash, adId);
+      const statId = buildAdDailyStatId(dateYmd, adId);
+      const capRef = doc(db, 'ad_reward_daily_caps', capId);
+      const statRef = doc(db, 'ad_daily_stats', statId);
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'ad_reward_claims', claimId), {
-    claim_id: claimId,
-    uid,
-    ad_id: adId,
-    date_ymd: dateYmd,
-    daily_cap_id: capId,
-    voucher_hash: voucherHash,
-    masked_voucher: maskedVoucher,
-    session_id: sessionId,
-    placement: params.placement,
-    granted_attempts: rewardAttempts,
-    status: 'CLAIMED',
-    watched_seconds: safeWatchedSeconds,
-    required_seconds: expectedRequiredSeconds,
-    media_completed: true,
-    claimed_at: serverTimestamp(),
-  });
+      const [capSnap, statSnap] = await Promise.all([
+        tx.get(capRef),
+        tx.get(statRef),
+      ]);
 
-  batch.set(
-    doc(db, 'ad_reward_daily_caps', capId),
-    {
-      cap_id: capId,
-      uid,
-      ad_id: adId,
-      date_ymd: dateYmd,
-      voucher_hash: voucherHash,
-      masked_voucher: maskedVoucher,
-      claims_count: nextClaimsCount,
-      max_daily_claims: effectiveDailyCap,
-      last_claim_id: claimId,
-      updated_at: serverTimestamp(),
-    },
-    { merge: true }
-  );
+      const effectiveDailyCap = clampMaxDailyClaims(
+        Number(adData.max_daily_claims_per_user) || 1,
+        true
+      );
+      const existingClaimsCount = capSnap.exists()
+        ? Math.max(0, Number(capSnap.data()?.claims_count) || 0)
+        : 0;
+      if (existingClaimsCount >= effectiveDailyCap) {
+        return {
+          claimed: false,
+          alreadyClaimed: false,
+          dailyLimitReached: true,
+          grantedAttempts: 0,
+          nextRemainingAttempts: currentAttempts,
+          messageAr: AD_DAILY_LIMIT_EXHAUSTED_AR,
+        };
+      }
 
-  batch.set(
-    doc(db, 'ad_watch_sessions', sessionDocId),
-    {
-      status: 'COMPLETED',
-      completed_at: serverTimestamp(),
-    },
-    { merge: true }
-  );
+      const expectedRequiredSeconds = clampAdDurationSeconds(
+        params.placement === 'WHEEL'
+          ? Number(adData.wheel_duration_seconds) || 10
+          : Number(adData.overlay_duration_seconds) || 15
+      );
+      const safeWatchedSeconds = Math.max(
+        expectedRequiredSeconds,
+        Math.round(params.watchedSeconds || 0)
+      );
+      const nextRemainingAttempts = Math.min(1_000_000, currentAttempts + rewardAttempts);
+      const nextClaimsCount = existingClaimsCount + 1;
 
-  batch.update(doc(db, 'users', uid), {
-    remaining_game_attempts: nextRemainingAttempts,
-    last_reward_claim_id: claimId,
-    updated_at: serverTimestamp(),
-  });
+      tx.set(claimRef, {
+        claim_id: claimId,
+        uid,
+        ad_id: adId,
+        date_ymd: dateYmd,
+        daily_cap_id: capId,
+        voucher_hash: voucherHash,
+        masked_voucher: maskedVoucher,
+        session_id: sessionId,
+        placement: params.placement,
+        granted_attempts: rewardAttempts,
+        status: 'CLAIMED',
+        watched_seconds: safeWatchedSeconds,
+        required_seconds: expectedRequiredSeconds,
+        media_completed: true,
+        claimed_at: serverTimestamp(),
+      });
 
-  const statRef = doc(db, 'ad_daily_stats', statId);
-  if (statSnap?.exists()) {
-    batch.update(statRef, {
-      ad_title: String(adData.title || params.ad.title).slice(0, 120),
-      completed_views: increment(1),
-      attempts_granted: increment(rewardAttempts),
-      updated_at: serverTimestamp(),
+      tx.set(
+        capRef,
+        {
+          cap_id: capId,
+          uid,
+          ad_id: adId,
+          date_ymd: dateYmd,
+          voucher_hash: voucherHash,
+          masked_voucher: maskedVoucher,
+          claims_count: nextClaimsCount,
+          max_daily_claims: effectiveDailyCap,
+          last_claim_id: claimId,
+          updated_at: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      tx.set(
+        sessionRef,
+        {
+          status: 'COMPLETED',
+          completed_at: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      if (userSnap.exists()) {
+        tx.update(userRef, {
+          remaining_game_attempts: nextRemainingAttempts,
+          last_reward_claim_id: claimId,
+          updated_at: serverTimestamp(),
+        });
+      }
+
+      if (statSnap.exists()) {
+        tx.update(statRef, {
+          ad_title: String(adData.title || params.ad.title).slice(0, 120),
+          completed_views: increment(1),
+          attempts_granted: increment(rewardAttempts),
+          updated_at: serverTimestamp(),
+        });
+      } else {
+        tx.set(statRef, {
+          stat_id: statId,
+          date_ymd: dateYmd,
+          ad_id: adId,
+          ad_title: String(adData.title || params.ad.title).slice(0, 120),
+          ad_type: String(adData.ad_type || params.ad.adType),
+          views_count: 1,
+          completed_views: 1,
+          skipped_views: 0,
+          actual_download_count: 0,
+          downloaded_bytes: 0,
+          attempts_granted: rewardAttempts,
+          updated_at: serverTimestamp(),
+        });
+      }
+
+      return {
+        claimed: true,
+        alreadyClaimed: false,
+        dailyLimitReached: false,
+        grantedAttempts: rewardAttempts,
+        nextRemainingAttempts,
+        messageAr: `تمت إضافة +${rewardAttempts} ${rewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'} إلى رصيدك بنجاح.`,
+      };
     });
-  } else {
-    batch.set(statRef, {
-      stat_id: statId,
-      date_ymd: dateYmd,
-      ad_id: adId,
-      ad_title: String(adData.title || params.ad.title).slice(0, 120),
-      ad_type: String(adData.ad_type || params.ad.adType),
-      views_count: 1,
-      completed_views: 1,
-      skipped_views: 0,
-      actual_download_count: 0,
-      downloaded_bytes: 0,
-      attempts_granted: rewardAttempts,
-      updated_at: serverTimestamp(),
-    });
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message === 'لم يعد هذا الإعلان متاحاً.' ||
+        err.message === 'لم يتم العثور على جلسة مشاهدة موثقة لهذا الإعلان.')
+    ) {
+      throw err;
+    }
+    throw new Error(
+      formatAdPlaybackErrorMessage(
+        err,
+        'تعذر حفظ مكافأة الإعلان حالياً، يرجى المحاولة مجدداً.'
+      )
+    );
   }
-
-  await batch.commit();
-
-  return {
-    claimed: true,
-    alreadyClaimed: false,
-    dailyLimitReached: false,
-    grantedAttempts: rewardAttempts,
-    nextRemainingAttempts,
-    messageAr: `تمت إضافة +${rewardAttempts} ${rewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'} إلى رصيدك بنجاح.`,
-  };
 }
 
 export async function startServerAdWatchSession(params: {

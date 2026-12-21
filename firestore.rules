@@ -393,6 +393,38 @@ service cloud.firestore {
         data.updated_at is timestamp;
     }
 
+    function isValidOptionalGeoPair(data) {
+      let hasLat = 'lat' in data && data.lat != null;
+      let hasLng = 'lng' in data && data.lng != null;
+      return (!hasLat && !hasLng) || (
+        hasLat &&
+        hasLng &&
+        data.lat is number &&
+        data.lng is number &&
+        data.lat >= -90 &&
+        data.lat <= 90 &&
+        data.lng >= -180 &&
+        data.lng <= 180 &&
+        !(data.lat > -0.000001 && data.lat < 0.000001 && data.lng > -0.000001 && data.lng < 0.000001)
+      );
+    }
+
+    function isValidOptionalGeoAccuracy(data) {
+      return !('accuracy' in data) ||
+        data.accuracy == null ||
+        (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 50000);
+    }
+
+    function isValidOptionalUtcIsoString(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        (
+          data[field] is string &&
+          data[field].size() >= 10 &&
+          data[field].size() <= 40
+        );
+    }
+
     function isValidCustomerWifiDevice(data, userId, deviceId) {
       return data.keys().hasAll([
           'id',
@@ -415,6 +447,10 @@ service cloud.firestore {
           'first_connected_at_millis',
           'last_connected_at_millis',
           'connection_count',
+          'lat',
+          'lng',
+          'accuracy',
+          'captured_at',
           'created_at',
           'updated_at'
         ]) &&
@@ -441,7 +477,107 @@ service cloud.firestore {
         data.connection_count is int &&
         data.connection_count >= 1 &&
         data.connection_count <= 1000000 &&
+        isValidOptionalGeoPair(data) &&
+        isValidOptionalGeoAccuracy(data) &&
+        isValidOptionalUtcIsoString(data, 'captured_at') &&
         data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidAdminWifiDevicesIndex(data, cacheId) {
+      return cacheId == 'wifi_devices_index' &&
+        data.keys().hasAll([
+          'id',
+          'schema_version',
+          'generated_at',
+          'updated_by_uid',
+          'total_devices',
+          'mapped_devices',
+          'unmapped_devices_count',
+          'top_device',
+          'devices',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'schema_version',
+          'generated_at',
+          'updated_by_uid',
+          'total_devices',
+          'mapped_devices',
+          'unmapped_devices_count',
+          'top_device',
+          'devices',
+          'updated_at'
+        ]) &&
+        data.id == 'wifi_devices_index' &&
+        data.schema_version == 1 &&
+        data.generated_at is string &&
+        data.generated_at.size() >= 10 &&
+        data.generated_at.size() <= 40 &&
+        isValidId(data.updated_by_uid) &&
+        data.total_devices is int &&
+        data.total_devices >= 0 &&
+        data.total_devices <= 100000 &&
+        data.mapped_devices is int &&
+        data.mapped_devices >= 0 &&
+        data.mapped_devices <= data.total_devices &&
+        data.unmapped_devices_count is int &&
+        data.unmapped_devices_count >= 0 &&
+        data.unmapped_devices_count <= data.total_devices &&
+        (data.top_device == null || data.top_device is map) &&
+        data.devices is list &&
+        data.devices.size() <= 500 &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidAggregatedWifiDeviceDoc(data, deviceId) {
+      return data.keys().hasAll([
+          'device_id',
+          'ssid',
+          'bssid',
+          'client_count',
+          'last_seen_at',
+          'connected_clients',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'device_id',
+          'doc_id',
+          'ssid',
+          'bssid',
+          'lat',
+          'lng',
+          'accuracy',
+          'is_mapped',
+          'coordinate_source',
+          'accurate_reading_count',
+          'total_reading_count',
+          'client_count',
+          'last_seen_at',
+          'connected_clients',
+          'updated_at'
+        ]) &&
+        data.device_id is string &&
+        data.device_id.size() >= 1 &&
+        data.device_id.size() <= 128 &&
+        (!('doc_id' in data) || data.doc_id == deviceId) &&
+        (data.ssid == null || (data.ssid is string && data.ssid.size() >= 1 && data.ssid.size() <= 128)) &&
+        (data.bssid == null || (
+          data.bssid is string &&
+          data.bssid.size() == 17 &&
+          data.bssid.matches('^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
+        )) &&
+        isValidOptionalGeoPair(data) &&
+        isValidOptionalGeoAccuracy(data) &&
+        data.client_count is int &&
+        data.client_count >= 0 &&
+        data.client_count <= 100000 &&
+        data.last_seen_at is string &&
+        data.last_seen_at.size() >= 10 &&
+        data.last_seen_at.size() <= 40 &&
+        data.connected_clients is list &&
+        data.connected_clients.size() <= 500 &&
         data.updated_at is timestamp;
     }
 
@@ -1016,7 +1152,6 @@ service cloud.firestore {
         data.date_ymd is string &&
         data.date_ymd.size() == 10 &&
         data.date_ymd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
-        data.date_ymd == serverAdenYmd() &&
         data.daily_cap_id is string &&
         data.daily_cap_id.size() >= 4 &&
         data.daily_cap_id.size() <= 128 &&
@@ -1057,6 +1192,7 @@ service cloud.firestore {
         data.granted_attempts == ad.reward_attempts &&
         sessionAfter.uid == request.auth.uid &&
         sessionAfter.ad_id == data.ad_id &&
+        sessionAfter.date_ymd == data.date_ymd &&
         sessionAfter.placement == data.placement &&
         sessionAfter.voucher_hash == data.voucher_hash &&
         sessionAfter.status == 'COMPLETED' &&
@@ -1126,7 +1262,6 @@ service cloud.firestore {
         data.date_ymd is string &&
         data.date_ymd.size() == 10 &&
         data.date_ymd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
-        data.date_ymd == serverAdenYmd() &&
         isValidVoucherHashHex(data.voucher_hash) &&
         (!('masked_voucher' in data) || (data.masked_voucher is string && data.masked_voucher.size() <= 64)) &&
         data.cap_id == request.auth.uid + '_' + data.date_ymd + '_' + data.voucher_hash + '_' + data.ad_id &&
@@ -1175,6 +1310,22 @@ service cloud.firestore {
         (!('created_at' in existing()) || incoming().created_at == existing().created_at) &&
         incoming().updated_at == request.time && (
           (isAdmin() && isValidUserProfile(incoming())) ||
+          (
+            isOwner(userId) &&
+            existing().is_deleted == false &&
+            incoming().role == existing().role &&
+            incoming().is_deleted == existing().is_deleted &&
+            incoming().email == existing().email &&
+            isValidUserProfile(incoming()) &&
+            'last_reward_claim_id' in incoming().diff(existing()).affectedKeys() &&
+            'last_reward_claim_id' in incoming() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'remaining_game_attempts',
+              'last_reward_claim_id',
+              'updated_at'
+            ]) &&
+            isValidAdRewardUserAttemptsUpdate(userId)
+          ) ||
           (
             isOwner(userId) &&
             isEmailVerified() &&
@@ -1750,15 +1901,49 @@ service cloud.firestore {
         incoming().updated_at == request.time;
 
       allow delete: if isValidId(adId) && isAdmin();
+
+      match /media_chunks/{chunkId} {
+        allow get, list: if isValidId(adId) && isSignedIn();
+        allow create, update: if isValidId(adId) &&
+          isValidId(chunkId) &&
+          isAdmin() &&
+          incoming().keys().hasAll([
+            'chunk_index',
+            'total_chunks',
+            'mime_type',
+            'data_b64',
+            'updated_at'
+          ]) &&
+          incoming().keys().hasOnly([
+            'chunk_index',
+            'total_chunks',
+            'mime_type',
+            'data_b64',
+            'updated_at'
+          ]) &&
+          incoming().chunk_index is int &&
+          incoming().chunk_index >= 0 &&
+          incoming().chunk_index < 40 &&
+          incoming().total_chunks is int &&
+          incoming().total_chunks >= 1 &&
+          incoming().total_chunks <= 40 &&
+          incoming().mime_type is string &&
+          incoming().mime_type.size() >= 3 &&
+          incoming().mime_type.size() <= 128 &&
+          incoming().data_b64 is string &&
+          incoming().data_b64.size() >= 1 &&
+          incoming().data_b64.size() <= 750000 &&
+          incoming().updated_at == request.time;
+        allow delete: if isValidId(adId) && isValidId(chunkId) && isAdmin();
+      }
     }
 
     match /ad_daily_stats/{statId} {
-      allow get: if isValidId(statId) && (isAdmin() || isEmailVerified());
+      allow get: if isValidId(statId) && (isAdmin() || isSignedIn());
       allow list: if isAdmin();
 
       allow create: if isValidId(statId) &&
-        isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isSignedIn() &&
         isValidAdDailyStat(incoming(), statId) &&
         exists(/databases/$(database)/documents/ads/$(incoming().ad_id)) &&
         incoming().views_count <= 1 &&
@@ -1770,8 +1955,7 @@ service cloud.firestore {
         incoming().updated_at == request.time;
 
       allow update: if isValidId(statId) &&
-        isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isSignedIn() &&
         isValidAdDailyStat(incoming(), statId) &&
         incoming().stat_id == existing().stat_id &&
         incoming().date_ymd == existing().date_ymd &&
@@ -1807,8 +1991,7 @@ service cloud.firestore {
 
       allow create: if isValidId(claimId) &&
         !exists(/databases/$(database)/documents/ad_reward_claims/$(claimId)) &&
-        isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isSignedIn() &&
         isValidAdRewardClaim(incoming(), claimId) &&
         isValidMandatoryClaimAgainstAd(incoming()) &&
         incoming().claimed_at == request.time;
@@ -1829,18 +2012,15 @@ service cloud.firestore {
 
       allow create: if isValidId(sessionDocId) &&
         !exists(/databases/$(database)/documents/ad_watch_sessions/$(sessionDocId)) &&
-        isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isSignedIn() &&
         isValidAdWatchSession(incoming(), sessionDocId) &&
         incoming().status == 'STARTED' &&
         !('completed_at' in incoming()) &&
-        incoming().date_ymd == serverAdenYmd() &&
         incoming().started_at == request.time &&
         exists(/databases/$(database)/documents/ads/$(incoming().ad_id));
 
       allow update: if isValidId(sessionDocId) &&
-        isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isSignedIn() &&
         isValidAdWatchSession(incoming(), sessionDocId) &&
         existing().uid == request.auth.uid &&
         existing().status == 'STARTED' &&
@@ -1876,8 +2056,7 @@ service cloud.firestore {
 
       allow create: if isValidId(capId) &&
         !exists(/databases/$(database)/documents/ad_reward_daily_caps/$(capId)) &&
-        isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isSignedIn() &&
         isValidAdRewardDailyCap(incoming(), capId) &&
         incoming().claims_count == 1 &&
         incoming().max_daily_claims == effectiveAdDailyCap(get(/databases/$(database)/documents/ads/$(incoming().ad_id)).data) &&
@@ -1885,8 +2064,7 @@ service cloud.firestore {
         incoming().updated_at == request.time;
 
       allow update: if isValidId(capId) &&
-        isEmailVerified() &&
-        (isAdmin() || isActiveUserDoc(request.auth.uid)) &&
+        isSignedIn() &&
         isValidAdRewardDailyCap(incoming(), capId) &&
         incoming().cap_id == existing().cap_id &&
         incoming().uid == existing().uid &&
@@ -2340,6 +2518,7 @@ service cloud.firestore {
         data.pinned_sections.hasOnly([
           'notifications',
           'customers',
+          'device-locations',
           'top-consumers',
           'wheel-winners',
           'wheel-control',
@@ -3647,6 +3826,7 @@ service cloud.firestore {
               'deploymentVersion',
               'comment',
               'mandatory',
+              'apkUrl',
               'publishedAt',
               'updatedAt'
             ]) &&
@@ -3664,7 +3844,7 @@ service cloud.firestore {
               'updatedAt'
             ])
           ) ||
-          // Action 3: Edit Comment or Mandatory Flag on Currently Active Published Update
+          // Action 3: Edit Comment, Mandatory Flag, or APK URL on Currently Active Published Update (or clear active update)
           (
             existing().status == 'published' &&
             incoming().status == 'published' &&
@@ -3672,10 +3852,16 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'comment',
               'mandatory',
+              'apkUrl',
               'updatedAt'
             ]) &&
-            exists(/databases/$(database)/documents/config/active_update) &&
-            get(/databases/$(database)/documents/config/active_update).data.activeUpdateId == updateId
+            (
+              (
+                exists(/databases/$(database)/documents/config/active_update) &&
+                get(/databases/$(database)/documents/config/active_update).data.activeUpdateId == updateId
+              ) ||
+              !existsAfter(/databases/$(database)/documents/config/active_update)
+            )
           )
         );
 
@@ -3702,10 +3888,11 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().deploymentVersion >= existing().deploymentVersion &&
         incoming().highestDeploymentVersion >= existing().highestDeploymentVersion && (
-          // Action 1: Update Active Update Comment or Mandatory Flag only
+          // Action 1: Update Active Update Comment, Mandatory Flag, or APK URL only
           incoming().diff(existing()).affectedKeys().hasOnly([
             'comment',
             'mandatory',
+            'apkUrl',
             'updatedAt'
           ]) ||
           // Action 2: Atomic Publish or Safe Monotonic Rollback to a strictly higher deploymentVersion
@@ -3715,7 +3902,7 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if false;
+      allow delete: if isOtaAdminClaim();
     }
 
     // =========================================================================
@@ -4994,6 +5181,27 @@ service cloud.firestore {
           )
         );
       allow update, delete: if false;
+    }
+
+    match /admin_cache/{cacheId} {
+      // Aggregated admin-only caches (e.g. wifi_devices_index). Subscribers are strictly denied.
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(cacheId) &&
+        isAdmin() &&
+        isValidAdminWifiDevicesIndex(incoming(), cacheId) &&
+        incoming().updated_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time;
+      allow delete: if isValidId(cacheId) && isAdmin();
+    }
+
+    match /wifi_devices/{deviceId} {
+      // Top-level aggregated Wi-Fi device locations — strictly Admin-only.
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(deviceId) &&
+        isAdmin() &&
+        isValidAggregatedWifiDeviceDoc(incoming(), deviceId) &&
+        incoming().updated_at == request.time;
+      allow delete: if isValidId(deviceId) && isAdmin();
     }
 
     match /test/connection {

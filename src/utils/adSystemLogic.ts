@@ -8,6 +8,8 @@ import type {
 } from '../types/nitroFeatures';
 
 export const MAX_AD_MEDIA_BYTES = 150 * 1024 * 1024; // 150 MB
+export const MAX_FIRESTORE_CHUNKED_VIDEO_BYTES = 12 * 1024 * 1024; // 12 MB safe chunked fallback
+export const AD_VIDEO_CHUNK_RAW_BYTES = 450 * 1024; // ~600 KB base64 per chunk (< 1 MB doc limit)
 export const MIN_AD_DURATION_SECONDS = 3;
 export const MAX_AD_DURATION_SECONDS = 300;
 export const MAX_AD_REWARD_ATTEMPTS = 50;
@@ -513,12 +515,55 @@ export function formatAdSaveErrorMessage(err: unknown): string {
   if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
     return 'لا توجد صلاحية كتابة على قاعدة البيانات. تأكد من تسجيل الدخول بحساب الإدارة الموثق MT.';
   }
-  if (lower.includes('storage/unauthorized') || lower.includes('cors')) {
-    return 'تعذر الرفع إلى التخزين السحابي؛ جاري حفظ الصورة المضغوطة مباشرة داخل قاعدة البيانات.';
+  if (
+    lower.includes('storage/unknown') ||
+    lower.includes('storage/bucket-not-found') ||
+    lower.includes('storage/project-not-found') ||
+    lower.includes('storage/unauthorized') ||
+    lower.includes('storage_upload_timeout') ||
+    lower.includes('cors')
+  ) {
+    return 'تعذر الرفع إلى خدمة التخزين السحابي حالياً. اختر فيديو بحجم أقل من 12 ميجابايت ليُحفظ تلقائياً في قاعدة البيانات، أو الصق رابط فيديو HTTPS مباشر.';
   }
   if (lower.includes('quota') || lower.includes('exceeds the maximum')) {
     return 'حجم الملف كبير جداً. اختر ملفاً أصغر حجمًا.';
   }
   return inner || 'تعذر حفظ الإعلان، حاول مرة أخرى.';
+}
+
+export function formatAdPlaybackErrorMessage(
+  err: unknown,
+  fallback: string = 'تعذر تجهيز الإعلان حالياً، يرجى المحاولة لاحقاً.'
+): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  let inner = raw;
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      inner = parsed.error;
+    }
+  } catch {
+    // Plain error string
+  }
+
+  const lower = inner.toLowerCase();
+  if (
+    lower.includes('permission-denied') ||
+    lower.includes('missing or insufficient permissions')
+  ) {
+    return 'تعذر التحقق من جلسة الإعلان حالياً. تأكد من تسجيل الدخول بحسابك ثم حاول مجدداً.';
+  }
+  if (
+    lower.includes('unavailable') ||
+    lower.includes('network') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('offline')
+  ) {
+    return 'تعذر الاتصال بخادم الإعلانات حالياً. تحقق من اتصال الإنترنت وحاول مرة أخرى.';
+  }
+  if (inner && /[\u0600-\u06FF]/.test(inner)) {
+    return inner;
+  }
+  return fallback;
 }
 

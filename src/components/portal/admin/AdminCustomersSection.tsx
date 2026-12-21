@@ -64,6 +64,8 @@ interface AdminCustomersSectionProps {
   isSyncingCustomers?: boolean;
   onExportSyncBundle: () => Promise<string>;
   onImportSyncBundle: (rawPacket: string) => Promise<void>;
+  focusedCustomerRequest?: { uid: string; token: number } | null;
+  onClearFocusedCustomer?: () => void;
 }
 
 const CUSTOMER_FILTERS: Array<{ id: AdminCustomerFilter; label: string }> = [
@@ -127,10 +129,16 @@ export function AdminCustomersSection({
   isSyncingCustomers = false,
   onExportSyncBundle,
   onImportSyncBundle,
+  focusedCustomerRequest = null,
+  onClearFocusedCustomer,
 }: AdminCustomersSectionProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<AdminCustomerFilter>('ALL');
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
+  const [highlightedUid, setHighlightedUid] = useState<string | null>(null);
+  const [missingCustomerNotice, setMissingCustomerNotice] = useState<string | null>(
+    null
+  );
   const [editingUid, setEditingUid] = useState<string | null>(null);
   const [vouchersModalCustomer, setVouchersModalCustomer] =
     useState<AdminCustomerRecord | null>(null);
@@ -145,6 +153,47 @@ export function AdminCustomersSection({
     uid: string;
     mode: 'disable' | 'permanent';
   } | null>(null);
+
+  useEffect(() => {
+    if (!focusedCustomerRequest?.uid) return;
+    const targetUid = focusedCustomerRequest.uid.trim();
+    if (!targetUid) return;
+
+    // Reset active search & filter so the customer is never hidden
+    setSearchQuery('');
+    setFilter('ALL');
+
+    const matched = customers.find((c) => c.uid === targetUid && !c.isDeleted);
+    if (!matched) {
+      setMissingCustomerNotice(
+        'تعذّر العثور على حساب هذا العميل، ربما تم حذفه أو تغييره'
+      );
+      setHighlightedUid(null);
+      onClearFocusedCustomer?.();
+      return;
+    }
+
+    setMissingCustomerNotice(null);
+    setExpandedUid(targetUid);
+    setHighlightedUid(targetUid);
+
+    const scrollTimer = window.setTimeout(() => {
+      const cardEl = document.querySelector<HTMLElement>(
+        `[data-testid="admin-customer-card-${targetUid}"]`
+      );
+      cardEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 90);
+
+    const clearGlowTimer = window.setTimeout(() => {
+      setHighlightedUid((prev) => (prev === targetUid ? null : prev));
+      onClearFocusedCustomer?.();
+    }, 2400);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearGlowTimer);
+    };
+  }, [focusedCustomerRequest, customers, onClearFocusedCustomer]);
 
   useEffect(() => {
     let cancelled = false;
@@ -512,6 +561,24 @@ export function AdminCustomersSection({
         </div>
       </div>
 
+      {missingCustomerNotice && (
+        <div
+          data-testid="admin-customer-not-found-notice"
+          role="alert"
+          className="rounded-2xl bg-amber-500/12 dark:bg-amber-400/14 border border-amber-500/40 dark:border-amber-400/45 px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold text-amber-800 dark:text-amber-200"
+        >
+          <span>{missingCustomerNotice}</span>
+          <button
+            type="button"
+            onClick={() => setMissingCustomerNotice(null)}
+            aria-label="إغلاق التنبيه"
+            className="min-w-[32px] min-h-[32px] rounded-lg hover:bg-amber-500/20 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Multi-Use Shared Vouchers View */}
       {filter === 'MULTI_USE' ? (
         visibleMultiUseGroups.length === 0 ? (
@@ -655,6 +722,7 @@ export function AdminCustomersSection({
           {visibleCustomers.map((cust) => {
             const isEditing = editingUid === cust.uid;
             const isExpanded = expandedUid === cust.uid;
+            const isHighlighted = highlightedUid === cust.uid;
             const activeConfirm =
               confirmAction?.uid === cust.uid ? confirmAction : null;
             const syncMeta = syncBadgeMeta(cust);
@@ -663,7 +731,11 @@ export function AdminCustomersSection({
               <div
                 key={cust.uid}
                 data-testid={`admin-customer-card-${cust.uid}`}
-                className="rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden"
+                className={`rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden transition-all duration-300 ${
+                  isHighlighted
+                    ? 'ring-2 ring-sky-500 dark:ring-[#00E5FF] shadow-[0_0_28px_-4px_rgba(0,229,255,0.65)]'
+                    : ''
+                }`}
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex items-start gap-2.5 min-w-0">

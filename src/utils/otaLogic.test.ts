@@ -275,15 +275,15 @@ test('resolveMandatoryUpdateGatePolicy hides updates on Web and shows them safel
   assert.equal(androidWithApk.isGateVisible, true);
   assert.equal(androidWithApk.mode, 'apk_external');
 
-  // 3. AndroidBridge WebView host WITHOUT apkUrl: still displays gate with clear missing-APK notice
+  // 3. AndroidBridge WebView host WITHOUT apkUrl: NEVER traps users behind an un-installable gate
   const androidWithoutApk = resolveMandatoryUpdateGatePolicy({
     hasAutomatedOtaEngine: false,
     hasNativeAndroidHostBridge: true,
     decision: otaDecision,
     activeApkUrl: undefined,
   });
-  assert.equal(androidWithoutApk.isGateVisible, true);
-  assert.equal(androidWithoutApk.mode, 'apk_missing_notice');
+  assert.equal(androidWithoutApk.isGateVisible, false);
+  assert.equal(androidWithoutApk.mode, 'hidden');
 
   // 4. Optional update (mandatory: false): hidden everywhere
   const optionalDecision = evaluateOtaClientDecision(

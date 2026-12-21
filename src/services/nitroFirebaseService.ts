@@ -1283,7 +1283,12 @@ export function subscribePublicRecentWinners(
         return {
           id: d.id,
           accountName: String(data.account_name ?? 'مشترك نيترو'),
-          gameType: data.game_type === 'ARROW' ? 'ARROW' : 'WHEEL',
+          gameType:
+            data.game_type === 'ARROW'
+              ? 'ARROW'
+              : data.game_type === 'NITRO_CARDS'
+                ? 'NITRO_CARDS'
+                : 'WHEEL',
           prizeProfile: String(data.prize_profile ?? 'هدية نيترو'),
           wonAtMillis: Number(data.won_at?.toMillis?.() ?? Date.now()),
         };

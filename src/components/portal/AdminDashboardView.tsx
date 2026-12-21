@@ -9,6 +9,7 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  MapPin,
   Megaphone,
   MessageSquare,
   ShieldCheck,
@@ -73,6 +74,7 @@ import { AdminAdsControlSection } from './admin/AdminAdsControlSection';
 import { AdminControlHub } from './admin/AdminControlHub';
 import { AdminCustomersSection } from './admin/AdminCustomersSection';
 import { AdminDatabaseControlSection } from './admin/AdminDatabaseControlSection';
+import { AdminDeviceLocationsSection } from './admin/AdminDeviceLocationsSection';
 import { AdminDropdownContentSection } from './admin/AdminDropdownContentSection';
 import { AdminInboxSection } from './admin/AdminInboxSection';
 import { AdminNotificationsSection } from './admin/AdminNotificationsSection';
@@ -263,6 +265,10 @@ const ADMIN_SECTION_META: Record<
 > = {
   notifications: { label: ADMIN_SECTION_TITLE_MAP.notifications, Icon: BellRing },
   customers: { label: ADMIN_SECTION_TITLE_MAP.customers, Icon: Users },
+  'device-locations': {
+    label: ADMIN_SECTION_TITLE_MAP['device-locations'],
+    Icon: MapPin,
+  },
   'top-consumers': {
     label: ADMIN_SECTION_TITLE_MAP['top-consumers'],
     Icon: Crown,
@@ -411,6 +417,14 @@ export function AdminDashboardView({
   const [pendingOtaUpdatesCount, setPendingOtaUpdatesCount] = useState(0);
   const [activeOtaDeploymentVersion, setActiveOtaDeploymentVersion] = useState(0);
   const [otaSubscriptionTick, setOtaSubscriptionTick] = useState(0);
+  const [wifiDevicesSummary, setWifiDevicesSummary] = useState<{
+    totalDevices: number;
+    mappedDevices: number;
+  }>({ totalDevices: 0, mappedDevices: 0 });
+  const [focusedCustomerRequest, setFocusedCustomerRequest] = useState<{
+    uid: string;
+    token: number;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -462,6 +476,8 @@ export function AdminDashboardView({
         unreadNotificationsCount,
         totalNotificationsCount: notificationLog.length,
         customers,
+        wifiDevicesCount: wifiDevicesSummary.totalDevices,
+        mappedWifiDevicesCount: wifiDevicesSummary.mappedDevices,
         topConsumersCount: activeWeekTopCount,
         weeklyArchivesCount: weeklyArchives.filter((a) => a.status === 'FINALIZED').length,
         winners,
@@ -478,6 +494,8 @@ export function AdminDashboardView({
       unreadNotificationsCount,
       notificationLog.length,
       customers,
+      wifiDevicesSummary.totalDevices,
+      wifiDevicesSummary.mappedDevices,
       activeWeekTopCount,
       weeklyArchives,
       winners,
@@ -720,6 +738,23 @@ export function AdminDashboardView({
               isSyncingCustomers={isSyncingCustomers}
               onExportSyncBundle={onExportSyncBundle}
               onImportSyncBundle={onImportSyncBundle}
+              focusedCustomerRequest={focusedCustomerRequest}
+              onClearFocusedCustomer={() => setFocusedCustomerRequest(null)}
+            />
+          )}
+
+          {activeSection === 'device-locations' && (
+            <AdminDeviceLocationsSection
+              isCloudAdmin={isCloudAdmin}
+              customers={customers}
+              onIndexSummaryChange={setWifiDevicesSummary}
+              onNavigateToCustomer={(customerId) => {
+                setFocusedCustomerRequest({
+                  uid: customerId,
+                  token: Date.now(),
+                });
+                onSelectSection?.('customers');
+              }}
             />
           )}
 

@@ -8,6 +8,7 @@ import {
   Database,
   KeyRound,
   Layers,
+  MapPin,
   Megaphone,
   MessageSquare,
   SlidersHorizontal,
@@ -42,6 +43,7 @@ interface AdminControlHubProps {
 export const ADMIN_CONTROL_ICON_MAP: Record<AdminTabSection, typeof Users> = {
   notifications: BellRing,
   customers: Users,
+  'device-locations': MapPin,
   'top-consumers': Crown,
   'wheel-winners': Trophy,
   'wheel-control': SlidersHorizontal,

@@ -135,7 +135,13 @@ export async function handleFootballApiRequest(
         windowMs: 60_000,
       });
       const slug = safeDecodeSlug(matchDetailMatch[1]);
-      const eventId = decodeURIComponent(matchDetailMatch[2]).trim();
+      let eventId = '';
+      try {
+        eventId = decodeURIComponent(matchDetailMatch[2]).trim();
+      } catch {
+        sendJson(res, 400, { ok: false, error: 'معرف المباراة غير صالح.' });
+        return true;
+      }
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(eventId)) {
         sendJson(res, 400, { ok: false, error: 'معرف المباراة غير صالح.' });
         return true;

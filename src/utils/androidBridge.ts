@@ -10,6 +10,11 @@ import type {
   UsageSessionRecord,
 } from '../types/nitroFeatures';
 import { APP_STATS_ESTIMATE_NOTICE_AR } from './appIntelligenceLogic';
+import {
+  sanitizeCapturedAtUtc,
+  sanitizeGeoAccuracy,
+  sanitizeGeoCoordinatePair,
+} from './customerWifiDevicesLogic';
 import { DEFAULT_SMART_ALERT_SETTINGS } from './smartAlertsEngine';
 import { normalizeCardInput, validateCardCode } from './hotspotLogic';
 import type { HudToastItem } from './hudThemeLogic';
@@ -444,13 +449,18 @@ export const AndroidBridge = {
   },
 
   getConnectedWifiInfo(): NativeWifiConnectionSnapshot {
+    const now = Date.now();
     const fallback: NativeWifiConnectionSnapshot = {
       supported: false,
       wifiConnected: false,
       ssid: null,
       bssid: null,
       permissionGranted: false,
-      timestampMillis: Date.now(),
+      timestampMillis: now,
+      lat: null,
+      lng: null,
+      accuracy: null,
+      capturedAt: new Date(now).toISOString(),
     };
     if (
       typeof window === 'undefined' ||
@@ -462,6 +472,17 @@ export const AndroidBridge = {
       const raw = window.AndroidBridge.getConnectedWifiInfoJson();
       if (!raw) return { ...fallback, supported: true };
       const parsed = JSON.parse(raw) as Partial<NativeWifiConnectionSnapshot>;
+      const timestampMillis =
+        typeof parsed.timestampMillis === 'number' &&
+        Number.isFinite(parsed.timestampMillis)
+          ? parsed.timestampMillis
+          : Date.now();
+      const coords = sanitizeGeoCoordinatePair(parsed.lat, parsed.lng);
+      const accuracy = coords ? sanitizeGeoAccuracy(parsed.accuracy) : null;
+      const capturedAt = sanitizeCapturedAtUtc(
+        parsed.capturedAt,
+        timestampMillis
+      );
       return {
         supported: Boolean(parsed.supported ?? true),
         wifiConnected: Boolean(parsed.wifiConnected),
@@ -471,11 +492,11 @@ export const AndroidBridge = {
             ? parsed.bssid
             : null,
         permissionGranted: Boolean(parsed.permissionGranted),
-        timestampMillis:
-          typeof parsed.timestampMillis === 'number' &&
-          Number.isFinite(parsed.timestampMillis)
-            ? parsed.timestampMillis
-            : Date.now(),
+        timestampMillis,
+        lat: coords?.lat ?? null,
+        lng: coords?.lng ?? null,
+        accuracy,
+        capturedAt,
       };
     } catch {
       return { ...fallback, supported: true };

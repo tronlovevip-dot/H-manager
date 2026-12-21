@@ -34,10 +34,7 @@ function createPersistentFirestore(): Firestore {
   const isBrowser = typeof window !== 'undefined';
   const transportSettings: Partial<FirestoreSettings> = isBrowser
     ? {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: {
-          timeoutSeconds: 20,
-        },
+        experimentalAutoDetectLongPolling: true,
       }
     : {};
 
@@ -227,22 +224,92 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+async function verifyFirebaseConfigEndpointReachable(): Promise<
+  'valid' | 'invalid_config' | 'network_unreachable'
+> {
+  if (typeof fetch !== 'function') return 'network_unreachable';
+  const controller =
+    typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId =
+    controller && typeof setTimeout === 'function'
+      ? setTimeout(() => controller.abort(), 5000)
+      : null;
+  try {
+    const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseConfig.projectId
+    )}/databases/${encodeURIComponent(
+      firebaseConfig.firestoreDatabaseId
+    )}/documents/test/connection`;
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      cache: 'no-store',
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (response.status === 200 || response.status === 403) {
+      return 'valid';
+    }
+    if (response.status === 404) {
+      const bodyText = await response.text().catch(() => '');
+      if (
+        bodyText.includes('does not exist') &&
+        bodyText.includes('Database')
+      ) {
+        return 'invalid_config';
+      }
+      return 'valid';
+    }
+    if (response.status === 400) {
+      return 'invalid_config';
+    }
+    return 'network_unreachable';
+  } catch {
+    return 'network_unreachable';
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
 export async function testFirestoreConnection(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return false;
   }
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes('the client is offline')
-    ) {
-      console.error('Please check your Firebase configuration.');
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error ?? '');
+      const isOfflineError =
+        message.includes('the client is offline') ||
+        message.includes('unavailable');
+
+      if (!isOfflineError) {
+        return false;
+      }
+
+      if (attempt === 0) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          return false;
+        }
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 1800);
+        });
+        continue;
+      }
+
+      const probe = await verifyFirebaseConfigEndpointReachable();
+      if (probe === 'invalid_config') {
+        console.error('Please check your Firebase configuration.');
+      }
+      return false;
     }
-    return false;
   }
+  return false;
 }
 
-void testFirestoreConnection();
+if (typeof window !== 'undefined') {
+  void testFirestoreConnection();
+}

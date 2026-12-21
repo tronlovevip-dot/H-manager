@@ -12,7 +12,7 @@ enum class AdRequirementMode(val arabicLabel: String) {
 }
 
 enum class AdPlacement(val wireValue: String, val arabicLabel: String) {
-    WHEEL("WHEEL", "بطائق نيترو"),
+    WHEEL("WHEEL", "نقاط نيترو (قسم الهدايا)"),
     OVERLAY("OVERLAY", "نافذة منبثقة")
 }
 

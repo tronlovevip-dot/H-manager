@@ -105,6 +105,8 @@ export interface ApproveOtaUpdateOptions {
   comment?: string;
   /** Optional override for the mandatory flag on publish. */
   mandatory?: boolean;
+  /** Optional HTTPS APK download URL to attach or clear during publish. */
+  apkUrl?: string;
 }
 
 export interface RollbackOtaUpdateOptions {

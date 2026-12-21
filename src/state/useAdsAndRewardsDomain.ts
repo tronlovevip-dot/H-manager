@@ -292,7 +292,7 @@ export function useAdsAndRewardsDomain({
       if (picked.ad) {
         setOverlayRotationIndex(picked.nextRotationIndex);
         setOverlaySessionId(
-          `ovl_${picked.ad.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+          `ovl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
         );
         setActiveOverlayAd(picked.ad);
         setOverlayShownForSession(true);
@@ -347,7 +347,7 @@ export function useAdsAndRewardsDomain({
       );
       setWheelRotationIndex(picked.nextRotationIndex);
       setWheelAdSessionId(
-        `whl_${picked.ad.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+        `whl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
       );
       setActiveWheelAd(picked.ad);
     }

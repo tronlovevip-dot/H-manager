@@ -409,19 +409,46 @@ export function useRoleScopedDataDomain({
         void triggerLiveHybridSyncRef.current(true);
       }
     };
+    const onAppResume = () => {
+      void triggerLiveHybridSyncRef.current(true);
+    };
+    const periodicAutoSyncTimer = window.setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        void triggerLiveHybridSyncRef.current(true);
+      }
+    }, 90_000);
+
     window.addEventListener('online', onOnline);
     window.addEventListener('nitro:network-change', onNativeNetworkChange);
+    window.addEventListener('nitro:app-resume', onAppResume);
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
+      window.clearInterval(periodicAutoSyncTimer);
       unsubRelay();
       unsubRealtimeChats();
       unsubCloudCustomers();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('nitro:network-change', onNativeNetworkChange);
+      window.removeEventListener('nitro:app-resume', onAppResume);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [canUseRelaySync, firebaseUserUid, isCloudAdmin]);
+
+  // Automatically flush queued changes & sync newly activated voucher codes without manual trigger
+  useEffect(() => {
+    if (!canUseRelaySync || !firebaseUserUid) return;
+    if (pendingSyncCount <= 0 && !activeVoucherCode) return;
+    const timer = window.setTimeout(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        void triggerLiveHybridSyncRef.current(true);
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [canUseRelaySync, firebaseUserUid, pendingSyncCount, activeVoucherCode]);
 
   return {
     hydrationRole,

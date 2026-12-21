@@ -32,6 +32,7 @@ import {
   type PortalMediaConfig,
   type PortalSliderImage,
 } from '../../../utils/portalMediaLogic';
+import { fetchCachedAdMedia } from '../../../services/adSystemService';
 import {
   clampAdDurationSeconds,
   clampMaxDailyClaims,
@@ -123,6 +124,8 @@ export function AdminAdsControlSection({
   const [isEnabled, setIsEnabled] = useState(true);
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   const [pickedPreviewUrl, setPickedPreviewUrl] = useState('');
+  const [directMediaUrl, setDirectMediaUrl] = useState('');
+  const [resolvedPreviewUrl, setResolvedPreviewUrl] = useState('');
   const [uploadPercent, setUploadPercent] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [showDraftPreview, setShowDraftPreview] = useState(false);
@@ -174,6 +177,38 @@ export function AdminAdsControlSection({
     };
   }, [pickedFile]);
 
+  useEffect(() => {
+    if (!previewAd || previewAd.adType === 'TEXT' || !previewAd.mediaUrl) {
+      setResolvedPreviewUrl('');
+      return;
+    }
+    if (!previewAd.mediaUrl.startsWith('firestore-chunks://')) {
+      setResolvedPreviewUrl(previewAd.mediaUrl);
+      return;
+    }
+    let cancelled = false;
+    let revokeUrl: string | null = null;
+    setResolvedPreviewUrl('');
+    void fetchCachedAdMedia(previewAd.mediaUrl, previewAd.fileSizeBytes)
+      .then((res) => {
+        if (cancelled) {
+          if (res.revokeAfterUse && res.playableUrl) {
+            URL.revokeObjectURL(res.playableUrl);
+          }
+          return;
+        }
+        if (res.revokeAfterUse) revokeUrl = res.playableUrl;
+        setResolvedPreviewUrl(res.playableUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setResolvedPreviewUrl('');
+      });
+    return () => {
+      cancelled = true;
+      if (revokeUrl) URL.revokeObjectURL(revokeUrl);
+    };
+  }, [previewAd]);
+
   const completedViewsByAdId = useMemo(() => {
     const map = new Map<string, number>();
     for (const s of adStats) {
@@ -208,6 +243,7 @@ export function AdminAdsControlSection({
     setPriorityOrder(ads.length + 1);
     setIsEnabled(true);
     setPickedFile(null);
+    setDirectMediaUrl('');
     setUploadPercent(0);
     setShowDraftPreview(false);
     setFeedback(null);
@@ -231,6 +267,9 @@ export function AdminAdsControlSection({
     setPriorityOrder(ad.priorityOrder);
     setIsEnabled(ad.isEnabled);
     setPickedFile(null);
+    setDirectMediaUrl(
+      ad.storagePath.startsWith('external_https/') ? ad.mediaUrl : ''
+    );
     setUploadPercent(0);
     setShowDraftPreview(false);
     setFeedback(null);
@@ -266,20 +305,24 @@ export function AdminAdsControlSection({
     if (!showInWheel && !showInOverlay) {
       setFeedback({
         type: 'err',
-        text: 'اختر مكان عرض واحد على الأقل (قسم الهدايا لربح النقاط أو النافذة المنبثقة).',
+        text: 'اختر مكان عرض واحد على الأقل (قسم الهدايا لربح نقاط نيترو أو النافذة المنبثقة).',
       });
       return;
     }
     setIsSaving(true);
     setUploadPercent(0);
     try {
+      const trimmedDirectUrl = directMediaUrl.trim();
       await onSaveAd(
         {
           id: editingAd?.id,
           title,
           adType,
           textContent,
-          mediaUrl: editingAd?.mediaUrl,
+          mediaUrl:
+            !pickedFile && trimmedDirectUrl
+              ? trimmedDirectUrl
+              : editingAd?.mediaUrl,
           storagePath: editingAd?.storagePath,
           mimeType: editingAd?.mimeType,
           fileSizeBytes: pickedFile ? pickedFile.size : editingAd?.fileSizeBytes,
@@ -321,7 +364,12 @@ export function AdminAdsControlSection({
     }
   }
 
-  const effectiveDraftMediaUrl = pickedPreviewUrl || editingAd?.mediaUrl || '';
+  const effectiveDraftMediaUrl =
+    pickedPreviewUrl ||
+    directMediaUrl.trim() ||
+    (editingAd?.mediaUrl && !editingAd.mediaUrl.startsWith('firestore-chunks://')
+      ? editingAd.mediaUrl
+      : '');
 
   async function persistPortalMedia(
     nextSlides: PortalSliderImage[],
@@ -630,12 +678,37 @@ export function AdminAdsControlSection({
                   ? `ملف محدد: ${pickedFile.name} (${formatAdBytes(pickedFile.size)})`
                   : editingAd?.mediaUrl
                   ? `الملف الحالي محفوظ على السحابة (${formatAdBytes(editingAd.fileSizeBytes)})`
-                  : 'الحد الأقصى لحجم الملف: 150 ميجابايت.'}
+                  : adType === 'VIDEO'
+                  ? 'يُحفظ الفيديو تلقائياً في السحابة حتى 12 ميجابايت، أو الصق رابط HTTPS مباشر للفيديوهات الأكبر.'
+                  : 'الحد الأقصى لحجم الملف: 150 ميجابايت، مع حفظ احتياطي تلقائي في قاعدة البيانات.'}
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
+                  {adType === 'VIDEO'
+                    ? 'أو الصق رابط فيديو HTTPS مباشر (اختياري)'
+                    : 'أو الصق رابط صورة HTTPS مباشر (اختياري)'}
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={directMediaUrl}
+                  onChange={(e) => {
+                    setDirectMediaUrl(e.target.value);
+                    if (e.target.value.trim()) setPickedFile(null);
+                  }}
+                  placeholder={
+                    adType === 'VIDEO'
+                      ? 'https://example.com/promo.mp4'
+                      : 'https://example.com/banner.jpg'
+                  }
+                  data-testid="ad-direct-media-url-input"
+                  className="w-full h-9 rounded-xl hud-input-chassis px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none"
+                />
               </div>
               {isSaving && pickedFile && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[10px] font-mono text-sky-700 dark:text-[#00E5FF]">
-                    <span>جاري الرفع إلى Firebase Cloud Storage...</span>
+                    <span>جاري رفع وحفظ ملف الإعلان...</span>
                     <span>{uploadPercent}%</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-200 dark:bg-black/40 overflow-hidden">
@@ -671,7 +744,7 @@ export function AdminAdsControlSection({
                   onChange={(e) => setShowInWheel(e.target.checked)}
                   data-testid="ad-placement-wheel-checkbox"
                 />
-                <span>تفعيل الإعلان لربح النقاط (قسم الهدايا)</span>
+                <span>تفعيل الإعلان لربح نقاط نيترو (قسم الهدايا)</span>
               </label>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
@@ -1107,20 +1180,26 @@ export function AdminAdsControlSection({
                 {previewAd.textContent}
               </p>
             )}
-            {previewAd.adType === 'IMAGE' && previewAd.mediaUrl && (
+            {previewAd.adType === 'IMAGE' && (resolvedPreviewUrl || previewAd.mediaUrl) && (
               <img
-                src={previewAd.mediaUrl}
+                src={resolvedPreviewUrl || previewAd.mediaUrl}
                 alt={previewAd.title}
                 className="max-h-64 w-full object-contain rounded-xl bg-slate-900/90 dark:bg-black/40"
               />
             )}
             {previewAd.adType === 'VIDEO' && previewAd.mediaUrl && (
-              <video
-                src={previewAd.mediaUrl}
-                controls
-                muted
-                className="max-h-64 w-full rounded-xl bg-slate-950/90 dark:bg-black/60"
-              />
+              resolvedPreviewUrl ? (
+                <video
+                  src={resolvedPreviewUrl}
+                  controls
+                  muted
+                  className="max-h-64 w-full rounded-xl bg-slate-950/90 dark:bg-black/60"
+                />
+              ) : (
+                <div className="h-44 rounded-xl bg-slate-950/80 flex items-center justify-center text-xs text-[#9CA8C7]">
+                  جاري تجهيز معاينة الفيديو...
+                </div>
+              )
             )}
             {previewAd.adType !== 'TEXT' && previewAd.textContent && (
               <p className="text-xs text-slate-600 dark:text-[#9CA8C7]">{previewAd.textContent}</p>

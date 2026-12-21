@@ -98,17 +98,30 @@ export function SupportChatView({
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
 
-  async function submitText(raw: string) {
+  const sendingRef = useRef(false);
+
+  async function submitText(raw: string, fromDraft = false) {
     const clean = raw.trim();
-    if (!clean || isSending) return;
+    if (!clean || isSending || sendingRef.current) return;
+    sendingRef.current = true;
     AndroidBridge.haptic('light');
-    setDraft('');
-    await onSendMessage(clean);
+    if (fromDraft) {
+      setDraft('');
+    }
+    try {
+      await onSendMessage(clean);
+    } catch {
+      if (fromDraft) {
+        setDraft((prev) => (prev ? prev : clean));
+      }
+    } finally {
+      sendingRef.current = false;
+    }
   }
 
   function handleFormSubmit(e: FormEvent) {
     e.preventDefault();
-    void submitText(draft);
+    void submitText(draft, true);
   }
 
   return (
@@ -149,8 +162,9 @@ export function SupportChatView({
           <button
             key={topic}
             type="button"
-            onClick={() => void submitText(topic)}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl hud-action-tile text-[11px] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={isSending}
+            onClick={() => void submitText(topic, false)}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl hud-action-tile text-[11px] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
           >
             <Sparkles className="w-3 h-3 text-violet-600 dark:text-[#C084FC]" />
             <span>{topic}</span>

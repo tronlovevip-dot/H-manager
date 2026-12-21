@@ -199,42 +199,61 @@ export function ProfileAuthView({
 
   async function handleLoginSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setFeedback(null);
-    const res = await onLogin(email, password);
-    setBusy(false);
-    if (!res.ok) {
-      setFeedback({ type: 'error', text: res.error });
-    } else {
-      setFeedback({ type: 'success', text: 'تم تسجيل الدخول بنجاح.' });
+    try {
+      const res = await onLogin(email, password);
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: res.error });
+      } else {
+        setFeedback({ type: 'success', text: 'تم تسجيل الدخول بنجاح.' });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'تعذر تسجيل الدخول حالياً.',
+      });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function handleRegisterSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setFeedback(null);
-    const res = await onRegister({
-      fullName,
-      email,
-      phone,
-      password,
-    });
-    setBusy(false);
-    if (!res.ok) {
-      setFeedback({ type: 'error', text: res.error });
-    } else {
-      setFeedback({
-        type: 'success',
-        text: res.welcomeGiftDelivered
-          ? 'تم إنشاء الحساب وإرسال رابط التفعيل إلى بريدك الإلكتروني، كما تم إرسال كود هدية ترحيبية تلقائياً إلى رسائل الدعم.'
-          : 'تم إنشاء الحساب وإرسال رابط التفعيل إلى بريدك الإلكتروني.',
+    try {
+      const res = await onRegister({
+        fullName,
+        email,
+        phone,
+        password,
       });
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: res.error });
+      } else {
+        setFeedback({
+          type: 'success',
+          text: res.welcomeGiftDelivered
+            ? 'تم إنشاء الحساب وإرسال رابط التفعيل إلى بريدك الإلكتروني، كما تم إرسال كود هدية ترحيبية تلقائياً إلى رسائل الدعم.'
+            : 'تم إنشاء الحساب وإرسال رابط التفعيل إلى بريدك الإلكتروني.',
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'تعذر إنشاء الحساب حالياً.',
+      });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function handleForgotSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const trimmedEmail = email.trim();
     const emailCheck = validateEmail(trimmedEmail);
     if (!emailCheck.valid) {
@@ -263,43 +282,61 @@ export function ProfileAuthView({
   }
 
   async function handleGoogleClick() {
+    if (busy) return;
     setBusy(true);
     setFeedback(null);
-    const res = await onGoogleLogin();
-    setBusy(false);
-    if (!res.ok) {
-      setFeedback({ type: 'error', text: res.error });
-    } else if (res.needsProfileCompletion) {
+    try {
+      const res = await onGoogleLogin();
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: res.error });
+      } else if (res.needsProfileCompletion) {
+        setFeedback({
+          type: 'success',
+          text: 'تم تسجيل الدخول بحساب Google — يرجى إكمال بياناتك الحقيقية لتفعيل الحساب.',
+        });
+      }
+    } catch (err) {
       setFeedback({
-        type: 'success',
-        text: 'تم تسجيل الدخول بحساب Google — يرجى إكمال بياناتك الحقيقية لتفعيل الحساب.',
+        type: 'error',
+        text: err instanceof Error ? err.message : 'تعذر تسجيل الدخول عبر Google.',
       });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function handleCompleteGoogleProfileSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!onCompleteGoogleProfile) return;
+    if (!onCompleteGoogleProfile || profileBusy) return;
     setProfileBusy(true);
     setProfileFeedback(null);
-    const res = await onCompleteGoogleProfile({
-      fullName: completeName,
-      email: completeEmail || userEmail,
-      phone: completePhone,
-    });
-    setProfileBusy(false);
-    if (res.ok) {
-      AndroidBridge.haptic('success');
-      setProfileFeedback({
-        type: 'success',
-        text: 'تم حفظ بياناتك الحقيقية وتفعيل الحساب بنجاح.',
+    try {
+      const res = await onCompleteGoogleProfile({
+        fullName: completeName,
+        email: completeEmail || userEmail,
+        phone: completePhone,
       });
-    } else {
-      setProfileFeedback({ type: 'error', text: res.error });
+      if (res.ok) {
+        AndroidBridge.haptic('success');
+        setProfileFeedback({
+          type: 'success',
+          text: 'تم حفظ بياناتك الحقيقية وتفعيل الحساب بنجاح.',
+        });
+      } else {
+        setProfileFeedback({ type: 'error', text: res.error });
+      }
+    } catch (err) {
+      setProfileFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'تعذر حفظ بيانات الحساب.',
+      });
+    } finally {
+      setProfileBusy(false);
     }
   }
 
   async function handleVerifyRefresh() {
+    if (busy) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -309,12 +346,18 @@ export function ProfileAuthView({
           ? { type: 'success', text: 'تم التحقق من البريد الإلكتروني بنجاح.' }
           : { type: 'error', text: 'لم يتم تأكيد البريد بعد. افتح الرابط المرسل لبريدك.' }
       );
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'تعذر التحقق من حالة التفعيل.',
+      });
     } finally {
       setBusy(false);
     }
   }
 
   async function handleResendEmail() {
+    if (busy) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -327,6 +370,21 @@ export function ProfileAuthView({
       setFeedback({
         type: 'error',
         text: err instanceof Error ? err.message : 'تعذر إعادة الإرسال',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLogoutClick() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onLogout();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'تعذر تسجيل الخروج حالياً.',
       });
     } finally {
       setBusy(false);
@@ -375,46 +433,64 @@ export function ProfileAuthView({
 
   async function handleSaveProfileForm(e: FormEvent) {
     e.preventDefault();
+    if (profileBusy) return;
     setProfileBusy(true);
     setProfileFeedback(null);
-    const res = await onUpdateProfile({
-      fullName: editName,
-      phone: editPhone,
-      avatarData: editAvatarData,
-    });
-    setProfileBusy(false);
-    if (res.ok) {
-      AndroidBridge.haptic('success');
-      setProfileFeedback({
-        type: 'success',
-        text: 'تم حفظ بيانات الحساب والصورة بنجاح.',
+    try {
+      const res = await onUpdateProfile({
+        fullName: editName,
+        phone: editPhone,
+        avatarData: editAvatarData,
       });
-      setEditPanelOpen(false);
-    } else {
-      setProfileFeedback({ type: 'error', text: res.error });
+      if (res.ok) {
+        AndroidBridge.haptic('success');
+        setProfileFeedback({
+          type: 'success',
+          text: 'تم حفظ بيانات الحساب والصورة بنجاح.',
+        });
+        setEditPanelOpen(false);
+      } else {
+        setProfileFeedback({ type: 'error', text: res.error });
+      }
+    } catch (err) {
+      setProfileFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'تعذر حفظ بيانات الحساب.',
+      });
+    } finally {
+      setProfileBusy(false);
     }
   }
 
   async function handleSavePasswordForm(e: FormEvent) {
     e.preventDefault();
+    if (profileBusy) return;
     setProfileBusy(true);
     setProfileFeedback(null);
-    const res = await onChangePassword({
-      currentPassword: currentPasswordInput,
-      newPassword: newPasswordInput,
-    });
-    setProfileBusy(false);
-    if (res.ok) {
-      AndroidBridge.haptic('success');
-      setCurrentPasswordInput('');
-      setNewPasswordInput('');
-      setPasswordPanelOpen(false);
-      setProfileFeedback({
-        type: 'success',
-        text: 'تم تحديث كلمة السر بنجاح.',
+    try {
+      const res = await onChangePassword({
+        currentPassword: currentPasswordInput,
+        newPassword: newPasswordInput,
       });
-    } else {
-      setProfileFeedback({ type: 'error', text: res.error });
+      if (res.ok) {
+        AndroidBridge.haptic('success');
+        setCurrentPasswordInput('');
+        setNewPasswordInput('');
+        setPasswordPanelOpen(false);
+        setProfileFeedback({
+          type: 'success',
+          text: 'تم تحديث كلمة السر بنجاح.',
+        });
+      } else {
+        setProfileFeedback({ type: 'error', text: res.error });
+      }
+    } catch (err) {
+      setProfileFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'تعذر تحديث كلمة السر.',
+      });
+    } finally {
+      setProfileBusy(false);
     }
   }
 
@@ -825,11 +901,11 @@ export function ProfileAuthView({
           <button
             type="button"
             disabled={busy}
-            onClick={() => void onLogout()}
-            className="w-full min-h-[42px] rounded-xl hud-cta-danger text-rose-700 dark:text-rose-200 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+            onClick={() => void handleLogoutClick()}
+            className="w-full min-h-[42px] rounded-xl hud-cta-danger text-rose-700 dark:text-rose-200 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
             <LogOut className="w-4 h-4" />
-            <span>تسجيل الخروج من الحساب</span>
+            <span>{busy ? 'جاري تسجيل الخروج...' : 'تسجيل الخروج من الحساب'}</span>
           </button>
         )}
       </section>

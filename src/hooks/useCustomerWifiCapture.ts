@@ -25,7 +25,6 @@ export function useCustomerWifiCapture({
 }: UseCustomerWifiCaptureParams): void {
   const activeSessionWifiKeyRef = useRef<string | null>(null);
   const lastEventAtRef = useRef<number>(0);
-  const requestedPermissionForUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     const cleanUid = (uid || '').trim();
@@ -53,17 +52,11 @@ export function useCustomerWifiCapture({
         return;
       }
 
-      // On Android 8.1+, request location permission once when Wi-Fi is connected and permission isn't granted
-      if (
-        !snap.permissionGranted &&
-        requestedPermissionForUidRef.current !== cleanUid
-      ) {
-        requestedPermissionForUidRef.current = cleanUid;
-        AndroidBridge.requestWifiLocationPermission();
-        // If both identifiers are hidden while waiting for user response, skip double-write
-        if (!snap.ssid && !snap.bssid) {
-          return;
-        }
+      // Never auto-prompt or redirect the user to Android App Info on app startup.
+      // Only capture silently in the foreground when permission is already granted
+      // or identifiers are already readable.
+      if (!snap.permissionGranted && !snap.ssid && !snap.bssid) {
+        return;
       }
 
       const key = buildCustomerWifiNetworkKey(snap.ssid, snap.bssid);
@@ -109,7 +102,13 @@ export function useCustomerWifiCapture({
       const online = (event as CustomEvent<{ online?: boolean }>)?.detail?.online;
       if (online !== false) {
         void flushPendingCustomerWifiSync(cleanUid);
+        void processWifiSnapshot();
       }
+    };
+
+    const onAppResume = () => {
+      void flushPendingCustomerWifiSync(cleanUid);
+      void processWifiSnapshot();
     };
 
     const onVisibilityChange = () => {
@@ -122,6 +121,7 @@ export function useCustomerWifiCapture({
     window.addEventListener('nitro:wifi-change', onWifiChange);
     window.addEventListener('online', onNetworkOnline);
     window.addEventListener('nitro:network-change', onNetworkChange);
+    window.addEventListener('nitro:app-resume', onAppResume);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
@@ -129,6 +129,7 @@ export function useCustomerWifiCapture({
       window.removeEventListener('nitro:wifi-change', onWifiChange);
       window.removeEventListener('online', onNetworkOnline);
       window.removeEventListener('nitro:network-change', onNetworkChange);
+      window.removeEventListener('nitro:app-resume', onAppResume);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [authState, uid, isCloudAdmin]);

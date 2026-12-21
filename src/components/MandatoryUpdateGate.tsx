@@ -143,8 +143,7 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
 
   const shouldBlockForNativeApk = decision.action === 'NATIVE_APK_UPDATE_REQUIRED';
   const shouldBlockForOtaBundle = policy.mode === 'ota_auto';
-  const shouldUseExternalApkAction =
-    policy.mode === 'apk_external' || policy.mode === 'apk_missing_notice';
+  const shouldUseExternalApkAction = policy.mode === 'apk_external';
   const isGateVisible = policy.isGateVisible;
 
   // Prevent Escape key dismissal while mandatory gate is active

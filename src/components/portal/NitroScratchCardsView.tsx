@@ -399,31 +399,42 @@ export function NitroScratchCardsView({
 
   // Offline / online network listeners + automatic safe reconciliation on reconnect
   useEffect(() => {
+    let cancelled = false;
     const handleOffline = () => {
+      if (cancelled) return;
       setIsOnline(false);
       setStatusNotice(
         'انقطع الاتصال بالإنترنت؛ لن يتم كشف أو خصم أي بطاقة قبل استعادة الاتصال.'
       );
     };
     const handleOnline = async () => {
+      if (cancelled) return;
       setIsOnline(true);
       setStatusNotice('تمت استعادة الاتصال — جاري مزامنة حالة بطائق نيترو...');
-      const syncRes = await reconcileAndFlushOfflineNitroCardOps();
-      if (syncRes.latestRound) {
-        setActiveRound(syncRes.latestRound);
-        notifyRemainingAttempts(syncRes.latestRound.remainingAttempts);
+      try {
+        const syncRes = await reconcileAndFlushOfflineNitroCardOps();
+        if (cancelled) return;
+        if (syncRes.latestRound) {
+          setActiveRound(syncRes.latestRound);
+          notifyRemainingAttempts(syncRes.latestRound.remainingAttempts);
+        }
+        if (syncRes.recoveredCount > 0 || syncRes.replayedCount > 0) {
+          setStatusNotice('تمت استعادة ومزامنة نتائج بطائقك بنجاح دون أي خصم مكرر.');
+        } else {
+          setStatusNotice(null);
+        }
+        await refreshMyPrizesAndHistoryRef.current();
+      } catch {
+        if (!cancelled) {
+          setStatusNotice('تعذرت مزامنة حالة بطائق نيترو بعد عودة الاتصال. حاول التحديث.');
+        }
       }
-      if (syncRes.recoveredCount > 0 || syncRes.replayedCount > 0) {
-        setStatusNotice('تمت استعادة ومزامنة نتائج بطائقك بنجاح دون أي خصم مكرر.');
-      } else {
-        setStatusNotice(null);
-      }
-      await refreshMyPrizesAndHistoryRef.current();
     };
 
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
     return () => {
+      cancelled = true;
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
@@ -620,8 +631,10 @@ export function NitroScratchCardsView({
     [disintegratedCardIds, perf]
   );
 
+  const creatingRoundRef = useRef(false);
+
   const handleLoadMoreBatch = async () => {
-    if (isCreatingRound) return;
+    if (isCreatingRound || creatingRoundRef.current) return;
     if (!effectiveGameEnabled) {
       setStatusNotice('لعبة بطائق نيترو متوقفة مؤقتاً من قبل الإدارة.');
       return;
@@ -635,33 +648,42 @@ export function NitroScratchCardsView({
       return;
     }
 
+    creatingRoundRef.current = true;
     soundEngine.unlockFromUserGesture();
     soundEngine.playCardSelect();
     setIsCreatingRound(true);
     setStatusNotice(null);
 
-    const res = await createNitroCardRound();
-    setIsCreatingRound(false);
+    try {
+      const res = await createNitroCardRound();
 
-    if (!res.ok || !res.round) {
-      setStatusNotice(res.messageAr || 'تعذر إنشاء مجموعة بطائق جديدة.');
+      if (!res.ok || !res.round) {
+        setStatusNotice(res.messageAr || 'تعذر إنشاء مجموعة بطائق جديدة.');
+        if (typeof res.remainingAttempts === 'number') {
+          notifyRemainingAttempts(res.remainingAttempts);
+        }
+        return;
+      }
+
+      // Replace active grid cleanly with the 6 brand-new cards (never mixing previous batch cards)
+      setActiveRound(res.round);
+      setShatteringCardIds({});
+      setDisintegratedCardIds({});
+      setSelectedCardId(null);
+
       if (typeof res.remainingAttempts === 'number') {
         notifyRemainingAttempts(res.remainingAttempts);
       }
-      return;
+
+      await refreshMyPrizesAndHistory();
+    } catch (err) {
+      setStatusNotice(
+        err instanceof Error ? err.message : 'تعذر إنشاء مجموعة بطائق جديدة حالياً.'
+      );
+    } finally {
+      creatingRoundRef.current = false;
+      setIsCreatingRound(false);
     }
-
-    // Replace active grid cleanly with the 6 brand-new cards (never mixing previous batch cards)
-    setActiveRound(res.round);
-    setShatteringCardIds({});
-    setDisintegratedCardIds({});
-    setSelectedCardId(null);
-
-    if (typeof res.remainingAttempts === 'number') {
-      notifyRemainingAttempts(res.remainingAttempts);
-    }
-
-    await refreshMyPrizesAndHistory();
   };
   handleLoadMoreBatchRef.current = handleLoadMoreBatch;
 

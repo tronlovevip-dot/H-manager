@@ -12,6 +12,7 @@ export type PortalBottomTab =
 export type AdminTabSection =
   | 'notifications'
   | 'customers'
+  | 'device-locations'
   | 'top-consumers'
   | 'wheel-winners'
   | 'wheel-control'
@@ -1238,6 +1239,10 @@ export interface NativeWifiConnectionSnapshot {
   bssid: string | null;
   permissionGranted: boolean;
   timestampMillis: number;
+  lat?: number | null;
+  lng?: number | null;
+  accuracy?: number | null;
+  capturedAt?: string | null;
 }
 
 export interface CustomerWifiDeviceRecord {
@@ -1253,6 +1258,10 @@ export interface CustomerWifiDeviceRecord {
   pendingIncrement?: number;
   syncState?: 'SYNCED' | 'PENDING_SYNC';
   updatedAtMillis: number;
+  lat?: number | null;
+  lng?: number | null;
+  accuracy?: number | null;
+  capturedAt?: string | null;
 }
 
 // ====================== ADMIN CUSTOMER APP USAGE REPORT (FETCH & PURGE) ======================

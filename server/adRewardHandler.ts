@@ -158,7 +158,7 @@ async function handleStartSession(
   const body = await readJsonBody(req);
 
   const adId = sanitizeId(body.adId, 128);
-  const sessionId = sanitizeId(body.sessionId, 96);
+  const sessionId = sanitizeId(body.sessionId, 64);
   const placement = body.placement === 'OVERLAY' ? 'OVERLAY' : 'WHEEL';
   const rawVoucher = typeof body.voucherCode === 'string' ? body.voucherCode : '';
 
@@ -300,7 +300,7 @@ async function handleVerifyReward(
   const body = await readJsonBody(req);
 
   const adId = sanitizeId(body.adId, 128);
-  const sessionId = sanitizeId(body.sessionId, 96);
+  const sessionId = sanitizeId(body.sessionId, 64);
   const placement = body.placement === 'OVERLAY' ? 'OVERLAY' : 'WHEEL';
   const rawVoucher = typeof body.voucherCode === 'string' ? body.voucherCode : '';
   const watchedSeconds = Math.max(0, Math.round(Number(body.watchedSeconds) || 0));
@@ -334,23 +334,32 @@ async function handleVerifyReward(
   }
 
   const nowMs = Date.now();
-  const dateYmd = formatAdenYmd(nowMs);
   const voucherHash = serverSha256Hex16(rawVoucher);
   const maskedVoucher = maskVoucherForAdRecord(rawVoucher);
   const sessionDocId = buildAdRewardClaimId(uid, sessionId);
   const claimId = sessionDocId;
+
+  const [sessionSnap, adSnap, userSnap, claimSnap] = await Promise.all([
+    getDocRest('ad_watch_sessions', sessionDocId, idToken),
+    getDocRest('ads', adId, idToken),
+    getDocRest('users', uid, idToken),
+    getDocRest('ad_reward_claims', claimId, idToken),
+  ]);
+
+  const rawSessionDateYmd =
+    sessionSnap.exists && typeof sessionSnap.data.date_ymd === 'string'
+      ? sessionSnap.data.date_ymd.trim()
+      : '';
+  const dateYmd = /^\d{4}-\d{2}-\d{2}$/.test(rawSessionDateYmd)
+    ? rawSessionDateYmd
+    : formatAdenYmd(nowMs);
   const capId = buildAdCardDailyCapId(uid, dateYmd, voucherHash, adId);
   const statId = buildAdDailyStatId(dateYmd, adId);
 
-  const [sessionSnap, adSnap, userSnap, claimSnap, capSnap, statSnap] =
-    await Promise.all([
-      getDocRest('ad_watch_sessions', sessionDocId, idToken),
-      getDocRest('ads', adId, idToken),
-      getDocRest('users', uid, idToken),
-      getDocRest('ad_reward_claims', claimId, idToken),
-      getDocRest('ad_reward_daily_caps', capId, idToken),
-      getDocRest('ad_daily_stats', statId, idToken),
-    ]);
+  const [capSnap, statSnap] = await Promise.all([
+    getDocRest('ad_reward_daily_caps', capId, idToken),
+    getDocRest('ad_daily_stats', statId, idToken),
+  ]);
 
   const currentAttempts = resolveUserNitroPoints(userSnap.data);
 

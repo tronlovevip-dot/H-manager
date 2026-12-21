@@ -18,13 +18,14 @@ import type {
   PrizeVoucherRecord,
 } from '../types/nitroFeatures';
 
-test('ADMIN_CONTROL_CENTER_SECTIONS covers all 11 Admin sections without duplicates or Home', () => {
+test('ADMIN_CONTROL_CENTER_SECTIONS covers all 12 Admin sections without duplicates or Home', () => {
   const ids = ADMIN_CONTROL_CENTER_SECTIONS.map((s) => s.id);
-  assert.equal(ids.length, 11);
-  assert.equal(new Set(ids).size, 11);
+  assert.equal(ids.length, 12);
+  assert.equal(new Set(ids).size, 12);
   for (const expected of [
     'notifications',
     'customers',
+    'device-locations',
     'top-consumers',
     'wheel-winners',
     'wheel-control',

@@ -1,6 +1,7 @@
 package com.nitro.hotspot.utils
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.ClipData
@@ -8,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
 import android.location.LocationManager
 import android.net.CaptivePortal
 import android.net.ConnectivityManager
@@ -35,6 +37,10 @@ import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import org.json.JSONObject
 
 object AndroidSystemBridge {
@@ -489,6 +495,75 @@ object AndroidSystemBridge {
         return cleaned
     }
 
+    private fun hasAnyForegroundLocationPermission(context: Context): Boolean {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (fineGranted) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun isValidForegroundLocation(location: Location?): Boolean {
+        if (location == null) return false
+        val lat = location.latitude
+        val lng = location.longitude
+        if (lat.isNaN() || lng.isNaN() || !lat.isFinite() || !lng.isFinite()) return false
+        if (lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0) return false
+        if (kotlin.math.abs(lat) < 1e-6 && kotlin.math.abs(lng) < 1e-6) return false
+        return true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun extractLastKnownForegroundLocation(context: Context): Location? {
+        if (!hasAnyForegroundLocationPermission(context)) return null
+        if (!isLocationServicesEnabled(context)) return null
+        return runCatching {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                ?: return@runCatching null
+            val providers = mutableListOf<String>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                providers.add(LocationManager.FUSED_PROVIDER)
+            }
+            providers.add(LocationManager.GPS_PROVIDER)
+            providers.add(LocationManager.NETWORK_PROVIDER)
+            providers.add(LocationManager.PASSIVE_PROVIDER)
+
+            val now = System.currentTimeMillis()
+            val maxFixAgeMs = 24L * 60L * 60L * 1000L
+            var best: Location? = null
+            for (provider in providers) {
+                val candidate = runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+                if (!isValidForegroundLocation(candidate) || candidate == null) continue
+                if (candidate.time > 0L && (now - candidate.time) > maxFixAgeMs) continue
+                if (best == null) {
+                    best = candidate
+                    continue
+                }
+                val bestAcc = if (best.hasAccuracy()) best.accuracy else Float.MAX_VALUE
+                val candAcc = if (candidate.hasAccuracy()) candidate.accuracy else Float.MAX_VALUE
+                val timeDelta = candidate.time - best.time
+                val significantlyNewer = timeDelta > 2L * 60L * 1000L
+                val significantlyOlder = timeDelta < -2L * 60L * 1000L
+                if (significantlyNewer || (!significantlyOlder && candAcc < bestAcc)) {
+                    best = candidate
+                }
+            }
+            best
+        }.getOrNull()
+    }
+
+    private fun formatUtcIsoTimestamp(millis: Long): String {
+        val safeMillis = if (millis > 0L) millis else System.currentTimeMillis()
+        val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return formatter.format(Date(safeMillis))
+    }
+
     fun extractWifiSnapshot(
         context: Context,
         callbackWifiInfo: WifiInfo? = null,
@@ -520,6 +595,10 @@ object AndroidSystemBridge {
                 put("approximateLocationOnly", approxOnly)
                 put("locationServicesEnabled", locationEnabled)
                 put("timestampMillis", now)
+                put("lat", JSONObject.NULL)
+                put("lng", JSONObject.NULL)
+                put("accuracy", JSONObject.NULL)
+                put("capturedAt", formatUtcIsoTimestamp(now))
             }
         }
 
@@ -552,6 +631,24 @@ object AndroidSystemBridge {
             (syncTransportWifiInfo?.hiddenSSID == true) ||
             (legacyWifiInfo?.hiddenSSID == true)
 
+        val foregroundFix = extractLastKnownForegroundLocation(context)
+        val fixAccuracy: Double? = if (
+            foregroundFix != null &&
+            foregroundFix.hasAccuracy() &&
+            foregroundFix.accuracy.isFinite() &&
+            foregroundFix.accuracy >= 0f &&
+            foregroundFix.accuracy <= 50_000f
+        ) {
+            foregroundFix.accuracy.toDouble()
+        } else {
+            null
+        }
+        val capturedMillis = if (foregroundFix != null && foregroundFix.time > 0L) {
+            foregroundFix.time
+        } else {
+            now
+        }
+
         return JSONObject().apply {
             put("supported", true)
             put("wifiConnected", true)
@@ -563,6 +660,10 @@ object AndroidSystemBridge {
             put("approximateLocationOnly", approxOnly)
             put("locationServicesEnabled", locationEnabled)
             put("timestampMillis", now)
+            put("lat", foregroundFix?.latitude ?: JSONObject.NULL)
+            put("lng", foregroundFix?.longitude ?: JSONObject.NULL)
+            put("accuracy", fixAccuracy ?: JSONObject.NULL)
+            put("capturedAt", formatUtcIsoTimestamp(capturedMillis))
         }
     }
 

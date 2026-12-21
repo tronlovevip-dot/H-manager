@@ -99,12 +99,18 @@ test('firestore.rules enforces Gift Box (/user_my_prizes) uid isolation, non-des
   assert.ok(rulesContent.includes('existing().uid == request.auth.uid'));
 });
 
-test('firestore.rules enforces Customer Wi-Fi Devices (/users/{userId}/wifi_devices/{deviceId}) strict owner & admin isolation', () => {
+test('firestore.rules enforces Customer Wi-Fi Devices (/users/{userId}/wifi_devices/{deviceId}) strict owner & admin isolation and Admin-only device locations index', () => {
   assert.ok(rulesContent.includes('isValidCustomerWifiDevice(data, userId, deviceId)'));
+  assert.ok(rulesContent.includes('isValidOptionalGeoPair(data)'));
+  assert.ok(rulesContent.includes('isValidOptionalGeoAccuracy(data)'));
   assert.ok(rulesContent.includes('match /wifi_devices/{deviceId}'));
   assert.ok(rulesContent.includes('incoming().network_key == existing().network_key'));
   assert.ok(rulesContent.includes('incoming().connection_count >= existing().connection_count'));
   assert.ok(rulesContent.includes('isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin())'));
+  assert.ok(rulesContent.includes('match /admin_cache/{cacheId}'));
+  assert.ok(rulesContent.includes('isValidAdminWifiDevicesIndex(incoming(), cacheId)'));
+  assert.ok(rulesContent.includes('isValidAggregatedWifiDeviceDoc(incoming(), deviceId)'));
+  assert.ok(rulesContent.includes('allow get, list: if isAdmin();'));
 });
 
 test('firestore.rules enforces Customer App Usage Inbox (/users/{userId}/app_usage_inbox/{docId}) fetch-and-purge isolation', () => {
@@ -168,17 +174,19 @@ test('firestore.rules enforces atomic prediction prize redemption from game_priz
   assert.ok(rulesContent.includes('matchesAtomicUserPredictionAfter(data.eventId)'));
 });
 
-test('firestore.rules allows OTA admin to toggle mandatory flag on active update and linked app_updates record', () => {
+test('firestore.rules allows OTA admin to toggle mandatory flag, edit/clear apkUrl, remove active update, and store chunked ad videos', () => {
   assert.ok(
     rulesContent.includes(
-      "incoming().diff(existing()).affectedKeys().hasOnly([\n              'comment',\n              'mandatory',\n              'updatedAt'\n            ])"
+      "incoming().diff(existing()).affectedKeys().hasOnly([\n              'comment',\n              'mandatory',\n              'apkUrl',\n              'updatedAt'\n            ])"
     )
   );
   assert.ok(
     rulesContent.includes(
-      "incoming().diff(existing()).affectedKeys().hasOnly([\n            'comment',\n            'mandatory',\n            'updatedAt'\n          ])"
+      "incoming().diff(existing()).affectedKeys().hasOnly([\n            'comment',\n            'mandatory',\n            'apkUrl',\n            'updatedAt'\n          ])"
     )
   );
+  assert.ok(rulesContent.includes('allow delete: if isOtaAdminClaim();'));
+  assert.ok(rulesContent.includes('match /media_chunks/{chunkId}'));
 });
 
 test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRESTORE_EMULATOR_HOST is configured', async (t) => {

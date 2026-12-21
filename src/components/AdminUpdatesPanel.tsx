@@ -19,6 +19,7 @@ import {
 import type { ActiveOtaUpdateConfig, OtaUpdateRecord } from '../types/ota';
 import {
   approveAndPublishUpdate,
+  clearActiveUpdate,
   createPendingUpdate,
   deleteInactiveUpdate,
   isOtaLocalDemoModeActive,
@@ -27,6 +28,7 @@ import {
   setOtaLocalDemoModeEnabled,
   subscribeActiveUpdate,
   subscribeAppUpdates,
+  updateActiveUpdateApkUrl,
   updateActiveUpdateComment,
   updateActiveUpdateMandatory,
 } from '../services/updatesRepository';
@@ -153,10 +155,16 @@ export function AdminUpdatesPanel() {
   const [pendingMandatoryDrafts, setPendingMandatoryDrafts] = useState<
     Record<string, boolean>
   >({});
+  const [pendingApkUrlDrafts, setPendingApkUrlDrafts] = useState<
+    Record<string, string>
+  >({});
 
-  // Inline editing of the active update comment
+  // Inline editing of the active update comment & APK link
   const [isEditingActiveComment, setIsEditingActiveComment] = useState(false);
   const [activeCommentDraft, setActiveCommentDraft] = useState('');
+  const [isEditingActiveApk, setIsEditingActiveApk] = useState(false);
+  const [activeApkDraft, setActiveApkDraft] = useState('');
+  const [confirmClearActive, setConfirmClearActive] = useState(false);
 
   // Inline confirmation state for rollback & delete (avoids window.confirm)
   const [confirmRollbackId, setConfirmRollbackId] = useState<string | null>(null);
@@ -340,10 +348,15 @@ export function AdminUpdatesPanel() {
         pendingMandatoryDrafts[item.id] !== undefined
           ? pendingMandatoryDrafts[item.id]
           : item.mandatory;
+      const draftApkUrl =
+        pendingApkUrlDrafts[item.id] !== undefined
+          ? pendingApkUrlDrafts[item.id].trim()
+          : item.apkUrl;
 
       const res = await approveAndPublishUpdate(item.id, {
         comment: draftComment || item.comment,
         mandatory: draftMandatory,
+        ...(pendingApkUrlDrafts[item.id] !== undefined ? { apkUrl: draftApkUrl } : {}),
       });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('nitro-ota-demo-changed'));
@@ -415,6 +428,44 @@ export function AdminUpdatesPanel() {
           ? 'تعذر تفعيل التحديث الإجباري.'
           : 'تعذر إيقاف التحديث الإجباري.'
       );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleSaveActiveApkUrl(nextUrl: string) {
+    setBusyId('active-apk');
+    try {
+      await updateActiveUpdateApkUrl(nextUrl);
+      setIsEditingActiveApk(false);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('nitro-ota-demo-changed'));
+      }
+      notifySuccess(
+        nextUrl.trim()
+          ? 'تم حفظ رابط حزمة APK للتحديث النشط ومزامنته مع أجهزة أندرويد.'
+          : 'تمت إزالة حزمة APK وإيقاف التثبيت الإجباري تلقائياً.'
+      );
+    } catch (err) {
+      notifyError(err, 'تعذر تحديث رابط حزمة APK.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleClearActiveUpdate() {
+    setBusyId('clear-active');
+    try {
+      await clearActiveUpdate();
+      setConfirmClearActive(false);
+      setIsEditingActiveComment(false);
+      setIsEditingActiveApk(false);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('nitro-ota-demo-changed'));
+      }
+      notifySuccess('تم إلغاء وإزالة التحديث النشط والتثبيت الإجباري بنجاح.');
+    } catch (err) {
+      notifyError(err, 'تعذر إلغاء التحديث النشط.');
     } finally {
       setBusyId(null);
     }
@@ -691,6 +742,34 @@ export function AdminUpdatesPanel() {
                   />
                 </div>
 
+                {/* Optional direct HTTPS APK URL input */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor={`ota-apk-${item.id}`}
+                    className="block text-xs font-bold text-slate-800 dark:text-slate-200"
+                  >
+                    رابط حزمة أندرويد المباشر (APK — مطلوب للتثبيت الإجباري على أندرويد):
+                  </label>
+                  <input
+                    id={`ota-apk-${item.id}`}
+                    type="url"
+                    dir="ltr"
+                    value={
+                      pendingApkUrlDrafts[item.id] !== undefined
+                        ? pendingApkUrlDrafts[item.id]
+                        : item.apkUrl || ''
+                    }
+                    onChange={(e) =>
+                      setPendingApkUrlDrafts((prev) => ({
+                        ...prev,
+                        [item.id]: e.target.value,
+                      }))
+                    }
+                    placeholder="https://github.com/.../releases/download/.../NITRO-net.apk"
+                    className="w-full min-h-[40px] rounded-xl border border-amber-500/35 dark:border-white/[0.14] bg-white/95 dark:bg-[#0B1222]/90 px-3 py-2 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  />
+                </div>
+
                 {/* Mandatory vs optional toggle before publishing */}
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer select-none">
                   <input
@@ -761,7 +840,7 @@ export function AdminUpdatesPanel() {
             </h4>
           </div>
 
-          {activeUpdate && !isEditingActiveComment && (
+          {activeUpdate && !isEditingActiveComment && !isEditingActiveApk && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -788,15 +867,41 @@ export function AdminUpdatesPanel() {
 
               <button
                 type="button"
+                data-testid="ota-edit-active-apk-btn"
+                onClick={() => {
+                  setActiveApkDraft(activeUpdate.apkUrl || '');
+                  setIsEditingActiveApk(true);
+                  setConfirmClearActive(false);
+                }}
+                className="min-h-[34px] px-3 py-1 rounded-xl hud-action-tile text-[11px] font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                <span>{activeUpdate.apkUrl ? 'تعديل/إزالة APK' : 'إرفاق رابط APK'}</span>
+              </button>
+
+              <button
+                type="button"
                 data-testid="ota-edit-active-comment-btn"
                 onClick={() => {
                   setActiveCommentDraft(activeUpdate.comment);
                   setIsEditingActiveComment(true);
+                  setConfirmClearActive(false);
                 }}
                 className="min-h-[34px] px-3 py-1 rounded-xl hud-action-tile text-[11px] font-bold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Edit3 className="w-3.5 h-3.5 shrink-0" />
                 <span>تعديل التعليق</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="ota-clear-active-open-btn"
+                disabled={busyId === 'clear-active'}
+                onClick={() => setConfirmClearActive((v) => !v)}
+                className="min-h-[34px] px-3 py-1 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 dark:bg-rose-500/16 dark:hover:bg-rose-500/26 border border-rose-500/35 text-rose-700 dark:text-rose-200 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>إلغاء التحديث النشط</span>
               </button>
             </div>
           )}
@@ -824,18 +929,107 @@ export function AdminUpdatesPanel() {
                     : 'font-bold text-emerald-700 dark:text-emerald-300'
                 }
               >
-                {activeUpdate.mandatory ? 'إجباري (نشط)' : 'اختياري (الإجباري متوقف)'}
+                {activeUpdate.mandatory ? 'إجباري (نشط للأندرويد فقط)' : 'اختياري (الإجباري متوقف)'}
               </span>
-              {activeUpdate.apkUrl && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#00E5FF]">
-                    <Smartphone className="w-3.5 h-3.5" />
-                    رابط APK مرفق
-                  </span>
-                </>
+              <span aria-hidden="true">·</span>
+              {activeUpdate.apkUrl ? (
+                <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#00E5FF]">
+                  <Smartphone className="w-3.5 h-3.5" />
+                  رابط APK مرفق
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-bold">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  لا توجد حزمة APK مرفقة (لن يُحجب العملاء)
+                </span>
               )}
             </div>
+
+            {confirmClearActive && (
+              <div
+                data-testid="ota-clear-active-confirm-box"
+                className="rounded-xl border border-rose-500/40 bg-rose-500/8 dark:bg-rose-500/12 p-3 flex flex-wrap items-center justify-between gap-2"
+              >
+                <p className="text-[11px] font-bold text-rose-900 dark:text-rose-200">
+                  تأكيد إلغاء وإزالة التحديث النشط الحالي وإيقاف التثبيت الإجباري لدى جميع العملاء؟
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="ota-clear-active-confirm-btn"
+                    disabled={busyId === 'clear-active'}
+                    onClick={() => void handleClearActiveUpdate()}
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {busyId === 'clear-active' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>تأكيد الإلغاء</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearActive(false)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-white/[0.12] text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    تراجع
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isEditingActiveApk && (
+              <div className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/6 p-3">
+                <label className="block text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                  رابط حزمة APK المباشر (HTTPS) — اتركه فارغاً أو اضغط «إزالة حزمة APK» لإلغاء الحزمة وإيقاف التثبيت الإجباري تلقائياً:
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  data-testid="ota-active-apk-input"
+                  value={activeApkDraft}
+                  onChange={(e) => setActiveApkDraft(e.target.value)}
+                  placeholder="https://github.com/.../releases/download/android-apk-latest/NITRO-net.apk"
+                  className="w-full min-h-[40px] rounded-xl border border-amber-500/40 bg-white dark:bg-[#0B1222] px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="ota-save-active-apk-btn"
+                    disabled={busyId === 'active-apk'}
+                    onClick={() => void handleSaveActiveApkUrl(activeApkDraft)}
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {busyId === 'active-apk' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span>حفظ رابط APK</span>
+                  </button>
+                  {activeUpdate.apkUrl && (
+                    <button
+                      type="button"
+                      data-testid="ota-remove-active-apk-btn"
+                      disabled={busyId === 'active-apk'}
+                      onClick={() => void handleSaveActiveApkUrl('')}
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/40 text-rose-700 dark:text-rose-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>إزالة حزمة APK وإيقاف الإجباري</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingActiveApk(false)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-white/[0.12] text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </div>
+            )}
 
             {isEditingActiveComment ? (
               <div className="space-y-2">

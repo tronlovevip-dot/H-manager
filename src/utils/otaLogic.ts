@@ -464,12 +464,21 @@ export function resolveMandatoryUpdateGatePolicy(
   }
 
   if (input.decision.action === 'NATIVE_APK_UPDATE_REQUIRED') {
+    if (!hasHttpsApkUrl) {
+      return {
+        canCheckForUpdates,
+        shouldRunBootGuard,
+        isGateVisible: false,
+        mode: 'hidden',
+        hasHttpsApkUrl: false,
+      };
+    }
     return {
       canCheckForUpdates,
       shouldRunBootGuard,
       isGateVisible: true,
-      mode: hasHttpsApkUrl ? 'apk_external' : 'apk_missing_notice',
-      hasHttpsApkUrl,
+      mode: 'apk_external',
+      hasHttpsApkUrl: true,
     };
   }
 
@@ -483,11 +492,21 @@ export function resolveMandatoryUpdateGatePolicy(
     };
   }
 
+  if (!hasHttpsApkUrl) {
+    return {
+      canCheckForUpdates,
+      shouldRunBootGuard,
+      isGateVisible: false,
+      mode: 'hidden',
+      hasHttpsApkUrl: false,
+    };
+  }
+
   return {
     canCheckForUpdates,
     shouldRunBootGuard,
     isGateVisible: true,
-    mode: hasHttpsApkUrl ? 'apk_external' : 'apk_missing_notice',
-    hasHttpsApkUrl,
+    mode: 'apk_external',
+    hasHttpsApkUrl: true,
   };
 }
