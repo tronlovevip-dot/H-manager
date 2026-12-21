@@ -1421,7 +1421,7 @@ export const AndroidBridge = {
         tag: payload.tag,
         requireInteraction: payload.requireInteraction,
         silent: !soundEnabled,
-        icon: './assets/aistudio/Picsart_26-12-13_08-52-25-789_8c3758ef.png',
+        icon: './assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png',
         data: {
           route: payload.targetRoute,
           alertType: payload.alertType,

@@ -54,10 +54,25 @@ jobs:
       - name: Run Unit Tests
         run: gradle testDebugUnitTest --no-daemon --console=plain
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --console=plain
+      - name: Build Debug APK (Consistent Signature & Monotonic VersionCode)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/ci-signing.keystore"
+            export ANDROID_KEYSTORE_PATH="${RUNNER_TEMP}/ci-signing.keystore"
+          fi
+          export NITRO_VERSION_CODE="$((100 + RUN_NUMBER))"
+          export NITRO_VERSION_NAME="1.0.${RUN_NUMBER}"
+          echo "[APK] Building versionCode=${NITRO_VERSION_CODE} versionName=${NITRO_VERSION_NAME}"
+          gradle assembleDebug --no-daemon --console=plain
 
-      - name: Prepare APK & Compute SHA-256
+      - name: Verify APK Signature & Compute SHA-256
         id: apk_meta
         run: |
           set -euo pipefail
@@ -67,6 +82,11 @@ jobs:
             exit 1
           fi
           cp "${APK_SRC}" ./NITRO-net.apk
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "${APKSIGNER}" ]; then
+            "${APKSIGNER}" verify --verbose --print-certs NITRO-net.apk
+          fi
           APK_SHA256="$(sha256sum NITRO-net.apk | awk '{print tolower($1)}')"
           APK_SIZE_MB="$(awk -v b="$(wc -c < NITRO-net.apk)" 'BEGIN { printf "%.2f MB", b / 1048576 }')"
           echo "sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
@@ -93,7 +113,7 @@ jobs:
           set -euo pipefail
           RELEASE_TAG="android-apk-latest"
           SHORT_SHA="$(printf '%s' "${COMMIT_SHA}" | cut -c1-7)"
-          NOTES="### تطبيق 𝗡𝗜𝗧𝗥𝗢 لأندرويد (تحديث تلقائي)
+          NOTES="### تطبيق 𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ لأندرويد (تحديث تلقائي)
 
           - **الملف المباشر:** \`NITRO-net.apk\`
           - **رقم البناء:** \`#${RUN_NUMBER}\` (\`${SHORT_SHA}\`)
@@ -105,11 +125,11 @@ jobs:
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" NITRO-net.apk --clobber
             gh release edit "${RELEASE_TAG}" \
-              --title "𝗡𝗜𝗧𝗥𝗢 — Android APK (#${RUN_NUMBER})" \
+              --title "𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ — Android APK (#${RUN_NUMBER})" \
               --notes "${NOTES}"
           else
             gh release create "${RELEASE_TAG}" NITRO-net.apk \
-              --title "𝗡𝗜𝗧𝗥𝗢 — Android APK (#${RUN_NUMBER})" \
+              --title "𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ — Android APK (#${RUN_NUMBER})" \
               --notes "${NOTES}" \
               --latest=false
           fi
@@ -118,7 +138,7 @@ jobs:
           echo "apk_url=${APK_URL}" >> "$GITHUB_OUTPUT"
 
           {
-            echo "## 📱 رابط تحميل تطبيق 𝗡𝗜𝗧𝗥𝗢 المباشر"
+            echo "## 📱 رابط تحميل تطبيق 𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ المباشر"
             echo ""
             echo "### ⬇️ [اضغط هنا لتحميل التطبيق الآن (NITRO-net.apk)](${APK_URL})"
             echo ""

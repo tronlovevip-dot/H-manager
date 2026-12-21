@@ -1,13 +1,13 @@
 {
-  "name": "𝗡𝗜𝗧𝗥𝗢",
-  "short_name": "𝗡𝗜𝗧𝗥𝗢",
+  "name": "𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ",
+  "short_name": "𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#050712",
   "theme_color": "#050712",
   "icons": [
     {
-      "src": "./assets/aistudio/Picsart_26-12-13_08-52-25-789_8c3758ef.png",
+      "src": "./assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png",
       "sizes": "any",
       "type": "image/png",
       "purpose": "any"

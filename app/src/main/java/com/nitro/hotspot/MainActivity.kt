@@ -1179,6 +1179,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::appContainer.isInitialized) {
+            appContainer.networkGuardManager.recheckNow(
+                asyncGatewayProbe = true,
+                silentIfAlreadyAuthorized = true
+            )
             appContainer.captivePortalManager.refreshCurrentWifiPortalStateAsync()
         }
         NitroLiveConnectionService.promoteToForegroundIfNeeded(this)

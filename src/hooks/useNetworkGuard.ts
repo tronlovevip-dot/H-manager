@@ -52,8 +52,13 @@ export function useNetworkGuard(isCloudAdmin: boolean): UseNetworkGuardResult {
 
     const handleFocusOrVisible = () => {
       if (document.visibilityState === 'hidden') return;
-      const next = AndroidBridge.getNetworkGuardState();
-      setSnapshot(next);
+      const current = AndroidBridge.getNetworkGuardState();
+      if (current.supported && !current.authorized && current.status !== 'VERIFYING') {
+        const next = AndroidBridge.recheckNetworkGuard();
+        setSnapshot(next);
+        return;
+      }
+      setSnapshot(current);
     };
 
     window.addEventListener(NETWORK_GUARD_STATE_EVENT_NAME, handleGuardEvent);
@@ -85,7 +90,7 @@ export function useNetworkGuard(isCloudAdmin: boolean): UseNetworkGuardResult {
       setIsRechecking(false);
       setSnapshot(AndroidBridge.getNetworkGuardState());
       recheckTimerRef.current = null;
-    }, 2400);
+    }, 4200);
   }, []);
 
   const openWifiSettings = useCallback(() => {

@@ -271,14 +271,23 @@ test('getNetworkGuardPresentation returns exact required Arabic copy and context
   assert.equal(getNetworkGuardPresentation(browserSnap).showRecheckButton, true);
 });
 
-test('NITRO HTML login signature matcher validates exact case-insensitive signature', async () => {
+test('NITRO HTML login signature matcher validates quoted, unquoted, and JSON callback www.n.net signatures', async () => {
   const {
+    NITRO_DOMAIN_HOST,
     NITRO_LOGIN_PROBE_URL,
+    NITRO_LOGIN_CALLBACK_PROBE_URL,
+    NITRO_INDEX_PROBE_URL,
     NITRO_LOGIN_HTML_SIGNATURE,
     matchesNitroLoginHtmlSignature,
   } = await import('./networkGuardLogic');
 
+  assert.equal(NITRO_DOMAIN_HOST, 'www.n.net');
   assert.equal(NITRO_LOGIN_PROBE_URL, 'http://www.n.net/login');
+  assert.equal(
+    NITRO_LOGIN_CALLBACK_PROBE_URL,
+    'http://www.n.net/login?var=callBack'
+  );
+  assert.equal(NITRO_INDEX_PROBE_URL, 'http://www.n.net/index.html');
   assert.equal(
     NITRO_LOGIN_HTML_SIGNATURE,
     'link-login-only="http://www.n.net/login"'
@@ -297,7 +306,25 @@ test('NITRO HTML login signature matcher validates exact case-insensitive signat
   );
   assert.equal(
     matchesNitroLoginHtmlSignature(
+      '<script src=js/main.min.js link-login-only=http://www.n.net/login></script>'
+    ),
+    true
+  );
+  assert.equal(
+    matchesNitroLoginHtmlSignature(
+      '{"logged_in":"no","link_login_only":"http://www.n.net/login","action":"onLoginStart"}'
+    ),
+    true
+  );
+  assert.equal(
+    matchesNitroLoginHtmlSignature(
       '<div link-login-only="http://other.net/login"></div>'
+    ),
+    false
+  );
+  assert.equal(
+    matchesNitroLoginHtmlSignature(
+      '<script src=js/main.min.js link-login-only=http://10.0.0.1/login></script>'
     ),
     false
   );
@@ -374,21 +401,26 @@ test('resolveLiveBroadcastAccessPolicy locks Live Broadcast for customers withou
   assert.equal(adminNotLoggedIn.locked, false);
 });
 
-test('Android Native & Web contract check: NetworkGuard probes http://www.n.net/login over TRANSPORT_WIFI and enforces section & service locks', () => {
+test('Android Native & Web contract check: NetworkGuard probes www.n.net domain only over TRANSPORT_WIFI and enforces section & service locks', () => {
   const root = process.cwd();
   const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
 
   const networkGuardKt = read(
     'app/src/main/java/com/nitro/hotspot/network/NetworkGuard.kt'
   );
+  assert.ok(networkGuardKt.includes('http://www.n.net/login?var=callBack'));
+  assert.ok(networkGuardKt.includes('http://www.n.net/index.html'));
   assert.ok(networkGuardKt.includes('http://www.n.net/login'));
-  assert.ok(
-    networkGuardKt.includes('link-login-only=\\"http://www.n.net/login\\"')
+  assert.equal(
+    networkGuardKt.includes('10.0.0.1'),
+    false,
+    'NetworkGuard must verify strictly via www.n.net domain and never probe IP 10.0.0.1'
   );
+  assert.ok(networkGuardKt.includes('isAllowedNitroDomainHost'));
   assert.ok(networkGuardKt.includes('ignoreCase = true'));
   assert.ok(networkGuardKt.includes('TRANSPORT_WIFI'));
   assert.ok(networkGuardKt.includes('wifiNetwork.openConnection(url)'));
-  assert.ok(networkGuardKt.includes('PROBE_TIMEOUT_MS = 2000'));
+  assert.ok(networkGuardKt.includes('PROBE_TIMEOUT_MS = 3000'));
   assert.ok(networkGuardKt.includes('useCaches = false'));
 
   const secXml = read('app/src/main/res/xml/network_security_config.xml');
@@ -409,6 +441,7 @@ test('Android Native & Web contract check: NetworkGuard probes http://www.n.net/
   assert.ok(managerKt.includes('NetworkGuard.probeNitroNetwork'));
   assert.ok(managerKt.includes('TRANSPORT_WIFI'));
   assert.ok(managerKt.includes('fun isAuthorizedOrAdminBypass(): Boolean'));
+  assert.ok(managerKt.includes('silentIfAlreadyAuthorized'));
 
   const webBridgeKt = read(
     'app/src/main/java/com/nitro/hotspot/web/NitroWebBridge.kt'
@@ -432,6 +465,7 @@ test('Android Native & Web contract check: NetworkGuard probes http://www.n.net/
   assert.ok(mainActivityKt.includes('isAuthorizedOrAdminBypass()'));
   assert.ok(mainActivityKt.includes('onNetworkUnauthorized'));
   assert.ok(mainActivityKt.includes(NETWORK_GUARD_STATE_EVENT_NAME));
+  assert.ok(mainActivityKt.includes('silentIfAlreadyAuthorized = true'));
 
   const liveSvcKt = read(
     'app/src/main/java/com/nitro/hotspot/alerts/NitroLiveConnectionService.kt'
@@ -443,5 +477,13 @@ test('Android Native & Web contract check: NetworkGuard probes http://www.n.net/
     'app/src/main/java/com/nitro/hotspot/alerts/UsageAlertWorker.kt'
   );
   assert.ok(alertWorkerKt.includes('verifyAuthorizedNow()'));
+
+  assert.ok(
+    fs.existsSync(path.join(root, 'app/nitro-debug.keystore')),
+    'Persistent Android signing keystore must exist so APK upgrades keep a stable signature'
+  );
+  const gradleKts = read('app/build.gradle.kts');
+  assert.ok(gradleKts.includes('nitro-debug.keystore'));
+  assert.ok(gradleKts.includes('enableV2Signing = true'));
 });
 

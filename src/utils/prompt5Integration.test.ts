@@ -735,24 +735,24 @@ test('Deep visual and CSS parity: extended -webkit- prefixes, vh fallbacks, inli
 
   const indexHtml = fs.readFileSync(path.join(root, 'app/src/main/assets/index.html'), 'utf8');
   assert.ok(indexHtml.includes('AndroidBridge.setSystemBarTheme'), 'index.html pre-paint script must sync AndroidBridge system bar theme immediately');
-  assert.ok(indexHtml.includes('<title>𝗡𝗜𝗧𝗥𝗢</title>'), 'Bundled index.html title must be 𝗡𝗜𝗧𝗥𝗢');
-  assert.ok(indexHtml.includes('./assets/aistudio/Picsart_26-12-13_08-52-25-789_8c3758ef.png'), 'Bundled index.html must reference new NITRO icon');
+  assert.ok(indexHtml.includes('<title>𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ</title>'), 'Bundled index.html title must be 𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ');
+  assert.ok(indexHtml.includes('./assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png'), 'Bundled index.html must reference new NITRO icon');
 
   const manifest = JSON.parse(
     fs.readFileSync(path.join(root, 'app/src/main/assets/manifest.webmanifest'), 'utf8')
   ) as { name: string; short_name: string; background_color: string; theme_color: string; icons: Array<{ src: string }> };
-  assert.equal(manifest.name, '𝗡𝗜𝗧𝗥𝗢');
-  assert.equal(manifest.short_name, '𝗡𝗜𝗧𝗥𝗢');
+  assert.equal(manifest.name, '𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ');
+  assert.equal(manifest.short_name, '𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ');
   assert.equal(manifest.background_color, '#050712');
   assert.equal(manifest.theme_color, '#050712');
-  assert.equal(manifest.icons[0]?.src, './assets/aistudio/Picsart_26-12-13_08-52-25-789_8c3758ef.png');
+  assert.equal(manifest.icons[0]?.src, './assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png');
 
   assert.ok(
-    fs.existsSync(path.join(root, 'app/src/main/assets/assets/aistudio/Picsart_26-12-13_08-52-25-789_8c3758ef.png')),
+    fs.existsSync(path.join(root, 'app/src/main/assets/assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png')),
     'New app icon must be synced into app/src/main/assets/assets/aistudio/'
   );
   const stringsXml = fs.readFileSync(path.join(root, 'app/src/main/res/values/strings.xml'), 'utf8');
-  assert.ok(stringsXml.includes('<string name="app_name">𝗡𝗜𝗧𝗥𝗢</string>'), 'Android strings.xml app_name must be 𝗡𝗜𝗧𝗥𝗢');
+  assert.ok(stringsXml.includes('<string name="app_name">𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ</string>'), 'Android strings.xml app_name must be 𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ');
   assert.equal(fs.existsSync(path.join(root, 'app/src/main/res/mipmap-anydpi-v26')), false, 'Opaque adaptive-icon wrapper must not override transparent mipmap PNGs');
   assert.equal(fs.existsSync(path.join(root, 'app/src/main/res/drawable/ic_launcher_background.xml')), false, 'Opaque black launcher background drawable must not exist');
 

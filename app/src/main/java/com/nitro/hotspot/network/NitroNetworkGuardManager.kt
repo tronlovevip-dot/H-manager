@@ -51,7 +51,12 @@ class NitroNetworkGuardManager(context: Context) {
             val caps = runCatching { connectivityManager.getNetworkCapabilities(network) }.getOrNull()
             if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return
             activeWifiNetwork = network
-            scheduleProbe(preferredWifi = network, emitVerifying = !currentEvaluation.authorized, delayMs = 250L)
+            scheduleProbe(
+                preferredWifi = network,
+                emitVerifying = !currentEvaluation.authorized,
+                delayMs = 250L,
+                retryOnceOnFailure = true
+            )
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
@@ -59,8 +64,18 @@ class NitroNetworkGuardManager(context: Context) {
             if (networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return
             val switched = activeWifiNetwork?.networkHandle != network.networkHandle
             activeWifiNetwork = network
-            if (switched || !currentEvaluation.wifiConnected) {
-                scheduleProbe(preferredWifi = network, emitVerifying = !currentEvaluation.authorized, delayMs = 200L)
+            val now = System.currentTimeMillis()
+            val shouldReprobeUnauthorized =
+                !currentEvaluation.authorized &&
+                    currentEvaluation.status != NetworkGuardStatus.VERIFYING &&
+                    (now - currentEvaluation.checkedAtMillis) >= 1500L
+            if (switched || !currentEvaluation.wifiConnected || shouldReprobeUnauthorized) {
+                scheduleProbe(
+                    preferredWifi = network,
+                    emitVerifying = !currentEvaluation.authorized,
+                    delayMs = 200L,
+                    retryOnceOnFailure = switched || !currentEvaluation.wifiConnected
+                )
             }
         }
 
@@ -71,7 +86,12 @@ class NitroNetworkGuardManager(context: Context) {
             val replacement = NetworkGuard.findActiveWifiNetwork(connectivityManager, null)
             if (replacement != null && replacement.networkHandle != network.networkHandle) {
                 activeWifiNetwork = replacement
-                scheduleProbe(preferredWifi = replacement, emitVerifying = false, delayMs = 250L)
+                scheduleProbe(
+                    preferredWifi = replacement,
+                    emitVerifying = false,
+                    delayMs = 250L,
+                    retryOnceOnFailure = true
+                )
                 return
             }
             activeWifiNetwork = null
@@ -162,7 +182,10 @@ class NitroNetworkGuardManager(context: Context) {
 
     fun buildStateJson(): String = getCurrentState().toJsonObject().toString()
 
-    fun recheckNow(asyncGatewayProbe: Boolean = true): NetworkGuardEvaluation {
+    fun recheckNow(
+        asyncGatewayProbe: Boolean = true,
+        silentIfAlreadyAuthorized: Boolean = false
+    ): NetworkGuardEvaluation {
         val wifi = NetworkGuard.findActiveWifiNetwork(connectivityManager, activeWifiNetwork)
         activeWifiNetwork = wifi
         if (wifi == null) {
@@ -183,16 +206,24 @@ class NitroNetworkGuardManager(context: Context) {
         }.getOrNull()
 
         if (asyncGatewayProbe) {
-            val verifying = buildEvaluation(
-                status = NetworkGuardStatus.VERIFYING,
-                authorized = false,
-                wifiConnected = true,
-                gatewayIp = gatewayIp,
-                mikrotikConfirmed = false
+            val keepCurrentAuthorized = silentIfAlreadyAuthorized && currentEvaluation.authorized
+            if (!keepCurrentAuthorized) {
+                val verifying = buildEvaluation(
+                    status = NetworkGuardStatus.VERIFYING,
+                    authorized = false,
+                    wifiConnected = true,
+                    gatewayIp = gatewayIp,
+                    mikrotikConfirmed = false
+                )
+                updateAndPublish(verifying)
+            }
+            scheduleProbe(
+                preferredWifi = wifi,
+                emitVerifying = false,
+                delayMs = 0L,
+                retryOnceOnFailure = !keepCurrentAuthorized
             )
-            updateAndPublish(verifying)
-            scheduleProbe(preferredWifi = wifi, emitVerifying = false, delayMs = 0L)
-            return verifying
+            return currentEvaluation
         }
 
         val probe = NetworkGuard.probeNitroNetwork(appContext, wifi)
@@ -202,7 +233,7 @@ class NitroNetworkGuardManager(context: Context) {
     }
 
     /**
-     * Performs a fresh Wi-Fi-only `http://www.n.net/login` signature check on `Dispatchers.IO`,
+     * Performs a fresh Wi-Fi-only `http://www.n.net` domain signature check on `Dispatchers.IO`,
      * updates cached state + notifies listeners, and returns `true` iff connected to NITRO.
      */
     suspend fun verifyAuthorizedNow(): Boolean = withContext(Dispatchers.IO) {
@@ -229,7 +260,8 @@ class NitroNetworkGuardManager(context: Context) {
     private fun scheduleProbe(
         preferredWifi: Network?,
         emitVerifying: Boolean,
-        delayMs: Long
+        delayMs: Long,
+        retryOnceOnFailure: Boolean = false
     ) {
         probeJob?.cancel()
         probeJob = guardScope.launch {
@@ -250,7 +282,12 @@ class NitroNetworkGuardManager(context: Context) {
             if (delayMs > 0L) {
                 delay(delayMs)
             }
-            val probe = NetworkGuard.probeNitroNetwork(appContext, preferredWifi ?: activeWifiNetwork)
+            val targetWifi = preferredWifi ?: activeWifiNetwork
+            var probe = NetworkGuard.probeNitroNetwork(appContext, targetWifi)
+            if (retryOnceOnFailure && probe.wifiConnected && !probe.authorized) {
+                delay(900L)
+                probe = NetworkGuard.probeNitroNetwork(appContext, activeWifiNetwork ?: targetWifi)
+            }
             val evaluation = mapProbeResultToEvaluation(probe)
             updateAndPublish(evaluation)
         }
@@ -315,7 +352,7 @@ class NitroNetworkGuardManager(context: Context) {
             approximateLocationOnly = false,
             locationServicesEnabled = true,
             gatewayIp = cleanGateway,
-            gatewayIsNitroSubnet = cleanGateway == NitroNetworkGuardMatcher.EXPECTED_GATEWAY_IP || mikrotikConfirmed,
+            gatewayIsNitroSubnet = mikrotikConfirmed,
             mikrotikGatewayConfirmed = mikrotikConfirmed,
             sdkInt = Build.VERSION.SDK_INT,
             checkedAtMillis = System.currentTimeMillis()

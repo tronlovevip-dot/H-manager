@@ -267,10 +267,22 @@ jobs:
 
       - name: Build Native Android APK via Gradle
         if: steps.check_android.outputs.mode == 'native_root'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           npm ci
           npm run build:android-web
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/ci-signing.keystore"
+            export ANDROID_KEYSTORE_PATH="${RUNNER_TEMP}/ci-signing.keystore"
+          fi
+          export NITRO_VERSION_CODE="$((100 + RUN_NUMBER))"
+          export NITRO_VERSION_NAME="1.0.${RUN_NUMBER}"
           gradle assembleDebug --no-daemon --console=plain
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "${APK_PATH}" ]; then
@@ -278,6 +290,11 @@ jobs:
             exit 1
           fi
           cp "${APK_PATH}" ./app-update.apk
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "${APKSIGNER}" ]; then
+            "${APKSIGNER}" verify --verbose --print-certs ./app-update.apk
+          fi
 
       - name: Attach APK to GitHub Release
         if: steps.check_android.outputs.mode != 'none'

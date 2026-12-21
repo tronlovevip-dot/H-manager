@@ -678,15 +678,28 @@ export function getNetworkGuardPresentation(
   }
 }
 
+export const NITRO_DOMAIN_HOST = 'www.n.net';
 export const NITRO_LOGIN_PROBE_URL = 'http://www.n.net/login';
+export const NITRO_LOGIN_CALLBACK_PROBE_URL =
+  'http://www.n.net/login?var=callBack';
+export const NITRO_INDEX_PROBE_URL = 'http://www.n.net/index.html';
 export const NITRO_LOGIN_HTML_SIGNATURE =
   'link-login-only="http://www.n.net/login"';
+
+const NITRO_HTML_ATTR_SIGNATURE_RE =
+  /link-login-only\s*=\s*["']?http:\/\/www\.n\.net\/login["']?(?=[\s>/"']|$)/i;
+const NITRO_JSON_CALLBACK_SIGNATURE_RE =
+  /["']link_login_only["']\s*:\s*["']http:\/\/www\.n\.net\/login["']/i;
 
 export function matchesNitroLoginHtmlSignature(
   html: string | null | undefined
 ): boolean {
   if (!html) return false;
-  return html.toLowerCase().includes(NITRO_LOGIN_HTML_SIGNATURE.toLowerCase());
+  return (
+    html.toLowerCase().includes(NITRO_LOGIN_HTML_SIGNATURE.toLowerCase()) ||
+    NITRO_HTML_ATTR_SIGNATURE_RE.test(html) ||
+    NITRO_JSON_CALLBACK_SIGNATURE_RE.test(html)
+  );
 }
 
 export type NitroLockedSectionId =

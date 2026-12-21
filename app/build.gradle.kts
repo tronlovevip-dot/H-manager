@@ -14,8 +14,18 @@ android {
         applicationId = "com.nitro.hotspot.dnaoop"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        val dynamicVersionCode = (project.findProperty("NITRO_VERSION_CODE") as? String)
+            ?.trim()
+            ?.toIntOrNull()
+            ?: System.getenv("NITRO_VERSION_CODE")?.trim()?.toIntOrNull()
+            ?: 2
+        val dynamicVersionName = (project.findProperty("NITRO_VERSION_NAME") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: System.getenv("NITRO_VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "1.0.$dynamicVersionCode"
+        versionCode = dynamicVersionCode
+        versionName = dynamicVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -41,10 +51,36 @@ android {
         buildConfigField("String", "NITRO_PUBLIC_APP_URL", "\"$rawPublicAppUrl\"")
     }
 
+    signingConfigs {
+        val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
+        val persistentDebugKeystore = file("nitro-debug.keystore")
+        create("nitroStable") {
+            if (ciKeystorePath != null && file(ciKeystorePath).exists()) {
+                storeFile = file(ciKeystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: storePassword
+            } else if (persistentDebugKeystore.exists()) {
+                storeFile = persistentDebugKeystore
+                storeType = "PKCS12"
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
     buildTypes {
+        val stableSigning = signingConfigs.findByName("nitroStable")
+            ?.takeIf { it.storeFile?.exists() == true }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (stableSigning != null) {
+                signingConfig = stableSigning
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -52,6 +88,9 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            if (stableSigning != null) {
+                signingConfig = stableSigning
+            }
         }
     }
 
@@ -70,6 +109,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
