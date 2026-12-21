@@ -50,10 +50,10 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install dependencies (npm ci)
@@ -217,11 +217,11 @@ jobs:
             echo "[OTA-APK] No Android Gradle project found; skipping APK artifact."
           fi
 
-      - name: Setup Node.js 22 (Web assets sync)
+      - name: Setup Node.js 24 (Web assets sync)
         if: steps.check_android.outputs.mode == 'capacitor' || steps.check_android.outputs.mode == 'native_root'
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
 
       - name: Setup Java 21 (Capacitor mode)
@@ -346,11 +346,11 @@ jobs:
         if: steps.sa_check.outputs.configured == 'true'
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         if: steps.sa_check.outputs.configured == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install dependencies (npm ci)
