@@ -272,7 +272,11 @@ test('Web and Android relay sync enforce outbox isolation, read receipts, admin 
   assert.ok(syncQueueTs.includes('ownerUid'));
   assert.ok(syncQueueTs.includes('deleteSyncQueueItemsBySafeEventId'));
   assert.ok(relayTs.includes('!item.ownerUid || item.ownerUid === params.senderUid'));
-  assert.ok(relayTs.includes('deleteSyncQueueItemsBySafeEventId(d.id)'));
+  assert.ok(
+    relayTs.includes('deleteSyncQueueItemsBySafeEventId(d.id)') ||
+      (relayTs.includes('const docId = d.id;') &&
+        relayTs.includes('deleteSyncQueueItemsBySafeEventId(docId)'))
+  );
 
   // 2. Web handles SUPPORT_READ_RECEIPT, latestPullParams lock, poison-pill JSON recovery, and admin-only monitor scan
   assert.ok(relayTs.includes("case 'SUPPORT_READ_RECEIPT':"));
