@@ -840,7 +840,7 @@ async function applyIncomingRelayEventLocally(
         await upsertLocalCustomer(
           {
             ...target,
-            remainingAttempts: Math.max(0, Math.min(999, Math.floor(nextAttempts))),
+            remainingAttempts: Math.max(0, Math.min(1_000_000, Math.floor(nextAttempts))),
             syncStatus: 'SYNCED',
             lastSyncedAtMillis: Date.now(),
           },

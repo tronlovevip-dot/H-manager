@@ -291,8 +291,9 @@ test('Integration guard: Nitro Scratch Cards UI replaces Luck Wheel cleanly with
   assert.ok(!luckGamesSrc.includes('LuckWheelCanvas'));
   assert.ok(luckGamesSrc.includes('NitroScratchCardsView'));
 
-  // Nav tab updated to بطائق نيترو
-  assert.ok(navSrc.includes("label: 'بطائق نيترو'"));
+  // Nav tab consolidated under هدايا نيترو (no standalone بطائق نيترو tab in BottomNavBar)
+  assert.ok(navSrc.includes("id: 'rewards', label: 'هدايا نيترو'"));
+  assert.ok(!navSrc.includes("label: 'بطائق نيترو'"));
 
   // Unified Gift Box rendered in Customer Account & referenced in NitroScratchCardsView
   assert.ok(profileSrc.includes('onOpenGiftBox'));

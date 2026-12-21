@@ -1,0 +1,353 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  FOOTBALL_TTL_LEAGUES_MS,
+  FOOTBALL_TTL_LIVE_MATCHES_MS,
+  FOOTBALL_TTL_MATCHES_MS,
+  FOOTBALL_TTL_MATCH_PREDICTIONS_MS,
+  FOOTBALL_TTL_STANDINGS_MS,
+  clearFootballLocalCache,
+  readFootballLocalCache,
+  resolveScoreboardCacheTtlMs,
+  writeFootballLocalCache,
+  type StorageLike,
+} from '../utils/footballCacheStorage';
+import type { UserMatchPrediction } from './footballFirestoreService';
+import {
+  ADEN_TIMEZONE,
+  PREDICTION_OPEN_LEAD_MS,
+  buildMatchTimingSchedule,
+  classifyMatchTimelineEvent,
+  computePredictionCountdown,
+  formatAdenKickoffTime,
+  formatAdenLastUpdated,
+  getArabicLeagueName,
+  resolveMatchPredictionStatusBadge,
+  translateMatchEventToArabic,
+  translateMatchStatLabelToArabic,
+  translateMatchStatusToArabic,
+} from '../components/football/footballFormatters';
+
+function createMemoryStorage(): StorageLike {
+  const map = new Map<string, string>();
+  return {
+    getItem(key: string) {
+      return map.has(key) ? map.get(key)! : null;
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    get length() {
+      return map.size;
+    },
+    key(index: number) {
+      return [...map.keys()][index] ?? null;
+    },
+  };
+}
+
+test('Phase 3 localStorage cache enforces exact TTLs (24h leagues, 6h standings, 5m matches, 1m live)', () => {
+  assert.equal(FOOTBALL_TTL_LEAGUES_MS, 24 * 60 * 60 * 1000);
+  assert.equal(FOOTBALL_TTL_STANDINGS_MS, 6 * 60 * 60 * 1000);
+  assert.equal(FOOTBALL_TTL_MATCHES_MS, 5 * 60 * 1000);
+  assert.equal(FOOTBALL_TTL_LIVE_MATCHES_MS, 60 * 1000);
+  assert.equal(FOOTBALL_TTL_MATCH_PREDICTIONS_MS, 60 * 1000);
+
+  // Live match shrinks scoreboard TTL from 5 minutes to 1 minute
+  assert.equal(
+    resolveScoreboardCacheTtlMs([{ state: 'pre', completed: false }]),
+    FOOTBALL_TTL_MATCHES_MS
+  );
+  assert.equal(
+    resolveScoreboardCacheTtlMs([
+      { state: 'pre', completed: false },
+      { state: 'in', completed: false },
+    ]),
+    FOOTBALL_TTL_LIVE_MATCHES_MS
+  );
+
+  const mem = createMemoryStorage();
+  const t0 = 1_700_000_000_000;
+  writeFootballLocalCache('scoreboard_eng.1', { ok: true }, FOOTBALL_TTL_LIVE_MATCHES_MS, t0, mem);
+
+  // Hit before expiry
+  const hit = readFootballLocalCache<{ ok: boolean }>('scoreboard_eng.1', t0 + 30_000, mem);
+  assert.equal(hit.hit, true);
+  if (hit.hit) {
+    assert.equal(hit.value.ok, true);
+  }
+
+  // Miss at/after expiry
+  const miss = readFootballLocalCache<{ ok: boolean }>('scoreboard_eng.1', t0 + 60_001, mem);
+  assert.equal(miss.hit, false);
+
+  // Prefix clearing removes matching cache keys cleanly
+  writeFootballLocalCache('scoreboard_eng.1', { a: 1 }, FOOTBALL_TTL_MATCHES_MS, t0, mem);
+  writeFootballLocalCache('leagues_index', { b: 2 }, FOOTBALL_TTL_LEAGUES_MS, t0, mem);
+  clearFootballLocalCache('scoreboard_', mem);
+  assert.equal(readFootballLocalCache('scoreboard_eng.1', t0 + 1000, mem).hit, false);
+  assert.equal(readFootballLocalCache('leagues_index', t0 + 1000, mem).hit, true);
+});
+
+test('Phase 3 Aden time formatting, Arabic league labels, and prediction status badges match spec', () => {
+  assert.equal(ADEN_TIMEZONE, 'Asia/Aden');
+  assert.equal(getArabicLeagueName({ slug: 'eng.1', name: 'Premier League' }), 'الدوري الإنجليزي');
+  assert.equal(getArabicLeagueName({ slug: 'esp.1', name: 'LaLiga' }), 'الدوري الإسباني');
+  assert.equal(getArabicLeagueName({ slug: 'ksa.1', name: 'Saudi Pro League' }), 'الدوري السعودي');
+  assert.equal(getArabicLeagueName({ slug: 'uefa.champions', name: 'UCL' }), 'أبطال أوروبا');
+
+  const updatedLabel = formatAdenLastUpdated('2026-12-20T18:00:00.000Z');
+  assert.ok(updatedLabel.includes('عدن (UTC+3)'));
+  assert.ok(formatAdenKickoffTime('2026-12-20T18:00:00.000Z').length > 3);
+
+  const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+  const openMatch = { completed: false, state: 'pre', lockAtMillis: now + 3_600_000 };
+  const startedMatch = { completed: false, state: 'in', lockAtMillis: now - 600_000 };
+  const finishedMatch = { completed: true, state: 'post', lockAtMillis: now - 7_200_000 };
+
+  const basePred: UserMatchPrediction = {
+    id: 'u_1',
+    eventId: '1',
+    leagueSlug: 'eng.1',
+    predictionKind: 'match',
+    predictedHome: 2,
+    predictedAway: 1,
+    homeTeamName: 'Arsenal',
+    awayTeamName: 'Chelsea',
+    lockAt: null,
+    lockAtMillis: now + 3_600_000,
+    settled: false,
+    awardedPoints: 0,
+    scoringType: 'pending',
+    actualHome: null,
+    actualAway: null,
+  };
+
+  assert.equal(resolveMatchPredictionStatusBadge(openMatch, undefined, now).label, 'مفتوح للتخمين');
+  assert.equal(resolveMatchPredictionStatusBadge(openMatch, basePred, now).label, 'توقعك: 2 - 1');
+  assert.equal(resolveMatchPredictionStatusBadge(startedMatch, basePred, now).label, 'أُغلق التخمين');
+
+  assert.equal(
+    resolveMatchPredictionStatusBadge(
+      finishedMatch,
+      { ...basePred, settled: true, awardedPoints: 3, scoringType: 'exactScore' },
+      now
+    ).label,
+    '+3 توقع أهداف'
+  );
+  assert.equal(
+    resolveMatchPredictionStatusBadge(
+      finishedMatch,
+      { ...basePred, settled: true, awardedPoints: 2, scoringType: 'correctWinner' },
+      now
+    ).label,
+    '+2 توقع فوز'
+  );
+  assert.equal(
+    resolveMatchPredictionStatusBadge(
+      finishedMatch,
+      { ...basePred, settled: true, awardedPoints: 1, scoringType: 'correctDraw' },
+      now
+    ).label,
+    '+1 توقع تعادل'
+  );
+  assert.equal(
+    resolveMatchPredictionStatusBadge(
+      finishedMatch,
+      { ...basePred, settled: true, awardedPoints: 0, scoringType: 'wrong' },
+      now
+    ).label,
+    '0 خطأ'
+  );
+});
+
+test('Phase 3 Match Details Fix #1: Goal! is ALWAYS classified first as هدف with green badge (never طرد)', () => {
+  const goalEvent = classifyMatchTimelineEvent({
+    text: 'Goal! Arsenal 2, Liverpool 1. Bukayo Saka right footed shot from the center of the box.',
+    type: { text: 'Goal' },
+    scoringPlay: true,
+    redCard: false,
+  });
+  assert.equal(goalEvent.kind, 'goal');
+  assert.equal(goalEvent.labelAr, 'هدف');
+  assert.ok(goalEvent.badgeClass.includes('emerald'));
+
+  const noisyGoalEvent = classifyMatchTimelineEvent({
+    text: 'Goal! Red Star Belgrade 1, AC Milan 0. Scored from close range.',
+    type: { text: 'Goal - Header' },
+    scoringPlay: false,
+    redCard: true,
+  });
+  assert.equal(noisyGoalEvent.kind, 'goal');
+  assert.equal(noisyGoalEvent.labelAr, 'هدف');
+  assert.ok(noisyGoalEvent.badgeClass.includes('emerald'));
+
+  const redCardEvent = classifyMatchTimelineEvent({
+    text: 'Second yellow card to John Doe for a bad foul.',
+    type: { text: 'Red Card' },
+    scoringPlay: false,
+    redCard: true,
+  });
+  assert.equal(redCardEvent.kind, 'red_card');
+  assert.equal(redCardEvent.labelAr, 'طرد');
+});
+
+test('Arabic match details translation and live schedule/countdown math work accurately', () => {
+  const goalAr = translateMatchEventToArabic({
+    text: 'Goal! Arsenal 2, Liverpool 1. Bukayo Saka right footed shot from the centre of the box to the bottom left corner. Assisted by Martin Odegaard.',
+    scoringPlay: true,
+  });
+  assert.ok(goalAr.includes('هدف!'));
+  assert.ok(goalAr.includes('تسديدة بالقدم اليمنى'));
+  assert.ok(goalAr.includes('بتمريرة حاسمة من'));
+
+  const subAr = translateMatchEventToArabic({
+    text: 'Substitution, Arsenal. Leandro Trossard replaces Gabriel Martinelli.',
+    substitution: true,
+  });
+  assert.ok(subAr.includes('تبديل في صفوف Arsenal'));
+  assert.ok(subAr.includes('دخول Leandro Trossard'));
+
+  const yellowAr = translateMatchEventToArabic({
+    text: 'Declan Rice is shown the yellow card for a bad foul.',
+    yellowCard: true,
+  });
+  assert.ok(yellowAr.includes('بطاقة صفراء للاعب Declan Rice'));
+  assert.ok(yellowAr.includes('تدخل عنيف'));
+
+  assert.equal(translateMatchStatLabelToArabic('possessionPct', 'Possession'), 'نسبة الاستحواذ');
+  assert.equal(translateMatchStatLabelToArabic('shotsOnTarget', 'Shots on Target'), 'التسديدات على المرمى');
+  assert.equal(translateMatchStatLabelToArabic('wonCorners', 'Corners'), 'الركنيات');
+  assert.equal(translateMatchStatusToArabic('FT'), 'نهاية المباراة');
+  assert.equal(translateMatchStatusToArabic('HT'), 'استراحة ما بين الشوطين');
+
+  const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+  const kickoff = now + (1 * 86400 + 2 * 3600 + 35 * 60 + 42) * 1000;
+  const schedule = buildMatchTimingSchedule(
+    {
+      date: new Date(kickoff).toISOString(),
+      lockAt: new Date(kickoff).toISOString(),
+      lockAtMillis: kickoff,
+      completed: false,
+      state: 'pre',
+    },
+    now
+  );
+  assert.equal(schedule.kickoffMillis, kickoff);
+  assert.equal(schedule.predictionEndMillis, kickoff);
+  assert.equal(schedule.predictionStartMillis, kickoff - PREDICTION_OPEN_LEAD_MS);
+  assert.equal(schedule.countdown.expired, false);
+  assert.equal(schedule.countdown.days, 1);
+  assert.equal(schedule.countdown.hours, 2);
+  assert.equal(schedule.countdown.minutes, 35);
+  assert.equal(schedule.countdown.seconds, 42);
+  assert.ok(schedule.countdown.compactAr.includes('1 يوم'));
+
+  const closedCountdown = computePredictionCountdown(now - 5000, false, now);
+  assert.equal(closedCountdown.expired, true);
+  assert.equal(closedCountdown.compactAr, 'انتهى وقت التخمين');
+});
+
+test('Phase 3 architectural contract: getDoc only (no onSnapshot), no direct ESPN in src, Arabic match details + schedule + countdown & admin mini-panel', () => {
+  const srcRoot = path.resolve(process.cwd(), 'src');
+
+  const fsService = fs.readFileSync(
+    path.join(srcRoot, 'services/footballFirestoreService.ts'),
+    'utf8'
+  );
+  assert.ok(fsService.includes('getDoc('));
+  assert.ok(!fsService.includes('onSnapshot'));
+  assert.ok(!fsService.includes('espn.com'));
+  assert.ok(fsService.includes('football_cache'));
+  assert.ok(fsService.includes('leagues_index'));
+  assert.ok(fsService.includes('leaderboard_top50'));
+  assert.ok(fsService.includes('points_ledger'));
+
+  const modalSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/football/MatchDetailsModal.tsx'),
+    'utf8'
+  );
+  assert.ok(modalSrc.includes('flex-row items-center justify-between'));
+  assert.ok(modalSrc.includes('w-full text-right'));
+  assert.ok(modalSrc.includes('classifyMatchTimelineEvent'));
+  assert.ok(modalSrc.includes('translateMatchEventToArabic'));
+  assert.ok(modalSrc.includes('translateMatchStatLabelToArabic'));
+  assert.ok(modalSrc.includes('وقت بدء المباراة'));
+  assert.ok(modalSrc.includes('وقت بدء التخمين'));
+  assert.ok(modalSrc.includes('وقت انتهاء التخمين'));
+  assert.ok(modalSrc.includes('عداد انتهاء التخمين'));
+  assert.ok(modalSrc.includes('match-details-tab-predictions'));
+  assert.ok(modalSrc.includes('match-predictions-filter-bar'));
+  assert.ok(modalSrc.includes('توقع أهداف (+3)'));
+  assert.ok(modalSrc.includes('توقع فوز (+2)'));
+  assert.ok(modalSrc.includes('توقع تعادل (+1)'));
+  assert.ok(modalSrc.includes('خسر (-1)'));
+  assert.ok(modalSrc.includes('قيد الانتظار'));
+  assert.ok(modalSrc.includes('مخفي حتى بداية المباراة'));
+  assert.ok(modalSrc.includes('لا توجد توقعات مسجّلة لهذه المباراة بعد'));
+
+  const arenaSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/football/FootballPredictionsArena.tsx'),
+    'utf8'
+  );
+  assert.ok(arenaSrc.includes('رجوع إلى هدايا نيترو'));
+  assert.ok(arenaSrc.includes('المباريات والتوقعات'));
+  assert.ok(arenaSrc.includes('جدول الترتيب'));
+  assert.ok(arenaSrc.includes('المتصدرون وسجل نقاطي'));
+  assert.ok(arenaSrc.includes('حفظ التوقع'));
+  assert.ok(arenaSrc.includes('إعادة المحاولة'));
+  assert.ok(arenaSrc.includes('بدء المباراة'));
+  assert.ok(arenaSrc.includes('بدء التخمين'));
+  assert.ok(arenaSrc.includes('انتهاء التخمين'));
+  assert.ok(arenaSrc.includes('عداد انتهاء التخمين'));
+  assert.ok(arenaSrc.includes('predictions-external-top-bar'));
+  assert.ok(arenaSrc.includes('predictions-hero-form'));
+  assert.ok(
+    arenaSrc.indexOf('predictions-external-top-bar') <
+      arenaSrc.indexOf('predictions-hero-form'),
+    'External top bar (back/points/refresh) must sit outside and above the video form'
+  );
+  assert.ok(
+    arenaSrc.includes('/assets/aistudio/km_20261221_720p_30f_20261221_041000_04b20010.mp4')
+  );
+  assert.ok(arenaSrc.includes('predictions-form-bg-video'));
+  assert.ok(arenaSrc.includes('predictions-form-bottom-data'));
+  assert.ok(arenaSrc.includes('INITIAL_VISIBLE_LEAGUES = 3'));
+  assert.ok(arenaSrc.includes('عرض المزيد'));
+  assert.ok(arenaSrc.includes('عرض أقل'));
+  assert.ok(arenaSrc.includes('نقطة نيترو'));
+  assert.ok(arenaSrc.includes('نقاط التوقعات'));
+  assert.ok(arenaSrc.includes('نقاط الصدارة'));
+  assert.ok(arenaSrc.includes('استبدال بكرت من الجوائز'));
+  assert.ok(arenaSrc.includes('redeem-prediction-prize-btn'));
+  assert.ok(arenaSrc.includes('redeemed-prize-result-card'));
+
+  const rewardsHubSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/RewardsHubView.tsx'),
+    'utf8'
+  );
+  assert.ok(rewardsHubSrc.includes('رصيد نقاط نيترو'));
+  assert.ok(rewardsHubSrc.includes('نقاط التوقعات'));
+  assert.ok(!rewardsHubSrc.includes('محاولة بطائق'));
+
+  const nitroCardsSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/portal/NitroScratchCardsView.tsx'),
+    'utf8'
+  );
+  assert.ok(nitroCardsSrc.includes('نقاط نيترو المتاحة'));
+  assert.ok(!nitroCardsSrc.includes('المحاولات المتاحة'));
+
+  const adminPanelSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/football/FootballAdminMiniPanel.tsx'),
+    'utf8'
+  );
+  assert.ok(adminPanelSrc.includes('if (!isAdmin) return null;'));
+  assert.ok(adminPanelSrc.includes('مزامنة المباريات من ESPN'));
+  assert.ok(adminPanelSrc.includes('تسوية المباريات المنتهية وتوزيع النقاط'));
+  assert.ok(adminPanelSrc.includes('اعتماد نتيجة مباراة أو بطل دوري يدوياً'));
+});

@@ -87,9 +87,12 @@ import {
   updateUserProfileDetails,
 } from '../services/nitroFirebaseService';
 import {
+  deleteGamePrizeCodesFromCloud,
   deleteWelcomePrizeCodesFromCloud,
   permanentlyDeleteCustomerAndReleaseDevice,
+  syncGamePrizeCodesToCloud,
   syncWelcomePrizeCodesToCloud,
+  updateGamePrizeStatusInCloud,
   updateWelcomePrizeStatusInCloud,
 } from '../services/welcomePrizeAndDeviceService';
 import {
@@ -182,6 +185,12 @@ import { useWeeklyRewardsDomain } from '../state/useWeeklyRewardsDomain';
 import { useMultiUseProtection } from '../hooks/useMultiUseProtection';
 import { useNetworkGuard } from '../hooks/useNetworkGuard';
 import { getNitroLockedSectionLabelAr } from '../utils/networkGuardLogic';
+import {
+  BACK_PRIORITY_MODAL,
+  BACK_PRIORITY_ROUTE,
+  BACK_PRIORITY_SUBVIEW,
+  useHardwareBackHandler,
+} from '../utils/hardwareBackNavigation';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NitroNetworkSectionLockCard } from './portal/NitroNetworkSectionLockCard';
 import { NeonParticleField } from './portal/NeonParticleField';
@@ -243,6 +252,9 @@ const ConsumptionHubView = lazy(() =>
 );
 const LuckGamesView = lazy(() =>
   import('./portal/LuckGamesView').then((m) => ({ default: m.LuckGamesView }))
+);
+const RewardsHubView = lazy(() =>
+  import('./portal/RewardsHubView').then((m) => ({ default: m.RewardsHubView }))
 );
 const SupportChatView = lazy(() =>
   import('./portal/SupportChatView').then((m) => ({
@@ -360,6 +372,7 @@ export function PortalPreview({
   const [consumptionSubTab, setConsumptionSubTab] =
     useState<ConsumptionHubSubTab>('all');
   const [consumptionSubTabSignal, setConsumptionSubTabSignal] = useState(0);
+  const [rewardsHubResetSignal, setRewardsHubResetSignal] = useState(0);
   const [highlightedAppPackage, setHighlightedAppPackage] = useState<string | null>(null);
   const [pendingDeepLink, setPendingDeepLink] =
     useState<NotificationDeepLinkPayload | null>(() => {
@@ -1283,17 +1296,107 @@ export function PortalPreview({
     }
   }, [activeRoute, isCloudAdmin, supportInboxNotices, markNoticeAsRead]);
 
+  // Track visited routes for phone hardware/gesture Back navigation
+  const routeHistoryRef = useRef<PortalSubRoute[]>([]);
+  const prevRouteRef = useRef<PortalSubRoute>(activeRoute);
+  const isPoppingRouteRef = useRef(false);
+
+  useEffect(() => {
+    const prev = prevRouteRef.current;
+    if (prev !== activeRoute) {
+      if (isPoppingRouteRef.current) {
+        isPoppingRouteRef.current = false;
+      } else if (activeRoute === 'home') {
+        routeHistoryRef.current = [];
+      } else {
+        const stack = routeHistoryRef.current;
+        if (stack[stack.length - 1] !== prev) {
+          stack.push(prev);
+          if (stack.length > 20) {
+            stack.shift();
+          }
+        }
+      }
+      prevRouteRef.current = activeRoute;
+    }
+  }, [activeRoute]);
+
+  useHardwareBackHandler(
+    qrModalOpen,
+    () => {
+      setQrModalOpen(false);
+    },
+    BACK_PRIORITY_MODAL
+  );
+
+  useHardwareBackHandler(
+    onboardingGuideOpen,
+    () => {
+      closeOnboardingGuide();
+    },
+    BACK_PRIORITY_MODAL
+  );
+
+  useHardwareBackHandler(
+    Boolean(activeSheet),
+    () => {
+      setActiveSheet(null);
+    },
+    BACK_PRIORITY_MODAL
+  );
+
+  useHardwareBackHandler(
+    sideDrawerOpen,
+    () => {
+      setSideDrawerOpen(false);
+    },
+    BACK_PRIORITY_MODAL
+  );
+
+  useHardwareBackHandler(
+    activeRoute === 'admin' && adminHubViewMode === 'section',
+    () => {
+      setAdminHubViewMode('hub');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    BACK_PRIORITY_SUBVIEW
+  );
+
+  useHardwareBackHandler(
+    activeRoute !== 'home',
+    () => {
+      let target: PortalSubRoute = 'home';
+      while (routeHistoryRef.current.length > 0) {
+        const candidate = routeHistoryRef.current.pop();
+        if (candidate && candidate !== activeRoute) {
+          target = candidate;
+          break;
+        }
+      }
+      if (target === 'admin') {
+        setAdminHubViewMode('hub');
+      }
+      isPoppingRouteRef.current = true;
+      setActiveRoute(target);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    BACK_PRIORITY_ROUTE
+  );
+
   function handleSelectBottomTab(tab: PortalBottomTab) {
     if (tab === 'usage-analytics') {
       setConsumptionSubTab('all');
       setConsumptionSubTabSignal((n) => n + 1);
+    }
+    if (tab === 'rewards') {
+      setRewardsHubResetSignal((n) => n + 1);
     }
     setActiveRoute(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function handleCurrentUserAttemptsChange(nextAttempts: number) {
-    const clamped = Math.max(0, Math.min(999, Math.floor(nextAttempts)));
+    const clamped = Math.max(0, Math.min(1_000_000, Math.floor(nextAttempts)));
     const prevAttempts =
       userProfile?.remainingGameAttempts ??
       adminCustomers.find((c) => c.uid === localActorUid)?.remainingAttempts ??
@@ -1489,6 +1592,7 @@ export function PortalPreview({
           nextStatus: status,
         })
       );
+      void updateGamePrizeStatusInCloud(target.prizeVoucherId, status);
     }
   }
 
@@ -1541,6 +1645,25 @@ export function PortalPreview({
     const fulfillment = await fulfillBackordersAndPublishToCloud().catch(
       () => ({ fulfilled: [], remainingPendingCount: 0 })
     );
+    const fulfilledVoucherIds = new Set(
+      fulfillment.fulfilled
+        .map((item) => item.delivery.prizeId)
+        .filter((id): id is string => Boolean(id))
+    );
+    const remainingAvailableEntries = created
+      .filter((pair) => !fulfilledVoucherIds.has(pair.record.id))
+      .map((pair) => ({
+        id: pair.record.id,
+        code: pair.rawCode,
+        prizeProfile: pair.record.prizeProfile,
+        createdAtMillis: pair.record.createdAtMillis,
+      }));
+    if (remainingAvailableEntries.length > 0) {
+      await syncGamePrizeCodesToCloud({
+        entries: remainingAvailableEntries,
+      }).catch(() => 0);
+    }
+
     if (fulfillment.fulfilled.length > 0) {
       await hydrateFromLocalStore();
       showBriefNotice(
@@ -1549,7 +1672,7 @@ export function PortalPreview({
       return;
     }
     showBriefNotice(
-      `تمت إضافة ${validCodes.length} كرت مشفّر إلى مخزون جوائز اللعبة`
+      `تمت إضافة ${validCodes.length} كرت مشفّر إلى مخزون الجوائز ومزامنتها للاستبدال الفوري`
     );
   }
 
@@ -1562,6 +1685,8 @@ export function PortalPreview({
     setPrizeInventory(await updateLocalPrizeStatus({ id, nextStatus }));
     if (target?.prizeCategory === 'NEW_USER_WELCOME') {
       void updateWelcomePrizeStatusInCloud(id, nextStatus);
+    } else {
+      void updateGamePrizeStatusInCloud(id, nextStatus);
     }
   }
 
@@ -1570,11 +1695,17 @@ export function PortalPreview({
     const welcomeIds = prizeInventory
       .filter((p) => ids.includes(p.id) && p.prizeCategory === 'NEW_USER_WELCOME')
       .map((p) => p.id);
+    const gamePrizeIds = prizeInventory
+      .filter((p) => ids.includes(p.id) && p.prizeCategory !== 'NEW_USER_WELCOME')
+      .map((p) => p.id);
     const res = await deleteLocalPrizesByIds(ids);
     setPrizeInventory(res.inventory);
     setGameWinners(res.winners);
     if (welcomeIds.length > 0) {
       void deleteWelcomePrizeCodesFromCloud(welcomeIds);
+    }
+    if (gamePrizeIds.length > 0) {
+      void deleteGamePrizeCodesFromCloud(gamePrizeIds);
     }
     if (res.deletedCount > 0) {
       showBriefNotice(`تم حذف ${res.deletedCount} كود جائزة من المخزون`);
@@ -2448,6 +2579,65 @@ export function PortalPreview({
           </ErrorBoundary>
         )}
 
+        {isVerifiedSession && activeRoute === 'rewards' && (
+          <ErrorBoundary
+            scopeLabel="هدايا نيترو"
+            compact
+            resetKey={activeRoute}
+          >
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تجهيز هدايا نيترو..." />}
+            >
+              <RewardsHubView
+                userUid={localActorUid}
+                isAdmin={isCloudAdmin}
+                remainingAttempts={
+                  userProfile?.remainingGameAttempts ??
+                  adminCustomers.find((c) => c.uid === localActorUid)
+                    ?.remainingAttempts ??
+                  0
+                }
+                onNitroPointsChange={stableOnRemainingAttemptsChange}
+                resetSignal={rewardsHubResetSignal}
+                luckGamesProps={{
+                  userUid: localActorUid,
+                  activeVoucher: session.loggedIn ? session.username || '' : '',
+                  isActiveVoucherLive: session.loggedIn,
+                  verifiedUsedVouchers: usedVouchers,
+                  activeProfile: sessionSpeedObj?.name ?? 'السرعة الافتراضية',
+                  winners: getLatestTenWinners(publicWinnersList, 10),
+                  remainingAttemptsOverride:
+                    userProfile?.remainingGameAttempts ??
+                    adminCustomers.find((c) => c.uid === localActorUid)
+                      ?.remainingAttempts ??
+                    0,
+                  onRemainingAttemptsChange: stableOnRemainingAttemptsChange,
+                  onCheckedVoucherChange: setCheckedWheelVoucher,
+                  activeWheelAd,
+                  wheelAdSessionId,
+                  onWheelAdClose: stableCloseWheelAd,
+                  onWheelAdRewardClaimed: handleAdRewardClaimed,
+                  onWheelAdDailyLimitReached: showBriefNotice,
+                  onRequestNextWheelAd: handleRequestNextWheelAd,
+                  eligibleWheelAdsCount: eligibleWheelAds.length,
+                  wheelAdsConfiguredCount: wheelAdsConfigured.length,
+                  nextWheelAdRewardAttempts:
+                    nextWheelAdPreview?.rewardAttempts ?? 0,
+                  dailyWheelLimitReached,
+                  gameEnabled: effectiveWheelGovernance.gameEnabled !== false,
+                  revealThreshold:
+                    clampRevealThresholdPercent(
+                      effectiveWheelGovernance.revealThresholdPercent
+                    ) / 100,
+                  savedGifts: customerMyPrizes,
+                  onGiftsChanged: setCustomerMyPrizes,
+                  onOpenGiftBox: stableOpenGiftBox,
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
         {isVerifiedSession && activeRoute === 'chat' && (
           <ErrorBoundary scopeLabel="الدعم الفني" compact resetKey={activeRoute}>
             <Suspense
@@ -2938,8 +3128,13 @@ export function PortalPreview({
               ad={activeOverlayAd}
               placement="OVERLAY"
               sessionId={overlaySessionId}
+              voucherCode={sessionVoucherSnapshot || ''}
               onClose={() => setActiveOverlayAd(null)}
               onRewardClaimed={handleAdRewardClaimed}
+              onDailyLimitReached={(msg) => {
+                setActiveOverlayAd(null);
+                showBriefNotice(msg);
+              }}
             />
           </Suspense>
         )}

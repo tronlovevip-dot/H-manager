@@ -123,7 +123,7 @@ service cloud.firestore {
         (!('remaining_game_attempts' in data) || (
           data.remaining_game_attempts is int &&
           data.remaining_game_attempts >= 0 &&
-          data.remaining_game_attempts <= 999
+          data.remaining_game_attempts <= 1000000
         )) &&
         (!('last_reward_claim_id' in data) || (
           isValidId(data.last_reward_claim_id) &&
@@ -192,7 +192,7 @@ service cloud.firestore {
       let claimAfter = getAfter(/databases/$(database)/documents/ad_reward_claims/$(claimId)).data;
       let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 3;
       let rawNext = prevAttempts + claimAfter.granted_attempts;
-      let maxNext = rawNext > 999 ? 999 : rawNext;
+      let maxNext = rawNext > 1000000 ? 1000000 : rawNext;
       return incoming().diff(existing()).affectedKeys().hasOnly([
           'remaining_game_attempts',
           'last_reward_claim_id',
@@ -231,7 +231,7 @@ service cloud.firestore {
       let grantAfter = getAfter(/databases/$(database)/documents/card_first_login_grants/$(grantHash)).data;
       let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 3;
       let rawNext = prevAttempts + grantAfter.granted_attempts;
-      let maxNext = rawNext > 999 ? 999 : rawNext;
+      let maxNext = rawNext > 1000000 ? 1000000 : rawNext;
       return incoming().diff(existing()).affectedKeys().hasOnly([
           'remaining_game_attempts',
           'last_card_grant_id',
@@ -1196,11 +1196,55 @@ service cloud.firestore {
                       (!('remaining_game_attempts' in existing()) && incoming().remaining_game_attempts <= 3)
                     )
                   ) ||
-                  isValidAdRewardUserAttemptsUpdate(userId) ||
-                  isValidWheelSpinUserUpdate(userId) ||
-                  isValidCardGrantUserAttemptsUpdate(userId) ||
-                  isValidNitroRoundPointerUserUpdate(userId) ||
-                  isValidNitroCardRevealUserUpdate(userId)
+                  (
+                    'last_reward_claim_id' in incoming().diff(existing()).affectedKeys() &&
+                    'last_reward_claim_id' in incoming() &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'remaining_game_attempts',
+                      'last_reward_claim_id',
+                      'updated_at'
+                    ]) &&
+                    isValidAdRewardUserAttemptsUpdate(userId)
+                  ) ||
+                  (
+                    'last_wheel_spin_id' in incoming().diff(existing()).affectedKeys() &&
+                    'last_wheel_spin_id' in incoming() &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'remaining_game_attempts',
+                      'last_wheel_spin_id',
+                      'updated_at'
+                    ]) &&
+                    isValidWheelSpinUserUpdate(userId)
+                  ) ||
+                  (
+                    'last_card_grant_id' in incoming().diff(existing()).affectedKeys() &&
+                    'last_card_grant_id' in incoming() &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'remaining_game_attempts',
+                      'last_card_grant_id',
+                      'updated_at'
+                    ]) &&
+                    isValidCardGrantUserAttemptsUpdate(userId)
+                  ) ||
+                  (
+                    'active_nitro_round_id' in incoming().diff(existing()).affectedKeys() &&
+                    'active_nitro_round_id' in incoming() &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'active_nitro_round_id',
+                      'updated_at'
+                    ]) &&
+                    isValidNitroRoundPointerUserUpdate(userId)
+                  ) ||
+                  (
+                    'last_nitro_card_id' in incoming().diff(existing()).affectedKeys() &&
+                    'last_nitro_card_id' in incoming() &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'remaining_game_attempts',
+                      'last_nitro_card_id',
+                      'updated_at'
+                    ]) &&
+                    isValidNitroCardRevealUserUpdate(userId)
+                  )
                 )
               )
             )
@@ -1547,6 +1591,30 @@ service cloud.firestore {
         data.timestamp == request.time;
     }
 
+    function isAtomicPredictionPrizeRedemption(userId) {
+      return exists(/databases/$(database)/documents/football_profiles/$(userId)) &&
+        'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(userId)).data &&
+        get(/databases/$(database)/documents/football_profiles/$(userId)).data.predictionPoints >= 10 &&
+        'predictionPoints' in getAfter(/databases/$(database)/documents/football_profiles/$(userId)).data &&
+        getAfter(/databases/$(database)/documents/football_profiles/$(userId)).data.predictionPoints == 0 &&
+        getAfter(/databases/$(database)/documents/football_profiles/$(userId)).data.totalPoints == get(/databases/$(database)/documents/football_profiles/$(userId)).data.totalPoints &&
+        'lastRedemptionId' in getAfter(/databases/$(database)/documents/football_profiles/$(userId)).data &&
+        'lastRedemptionPrizeId' in getAfter(/databases/$(database)/documents/football_profiles/$(userId)).data;
+    }
+
+    function isValidPredictionPrizeSystemMessage(data, userId, messageId) {
+      return messageId == ('pred_msg_' + getAfter(/databases/$(database)/documents/football_profiles/$(userId)).data.lastRedemptionId) &&
+        data.keys().hasAll(['sender_id', 'is_admin', 'text', 'timestamp']) &&
+        data.keys().hasOnly(['sender_id', 'is_admin', 'text', 'timestamp']) &&
+        data.sender_id == 'system_predictions' &&
+        data.is_admin == true &&
+        data.text is string &&
+        data.text.size() >= 1 &&
+        data.text.size() <= 2000 &&
+        data.timestamp is timestamp &&
+        data.timestamp == request.time;
+    }
+
     match /chats/{userId} {
       allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
@@ -1567,6 +1635,12 @@ service cloud.firestore {
             incoming().unread_by_admin == 0 &&
             !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(userId)) &&
             existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(userId))
+          ) ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            incoming().unread_by_admin == 0 &&
+            isAtomicPredictionPrizeRedemption(userId)
           )
         );
 
@@ -1594,6 +1668,18 @@ service cloud.firestore {
             incoming().unread_by_admin == existing().unread_by_admin &&
             !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(userId)) &&
             existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(userId))
+          ) ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            incoming().unread_by_admin == existing().unread_by_admin &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'user_name',
+              'user_phone',
+              'last_message',
+              'updated_at'
+            ]) &&
+            isAtomicPredictionPrizeRedemption(userId)
           )
         );
 
@@ -1619,6 +1705,12 @@ service cloud.firestore {
               isValidWelcomeSystemMessage(incoming(), userId, messageId) &&
               !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(userId)) &&
               existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(userId))
+            ) ||
+            (
+              isEmailVerified() &&
+              isOwner(userId) &&
+              isAtomicPredictionPrizeRedemption(userId) &&
+              isValidPredictionPrizeSystemMessage(incoming(), userId, messageId)
             )
           );
 
@@ -3002,7 +3094,7 @@ service cloud.firestore {
         data.masked_code is string &&
         data.masked_code.size() >= 1 &&
         data.masked_code.size() <= 64 &&
-        data.source_game in ['NITRO_CARDS', 'WHEEL'] &&
+        data.source_game in ['NITRO_CARDS', 'WHEEL', 'MATCH_PREDICTIONS'] &&
         data.status in ['DELIVERED', 'ACKNOWLEDGED', 'REDEEMED'] &&
         data.awarded_at_millis is int &&
         data.awarded_at_millis > 0 &&
@@ -3026,9 +3118,20 @@ service cloud.firestore {
       );
 
       allow create: if isValidId(prizeDeliveryId) &&
-        isAdmin() &&
         !exists(/databases/$(database)/documents/user_my_prizes/$(prizeDeliveryId)) &&
-        isValidUserMyPrizeDoc(incoming(), prizeDeliveryId);
+        isValidUserMyPrizeDoc(incoming(), prizeDeliveryId) && (
+          isAdmin() ||
+          (
+            isEmailVerified() &&
+            incoming().uid == request.auth.uid &&
+            incoming().source_game == 'MATCH_PREDICTIONS' &&
+            incoming().status == 'DELIVERED' &&
+            incoming().delivered_at == request.time &&
+            isAtomicPredictionPrizeRedemption(request.auth.uid) &&
+            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionId == prizeDeliveryId &&
+            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionPrizeId == incoming().prize_id
+          )
+        );
 
       allow update: if isValidId(prizeDeliveryId) &&
         isEmailVerified() &&
@@ -4224,6 +4327,671 @@ service cloud.firestore {
 
         allow delete: if isValidVoucherHashHex(voucherHash) && isAdmin();
       }
+    }
+
+    function isValidFootballCacheId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_.\\-]+$');
+    }
+
+    function isValidMatchPredictionsSummary(summary) {
+      return summary is map &&
+        summary.keys().hasAll([
+          'total',
+          'exactCount',
+          'winCount',
+          'drawCount',
+          'lostCount',
+          'pendingCount'
+        ]) &&
+        summary.keys().hasOnly([
+          'total',
+          'exactCount',
+          'winCount',
+          'drawCount',
+          'lostCount',
+          'pendingCount'
+        ]) &&
+        summary.total is int && summary.total >= 0 && summary.total <= 300 &&
+        summary.exactCount is int && summary.exactCount >= 0 && summary.exactCount <= 300 &&
+        summary.winCount is int && summary.winCount >= 0 && summary.winCount <= 300 &&
+        summary.drawCount is int && summary.drawCount >= 0 && summary.drawCount <= 300 &&
+        summary.lostCount is int && summary.lostCount >= 0 && summary.lostCount <= 300 &&
+        summary.pendingCount is int && summary.pendingCount >= 0 && summary.pendingCount <= 300 &&
+        summary.exactCount + summary.winCount + summary.drawCount + summary.lostCount + summary.pendingCount == summary.total;
+    }
+
+    function isValidFootballCacheDoc(data) {
+      return data.keys().hasAll(['docType', 'updatedAtMillis', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'docType',
+          'updatedAtMillis',
+          'updatedAt',
+          'count',
+          'leagues',
+          'leagueSlug',
+          'league',
+          'eventsCount',
+          'events',
+          'name',
+          'abbreviation',
+          'season',
+          'groupsCount',
+          'groups',
+          'entries',
+          'championTeamId',
+          'championTeamName',
+          'bonusPoints',
+          'eventId',
+          'lockAtMillis',
+          'settled',
+          'actualHome',
+          'actualAway',
+          'summary'
+        ]) &&
+        data.docType in [
+          'leagues_index',
+          'scoreboard',
+          'standings',
+          'leaderboard_top50',
+          'champion',
+          'match_predictions'
+        ] &&
+        data.updatedAtMillis is int &&
+        data.updatedAtMillis > 0 &&
+        data.updatedAt is timestamp &&
+        (!('count' in data) || (data.count is int && data.count >= 0 && data.count <= 300)) &&
+        (!('eventsCount' in data) || (data.eventsCount is int && data.eventsCount >= 0 && data.eventsCount <= 500)) &&
+        (!('groupsCount' in data) || (data.groupsCount is int && data.groupsCount >= 0 && data.groupsCount <= 50)) &&
+        (!('season' in data) || (data.season is int && data.season >= 2000 && data.season <= 2100)) &&
+        (!('leagueSlug' in data) || (data.leagueSlug is string && data.leagueSlug.size() >= 2 && data.leagueSlug.size() <= 40)) &&
+        (!('eventId' in data) || (data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 64 && data.eventId.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        (!('lockAtMillis' in data) || (data.lockAtMillis is int && data.lockAtMillis >= 0)) &&
+        (!('settled' in data) || data.settled is bool) &&
+        (!('actualHome' in data) || data.actualHome == null || (data.actualHome is int && data.actualHome >= 0 && data.actualHome <= 99)) &&
+        (!('actualAway' in data) || data.actualAway == null || (data.actualAway is int && data.actualAway >= 0 && data.actualAway <= 99)) &&
+        (!('summary' in data) || isValidMatchPredictionsSummary(data.summary)) &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+        (!('abbreviation' in data) || (data.abbreviation is string && data.abbreviation.size() <= 40)) &&
+        (!('leagues' in data) || (data.leagues is list && data.leagues.size() <= 50)) &&
+        (!('league' in data) || data.league == null || data.league is map) &&
+        (!('events' in data) || (data.events is list && data.events.size() <= 500)) &&
+        (!('groups' in data) || (data.groups is list && data.groups.size() <= 50)) &&
+        (!('entries' in data) || (data.entries is list && data.entries.size() <= 300)) &&
+        (!('championTeamId' in data) || (data.championTeamId is string && data.championTeamId.size() <= 64)) &&
+        (!('championTeamName' in data) || (data.championTeamName is string && data.championTeamName.size() <= 100)) &&
+        (!('bonusPoints' in data) || (data.bonusPoints is int && data.bonusPoints >= 1 && data.bonusPoints <= 100));
+    }
+
+    function matchesAtomicUserPredictionAfter(eventId) {
+      let predAfter = getAfter(/databases/$(database)/documents/predictions/$(request.auth.uid + '_' + eventId)).data;
+      return predAfter.userId == request.auth.uid &&
+        predAfter.eventId == eventId &&
+        predAfter.settled == false &&
+        predAfter.updatedAt == request.time &&
+        request.time < predAfter.lockAt;
+    }
+
+    function isValidUserMatchPredictionsCacheWrite(cacheId, data) {
+      return isEmailVerified() &&
+        data.docType == 'match_predictions' &&
+        'eventId' in data &&
+        cacheId == 'match_predictions_' + data.eventId &&
+        'settled' in data &&
+        data.settled == false &&
+        (!('actualHome' in data) || data.actualHome == null) &&
+        (!('actualAway' in data) || data.actualAway == null) &&
+        'summary' in data &&
+        'entries' in data &&
+        data.summary.exactCount == 0 &&
+        data.summary.winCount == 0 &&
+        data.summary.drawCount == 0 &&
+        data.summary.lostCount == 0 &&
+        data.summary.pendingCount == data.summary.total &&
+        data.summary.total == data.entries.size() &&
+        existsAfter(/databases/$(database)/documents/predictions/$(request.auth.uid + '_' + data.eventId)) &&
+        matchesAtomicUserPredictionAfter(data.eventId);
+    }
+
+    function isValidPredictionDoc(data, predictionId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'eventId',
+          'leagueSlug',
+          'predictionKind',
+          'predictedHome',
+          'predictedAway',
+          'homeTeamName',
+          'awayTeamName',
+          'lockAt',
+          'lockAtMillis',
+          'settled',
+          'awardedPoints',
+          'scoringType',
+          'actualHome',
+          'actualAway',
+          'settledAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'userId',
+          'eventId',
+          'leagueSlug',
+          'predictionKind',
+          'predictedHome',
+          'predictedAway',
+          'predictedChampionTeamId',
+          'predictedChampionTeamName',
+          'homeTeamName',
+          'awayTeamName',
+          'lockAt',
+          'lockAtMillis',
+          'entryFee',
+          'settled',
+          'awardedPoints',
+          'scoringType',
+          'actualHome',
+          'actualAway',
+          'settledAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id == predictionId &&
+        isValidId(data.userId) &&
+        isValidId(data.eventId) &&
+        predictionId == data.userId + '_' + data.eventId &&
+        data.leagueSlug is string &&
+        data.leagueSlug.size() >= 2 &&
+        data.leagueSlug.size() <= 40 &&
+        data.leagueSlug.matches('^[a-z0-9_.]+$') &&
+        data.predictionKind in ['match', 'champion'] &&
+        data.predictedHome is int &&
+        data.predictedHome >= 0 &&
+        data.predictedHome <= 99 &&
+        data.predictedAway is int &&
+        data.predictedAway >= 0 &&
+        data.predictedAway <= 99 &&
+        (!('predictedChampionTeamId' in data) || (data.predictedChampionTeamId is string && data.predictedChampionTeamId.size() >= 1 && data.predictedChampionTeamId.size() <= 64)) &&
+        (!('predictedChampionTeamName' in data) || (data.predictedChampionTeamName is string && data.predictedChampionTeamName.size() >= 1 && data.predictedChampionTeamName.size() <= 100)) &&
+        data.homeTeamName is string &&
+        data.homeTeamName.size() >= 1 &&
+        data.homeTeamName.size() <= 100 &&
+        data.awayTeamName is string &&
+        data.awayTeamName.size() >= 1 &&
+        data.awayTeamName.size() <= 100 &&
+        data.lockAt is timestamp &&
+        data.lockAtMillis is int &&
+        data.lockAtMillis > 0 &&
+        (!('entryFee' in data) || (data.entryFee is int && data.entryFee >= 0 && data.entryFee <= 10)) &&
+        data.settled is bool &&
+        data.awardedPoints is int &&
+        data.awardedPoints >= 0 &&
+        data.awardedPoints <= 100 &&
+        data.scoringType in ['pending', 'exactScore', 'correctWinner', 'correctDraw', 'goalDiff', 'outcome', 'wrong', 'championHit', 'championMiss'] &&
+        (data.actualHome == null || (data.actualHome is int && data.actualHome >= 0 && data.actualHome <= 99)) &&
+        (data.actualAway == null || (data.actualAway is int && data.actualAway >= 0 && data.actualAway <= 99)) &&
+        (data.settledAt == null || data.settledAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFootballProfileDoc(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'displayName',
+          'totalPoints',
+          'exactCount',
+          'goalDiffCount',
+          'outcomeCount',
+          'wrongCount',
+          'settledCount',
+          'lastSettledEventId',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'displayName',
+          'totalPoints',
+          'predictionPoints',
+          'exactCount',
+          'goalDiffCount',
+          'outcomeCount',
+          'wrongCount',
+          'settledCount',
+          'lastSettledEventId',
+          'lastRedemptionId',
+          'lastRedemptionPrizeId',
+          'updatedAt'
+        ]) &&
+        data.userId == userId &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 80 &&
+        data.totalPoints is int &&
+        data.totalPoints >= 0 &&
+        data.totalPoints <= 1000000 &&
+        (!('predictionPoints' in data) || (data.predictionPoints is int && data.predictionPoints >= 0 && data.predictionPoints <= 1000000)) &&
+        data.exactCount is int &&
+        data.exactCount >= 0 &&
+        data.goalDiffCount is int &&
+        data.goalDiffCount >= 0 &&
+        data.outcomeCount is int &&
+        data.outcomeCount >= 0 &&
+        data.wrongCount is int &&
+        data.wrongCount >= 0 &&
+        data.settledCount is int &&
+        data.settledCount >= 0 &&
+        data.lastSettledEventId is string &&
+        data.lastSettledEventId.size() >= 1 &&
+        data.lastSettledEventId.size() <= 64 &&
+        (!('lastRedemptionId' in data) || isValidId(data.lastRedemptionId)) &&
+        (!('lastRedemptionPrizeId' in data) || isValidId(data.lastRedemptionPrizeId)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPointsLedgerDoc(data, entryId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'predictionId',
+          'eventId',
+          'leagueSlug',
+          'pointsDelta',
+          'previousTotalPoints',
+          'newTotalPoints',
+          'scoringType',
+          'predictedHome',
+          'predictedAway',
+          'actualHome',
+          'actualAway',
+          'source',
+          'settledByUid',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'userId',
+          'predictionId',
+          'eventId',
+          'leagueSlug',
+          'pointsDelta',
+          'previousTotalPoints',
+          'newTotalPoints',
+          'previousPredictionPoints',
+          'newPredictionPoints',
+          'scoringType',
+          'predictedHome',
+          'predictedAway',
+          'actualHome',
+          'actualAway',
+          'prizeId',
+          'maskedCode',
+          'source',
+          'settledByUid',
+          'createdAt'
+        ]) &&
+        data.id == entryId &&
+        isValidId(data.userId) &&
+        isValidId(data.predictionId) &&
+        isValidId(data.eventId) &&
+        data.leagueSlug is string &&
+        data.leagueSlug.size() >= 2 &&
+        data.leagueSlug.size() <= 40 &&
+        data.pointsDelta is int &&
+        data.previousTotalPoints is int &&
+        data.previousTotalPoints >= 0 &&
+        data.newTotalPoints is int &&
+        (!('previousPredictionPoints' in data) || (data.previousPredictionPoints is int && data.previousPredictionPoints >= 0 && data.previousPredictionPoints <= 1000000)) &&
+        (!('newPredictionPoints' in data) || (data.newPredictionPoints is int && data.newPredictionPoints >= 0 && data.newPredictionPoints <= 1000000)) &&
+        (!('prizeId' in data) || (data.prizeId is string && data.prizeId.size() <= 128)) &&
+        (!('maskedCode' in data) || (data.maskedCode is string && data.maskedCode.size() <= 64)) &&
+        (
+          (
+            data.source in ['espn_auto', 'admin_manual_result', 'admin_manual_champion'] &&
+            data.pointsDelta >= 0 &&
+            data.pointsDelta <= 100 &&
+            data.newTotalPoints == data.previousTotalPoints + data.pointsDelta &&
+            data.scoringType in ['exactScore', 'correctWinner', 'correctDraw', 'goalDiff', 'outcome', 'wrong', 'championHit', 'championMiss']
+          ) ||
+          (
+            data.source == 'prediction_prize_redemption' &&
+            data.scoringType == 'prizeRedemption' &&
+            data.pointsDelta <= -10 &&
+            data.pointsDelta >= -1000000 &&
+            data.newTotalPoints == data.previousTotalPoints &&
+            'previousPredictionPoints' in data &&
+            'newPredictionPoints' in data &&
+            data.previousPredictionPoints >= 10 &&
+            data.newPredictionPoints == 0 &&
+            data.pointsDelta == -data.previousPredictionPoints
+          )
+        ) &&
+        data.predictedHome is int &&
+        data.predictedHome >= 0 &&
+        data.predictedHome <= 99 &&
+        data.predictedAway is int &&
+        data.predictedAway >= 0 &&
+        data.predictedAway <= 99 &&
+        data.actualHome is int &&
+        data.actualHome >= 0 &&
+        data.actualHome <= 99 &&
+        data.actualAway is int &&
+        data.actualAway >= 0 &&
+        data.actualAway <= 99 &&
+        isValidId(data.settledByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGamePrizePoolDoc(data, codeId) {
+      return data.keys().hasAll([
+          'id',
+          'code',
+          'masked_code',
+          'code_hash',
+          'prize_profile',
+          'status',
+          'assigned_to_uid',
+          'assigned_to_name',
+          'created_by_uid',
+          'created_at_millis',
+          'delivered_at_millis',
+          'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'code',
+          'masked_code',
+          'code_hash',
+          'prize_profile',
+          'status',
+          'assigned_to_uid',
+          'assigned_to_name',
+          'created_by_uid',
+          'created_at_millis',
+          'delivered_at_millis',
+          'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == codeId &&
+        data.code is string &&
+        data.code.size() >= 4 &&
+        data.code.size() <= 64 &&
+        data.masked_code is string &&
+        data.masked_code.size() >= 2 &&
+        data.masked_code.size() <= 64 &&
+        isValidSha256Hash(data.code_hash) &&
+        data.prize_profile is string &&
+        data.prize_profile.size() >= 1 &&
+        data.prize_profile.size() <= 120 &&
+        data.status in ['AVAILABLE', 'REWARDED', 'DELIVERED', 'DISABLED'] &&
+        data.assigned_to_uid is string &&
+        data.assigned_to_uid.size() <= 128 &&
+        data.assigned_to_name is string &&
+        data.assigned_to_name.size() <= 120 &&
+        isValidId(data.created_by_uid) &&
+        data.created_at_millis is int &&
+        data.created_at_millis > 0 &&
+        data.delivered_at_millis is int &&
+        data.delivered_at_millis >= 0 &&
+        data.updated_at is timestamp;
+    }
+
+    match /game_prize_pool/{codeId} {
+      allow get: if isValidId(codeId) && (
+        isAdmin() ||
+        (
+          isEmailVerified() &&
+          resource != null &&
+          existing().status == 'AVAILABLE' &&
+          exists(/databases/$(database)/documents/football_profiles/$(request.auth.uid)) &&
+          'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data &&
+          get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.predictionPoints >= 10
+        )
+      );
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.status == 'AVAILABLE' &&
+        request.query.limit != null &&
+        request.query.limit <= 5 &&
+        exists(/databases/$(database)/documents/football_profiles/$(request.auth.uid)) &&
+        'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data &&
+        get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.predictionPoints >= 10
+      );
+
+      allow create: if isValidId(codeId) &&
+        isAdmin() &&
+        isValidGamePrizePoolDoc(incoming(), codeId) &&
+        incoming().created_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(codeId) &&
+        isValidGamePrizePoolDoc(incoming(), codeId) &&
+        incoming().id == existing().id &&
+        incoming().code == existing().code &&
+        incoming().code_hash == existing().code_hash &&
+        incoming().created_by_uid == existing().created_by_uid &&
+        incoming().created_at_millis == existing().created_at_millis &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (
+            isEmailVerified() &&
+            existing().status == 'AVAILABLE' &&
+            incoming().status == 'REWARDED' &&
+            incoming().assigned_to_uid == request.auth.uid &&
+            incoming().delivered_at_millis > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'assigned_to_uid',
+              'assigned_to_name',
+              'delivered_at_millis',
+              'updated_at'
+            ]) &&
+            isAtomicPredictionPrizeRedemption(request.auth.uid) &&
+            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionPrizeId == codeId
+          )
+        );
+
+      allow delete: if isValidId(codeId) && isAdmin();
+    }
+
+    match /football_cache/{cacheId} {
+      // Signed-in users can read aggregated cache docs; writes are Admin-only EXCEPT
+      // atomic pre-lock match_predictions_{eventId} summary updates paired with the caller's own prediction.
+      allow get: if isValidFootballCacheId(cacheId) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidFootballCacheId(cacheId) &&
+        isValidFootballCacheDoc(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isValidUserMatchPredictionsCacheWrite(cacheId, incoming()) &&
+            incoming().summary.total == 1
+          )
+        );
+      allow update: if isValidFootballCacheId(cacheId) &&
+        isValidFootballCacheDoc(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isValidUserMatchPredictionsCacheWrite(cacheId, incoming()) &&
+            existing().docType == 'match_predictions' &&
+            existing().eventId == incoming().eventId &&
+            existing().settled == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'summary',
+              'entries',
+              'updatedAtMillis',
+              'updatedAt',
+              'lockAtMillis',
+              'leagueSlug'
+            ]) &&
+            incoming().summary.total >= existing().summary.total &&
+            incoming().summary.total <= existing().summary.total + 1
+          )
+        );
+      allow delete: if isValidFootballCacheId(cacheId) && isAdmin();
+    }
+
+    match /predictions/{predictionId} {
+      // Owner reads own prediction; Admin reads for settlement.
+      allow get: if isValidId(predictionId) &&
+        isEmailVerified() && (
+          existing().userId == request.auth.uid ||
+          isAdmin()
+        );
+
+      allow list: if isEmailVerified() && (
+        isAdmin() ||
+        (
+          resource.data.userId == request.auth.uid &&
+          request.query.limit != null &&
+          request.query.limit <= 100
+        )
+      );
+
+      // Owner can create prediction strictly before UTC lockAt; settled & awardedPoints locked to false/0.
+      allow create: if isValidId(predictionId) &&
+        isEmailVerified() &&
+        isValidPredictionDoc(incoming(), predictionId) &&
+        incoming().userId == request.auth.uid &&
+        request.time < incoming().lockAt &&
+        incoming().settled == false &&
+        incoming().awardedPoints == 0 &&
+        incoming().scoringType == 'pending' &&
+        incoming().actualHome == null &&
+        incoming().actualAway == null &&
+        incoming().settledAt == null &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      // Owner can update own prediction ONLY before lockAt and CANNOT modify settled/awardedPoints.
+      // Admin can settle unsettled predictions transactionally.
+      allow update: if isValidId(predictionId) &&
+        isEmailVerified() &&
+        isValidPredictionDoc(incoming(), predictionId) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().eventId == existing().eventId &&
+        incoming().leagueSlug == existing().leagueSlug &&
+        incoming().predictionKind == existing().predictionKind &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            existing().settled == false &&
+            incoming().settled == true &&
+            incoming().settledAt == request.time &&
+            incoming().lockAt == existing().lockAt &&
+            incoming().lockAtMillis == existing().lockAtMillis
+          ) ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().settled == false &&
+            request.time < existing().lockAt &&
+            request.time < incoming().lockAt &&
+            incoming().lockAt == existing().lockAt &&
+            incoming().lockAtMillis == existing().lockAtMillis &&
+            incoming().settled == false &&
+            incoming().awardedPoints == 0 &&
+            incoming().scoringType == 'pending' &&
+            incoming().actualHome == null &&
+            incoming().actualAway == null &&
+            incoming().settledAt == null &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'predictedHome',
+              'predictedAway',
+              'predictedChampionTeamId',
+              'predictedChampionTeamName',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(predictionId) && isAdmin();
+    }
+
+    match /football_profiles/{userId} {
+      // Owner reads own summary; Admin writes on settlement; Owner may ONLY reset predictionPoints to 0 in an atomic prize redemption transaction.
+      allow get: if isValidId(userId) &&
+        isEmailVerified() && (
+          isOwner(userId) ||
+          isAdmin()
+        );
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isAdmin() &&
+        isValidFootballProfileDoc(incoming(), userId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isValidFootballProfileDoc(incoming(), userId) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            'predictionPoints' in existing() &&
+            existing().predictionPoints >= 10 &&
+            'predictionPoints' in incoming() &&
+            incoming().predictionPoints == 0 &&
+            incoming().totalPoints == existing().totalPoints &&
+            incoming().exactCount == existing().exactCount &&
+            incoming().goalDiffCount == existing().goalDiffCount &&
+            incoming().outcomeCount == existing().outcomeCount &&
+            incoming().wrongCount == existing().wrongCount &&
+            incoming().settledCount == existing().settledCount &&
+            'lastRedemptionId' in incoming() &&
+            'lastRedemptionPrizeId' in incoming() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'predictionPoints',
+              'lastRedemptionId',
+              'lastRedemptionPrizeId',
+              'updatedAt'
+            ]) &&
+            existsAfter(/databases/$(database)/documents/points_ledger/$(incoming().lastRedemptionId)) &&
+            exists(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)) &&
+            get(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)).data.status == 'AVAILABLE' &&
+            getAfter(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)).data.status == 'REWARDED' &&
+            getAfter(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)).data.assigned_to_uid == userId
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /points_ledger/{entryId} {
+      // Immutable settlement & prize redemption audit trail.
+      allow get: if isValidId(entryId) &&
+        isEmailVerified() && (
+          existing().userId == request.auth.uid ||
+          isAdmin()
+        );
+      allow list: if isEmailVerified() && (
+        isAdmin() ||
+        (
+          resource.data.userId == request.auth.uid &&
+          request.query.limit != null &&
+          request.query.limit <= 100
+        )
+      );
+      allow create: if isValidId(entryId) &&
+        isValidPointsLedgerDoc(incoming(), entryId) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (
+            isEmailVerified() &&
+            incoming().userId == request.auth.uid &&
+            incoming().settledByUid == request.auth.uid &&
+            incoming().source == 'prediction_prize_redemption' &&
+            incoming().scoringType == 'prizeRedemption' &&
+            isAtomicPredictionPrizeRedemption(request.auth.uid) &&
+            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionId == entryId
+          )
+        );
+      allow update, delete: if false;
     }
 
     match /test/connection {

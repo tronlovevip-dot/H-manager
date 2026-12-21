@@ -441,10 +441,10 @@ test('Integration: LuckGamesView, AdminAdsControlSection, AdDisplayOverlay, and 
     'utf8'
   );
 
-  assert.equal(WHEEL_AD_CTA_LABEL_AR, 'للحصول على محاولات إضافية اضغط على الإعلان');
+  assert.equal(WHEEL_AD_CTA_LABEL_AR, 'للحصول على نقاط نيترو إضافية اضغط على الإعلان');
   assert.equal(
     AD_DAILY_LIMIT_EXHAUSTED_AR,
-    'لقد وصلت إلى الحد المسموح لمشاهدة إعلانات اليوم. يمكنك العودة غداً للحصول على محاولات إضافية'
+    'لقد وصلت إلى الحد المسموح لمشاهدة إعلانات اليوم. يمكنك العودة غداً للحصول على نقاط نيترو إضافية'
   );
   assert.ok(luckViewSrc.includes('WHEEL_AD_CTA_LABEL_AR'));
   assert.ok(luckViewSrc.includes('AD_DAILY_LIMIT_EXHAUSTED_AR'));

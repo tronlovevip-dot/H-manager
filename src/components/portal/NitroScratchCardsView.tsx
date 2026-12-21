@@ -462,7 +462,7 @@ export function NitroScratchCardsView({
       if (!activeRound) {
         if (remainingAttempts <= 0) {
           setStatusNotice(
-            'نفذت محاولاتك حالياً — يمكنك الحصول على محاولات إضافية من الإعلانات أو الإدارة.'
+            'نفذت نقاط نيترو حالياً — يمكنك ربح نقاط التوقعات من توقعات المباريات أو الحصول على نقاط نيترو من الإعلانات أو الإدارة.'
           );
           return;
         }
@@ -479,7 +479,7 @@ export function NitroScratchCardsView({
       }
       if (remainingAttempts <= 0) {
         setStatusNotice(
-          'نفذت محاولاتك حالياً ولا يمكن فتح بطاقة جديدة قبل توفر محاولة واحدة على الأقل.'
+          'نفذت نقاط نيترو حالياً ولا يمكن فتح بطاقة جديدة قبل توفر نقطة واحدة على الأقل.'
         );
         return;
       }
@@ -631,7 +631,7 @@ export function NitroScratchCardsView({
       return;
     }
     if (remainingAttempts < 1) {
-      setStatusNotice('نفذت محاولاتك حالياً — تحتاج محاولة واحدة على الأقل لبدء مجموعة جديدة.');
+      setStatusNotice('نفذت نقاط نيترو حالياً — تحتاج نقطة واحدة على الأقل لبدء مجموعة جديدة.');
       return;
     }
 
@@ -788,7 +788,7 @@ export function NitroScratchCardsView({
               }`}
             >
               <div className="text-[10px] font-bold text-slate-600 dark:text-cyan-100/85">
-                المحاولات المتاحة
+                نقاط نيترو المتاحة
               </div>
               <div
                 className={`text-xl sm:text-2xl font-black font-mono leading-tight ${
@@ -910,10 +910,10 @@ export function NitroScratchCardsView({
                   className="mt-4 max-w-lg mx-auto rounded-2xl bg-rose-500/10 dark:bg-rose-500/14 border border-rose-400/40 px-4 py-3 text-center space-y-1"
                 >
                   <div className="text-xs sm:text-sm font-black text-rose-700 dark:text-rose-200">
-                    نفذت محاولاتك المتاحة حالياً
+                    نفذت نقاط نيترو المتاحة حالياً
                   </div>
                   <p className="text-[11.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                    للمتابعة وفتح بطائق جديدة، احصل على محاولات إضافية عبر الإعلانات أو تواصل مع الإدارة.
+                    للمتابعة وفتح بطائق جديدة، اربح نقاط التوقعات من توقعات المباريات أو احصل على نقاط نيترو عبر الإعلانات أو تواصل مع الإدارة.
                   </p>
                 </div>
               )}
@@ -929,7 +929,7 @@ export function NitroScratchCardsView({
                       انتهت هذه المجموعة
                     </div>
                     <div className="text-xs font-bold text-slate-600 dark:text-cyan-100/85 tabular-nums">
-                      المحاولات المتبقية في رصيدك: {remainingAttempts}
+                      نقاط نيترو المتبقية في رصيدك: {remainingAttempts}
                     </div>
                   </div>
 
@@ -958,7 +958,7 @@ export function NitroScratchCardsView({
                       data-testid="nitro-load-more-blocked-notice"
                       className="rounded-xl bg-rose-500/12 border border-rose-400/40 px-3 py-2.5 text-xs font-bold text-rose-700 dark:text-rose-200"
                     >
-                      نفذت محاولاتك حالياً — يلزم توفر محاولة واحدة على الأقل لفتح مجموعة بطائق جديدة.
+                      نفذت نقاط نيترو حالياً — يلزم توفر نقطة نيترو واحدة على الأقل لفتح مجموعة بطائق جديدة.
                     </div>
                   )}
                 </div>
@@ -1009,7 +1009,8 @@ export function NitroScratchCardsView({
             </span>
             {nextWheelAdRewardAttempts > 0 && (
               <span className="text-xs font-black font-mono text-violet-700 dark:text-[#E9D5FF] shrink-0 whitespace-nowrap tabular-nums">
-                +{nextWheelAdRewardAttempts} محاولات
+                +{nextWheelAdRewardAttempts}{' '}
+                {nextWheelAdRewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'}
               </span>
             )}
           </button>

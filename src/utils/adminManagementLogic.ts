@@ -101,10 +101,10 @@ export function validateAdminCustomerEdit(
   const safeAttempts = Number.isFinite(input.remainingAttempts)
     ? Math.floor(input.remainingAttempts)
     : -1;
-  if (safeAttempts < 0 || safeAttempts > 999) {
+  if (safeAttempts < 0 || safeAttempts > 1_000_000) {
     return {
       valid: false,
-      error: 'عدد المحاولات يجب أن يكون بين 0 و 999',
+      error: 'رصيد نقاط نيترو يجب أن يكون بين 0 و 1,000,000',
       normalized: {
         fullName: nameCheck.normalized,
         email: emailCheck.normalized,

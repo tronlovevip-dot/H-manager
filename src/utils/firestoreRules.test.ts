@@ -136,6 +136,38 @@ test('firestore.rules enforces Multi-Use Voucher Protection and NITRO SUPPORT in
   assert.ok(rulesContent.includes("incoming().kind == 'MULTI_USE_BLOCK_DENIED'"));
 });
 
+test('firestore.rules guards every users/{userId} atomic update helper with affectedKeys checks before eager let bindings', () => {
+  const guardedHelpers = [
+    { key: 'last_reward_claim_id', fn: 'isValidAdRewardUserAttemptsUpdate(userId)' },
+    { key: 'last_wheel_spin_id', fn: 'isValidWheelSpinUserUpdate(userId)' },
+    { key: 'last_card_grant_id', fn: 'isValidCardGrantUserAttemptsUpdate(userId)' },
+    { key: 'active_nitro_round_id', fn: 'isValidNitroRoundPointerUserUpdate(userId)' },
+    { key: 'last_nitro_card_id', fn: 'isValidNitroCardRevealUserUpdate(userId)' },
+  ];
+  for (const item of guardedHelpers) {
+    assert.ok(
+      rulesContent.includes(`'${item.key}' in incoming().diff(existing()).affectedKeys()`),
+      `Expected '${item.key}' affectedKeys guard before ${item.fn}`
+    );
+    assert.ok(rulesContent.includes(item.fn), `Expected ${item.fn} to remain enforced`);
+  }
+});
+
+test('firestore.rules enforces atomic prediction prize redemption from game_prize_pool with system message delivery', () => {
+  assert.ok(rulesContent.includes('match /game_prize_pool/{codeId}'));
+  assert.ok(rulesContent.includes('isValidGamePrizePoolDoc(incoming(), codeId)'));
+  assert.ok(rulesContent.includes('isAtomicPredictionPrizeRedemption(userId)'));
+  assert.ok(rulesContent.includes('isValidPredictionPrizeSystemMessage(data, userId, messageId)'));
+  assert.ok(rulesContent.includes("data.sender_id == 'system_predictions'"));
+  assert.ok(rulesContent.includes("'MATCH_PREDICTIONS'"));
+  assert.ok(rulesContent.includes('incoming().predictionPoints == 0'));
+  assert.ok(rulesContent.includes('incoming().totalPoints == existing().totalPoints'));
+  assert.ok(rulesContent.includes('isValidMatchPredictionsSummary(summary)'));
+  assert.ok(rulesContent.includes('isValidUserMatchPredictionsCacheWrite(cacheId, data)'));
+  assert.ok(rulesContent.includes("cacheId == 'match_predictions_' + data.eventId"));
+  assert.ok(rulesContent.includes('matchesAtomicUserPredictionAfter(data.eventId)'));
+});
+
 test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRESTORE_EMULATOR_HOST is configured', async (t) => {
   if (!process.env.FIRESTORE_EMULATOR_HOST) {
     t.skip('FIRESTORE_EMULATOR_HOST not running in sandbox; structural security assertions executed.');

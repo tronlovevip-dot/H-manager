@@ -227,7 +227,10 @@ export function generateGiftVoucherCode(seedNum: number): string {
   return `WIN${num}`;
 }
 
-export function gameTypeArabicLabel(gameType: LuckGameType): string {
+export function gameTypeArabicLabel(
+  gameType: LuckGameType | 'MATCH_PREDICTIONS'
+): string {
+  if (gameType === 'MATCH_PREDICTIONS') return 'توقعات المباريات';
   if (gameType === 'NITRO_CARDS') return 'بطائق نيترو';
   return gameType === 'WHEEL' ? 'سجل سابق (عجلة الحظ)' : 'بطائق نيترو';
 }

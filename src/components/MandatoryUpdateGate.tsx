@@ -9,13 +9,17 @@ import {
   Smartphone,
 } from 'lucide-react';
 import type { ActiveOtaUpdateConfig } from '../types/ota';
-import { subscribeActiveUpdate } from '../services/updatesRepository';
+import {
+  isOtaLocalDemoModeActive,
+  subscribeActiveUpdate,
+} from '../services/updatesRepository';
 import {
   confirmBootHealth,
   downloadAndApplyUpdate,
   getCurrentInstalledDeploymentVersion,
   getNativeAndroidVersionCode,
   initializeOtaBootGuard,
+  isNativeOtaRuntime,
 } from '../services/otaUpdater';
 import { evaluateOtaClientDecision } from '../utils/otaLogic';
 import type { OtaProgressEvent } from '../utils/otaEngineLogic';
@@ -84,8 +88,20 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
     };
   }, []);
 
-  // 3. Subscribe live to `config/active_update`
+  // Plain production Web browsers already serve the live bundle directly from the server
+  // and cannot install Android WebView ZIPs or APKs. Only enforce the blocking OTA gate
+  // inside native Android/Capacitor runtimes or when dev Local Demo Mode is explicitly enabled.
+  const canEnforceOtaGate = useMemo(
+    () => isNativeOtaRuntime() || isOtaLocalDemoModeActive(),
+    [subscriptionEpoch]
+  );
+
+  // 3. Subscribe live to `config/active_update` (only when runtime can apply OTA/APK updates)
   useEffect(() => {
+    if (!canEnforceOtaGate) {
+      setActiveUpdate(null);
+      return;
+    }
     const unsubscribe = subscribeActiveUpdate(
       (config) => {
         setActiveUpdate(config);
@@ -97,7 +113,7 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
     return () => {
       unsubscribe();
     };
-  }, [subscriptionEpoch]);
+  }, [canEnforceOtaGate, subscriptionEpoch]);
 
   const decision = useMemo(
     () =>
@@ -112,9 +128,13 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
   );
 
   const shouldBlockForNativeApk =
-    decision.action === 'NATIVE_APK_UPDATE_REQUIRED' && decision.mandatory;
+    canEnforceOtaGate &&
+    decision.action === 'NATIVE_APK_UPDATE_REQUIRED' &&
+    decision.mandatory;
   const shouldBlockForOtaBundle =
-    decision.action === 'OTA_WEB_BUNDLE_UPDATE' && decision.mandatory;
+    canEnforceOtaGate &&
+    decision.action === 'OTA_WEB_BUNDLE_UPDATE' &&
+    decision.mandatory;
   const isGateVisible = shouldBlockForNativeApk || shouldBlockForOtaBundle;
 
   // Prevent Escape key dismissal while mandatory gate is active

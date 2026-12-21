@@ -34,6 +34,10 @@ import {
   stepForegroundWatchTracker,
   type ForegroundWatchTrackerState,
 } from '../../utils/adSystemLogic';
+import {
+  BACK_PRIORITY_MODAL,
+  useHardwareBackHandler,
+} from '../../utils/hardwareBackNavigation';
 
 interface AdDisplayOverlayProps {
   ad: AdCampaign | null;
@@ -351,6 +355,14 @@ export function AdDisplayOverlay({
     onClose();
   }
 
+  useHardwareBackHandler(
+    Boolean(ad) && (!isMandatory || sessionState === 'blocked'),
+    () => {
+      void handleSkipOrDismiss();
+    },
+    BACK_PRIORITY_MODAL
+  );
+
   // Lock page scrolling while a full-screen ad is open
   useEffect(() => {
     if (!ad || !isFullScreen || typeof document === 'undefined') return;
@@ -384,7 +396,8 @@ export function AdDisplayOverlay({
               <span>{isMandatory ? 'إعلان بمكافأة' : 'إعلان اختياري'}</span>
               {isMandatory && ad.rewardAttempts > 0 && (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-violet-500/15 dark:bg-purple-500/25 text-violet-700 dark:text-[#E9D5FF] font-black">
-                  <Gift className="w-2.5 h-2.5" />+{ad.rewardAttempts} محاولات
+                  <Gift className="w-2.5 h-2.5" />+{ad.rewardAttempts}{' '}
+                  {ad.rewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'}
                 </span>
               )}
             </div>
@@ -478,6 +491,12 @@ export function AdDisplayOverlay({
                 <img
                   src={playableMediaUrl}
                   alt={ad.title}
+                  onError={() => {
+                    setSessionErrorMsg(
+                      'تعذر تحميل صورة الإعلان من السحابة حالياً. يمكنك إغلاق النافذة والمحاولة لاحقاً.'
+                    );
+                    setSessionState('blocked');
+                  }}
                   className={`w-full object-contain rounded-xl bg-slate-900/5 dark:bg-black/55 ${
                     isFullScreen ? 'max-h-[58vh] min-h-[220px]' : 'max-h-52'
                   }`}
@@ -501,6 +520,12 @@ export function AdDisplayOverlay({
                     muted={isMuted}
                     controls={!isFullScreen}
                     disablePictureInPicture
+                    onError={() => {
+                      setSessionErrorMsg(
+                        'تعذر تشغيل فيديو الإعلان من السحابة حالياً. يمكنك إغلاق النافذة والمحاولة لاحقاً.'
+                      );
+                      setSessionState('blocked');
+                    }}
                     onPlay={() => setIsVideoPaused(false)}
                     onPause={() => setIsVideoPaused(true)}
                     onRateChange={(e) => {
@@ -625,7 +650,7 @@ export function AdDisplayOverlay({
               <div className="flex items-center justify-center gap-2 pt-0.5 text-[10.5px]">
                 <span className="text-slate-600 dark:text-[#9CA8C7] text-center">
                   {claiming
-                    ? 'جاري التحقق من الخادم وإضافة المحاولات لرصيدك...'
+                    ? 'جاري التحقق من الخادم وإضافة نقاط نيترو لرصيدك...'
                     : 'المشاهدة الإلزامية مطلوبة حتى انتهاء العداد للتحقق واستلام المكافأة'}
                 </span>
               </div>

@@ -155,10 +155,10 @@ export const ONBOARDING_SLIDES: OnboardingSlide[] = [
       {
         id: 'rewards-attempts',
         number: 1,
-        arrowLabelAr: 'عدد محاولاتك المتاحة',
-        titleAr: 'رصيد المحاولات المجانية',
+        arrowLabelAr: 'رصيد نقاط نيترو المتاحة',
+        titleAr: 'رصيد نقاط نيترو',
         detailAr:
-          'يظهر أعلى شاشة الألعاب عدد المحاولات المتوفرة لك والتي تزيد مع استخدامك للكروت.',
+          'يظهر أعلى شاشة الألعاب رصيد نقاط نيترو المتوفر لك والذي يزيد عبر توقعات المباريات والكروت والإعلانات.',
       },
       {
         id: 'rewards-card',
@@ -181,7 +181,7 @@ export const ONBOARDING_SLIDES: OnboardingSlide[] = [
       {
         number: 1,
         titleAr: 'اضغط تبويب «الألعاب» بالأسفل',
-        descriptionAr: 'تأكد من وجود محاولة متاحة في عداد المحاولات أعلى الصفحة.',
+        descriptionAr: 'تأكد من وجود نقطة نيترو متاحة في عداد نقاط نيترو أعلى الصفحة.',
       },
       {
         number: 2,

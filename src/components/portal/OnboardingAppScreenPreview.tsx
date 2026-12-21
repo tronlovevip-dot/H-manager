@@ -575,7 +575,7 @@ export function OnboardingAppScreenPreview({
                     بطائق نيترو للحظ
                   </span>
                   <span className="text-[9px] font-black text-amber-300 font-mono">
-                    المحاولات: 2
+                    نقاط نيترو: 2
                   </span>
                 </button>
 

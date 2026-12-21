@@ -15,9 +15,11 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
   type Firestore,
+  type FirestoreSettings,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { resolvedFirebaseConfig } from './firebaseConfigResolver';
@@ -29,10 +31,21 @@ const app =
 
 function createPersistentFirestore(): Firestore {
   const dbId = firebaseConfig.firestoreDatabaseId;
+  const isBrowser = typeof window !== 'undefined';
+  const transportSettings: Partial<FirestoreSettings> = isBrowser
+    ? {
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 20,
+        },
+      }
+    : {};
+
   try {
     return initializeFirestore(
       app,
       {
+        ...transportSettings,
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
@@ -40,7 +53,18 @@ function createPersistentFirestore(): Firestore {
       dbId
     );
   } catch {
-    return getFirestore(app, dbId);
+    try {
+      return initializeFirestore(
+        app,
+        {
+          ...transportSettings,
+          localCache: memoryLocalCache(),
+        },
+        dbId
+      );
+    } catch {
+      return getFirestore(app, dbId);
+    }
   }
 }
 
@@ -76,6 +100,7 @@ storage.maxOperationRetryTime = 8000;
 
 if (typeof window !== 'undefined') {
   const handleReconnect = () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     void enableNetwork(db).catch(() => undefined);
   };
   window.addEventListener('online', handleReconnect);
@@ -85,6 +110,13 @@ if (typeof window !== 'undefined') {
       handleReconnect();
     }
   });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        handleReconnect();
+      }
+    });
+  }
 }
 
 export enum OperationType {
@@ -140,6 +172,9 @@ export function handleFirestoreError(
 }
 
 export async function testFirestoreConnection(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;

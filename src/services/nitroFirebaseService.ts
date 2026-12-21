@@ -1307,7 +1307,7 @@ export async function syncUserRemainingAttemptsInFirestore(
   const path = `users/${uid}`;
   try {
     await updateDoc(doc(db, 'users', uid), {
-      remaining_game_attempts: Math.max(0, Math.min(999, Math.floor(remainingAttempts))),
+      remaining_game_attempts: Math.max(0, Math.min(1_000_000, Math.floor(remainingAttempts))),
       updated_at: serverTimestamp(),
     });
   } catch (error) {
@@ -1342,7 +1342,7 @@ export async function syncAdminCustomerCloudUpdates(
     if (updates.remainingAttempts !== undefined) {
       payload.remaining_game_attempts = Math.max(
         0,
-        Math.min(999, Math.floor(updates.remainingAttempts))
+        Math.min(1_000_000, Math.floor(updates.remainingAttempts))
       );
     }
     await updateDoc(ref, payload);

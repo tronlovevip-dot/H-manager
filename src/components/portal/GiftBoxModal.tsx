@@ -29,6 +29,10 @@ import {
 } from '../../utils/hudMotionAndUxLogic';
 import { gameTypeArabicLabel } from '../../utils/nitroFeaturesLogic';
 import { AndroidBridge } from '../../utils/androidBridge';
+import {
+  BACK_PRIORITY_MODAL,
+  useHardwareBackHandler,
+} from '../../utils/hardwareBackNavigation';
 
 interface GiftBoxModalProps {
   isOpen: boolean;
@@ -103,6 +107,20 @@ export function GiftBoxModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, confirmDeleteGift, deletingId, onClose]);
+
+  useHardwareBackHandler(
+    isOpen,
+    () => {
+      if (confirmDeleteGift) {
+        if (!deletingId) {
+          setConfirmDeleteGift(null);
+        }
+        return;
+      }
+      onClose();
+    },
+    BACK_PRIORITY_MODAL
+  );
 
   if (!isOpen) return null;
 

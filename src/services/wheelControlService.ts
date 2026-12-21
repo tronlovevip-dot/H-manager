@@ -185,7 +185,7 @@ export async function claimFirstLoginCardAttempts(params: {
       alreadyGranted: false,
       grantedAttempts: 0,
       nextRemainingAttempts: 0,
-      messageAr: 'سجّل دخولك بحساب التطبيق أولاً لربط محاولات الكرت برصيدك التراكمي.',
+      messageAr: 'سجّل دخولك بحساب التطبيق أولاً لربط نقاط نيترو للكرت برصيدك التراكمي.',
     };
   }
 

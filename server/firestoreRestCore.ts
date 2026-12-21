@@ -17,10 +17,19 @@ export type FirestoreRestValue =
   | { doubleValue: number }
   | { booleanValue: boolean }
   | { timestampValue: string }
-  | { nullValue: null };
+  | { nullValue: null }
+  | { arrayValue: { values?: FirestoreRestValue[] } }
+  | { mapValue: { fields?: Record<string, FirestoreRestValue> } };
 
 export interface RestDocResult {
   exists: boolean;
+  updateTime?: string;
+  data: Record<string, unknown>;
+}
+
+export interface RestQueryDocResult {
+  docId: string;
+  name: string;
   updateTime?: string;
   data: Record<string, unknown>;
 }
@@ -29,6 +38,7 @@ export interface AuthenticatedCaller {
   uid: string;
   email: string;
   idToken: string;
+  isAdminClaim?: boolean;
 }
 
 export interface RateLimitCheckResult {
@@ -75,11 +85,27 @@ export function encodeFirestoreValue(val: unknown): FirestoreRestValue {
   if (val === null || val === undefined) return { nullValue: null };
   if (typeof val === 'boolean') return { booleanValue: val };
   if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return { nullValue: null };
     if (Number.isInteger(val)) return { integerValue: String(val) };
     return { doubleValue: val };
   }
   if (val instanceof Date) {
     return { timestampValue: val.toISOString() };
+  }
+  if (Array.isArray(val)) {
+    const values = val
+      .filter((item) => item !== undefined)
+      .map((item) => encodeFirestoreValue(item));
+    return { arrayValue: values.length ? { values } : {} };
+  }
+  if (typeof val === 'object') {
+    const fields: Record<string, FirestoreRestValue> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v !== undefined) {
+        fields[k] = encodeFirestoreValue(v);
+      }
+    }
+    return { mapValue: Object.keys(fields).length ? { fields } : {} };
   }
   return { stringValue: String(val) };
 }
@@ -94,6 +120,17 @@ export function decodeFirestoreValue(
   if ('booleanValue' in v) return Boolean(v.booleanValue);
   if ('timestampValue' in v) return String(v.timestampValue);
   if ('nullValue' in v) return null;
+  if ('arrayValue' in v) {
+    const arrObj = v.arrayValue as { values?: Array<Record<string, unknown>> } | undefined;
+    const rawValues = Array.isArray(arrObj?.values) ? arrObj.values : [];
+    return rawValues.map((item) => decodeFirestoreValue(item));
+  }
+  if ('mapValue' in v) {
+    const mapObj = v.mapValue as
+      | { fields?: Record<string, Record<string, unknown>> }
+      | undefined;
+    return fromFirestoreFields(mapObj?.fields);
+  }
   return undefined;
 }
 
@@ -123,9 +160,11 @@ export function fromFirestoreFields(
 export async function getDocRest(
   collectionPath: string,
   docId: string,
-  idToken: string
+  idToken: string,
+  transaction?: string
 ): Promise<RestDocResult> {
-  const url = `${getFirestoreBaseUrl()}/${collectionPath}/${encodeURIComponent(docId)}`;
+  const txQuery = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
+  const url = `${getFirestoreBaseUrl()}/${collectionPath}/${encodeURIComponent(docId)}${txQuery}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -150,18 +189,62 @@ export async function getDocRest(
   };
 }
 
-export async function commitRest(
-  writes: Array<Record<string, unknown>>,
-  idToken: string
-): Promise<{ ok: boolean; status: number; errorText?: string }> {
-  const url = `${getFirestoreBaseUrl()}:commit`;
+export async function beginTransactionRest(idToken: string): Promise<string> {
+  const url = `${getFirestoreBaseUrl()}:beginTransaction`;
   const res = await fetch(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${idToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ writes }),
+    body: JSON.stringify({
+      options: { readWrite: {} },
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Firestore beginTransaction failed (${res.status}): ${errText}`);
+  }
+  const json = (await res.json()) as { transaction?: string };
+  if (!json.transaction) {
+    throw new Error('Firestore beginTransaction returned empty transaction token');
+  }
+  return json.transaction;
+}
+
+export async function rollbackTransactionRest(
+  transaction: string,
+  idToken: string
+): Promise<void> {
+  try {
+    const url = `${getFirestoreBaseUrl()}:rollback`;
+    await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ transaction }),
+    });
+  } catch {
+    // Best-effort rollback cleanup
+  }
+}
+
+export async function commitRest(
+  writes: Array<Record<string, unknown>>,
+  idToken: string,
+  transaction?: string
+): Promise<{ ok: boolean; status: number; errorText?: string }> {
+  const url = `${getFirestoreBaseUrl()}:commit`;
+  const payload: Record<string, unknown> = transaction ? { writes, transaction } : { writes };
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     return {
@@ -171,6 +254,46 @@ export async function commitRest(
     };
   }
   return { ok: true, status: res.status };
+}
+
+export async function runQueryRest(
+  structuredQuery: Record<string, unknown>,
+  idToken: string
+): Promise<RestQueryDocResult[]> {
+  const url = `${getFirestoreBaseUrl()}:runQuery`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ structuredQuery }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Firestore runQuery failed (${res.status}): ${errText}`);
+  }
+  const rows = (await res.json()) as Array<{
+    document?: {
+      name?: string;
+      updateTime?: string;
+      fields?: Record<string, Record<string, unknown>>;
+    };
+  }>;
+  if (!Array.isArray(rows)) return [];
+  const results: RestQueryDocResult[] = [];
+  for (const row of rows) {
+    if (!row?.document?.name) continue;
+    const parts = row.document.name.split('/');
+    const docId = parts[parts.length - 1] || '';
+    results.push({
+      docId,
+      name: row.document.name,
+      updateTime: row.document.updateTime,
+      data: fromFirestoreFields(row.document.fields),
+    });
+  }
+  return results;
 }
 
 export function serverSha256Hex16(rawVoucher?: string | null): string {
@@ -262,7 +385,33 @@ export async function authenticateCaller(
     uid: decoded.uid,
     email: typeof decoded.email === 'string' ? decoded.email.toLowerCase() : '',
     idToken,
+    isAdminClaim: decoded.admin === true || decoded.role === 'admin',
   };
+}
+
+export async function authenticateCallerOptional(
+  req: IncomingMessage
+): Promise<AuthenticatedCaller | null> {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.trim()) return null;
+  return authenticateCaller(req);
+}
+
+const VERIFIED_MT_OPERATOR_EMAIL = 'strangerperson621@gmail.com';
+
+export async function isVerifiedAdminCaller(
+  caller: AuthenticatedCaller
+): Promise<boolean> {
+  if (caller.isAdminClaim) return true;
+  if (caller.email && caller.email.toLowerCase() === VERIFIED_MT_OPERATOR_EMAIL) {
+    return true;
+  }
+  try {
+    const adminDoc = await getDocRest('admins', caller.uid, caller.idToken);
+    return adminDoc.exists;
+  } catch {
+    return false;
+  }
 }
 
 export function sanitizeArabicServerError(

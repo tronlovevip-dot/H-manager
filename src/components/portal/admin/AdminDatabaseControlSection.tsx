@@ -947,7 +947,7 @@ export function AdminDatabaseControlSection({
             </div>
           </div>
           <div className="rounded-xl hud-subpanel p-2.5">
-            <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">مكتملة / متخطاة / محاولات</div>
+            <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">مكتملة / متخطاة / نقاط نيترو</div>
             <div className="font-mono font-black tabular-nums">
               <span className="text-emerald-700 dark:text-emerald-300">{adAnalytics?.totalCompletedViews ?? 0}</span>
               <span className="text-slate-400 dark:text-[#64748B]"> / </span>
@@ -969,7 +969,7 @@ export function AdminDatabaseControlSection({
                 <th className="py-1.5 px-2 font-bold">المشاهدات</th>
                 <th className="py-1.5 px-2 font-bold">البيانات المحمّلة</th>
                 <th className="py-1.5 px-2 font-bold">مكتمل / تخطي</th>
-                <th className="py-1.5 px-2 font-bold">المحاولات الممنوحة</th>
+                <th className="py-1.5 px-2 font-bold">نقاط نيترو الممنوحة</th>
               </tr>
             </thead>
             <tbody>

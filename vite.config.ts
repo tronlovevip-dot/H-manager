@@ -5,6 +5,7 @@ import postcss from 'postcss';
 import {defineConfig, type Plugin} from 'vite';
 import {handleAdApiRequest} from './server/adRewardHandler';
 import {applyNitroApiCors} from './server/firestoreRestCore';
+import {handleFootballApiRequest} from './server/footballHandler';
 import {handleNitroCardsApiRequest} from './server/nitroCardsHandler';
 
 const WEBKIT_PREFIXED_PROPS = new Set([
@@ -193,6 +194,7 @@ function adRewardApiPlugin(): Plugin {
           if (applyNitroApiCors(req, res)) return;
           if (await handleAdApiRequest(req, res)) return;
           if (await handleNitroCardsApiRequest(req, res)) return;
+          if (await handleFootballApiRequest(req, res)) return;
           next();
         } catch (err) {
           next(err);
@@ -205,6 +207,7 @@ function adRewardApiPlugin(): Plugin {
           if (applyNitroApiCors(req, res)) return;
           if (await handleAdApiRequest(req, res)) return;
           if (await handleNitroCardsApiRequest(req, res)) return;
+          if (await handleFootballApiRequest(req, res)) return;
           next();
         } catch (err) {
           next(err);
@@ -227,7 +230,14 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
-      dedupe: ['react', 'react-dom'],
+      dedupe: [
+        'react',
+        'react-dom',
+        'firebase',
+        'firebase/app',
+        '@firebase/app',
+        '@firebase/component',
+      ],
     },
     optimizeDeps: {
       include: [
@@ -236,6 +246,10 @@ export default defineConfig(() => {
         'react-dom/client',
         'lucide-react',
         'motion/react',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
+        'firebase/storage',
       ],
     },
     build: {

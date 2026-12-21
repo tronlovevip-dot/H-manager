@@ -3,6 +3,7 @@ export type PortalBottomTab =
   | 'usage-analytics'
   | 'app-usage'
   | 'games'
+  | 'rewards'
   | 'chat'
   | 'more'
   | 'settings'
@@ -1147,7 +1148,7 @@ export interface UserMyPrizeRecord {
   prizeProfile: string;
   prizeCode: string;
   maskedCode: string;
-  sourceGame: 'NITRO_CARDS' | 'WHEEL';
+  sourceGame: 'NITRO_CARDS' | 'WHEEL' | 'MATCH_PREDICTIONS';
   status: UserMyPrizeStatus;
   awardedAtMillis: number;
   deliveredAtMillis: number;

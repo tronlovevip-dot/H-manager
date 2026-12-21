@@ -29,6 +29,121 @@ function sanitizeId(raw: unknown, maxLen: number): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, maxLen);
 }
 
+export function resolveUserNitroPoints(
+  userData: Record<string, unknown> | null | undefined
+): number {
+  const raw = userData?.remaining_game_attempts;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return Math.max(0, Math.floor(raw));
+  }
+  return 3;
+}
+
+export function buildVerifyRewardWrites(params: {
+  uid: string;
+  adId: string;
+  sessionId: string;
+  sessionDocId: string;
+  sessionUpdateTime: string;
+  claimId: string;
+  capId: string;
+  capExists: boolean;
+  capUpdateTime?: string;
+  userUpdateTime: string;
+  dateYmd: string;
+  voucherHash: string;
+  maskedVoucher: string;
+  placement: 'WHEEL' | 'OVERLAY';
+  rewardAttempts: number;
+  safeWatchedSeconds: number;
+  requiredSeconds: number;
+  currentDailyClaims: number;
+  effectiveDailyCap: number;
+  nextAttempts: number;
+}): Array<Record<string, unknown>> {
+  return [
+    {
+      currentDocument: { updateTime: params.sessionUpdateTime },
+      updateMask: {
+        fieldPaths: ['status'],
+      },
+      update: {
+        name: getFirestoreDocPath('ad_watch_sessions', params.sessionDocId),
+        fields: toFirestoreFields({
+          status: 'COMPLETED',
+        }),
+      },
+      updateTransforms: [
+        { fieldPath: 'completed_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+    },
+    {
+      currentDocument: { exists: false },
+      update: {
+        name: getFirestoreDocPath('ad_reward_claims', params.claimId),
+        fields: toFirestoreFields({
+          claim_id: params.claimId,
+          uid: params.uid,
+          ad_id: params.adId,
+          date_ymd: params.dateYmd,
+          daily_cap_id: params.capId,
+          voucher_hash: params.voucherHash,
+          masked_voucher: params.maskedVoucher,
+          session_id: params.sessionId,
+          placement: params.placement,
+          granted_attempts: params.rewardAttempts,
+          status: 'CLAIMED',
+          watched_seconds: params.safeWatchedSeconds,
+          required_seconds: params.requiredSeconds,
+          media_completed: true,
+        }),
+      },
+      updateTransforms: [
+        { fieldPath: 'claimed_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+    },
+    {
+      currentDocument:
+        params.capExists && params.capUpdateTime
+          ? { updateTime: params.capUpdateTime }
+          : { exists: false },
+      update: {
+        name: getFirestoreDocPath('ad_reward_daily_caps', params.capId),
+        fields: toFirestoreFields({
+          cap_id: params.capId,
+          uid: params.uid,
+          ad_id: params.adId,
+          date_ymd: params.dateYmd,
+          voucher_hash: params.voucherHash,
+          masked_voucher: params.maskedVoucher,
+          claims_count: params.currentDailyClaims + 1,
+          max_daily_claims: params.effectiveDailyCap,
+          last_claim_id: params.claimId,
+        }),
+      },
+      updateTransforms: [
+        { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+    },
+    {
+      currentDocument: { updateTime: params.userUpdateTime },
+      updateMask: {
+        fieldPaths: ['remaining_game_attempts', 'last_reward_claim_id'],
+      },
+      update: {
+        name: getFirestoreDocPath('users', params.uid),
+        fields: toFirestoreFields({
+          remaining_game_attempts: params.nextAttempts,
+          last_reward_claim_id: params.claimId,
+        }),
+      },
+      updateTransforms: [
+        { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+      ],
+    },
+  ];
+}
+
 async function handleStartSession(
   req: IncomingMessage,
   res: ServerResponse
@@ -237,10 +352,7 @@ async function handleVerifyReward(
       getDocRest('ad_daily_stats', statId, idToken),
     ]);
 
-  const currentAttempts = Math.max(
-    0,
-    Number(userSnap.data.remaining_game_attempts) || 0
-  );
+  const currentAttempts = resolveUserNitroPoints(userSnap.data);
 
   if (claimSnap.exists) {
     sendJson(res, 200, {
@@ -288,7 +400,7 @@ async function handleVerifyReward(
       alreadyClaimed: false,
       grantedAttempts: 0,
       nextRemainingAttempts: currentAttempts,
-      messageAr: 'هذا الإعلان لا يمنح محاولات إضافية.',
+      messageAr: 'هذا الإعلان لا يمنح نقاط نيترو إضافية.',
     });
     return;
   }
@@ -388,102 +500,34 @@ async function handleVerifyReward(
     return;
   }
 
-  const nextAttempts = Math.min(999, currentAttempts + rewardAttempts);
+  const nextAttempts = Math.min(1_000_000, currentAttempts + rewardAttempts);
   const safeWatchedSeconds =
     ad.ad_type === 'VIDEO'
       ? Math.max(1, watchedSeconds)
       : Math.max(requiredSeconds, watchedSeconds);
 
-  const writes: Array<Record<string, unknown>> = [
-    {
-      currentDocument: { updateTime: sessionSnap.updateTime },
-      update: {
-        name: getFirestoreDocPath('ad_watch_sessions', sessionDocId),
-        fields: toFirestoreFields({
-          session_doc_id: sessionDocId,
-          uid,
-          ad_id: adId,
-          session_id: sessionId,
-          placement,
-          voucher_hash: voucherHash,
-          masked_voucher: maskedVoucher,
-          date_ymd: String(sess.date_ymd || dateYmd),
-          required_seconds: Number(sess.required_seconds) || requiredSeconds,
-          min_verify_seconds: Number(sess.min_verify_seconds) || 2,
-          status: 'COMPLETED',
-          started_at: sess.started_at,
-        }),
-      },
-      updateTransforms: [
-        { fieldPath: 'completed_at', setToServerValue: 'REQUEST_TIME' },
-      ],
-    },
-    {
-      currentDocument: { exists: false },
-      update: {
-        name: getFirestoreDocPath('ad_reward_claims', claimId),
-        fields: toFirestoreFields({
-          claim_id: claimId,
-          uid,
-          ad_id: adId,
-          date_ymd: dateYmd,
-          daily_cap_id: capId,
-          voucher_hash: voucherHash,
-          masked_voucher: maskedVoucher,
-          session_id: sessionId,
-          placement,
-          granted_attempts: rewardAttempts,
-          status: 'CLAIMED',
-          watched_seconds: safeWatchedSeconds,
-          required_seconds: requiredSeconds,
-          media_completed: true,
-        }),
-      },
-      updateTransforms: [
-        { fieldPath: 'claimed_at', setToServerValue: 'REQUEST_TIME' },
-      ],
-    },
-    {
-      currentDocument:
-        capSnap.exists && capSnap.updateTime
-          ? { updateTime: capSnap.updateTime }
-          : { exists: false },
-      update: {
-        name: getFirestoreDocPath('ad_reward_daily_caps', capId),
-        fields: toFirestoreFields({
-          cap_id: capId,
-          uid,
-          ad_id: adId,
-          date_ymd: dateYmd,
-          voucher_hash: voucherHash,
-          masked_voucher: maskedVoucher,
-          claims_count: currentDailyClaims + 1,
-          max_daily_claims: effectiveDailyCap,
-          last_claim_id: claimId,
-        }),
-      },
-      updateTransforms: [
-        { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
-      ],
-    },
-    {
-      currentDocument: { updateTime: userSnap.updateTime },
-      updateMask: {
-        fieldPaths: ['remaining_game_attempts', 'last_reward_claim_id', 'updated_at'],
-      },
-      update: {
-        name: getFirestoreDocPath('users', uid),
-        fields: toFirestoreFields({
-          ...userSnap.data,
-          remaining_game_attempts: nextAttempts,
-          last_reward_claim_id: claimId,
-        }),
-      },
-      updateTransforms: [
-        { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
-      ],
-    },
-  ];
+  const writes = buildVerifyRewardWrites({
+    uid,
+    adId,
+    sessionId,
+    sessionDocId,
+    sessionUpdateTime: sessionSnap.updateTime,
+    claimId,
+    capId,
+    capExists: capSnap.exists,
+    capUpdateTime: capSnap.updateTime,
+    userUpdateTime: userSnap.updateTime,
+    dateYmd,
+    voucherHash,
+    maskedVoucher,
+    placement,
+    rewardAttempts,
+    safeWatchedSeconds,
+    requiredSeconds,
+    currentDailyClaims,
+    effectiveDailyCap,
+    nextAttempts,
+  });
 
   const commitRes = await commitRest(writes, idToken);
   if (!commitRes.ok) {
@@ -553,7 +597,10 @@ async function handleVerifyReward(
       0,
       effectiveDailyCap - (currentDailyClaims + 1)
     ),
-    messageAr: `اكتملت مشاهدة الإعلان! حصلت على ${rewardAttempts} محاولات إضافية`,
+    messageAr:
+      rewardAttempts === 1
+        ? 'اكتملت مشاهدة الإعلان! حصلت على نقطة نيترو إضافية'
+        : `اكتملت مشاهدة الإعلان! حصلت على ${rewardAttempts} نقاط نيترو إضافية`,
   });
 }
 

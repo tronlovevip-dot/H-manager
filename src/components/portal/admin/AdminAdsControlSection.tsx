@@ -220,7 +220,7 @@ export function AdminAdsControlSection({
     setAdType(ad.adType);
     setTextContent(ad.textContent);
     setRequirementMode(ad.requirementMode);
-    setRewardAttempts(ad.rewardAttempts || 1);
+    setRewardAttempts(ad.requirementMode === 'MANDATORY' ? 1 : 0);
     setMaxDailyClaimsPerUser(
       clampMaxDailyClaims(ad.maxDailyClaimsPerUser || 1, true)
     );
@@ -266,7 +266,7 @@ export function AdminAdsControlSection({
     if (!showInWheel && !showInOverlay) {
       setFeedback({
         type: 'err',
-        text: 'اختر مكان عرض واحد على الأقل (بطائق نيترو أو النافذة المنبثقة).',
+        text: 'اختر مكان عرض واحد على الأقل (قسم الهدايا لربح النقاط أو النافذة المنبثقة).',
       });
       return;
     }
@@ -288,7 +288,7 @@ export function AdminAdsControlSection({
           requirementMode,
           rewardAttempts:
             requirementMode === 'MANDATORY'
-              ? clampRewardAttempts(rewardAttempts)
+              ? clampRewardAttempts(1)
               : 0,
           maxDailyClaimsPerUser:
             requirementMode === 'MANDATORY'
@@ -671,11 +671,11 @@ export function AdminAdsControlSection({
                   onChange={(e) => setShowInWheel(e.target.checked)}
                   data-testid="ad-placement-wheel-checkbox"
                 />
-                <span>العرض داخل صفحة بطائق نيترو</span>
+                <span>تفعيل الإعلان لربح النقاط (قسم الهدايا)</span>
               </label>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-                  مدة العرض في بطائق نيترو (ثانية):
+                  مدة العرض في قسم الهدايا (ثانية):
                 </span>
                 <input
                   type="number"
@@ -760,19 +760,23 @@ export function AdminAdsControlSection({
 
             <div className="rounded-2xl hud-subpanel p-3 space-y-1.5">
               <label className="block text-[11px] font-bold text-slate-600 dark:text-[#9CA8C7]">
-                محاولات بطائق نيترو الممنوحة
+                مكافأة نقاط نيترو
               </label>
               <input
                 type="number"
-                min={0}
-                max={50}
+                min={1}
+                max={1}
                 dir="ltr"
+                readOnly
                 disabled={requirementMode !== 'MANDATORY'}
-                value={requirementMode === 'MANDATORY' ? rewardAttempts : 0}
-                onChange={(e) => setRewardAttempts(Number(e.target.value) || 0)}
+                value={requirementMode === 'MANDATORY' ? 1 : 0}
+                onChange={() => setRewardAttempts(1)}
                 data-testid="ad-reward-attempts-input"
                 className="w-full h-9 rounded-xl hud-input-chassis px-3 text-xs font-mono text-slate-900 dark:text-white disabled:opacity-40"
               />
+              <span className="block text-[10px] text-slate-500 dark:text-[#9CA8C7]/80">
+                الإعلان الإجباري يمنح نقطة نيترو واحدة لكل مشاهدة مكتملة.
+              </span>
             </div>
 
             <div className="rounded-2xl hud-subpanel p-3 space-y-1.5">
@@ -968,7 +972,7 @@ export function AdminAdsControlSection({
                           }`}
                         >
                           {ad.requirementMode === 'MANDATORY'
-                            ? `إجباري (+${ad.rewardAttempts} محاولات · حتى ${clampMaxDailyClaims(ad.maxDailyClaimsPerUser || 1, true)}/كرت يومياً)`
+                            ? `إجباري (+${ad.rewardAttempts} ${ad.rewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'} · حتى ${clampMaxDailyClaims(ad.maxDailyClaimsPerUser || 1, true)}/كرت يومياً)`
                             : 'اختياري'}
                         </span>
                       </div>
@@ -980,7 +984,7 @@ export function AdminAdsControlSection({
                           <strong className="text-slate-900 dark:text-white">
                             {[
                               ad.showInWheel
-                                ? `بطائق نيترو (${ad.wheelDurationSeconds}ث)`
+                                ? `قسم الهدايا (${ad.wheelDurationSeconds}ث)`
                                 : null,
                               ad.showInOverlay
                                 ? `المنبثقة (${ad.overlayDurationSeconds}ث)`

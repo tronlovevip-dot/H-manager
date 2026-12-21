@@ -96,6 +96,43 @@ function generateDeterministicHex64(seed: number): string {
   return base.repeat(Math.ceil(64 / base.length)).slice(0, 64);
 }
 
+function formatAdminUpdateError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  if (!raw.trim()) return fallback;
+
+  let extracted = raw.trim();
+  if (extracted.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(extracted) as { error?: unknown };
+      if (typeof parsed?.error === 'string' && parsed.error.trim()) {
+        extracted = parsed.error.trim();
+      }
+    } catch {
+      // Keep original text if not JSON
+    }
+  }
+
+  const lower = extracted.toLowerCase();
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    return 'صلاحيات حساب الإدارة غير مكتملة لتنفيذ هذه العملية. تأكد من تسجيل الدخول بحساب المدير.';
+  }
+  if (lower.includes('unauthenticated')) {
+    return 'انتهت جلسة تسجيل الدخول. يرجى إعادة تسجيل الدخول بحساب المدير.';
+  }
+  if (
+    lower.includes('unavailable') ||
+    lower.includes('offline') ||
+    lower.includes('network') ||
+    lower.includes('failed to fetch')
+  ) {
+    return 'تعذر الاتصال بالخادم حالياً. تحقق من الاتصال بالإنترنت وحاول مجدداً.';
+  }
+  if (extracted.startsWith('{')) {
+    return fallback;
+  }
+  return extracted;
+}
+
 export function AdminUpdatesPanel() {
   const isProd = isProductionBuild();
   const [demoMode, setDemoMode] = useState<boolean>(() =>
@@ -146,7 +183,9 @@ export function AdminUpdatesPanel() {
         finishIfReady();
       },
       (err) => {
-        setErrorMsg(err.message || 'تعذر مزامنة سجل التحديثات من الخادم.');
+        setErrorMsg(
+          formatAdminUpdateError(err, 'تعذر مزامنة سجل التحديثات من الخادم.')
+        );
         updatesLoaded = true;
         finishIfReady();
       }
@@ -159,7 +198,9 @@ export function AdminUpdatesPanel() {
         finishIfReady();
       },
       (err) => {
-        setErrorMsg(err.message || 'تعذر قراءة التحديث النشط حالياً.');
+        setErrorMsg(
+          formatAdminUpdateError(err, 'تعذر قراءة التحديث النشط حالياً.')
+        );
         activeLoaded = true;
         finishIfReady();
       }
@@ -188,7 +229,7 @@ export function AdminUpdatesPanel() {
   }
 
   function notifyError(err: unknown, fallback: string) {
-    const msg = err instanceof Error ? err.message : fallback;
+    const msg = formatAdminUpdateError(err, fallback);
     setFeedbackMsg(null);
     setErrorMsg(msg);
     AndroidBridge.haptic('error');

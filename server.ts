@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { handleAdApiRequest } from './server/adRewardHandler';
 import { applyNitroApiCors } from './server/firestoreRestCore';
+import { handleFootballApiRequest } from './server/footballHandler';
 import { handleNitroCardsApiRequest } from './server/nitroCardsHandler';
 
 const app = express();
@@ -14,6 +15,7 @@ app.use(async (req, res, next) => {
     if (applyNitroApiCors(req, res)) return;
     if (await handleAdApiRequest(req, res)) return;
     if (await handleNitroCardsApiRequest(req, res)) return;
+    if (await handleFootballApiRequest(req, res)) return;
     next();
   } catch (err) {
     next(err);

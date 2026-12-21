@@ -14,9 +14,9 @@ export const MAX_AD_REWARD_ATTEMPTS = 50;
 export const MAX_AD_DAILY_CLAIMS = 50;
 export const ADEN_TIMEZONE = 'Asia/Aden';
 export const ADEN_UTC_OFFSET_MS = 3 * 3600_000;
-export const WHEEL_AD_CTA_LABEL_AR = 'للحصول على محاولات إضافية اضغط على الإعلان';
+export const WHEEL_AD_CTA_LABEL_AR = 'للحصول على نقاط نيترو إضافية اضغط على الإعلان';
 export const AD_DAILY_LIMIT_EXHAUSTED_AR =
-  'لقد وصلت إلى الحد المسموح لمشاهدة إعلانات اليوم. يمكنك العودة غداً للحصول على محاولات إضافية';
+  'لقد وصلت إلى الحد المسموح لمشاهدة إعلانات اليوم. يمكنك العودة غداً للحصول على نقاط نيترو إضافية';
 
 export function formatAdBytes(bytes: number): string {
   const safe = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;

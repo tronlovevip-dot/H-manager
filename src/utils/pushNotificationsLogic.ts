@@ -106,6 +106,7 @@ const ALLOWED_CLIENT_ROUTES = new Set<PortalSubRoute>([
   'home',
   'app-usage',
   'games',
+  'rewards',
   'chat',
   'more',
   'settings',

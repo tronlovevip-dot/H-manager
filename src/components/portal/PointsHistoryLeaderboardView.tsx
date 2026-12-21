@@ -1,0 +1,395 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  Award,
+  History,
+  Medal,
+  RefreshCw,
+  Trophy,
+} from 'lucide-react';
+import {
+  getLeaderboardTop50,
+  getMyPointsLedger,
+  type LeaderboardEntry,
+  type PointsLedgerEntry,
+  type UserFootballProfile,
+  type UserMatchPrediction,
+} from '../../services/footballFirestoreService';
+import {
+  formatArabicKickoffTime,
+  formatScoringCategoryAr,
+} from '../../utils/rewardsHubConfig';
+import { AndroidBridge } from '../../utils/androidBridge';
+
+interface PointsHistoryLeaderboardViewProps {
+  currentUserUid: string;
+  totalPoints: number;
+  predictionPoints?: number;
+  leaderboardPoints?: number;
+  profile: UserFootballProfile | null;
+  predictions: UserMatchPrediction[];
+  onBack: () => void;
+  onRefreshParent?: () => void;
+}
+
+type HistoryTab = 'leaderboard' | 'ledger';
+
+export function PointsHistoryLeaderboardView({
+  currentUserUid,
+  totalPoints,
+  predictionPoints,
+  leaderboardPoints,
+  profile,
+  predictions,
+  onBack,
+  onRefreshParent,
+}: PointsHistoryLeaderboardViewProps) {
+  const effectivePredictionPoints = predictionPoints ?? 0;
+  const effectiveLeaderboardPoints = leaderboardPoints ?? profile?.totalPoints ?? effectivePredictionPoints;
+  const [activeTab, setActiveTab] = useState<HistoryTab>('leaderboard');
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardUpdatedAt, setLeaderboardUpdatedAt] = useState<string | null>(null);
+  const [ledger, setLedger] = useState<PointsLedgerEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const [lbRes, ledgerRes] = await Promise.all([
+        getLeaderboardTop50({ forceRefresh: isRefresh }),
+        getMyPointsLedger(),
+      ]);
+      setLeaderboard(lbRes.entries);
+      setLeaderboardUpdatedAt(lbRes.updatedAt);
+      setLedger(ledgerRes.entries);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData(false);
+  }, [loadData]);
+
+  const settledPredictionsFallback = predictions.filter((p) => p.settled);
+  const myRankEntry = leaderboard.find((e) => e.userId === currentUserUid);
+
+  return (
+    <section
+      dir="rtl"
+      data-testid="points-history-leaderboard-view"
+      className="space-y-4 pb-6"
+    >
+      {/* Top Sub-View Header with clear Back button */}
+      <div className="nitro-cockpit-screen rounded-[24px] p-4 sm:p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            data-testid="rewards-back-btn"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              onBack();
+            }}
+            className="min-h-[44px] px-3.5 rounded-2xl glass-pill inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+          >
+            <ArrowRight className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+            <span>رجوع</span>
+          </button>
+
+          <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
+            سجل النقاط والمتصدرين
+          </h2>
+
+          <button
+            type="button"
+            aria-label="تحديث البيانات"
+            disabled={refreshing}
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              void loadData(true);
+              onRefreshParent?.();
+            }}
+            className="min-h-[44px] min-w-[44px] rounded-2xl glass-pill inline-flex items-center justify-center text-slate-700 dark:text-[#B4C0DC] cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        {/* User Personal Points Strip */}
+        <div className="cyber-subcard rounded-[20px] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-slate-600 dark:text-[#94A3B8]">
+              رصيد نقاط نيترو الحالي
+            </p>
+            <div className="flex items-baseline gap-2">
+              <span className="text-3xl font-black tabular-nums text-slate-900 dark:text-white">
+                {totalPoints.toLocaleString('en-US')}
+              </span>
+              <span className="text-xs font-bold text-sky-700 dark:text-[#00E5FF]">
+                نقطة نيترو
+              </span>
+            </div>
+          </div>
+
+          <div className="text-left sm:text-right space-y-1 text-xs text-slate-600 dark:text-[#B4C0DC]">
+            <div className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+              نقاط التوقعات: {effectivePredictionPoints.toLocaleString('en-US')} / 10
+            </div>
+            <div className="font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+              نقاط الصدارة التراكمية: {effectiveLeaderboardPoints.toLocaleString('en-US')}
+            </div>
+            <div className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">
+              {myRankEntry ? `المركز #${myRankEntry.rank} بين المتصدرين` : 'واصل التوقع لدخول أفضل 50'}
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
+              <span>{profile?.exactCount ?? 0} توقع أهداف</span>
+              <span aria-hidden="true">·</span>
+              <span>{profile?.settledCount ?? settledPredictionsFallback.length} محسومة</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Segmented Control: Leaderboard vs My Points Ledger */}
+        <div
+          role="tablist"
+          aria-label="أقسام السجل والمتصدرين"
+          className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/75 dark:bg-white/[0.05] border border-slate-300/60 dark:border-white/[0.08]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'leaderboard'}
+            data-testid="history-tab-leaderboard"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              setActiveTab('leaderboard');
+            }}
+            className={`min-h-[44px] rounded-xl px-3 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'leaderboard'
+                ? 'bg-white dark:bg-[#131B36] text-slate-900 dark:text-white shadow-sm border border-sky-500/35 dark:border-[#00E5FF]/35'
+                : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Trophy className="w-4 h-4 text-amber-500 dark:text-amber-300 shrink-0" />
+            <span>أفضل 50 متصدر</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'ledger'}
+            data-testid="history-tab-ledger"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              setActiveTab('ledger');
+            }}
+            className={`min-h-[44px] rounded-xl px-3 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'ledger'
+                ? 'bg-white dark:bg-[#131B36] text-slate-900 dark:text-white shadow-sm border border-violet-500/35 dark:border-[#A78BFA]/40'
+                : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <History className="w-4 h-4 text-violet-600 dark:text-[#A78BFA] shrink-0" />
+            <span>سجل نقاطي</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tab Body */}
+      {loading ? (
+        <div className="space-y-2.5">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="hud-skeleton h-16 rounded-2xl" />
+          ))}
+        </div>
+      ) : activeTab === 'leaderboard' ? (
+        <div className="cyber-card rounded-[24px] p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#94A3B8]">
+            <span className="font-bold text-slate-700 dark:text-[#CBD5E1]">
+              ترتيب المتصدرين في نيترو
+            </span>
+            {leaderboardUpdatedAt && (
+              <span className="tabular-nums">
+                آخر تحديث: {formatArabicKickoffTime(leaderboardUpdatedAt)}
+              </span>
+            )}
+          </div>
+
+          {leaderboard.length === 0 ? (
+            <div className="py-10 text-center space-y-2">
+              <Award className="w-10 h-10 mx-auto text-slate-400 dark:text-slate-600" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                قائمة المتصدرين لم تُسجّل نتائج بعد
+              </p>
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                كن أول من يتوقع نتائج المباريات ويحصد النقاط ليتصدر القائمة.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
+              {leaderboard.map((entry) => {
+                const isMe = entry.userId === currentUserUid;
+                const rankColor =
+                  entry.rank === 1
+                    ? 'text-amber-600 dark:text-amber-300'
+                    : entry.rank === 2
+                    ? 'text-slate-600 dark:text-slate-200'
+                    : entry.rank === 3
+                    ? 'text-orange-600 dark:text-orange-300'
+                    : 'text-slate-500 dark:text-[#94A3B8]';
+
+                return (
+                  <div
+                    key={entry.userId}
+                    className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl transition-colors ${
+                      isMe
+                        ? 'bg-sky-500/12 dark:bg-[#00E5FF]/[0.10] border border-sky-500/30 dark:border-[#00E5FF]/30 my-1'
+                        : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center font-black text-sm tabular-nums shrink-0 ${rankColor}`}
+                      >
+                        {entry.rank <= 3 ? (
+                          <Medal className="w-4 h-4" />
+                        ) : (
+                          entry.rank
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                          {entry.displayName}
+                          {isMe ? ' (أنت)' : ''}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
+                          {entry.exactCount} دقيقة · {entry.goalDiffCount} فرق · {entry.settledCount} مباراة
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-left shrink-0">
+                      <span className="text-base font-black tabular-nums text-sky-700 dark:text-[#00E5FF]">
+                        {entry.totalPoints}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8] mr-1">
+                        نقاط الصدارة
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="cyber-card rounded-[24px] p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#94A3B8]">
+            <span className="font-bold text-slate-700 dark:text-[#CBD5E1]">
+              سجل العمليات والنقاط المكتسبة
+            </span>
+            <span className="tabular-nums">
+              {ledger.length > 0 ? ledger.length : settledPredictionsFallback.length} عملية
+            </span>
+          </div>
+
+          {ledger.length > 0 ? (
+            <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
+              {ledger.map((item) => {
+                const scoring = formatScoringCategoryAr(item.scoringType);
+                const isRedemption =
+                  item.scoringType === 'prizeRedemption' ||
+                  item.source === 'prediction_prize_redemption' ||
+                  item.pointsDelta < 0;
+                const deltaDisplay =
+                  item.pointsDelta > 0
+                    ? `+${item.pointsDelta}`
+                    : String(item.pointsDelta);
+                return (
+                  <div
+                    key={item.id}
+                    className="py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        {scoring.label}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
+                        {isRedemption
+                          ? `استبدال كرت من مخزن الجوائز${item.maskedCode ? ` · كود: ${item.maskedCode}` : ''}`
+                          : `توقعك ${item.predictedHome}-${item.predictedAway} · النتيجة ${item.actualHome}-${item.actualAway}`}
+                        {item.createdAtIso ? ` · ${formatArabicKickoffTime(item.createdAtIso)}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-left shrink-0">
+                      <span
+                        className={`text-sm sm:text-base font-black tabular-nums ${
+                          item.pointsDelta > 0
+                            ? 'text-emerald-600 dark:text-emerald-300'
+                            : isRedemption
+                            ? 'text-amber-600 dark:text-amber-300'
+                            : 'text-slate-500 dark:text-[#94A3B8]'
+                        }`}
+                      >
+                        {deltaDisplay} نقاط التوقعات
+                      </span>
+                      <p className="text-[10px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
+                        نقاط الصدارة {item.newTotalPoints}
+                        {typeof item.newPredictionPoints === 'number'
+                          ? ` · الرصيد ${item.newPredictionPoints}`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : settledPredictionsFallback.length > 0 ? (
+            <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
+              {settledPredictionsFallback.map((pred) => {
+                const scoring = formatScoringCategoryAr(pred.scoringType);
+                return (
+                  <div
+                    key={pred.id}
+                    className="py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        {pred.homeTeamName} × {pred.awayTeamName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
+                        توقعك {pred.predictedHome}-{pred.predictedAway} · النتيجة {pred.actualHome ?? '—'}-{pred.actualAway ?? '—'} · {scoring.label}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-sm font-black tabular-nums shrink-0 ${
+                        pred.awardedPoints > 0
+                          ? 'text-emerald-600 dark:text-emerald-300'
+                          : 'text-slate-500 dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      +{pred.awardedPoints}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-10 text-center space-y-2">
+              <History className="w-10 h-10 mx-auto text-slate-400 dark:text-slate-600" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                لا توجد نقاط محسومة بعد
+              </p>
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                عند انتهاء المباريات التي توقعتها ستظهر نقاطك هنا تلقائياً.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

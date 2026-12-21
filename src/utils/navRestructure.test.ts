@@ -49,7 +49,7 @@ test('Floating support button clamping & drag threshold logic', () => {
 test('Subscriber UI & Navigation restructuring matches all 7 requirements', () => {
   const srcRoot = path.resolve(process.cwd(), 'src');
 
-  // 1 & 3 & 5 & 6: BottomNavBar keeps 5 subscriber tabs (home, usage-analytics ['الاستهلاك'], games, more, settings)
+  // 1 & 3 & 5 & 6: BottomNavBar keeps 5 subscriber tabs (home, usage-analytics ['الاستهلاك'], rewards ['هدايا نيترو'], more, settings)
   const bottomNav = fs.readFileSync(
     path.join(srcRoot, 'components/portal/BottomNavBar.tsx'),
     'utf8'
@@ -57,7 +57,9 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(bottomNav.includes("id: 'home'"));
   assert.ok(bottomNav.includes("id: 'usage-analytics'"));
   assert.ok(bottomNav.includes("label: 'الاستهلاك'"));
-  assert.ok(bottomNav.includes("id: 'games'"));
+  assert.ok(bottomNav.includes("id: 'rewards'"));
+  assert.ok(bottomNav.includes("label: 'هدايا نيترو'"));
+  assert.ok(!bottomNav.includes("id: 'games'"));
   assert.ok(bottomNav.includes("id: 'more'"));
   assert.ok(bottomNav.includes("id: 'settings'"));
   assert.ok(!bottomNav.includes('bottom-nav-live-broadcast'));

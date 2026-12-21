@@ -251,6 +251,10 @@ function hasNativeUpdaterBridge(): boolean {
   );
 }
 
+export function isNativeOtaRuntime(): boolean {
+  return hasNativeUpdaterBridge() || isNativeCapacitorRuntime();
+}
+
 function emitProgress(
   onProgress: ((progress: OtaProgressEvent) => void) | undefined,
   event: OtaProgressEvent

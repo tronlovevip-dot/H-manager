@@ -701,7 +701,7 @@ export function AdminCustomersSection({
                       <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono text-slate-600 dark:text-[#9CA8C7]">
                         <span>الكروت: {cust.usedVouchersCount ?? (cust.activeVoucher && cust.activeVoucher !== '—' ? 1 : 0)}</span>
                         <span aria-hidden="true">·</span>
-                        <span>المحاولات: {cust.remainingAttempts}</span>
+                        <span>نقاط نيترو: {cust.remainingAttempts}</span>
                         <span aria-hidden="true">·</span>
                         <span className="text-sky-700 dark:text-[#00E5FF]">
                           الاستهلاك: {toArabicBytes(cust.bytesUsedTotal)}
@@ -1048,16 +1048,16 @@ export function AdminCustomersSection({
 
                         <label className="space-y-1 block">
                           <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
-                            محاولات العجلة
+                            نقاط نيترو
                           </span>
                           <input
                             type="number"
                             min={0}
-                            max={999}
+                            max={1000000}
                             dir="ltr"
                             value={editAttempts}
                             onChange={(e) => setEditAttempts(e.target.value)}
-                            aria-label="تعديل محاولات اللعب المتبقية"
+                            aria-label="تعديل رصيد نقاط نيترو"
                             className="w-full min-h-[40px] rounded-xl hud-input-chassis px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none"
                           />
                         </label>

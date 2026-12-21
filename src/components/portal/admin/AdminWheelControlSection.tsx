@@ -282,7 +282,7 @@ export function AdminWheelControlSection({
       setIsDirty(false);
       setFeedback({
         type: 'success',
-        text: 'تم حفظ إعدادات لعبة بطائق نيترو والمحاولات والاحتمالات على الخادم بنجاح.',
+        text: 'تم حفظ إعدادات لعبة بطائق نيترو ونقاط نيترو والاحتمالات على الخادم بنجاح.',
       });
     } catch (err) {
       setFeedback({
@@ -308,10 +308,10 @@ export function AdminWheelControlSection({
             </span>
             <div>
               <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                حوكمة لعبة بطائق نيترو والمحاولات (التحقق عبر الخادم)
+                حوكمة لعبة بطائق نيترو ونقاط نيترو (التحقق عبر الخادم)
               </h3>
               <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-                تضبط هذه اللوحة تشغيل اللعبة، نسبة الكشط المطلوبة، محاولات كل فئة كرت، ونسب الفوز المعتمدة في الخادم.
+                تضبط هذه اللوحة تشغيل اللعبة، نسبة الكشط المطلوبة، نقاط نيترو لكل فئة كرت، ونسب الفوز المعتمدة في الخادم.
               </p>
             </div>
           </div>
@@ -471,7 +471,7 @@ export function AdminWheelControlSection({
             <CreditCard className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
             <div>
               <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                أولاً: عدد المحاولات الممنوحة حسب فئة الكرت
+                أولاً: عدد نقاط نيترو الممنوحة حسب فئة الكرت
               </h4>
               <p className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
                 تُجلب الفئات تلقائياً من باقات النظام والكروت المسجلة وتُمنح عند أول دخول ناجح لكل كرت.
@@ -505,7 +505,7 @@ export function AdminWheelControlSection({
 
               <div className="flex items-center gap-2.5 shrink-0">
                 <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  <span>المحاولات:</span>
+                  <span>نقاط نيترو:</span>
                   <input
                     type="number"
                     min={0}

@@ -43,7 +43,7 @@
         },
         "remaining_game_attempts": {
           "type": "integer",
-          "description": "Remaining luck games attempts tracked per subscriber account."
+          "description": "Unified Nitro Points balance (نقاط نيترو) shared across Nitro Cards, ad rewards, voucher grants, and Match Prediction winnings (نقاط التوقعات)."
         },
         "last_reward_claim_id": {
           "type": "string",
@@ -1590,7 +1590,7 @@
         "prize_profile": { "type": "string", "maxLength": 120 },
         "prize_code": { "type": "string", "minLength": 4, "maxLength": 64 },
         "masked_code": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "source_game": { "type": "string", "enum": ["NITRO_CARDS", "WHEEL"] },
+        "source_game": { "type": "string", "enum": ["NITRO_CARDS", "WHEEL", "MATCH_PREDICTIONS"] },
         "status": { "type": "string", "enum": ["DELIVERED", "ACKNOWLEDGED", "REDEEMED"] },
         "awarded_at_millis": { "type": "integer" },
         "delivered_at_millis": { "type": "integer" },
@@ -2428,6 +2428,204 @@
         "is_read",
         "created_at"
       ]
+    },
+    "FootballCacheDoc": {
+      "title": "FootballCacheDoc",
+      "description": "Read-optimized aggregated live football cache documents (leagues_index, scoreboard_{slug}, standings_{slug}, leaderboard_top50, champion_{slug}, match_predictions_{eventId}).",
+      "type": "object",
+      "properties": {
+        "docType": {
+          "type": "string",
+          "enum": ["leagues_index", "scoreboard", "standings", "leaderboard_top50", "champion", "match_predictions"]
+        },
+        "leagueSlug": { "type": "string" },
+        "eventId": { "type": "string", "maxLength": 64 },
+        "lockAtMillis": { "type": "integer" },
+        "settled": { "type": "boolean" },
+        "actualHome": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "actualAway": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "summary": { "type": "object" },
+        "count": { "type": "integer" },
+        "eventsCount": { "type": "integer" },
+        "groupsCount": { "type": "integer" },
+        "season": { "type": "integer" },
+        "name": { "type": "string" },
+        "abbreviation": { "type": "string" },
+        "leagues": { "type": "array", "items": { "type": "object" } },
+        "league": { "type": "object" },
+        "events": { "type": "array", "items": { "type": "object" } },
+        "groups": { "type": "array", "items": { "type": "object" } },
+        "entries": { "type": "array", "items": { "type": "object" } },
+        "championTeamId": { "type": "string" },
+        "championTeamName": { "type": "string" },
+        "bonusPoints": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docType", "updatedAtMillis", "updatedAt"]
+    },
+    "MatchPrediction": {
+      "title": "MatchPrediction",
+      "description": "User match or league-champion prediction keyed by {userId}_{eventId} with server-enforced UTC kickoff lockAt and immutable admin-settled scoring.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "leagueSlug": { "type": "string" },
+        "predictionKind": { "type": "string", "enum": ["match", "champion"] },
+        "predictedHome": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "predictedAway": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "predictedChampionTeamId": { "type": "string" },
+        "predictedChampionTeamName": { "type": "string" },
+        "homeTeamName": { "type": "string" },
+        "awayTeamName": { "type": "string" },
+        "lockAt": { "type": "string", "format": "date-time" },
+        "lockAtMillis": { "type": "integer" },
+        "entryFee": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "settled": { "type": "boolean" },
+        "awardedPoints": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "scoringType": {
+          "type": "string",
+          "enum": ["pending", "exactScore", "correctWinner", "correctDraw", "goalDiff", "outcome", "wrong", "championHit", "championMiss"]
+        },
+        "actualHome": { "type": "integer" },
+        "actualAway": { "type": "integer" },
+        "settledAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "eventId",
+        "leagueSlug",
+        "predictionKind",
+        "predictedHome",
+        "predictedAway",
+        "homeTeamName",
+        "awayTeamName",
+        "lockAt",
+        "lockAtMillis",
+        "settled",
+        "awardedPoints",
+        "scoringType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FootballProfile": {
+      "title": "FootballProfile",
+      "description": "Server-managed user prediction points summary: predictionPoints (redeemable balance reset to 0 on prize claim) and totalPoints (cumulative leaderboard points never reset).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "totalPoints": { "type": "integer", "minimum": 0 },
+        "predictionPoints": { "type": "integer", "minimum": 0 },
+        "exactCount": { "type": "integer", "minimum": 0 },
+        "goalDiffCount": { "type": "integer", "minimum": 0 },
+        "outcomeCount": { "type": "integer", "minimum": 0 },
+        "wrongCount": { "type": "integer", "minimum": 0 },
+        "settledCount": { "type": "integer", "minimum": 0 },
+        "lastSettledEventId": { "type": "string" },
+        "lastRedemptionId": { "type": "string" },
+        "lastRedemptionPrizeId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "totalPoints",
+        "exactCount",
+        "goalDiffCount",
+        "outcomeCount",
+        "wrongCount",
+        "settledCount",
+        "lastSettledEventId",
+        "updatedAt"
+      ]
+    },
+    "PointsLedgerEntry": {
+      "title": "PointsLedgerEntry",
+      "description": "Immutable transactional points settlement and prize redemption audit ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "predictionId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "leagueSlug": { "type": "string" },
+        "pointsDelta": { "type": "integer", "minimum": -1000000, "maximum": 100 },
+        "previousTotalPoints": { "type": "integer", "minimum": 0 },
+        "newTotalPoints": { "type": "integer", "minimum": 0 },
+        "previousPredictionPoints": { "type": "integer", "minimum": 0 },
+        "newPredictionPoints": { "type": "integer", "minimum": 0 },
+        "scoringType": { "type": "string" },
+        "predictedHome": { "type": "integer" },
+        "predictedAway": { "type": "integer" },
+        "actualHome": { "type": "integer" },
+        "actualAway": { "type": "integer" },
+        "prizeId": { "type": "string" },
+        "maskedCode": { "type": "string" },
+        "source": {
+          "type": "string",
+          "enum": ["espn_auto", "admin_manual_result", "admin_manual_champion", "prediction_prize_redemption"]
+        },
+        "settledByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "predictionId",
+        "eventId",
+        "leagueSlug",
+        "pointsDelta",
+        "previousTotalPoints",
+        "newTotalPoints",
+        "scoringType",
+        "predictedHome",
+        "predictedAway",
+        "actualHome",
+        "actualAway",
+        "source",
+        "settledByUid",
+        "createdAt"
+      ]
+    },
+    "GamePrizePoolItem": {
+      "title": "GamePrizePoolItem",
+      "description": "Admin-stocked game prize inventory synced to Firestore for atomic transactional reward redemptions (status AVAILABLE -> REWARDED).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "masked_code": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "code_hash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" },
+        "prize_profile": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["AVAILABLE", "REWARDED", "DELIVERED", "DISABLED"] },
+        "assigned_to_uid": { "type": "string", "maxLength": 128 },
+        "assigned_to_name": { "type": "string", "maxLength": 120 },
+        "created_by_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "created_at_millis": { "type": "integer" },
+        "delivered_at_millis": { "type": "integer" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "code",
+        "masked_code",
+        "code_hash",
+        "prize_profile",
+        "status",
+        "assigned_to_uid",
+        "assigned_to_name",
+        "created_by_uid",
+        "created_at_millis",
+        "delivered_at_millis",
+        "updated_at"
+      ]
     }
   },
   "firestore": {
@@ -2694,6 +2892,36 @@
         "$ref": "#/entities/SupportInboxNotice"
       },
       "description": "NITRO SUPPORT notification inbox for multi-use session kicks, blocks, and denied re-entry attempts."
+    },
+    "/football_cache/{cacheId}": {
+      "schema": {
+        "$ref": "#/entities/FootballCacheDoc"
+      },
+      "description": "Read-optimized aggregated live football cache documents (leagues_index, scoreboard_{slug}, standings_{slug}, leaderboard_top50, champion_{slug}). Readable by signed-in users; client writes denied."
+    },
+    "/predictions/{predictionId}": {
+      "schema": {
+        "$ref": "#/entities/MatchPrediction"
+      },
+      "description": "Per-user match and champion predictions keyed by {userId}_{eventId}. Owner may read/write only before lockAt and cannot alter settled or awardedPoints."
+    },
+    "/football_profiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/FootballProfile"
+      },
+      "description": "Server-authoritative football prediction points profile (totalPoints). Client writes completely denied."
+    },
+    "/points_ledger/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/PointsLedgerEntry"
+      },
+      "description": "Immutable transactional points ledger recording every settled prediction award and prize redemption."
+    },
+    "/game_prize_pool/{codeId}": {
+      "schema": {
+        "$ref": "#/entities/GamePrizePoolItem"
+      },
+      "description": "Admin-managed cloud game prize voucher vault consumed atomically during prediction prize redemptions."
     },
     "/test/connection": {
       "schema": {

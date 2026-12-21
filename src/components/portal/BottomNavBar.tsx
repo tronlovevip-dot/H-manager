@@ -1,13 +1,13 @@
 import { motion } from 'motion/react';
 import {
   BarChart3,
+  Gift,
   Home,
   LayoutDashboard,
   LayoutGrid,
   Lock,
   LogIn,
   Settings,
-  Sparkles,
 } from 'lucide-react';
 import type {
   AdminTabSection,
@@ -52,7 +52,7 @@ const SUBSCRIBER_NAV_ITEMS: Array<{
 }> = [
   { id: 'home', label: 'الرئيسية', Icon: Home },
   { id: 'usage-analytics', label: 'الاستهلاك', Icon: BarChart3 },
-  { id: 'games', label: 'بطائق نيترو', Icon: Sparkles },
+  { id: 'rewards', label: 'هدايا نيترو', Icon: Gift },
   { id: 'more', label: 'المزيد', Icon: LayoutGrid },
   { id: 'settings', label: 'الإعدادات', Icon: Settings },
 ];
@@ -349,6 +349,8 @@ export function BottomNavBar({
   const effectiveTab: PortalBottomTab | null =
     activeRoute === 'usage-analytics' || activeRoute === 'app-usage'
       ? 'usage-analytics'
+      : activeRoute === 'games'
+      ? 'rewards'
       : activeRoute === 'voucher-vault' || activeRoute === 'admin'
       ? 'home'
       : activeRoute === 'profile' || activeRoute === 'chat'
@@ -411,7 +413,7 @@ export function BottomNavBar({
         </span>
 
         <span
-          className={`text-[9.5px] sm:text-[11px] leading-none whitespace-nowrap truncate max-w-full tracking-tight ${
+          className={`text-[8.5px] sm:text-[10.5px] leading-none whitespace-nowrap truncate max-w-full tracking-tight ${
             isActive
               ? 'font-extrabold text-slate-900 dark:text-white'
               : 'font-semibold text-slate-700 group-hover:text-slate-950 dark:text-[#94A3B8] dark:group-hover:text-white'
@@ -429,13 +431,13 @@ export function BottomNavBar({
       className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
       data-testid="bottom-nav-bar"
     >
-      <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] hud-glass-bar hud-glass-bar-bottom px-1.5 py-1.5 overflow-hidden">
+      <div className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-[24px] hud-glass-bar hud-glass-bar-bottom px-1 sm:px-1.5 py-1.5 overflow-hidden">
         <span aria-hidden="true" className="hud-glass-bar-sheen" />
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-95"
         />
-        <div dir="rtl" className="relative z-10 grid grid-cols-5 items-center gap-1">
+        <div dir="rtl" className="relative z-10 grid grid-cols-5 items-center gap-0.5 sm:gap-1">
           {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}
         </div>
       </div>

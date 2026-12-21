@@ -476,7 +476,7 @@ async function handleGetActiveRound(
       revealThresholdPercent,
       warningAr: sanitizeArabicServerError(
         err,
-        'تعذر استعادة الجولة السابقة؛ يمكنك إنشاء مجموعة جديدة عند توفر المحاولات.'
+        'تعذر استعادة الجولة السابقة؛ يمكنك إنشاء مجموعة جديدة عند توفر نقاط نيترو.'
       ),
     });
   }
@@ -503,7 +503,7 @@ export function classifyNitroCommitFailure(params: {
         params.operation === 'create-round'
           ? 'تعذر حفظ مجموعة بطائق نيترو الجديدة بسبب تزامن طلب آخر. يرجى إعادة المحاولة.'
           : params.operation === 'reveal-card'
-          ? 'تم تنفيذ طلب متزامن على هذه البطاقة أو على رصيد محاولاتك. أعد التحديث لمعرفة الحالة المؤكدة.'
+          ? 'تم تنفيذ طلب متزامن على هذه البطاقة أو على رصيد نقاط نيترو الخاص بك. أعد التحديث لمعرفة الحالة المؤكدة.'
           : 'تزامن طلب آخر أثناء تسليم الجائزة المعلقة. يرجى إعادة المحاولة.',
     };
   }
@@ -994,7 +994,7 @@ async function handleCreateRound(
         console.error(
           '[NITRO] create-round commit failed:',
           commitRes.status,
-          (commitRes.errorText || '').slice(0, 500)
+          (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 500)
         );
         sendJson(res, failure.httpStatus, {
           ok: false,
@@ -1308,7 +1308,7 @@ async function handleRevealCard(
       console.error(
         '[NITRO] reveal-card commit failed:',
         commitRes.status,
-        (commitRes.errorText || '').slice(0, 500)
+        (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 500)
       );
       sendJson(res, failure.httpStatus, {
         ok: false,
@@ -1449,7 +1449,7 @@ async function handleAdminFulfillBackorder(
     console.error(
       '[NITRO] fulfill-backorder commit failed:',
       commitRes.status,
-      (commitRes.errorText || '').slice(0, 500)
+      (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 500)
     );
     sendJson(res, failure.httpStatus, {
       ok: false,
@@ -1541,7 +1541,7 @@ async function handleClaimCardAttempts(
       getDocRest('card_first_login_grants', voucherHash, idToken),
       getDocRest('app_settings', 'wheel_governance', idToken).catch((err) => {
         throw Object.assign(
-          new Error('تعذر قراءة قواعد محاولات الكروت من الخادم، حاول مجدداً.'),
+          new Error('تعذر قراءة قواعد نقاط نيترو للكروت من الخادم، حاول مجدداً.'),
           { status: 503, cause: err }
         );
       }),
@@ -1568,7 +1568,7 @@ async function handleClaimCardAttempts(
         alreadyGranted: true,
         grantedAttempts: 0,
         nextRemainingAttempts: currentAttempts,
-        messageAr: 'تم منح محاولات هذا الكرت مسبقاً — رصيدك التراكمي محفوظ.',
+        messageAr: 'تم منح نقاط نيترو لهذا الكرت مسبقاً — رصيدك التراكمي محفوظ.',
       });
       return;
     }
@@ -1580,7 +1580,7 @@ async function handleClaimCardAttempts(
         alreadyGranted: false,
         grantedAttempts: 0,
         nextRemainingAttempts: currentAttempts,
-        messageAr: 'لا توجد إعدادات محاولات مخصصة لفئات الكروت بعد.',
+        messageAr: 'لا توجد إعدادات نقاط نيترو مخصصة لفئات الكروت بعد.',
       });
       return;
     }
@@ -1601,14 +1601,14 @@ async function handleClaimCardAttempts(
         nextRemainingAttempts: currentAttempts,
         matchedTierLabel: matchedTier?.label,
         messageAr: matchedTier
-          ? `فئة ${matchedTier.label} معطلة أو لا تمنح محاولات حالياً.`
+          ? `فئة ${matchedTier.label} معطلة أو لا تمنح نقاط نيترو حالياً.`
           : 'لم يتم العثور على فئة مطابقة لهذا الكرت.',
       });
       return;
     }
 
     const grantAmount = Math.min(50, Math.max(1, Math.floor(matchedTier.initialAttempts)));
-    const nextAttempts = Math.min(999, currentAttempts + grantAmount);
+    const nextAttempts = Math.min(1_000_000, currentAttempts + grantAmount);
     const maskedVoucher = maskVoucherForAdRecord(rawCardCode);
 
     const writes: Array<Record<string, unknown>> = [
@@ -1667,7 +1667,7 @@ async function handleClaimCardAttempts(
           alreadyGranted: true,
           grantedAttempts: 0,
           nextRemainingAttempts: currentAttempts,
-          messageAr: 'تم احتساب محاولات هذا الكرت مسبقاً.',
+          messageAr: 'تم احتساب نقاط نيترو لهذا الكرت مسبقاً.',
         });
         return;
       }
@@ -1676,7 +1676,7 @@ async function handleClaimCardAttempts(
         alreadyGranted: false,
         grantedAttempts: 0,
         nextRemainingAttempts: currentAttempts,
-        messageAr: 'تعذر إضافة محاولات الكرت عبر الخادم.',
+        messageAr: 'تعذر إضافة نقاط نيترو للكرت عبر الخادم.',
       });
       return;
     }
@@ -1687,7 +1687,7 @@ async function handleClaimCardAttempts(
       grantedAttempts: grantAmount,
       nextRemainingAttempts: nextAttempts,
       matchedTierLabel: matchedTier.label,
-      messageAr: `تمت إضافة +${grantAmount} محاولات تراكمية لفئة (${matchedTier.label}) بنجاح.`,
+      messageAr: `تمت إضافة +${grantAmount} نقاط نيترو لفئة (${matchedTier.label}) بنجاح.`,
     });
   });
 }

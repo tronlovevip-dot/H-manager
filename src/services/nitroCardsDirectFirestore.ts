@@ -1259,7 +1259,7 @@ export async function claimFirstLoginCardAttemptsDirect(params: {
       grantedAttempts: 0,
       nextRemainingAttempts: 0,
       messageAr:
-        'سجّل دخولك بحساب التطبيق المؤكد أولاً لربط محاولات الكرت برصيدك التراكمي.',
+        'سجّل دخولك بحساب التطبيق المؤكد أولاً لربط نقاط نيترو للكرت برصيدك التراكمي.',
     };
   }
 
@@ -1331,7 +1331,7 @@ export async function claimFirstLoginCardAttemptsDirect(params: {
           alreadyGranted: true,
           grantedAttempts: 0,
           nextRemainingAttempts: currentAttempts,
-          messageAr: 'تم منح محاولات هذا الكرت مسبقاً — رصيدك التراكمي محفوظ.',
+          messageAr: 'تم منح نقاط نيترو لهذا الكرت مسبقاً — رصيدك التراكمي محفوظ.',
         };
       }
 
@@ -1344,7 +1344,7 @@ export async function claimFirstLoginCardAttemptsDirect(params: {
           alreadyGranted: false,
           grantedAttempts: 0,
           nextRemainingAttempts: currentAttempts,
-          messageAr: 'لا توجد إعدادات محاولات مخصصة لفئات الكروت بعد.',
+          messageAr: 'لا توجد إعدادات نقاط نيترو مخصصة لفئات الكروت بعد.',
         };
       }
 
@@ -1364,7 +1364,7 @@ export async function claimFirstLoginCardAttemptsDirect(params: {
           nextRemainingAttempts: currentAttempts,
           matchedTierLabel: matchedTier?.label,
           messageAr: matchedTier
-            ? `فئة ${matchedTier.label} معطلة أو لا تمنح محاولات حالياً.`
+            ? `فئة ${matchedTier.label} معطلة أو لا تمنح نقاط نيترو حالياً.`
             : 'لم يتم العثور على فئة مطابقة لهذا الكرت.',
         };
       }
@@ -1373,7 +1373,7 @@ export async function claimFirstLoginCardAttemptsDirect(params: {
         50,
         Math.max(1, Math.floor(matchedTier.initialAttempts))
       );
-      const nextAttempts = Math.min(999, currentAttempts + grantAmount);
+      const nextAttempts = Math.min(1_000_000, currentAttempts + grantAmount);
       const maskedVoucher = maskVoucherForAdRecord(rawCardCode);
 
       tx.set(grantRef, {
@@ -1398,7 +1398,7 @@ export async function claimFirstLoginCardAttemptsDirect(params: {
         grantedAttempts: grantAmount,
         nextRemainingAttempts: nextAttempts,
         matchedTierLabel: matchedTier.label,
-        messageAr: `تمت إضافة +${grantAmount} محاولات تراكمية لفئة (${matchedTier.label}) بنجاح.`,
+        messageAr: `تمت إضافة +${grantAmount} نقاط نيترو لفئة (${matchedTier.label}) بنجاح.`,
       };
     });
   } catch (err) {
@@ -1409,7 +1409,7 @@ export async function claimFirstLoginCardAttemptsDirect(params: {
       nextRemainingAttempts: 0,
       messageAr: mapDirectFirestoreErrorAr(
         err,
-        'تعذر احتساب محاولات الكرت من الخادم حالياً.'
+        'تعذر احتساب نقاط نيترو للكرت من الخادم حالياً.'
       ),
     };
   }

@@ -762,6 +762,15 @@ async function startDirectFirestoreAdWatchSession(params: {
       messageAr: 'هذا الإعلان متوقف أو مؤرشف حالياً.',
     };
   }
+  if (
+    (params.placement === 'WHEEL' && adData.show_in_wheel !== true) ||
+    (params.placement === 'OVERLAY' && adData.show_in_overlay !== true)
+  ) {
+    return {
+      ok: false,
+      messageAr: 'هذا الإعلان غير مخصص للعرض في هذا الموضع.',
+    };
+  }
 
   const isMandatory = adData.requirement_mode === 'MANDATORY';
   const effectiveDailyCap = clampMaxDailyClaims(
@@ -832,7 +841,7 @@ async function verifyAndClaimDirectFirestoreAdReward(params: {
 }): Promise<AdRewardClaimResult> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
-    throw new Error('يجب تسجيل الدخول لحسابك لاستلام محاولات بطائق نيترو.');
+    throw new Error('يجب تسجيل الدخول لحسابك لاستلام نقاط نيترو.');
   }
 
   const uid = currentUser.uid;
@@ -891,7 +900,7 @@ async function verifyAndClaimDirectFirestoreAdReward(params: {
       alreadyClaimed: false,
       grantedAttempts: 0,
       nextRemainingAttempts: currentAttempts,
-      messageAr: 'هذا الإعلان غير مؤهل لمنح محاولات.',
+      messageAr: 'هذا الإعلان غير مؤهل لمنح نقاط نيترو.',
     };
   }
 
@@ -937,7 +946,7 @@ async function verifyAndClaimDirectFirestoreAdReward(params: {
     expectedRequiredSeconds,
     Math.round(params.watchedSeconds || 0)
   );
-  const nextRemainingAttempts = Math.min(999, currentAttempts + rewardAttempts);
+  const nextRemainingAttempts = Math.min(1_000_000, currentAttempts + rewardAttempts);
   const nextClaimsCount = existingClaimsCount + 1;
 
   const batch = writeBatch(db);
@@ -1024,7 +1033,7 @@ async function verifyAndClaimDirectFirestoreAdReward(params: {
     dailyLimitReached: false,
     grantedAttempts: rewardAttempts,
     nextRemainingAttempts,
-    messageAr: `تمت إضافة +${rewardAttempts} ${rewardAttempts === 1 ? 'محاولة' : 'محاولات'} إلى رصيد بطائق نيترو بنجاح.`,
+    messageAr: `تمت إضافة +${rewardAttempts} ${rewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'} إلى رصيدك بنجاح.`,
   };
 }
 
@@ -1088,7 +1097,7 @@ export async function verifyAndClaimServerAdReward(params: {
 }): Promise<AdRewardClaimResult> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
-    throw new Error('يجب تسجيل الدخول لحسابك لاستلام محاولات بطائق نيترو.');
+    throw new Error('يجب تسجيل الدخول لحسابك لاستلام نقاط نيترو.');
   }
   if (params.ad.requirementMode !== 'MANDATORY' || params.ad.rewardAttempts <= 0) {
     return {
@@ -1096,7 +1105,7 @@ export async function verifyAndClaimServerAdReward(params: {
       alreadyClaimed: false,
       grantedAttempts: 0,
       nextRemainingAttempts: 0,
-      messageAr: 'هذا الإعلان اختياري ولا يمنح محاولات.',
+      messageAr: 'هذا الإعلان اختياري ولا يمنح نقاط نيترو.',
     };
   }
   if (!params.mediaCompleted || !params.playbackSpeedValid) {

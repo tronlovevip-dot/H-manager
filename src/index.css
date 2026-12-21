@@ -1582,6 +1582,460 @@ a.glass-pill:hover,
   }
 }
 
+/* ====================== NITRO ARCHITECTURAL OPTICAL LAYER ====================== */
+/* Unified precision vector motion (GPU-only transform + opacity) for Web & Android WebView */
+
+.nitro-optical-layer {
+  contain: layout paint;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  -webkit-mask-image: -webkit-radial-gradient(white, black);
+}
+
+/* ---- Light / Dark Theme Tokens per Card Accent ---- */
+.nitro-optical-balance {
+  --opt-primary: #0284c7;
+  --opt-secondary: #7c3aed;
+  --opt-core-fill: rgba(255, 255, 255, 0.72);
+}
+.dark .nitro-optical-balance {
+  --opt-primary: #00e5ff;
+  --opt-secondary: #a855f7;
+  --opt-core-fill: rgba(11, 20, 44, 0.85);
+}
+
+.nitro-optical-cards {
+  --opt-primary: #0284c7;
+  --opt-secondary: #7c3aed;
+  --opt-card-back-bg: rgba(238, 242, 255, 0.86);
+  --opt-card-mid-bg: rgba(240, 249, 255, 0.90);
+  --opt-card-front-a: rgba(255, 255, 255, 0.94);
+  --opt-card-front-b: rgba(224, 242, 254, 0.88);
+}
+.dark .nitro-optical-cards {
+  --opt-primary: #00e5ff;
+  --opt-secondary: #a855f7;
+  --opt-card-back-bg: rgba(28, 20, 56, 0.84);
+  --opt-card-mid-bg: rgba(12, 24, 52, 0.88);
+  --opt-card-front-a: rgba(14, 30, 58, 0.95);
+  --opt-card-front-b: rgba(30, 18, 62, 0.92);
+}
+
+.nitro-optical-matches {
+  --opt-primary: #059669;
+  --opt-secondary: #0284c7;
+}
+.dark .nitro-optical-matches {
+  --opt-primary: #34d399;
+  --opt-secondary: #38bdf8;
+}
+
+/* ---- Pause & Reduced Motion Overrides ---- */
+.nitro-optical-paused,
+.nitro-optical-paused *,
+.nitro-optical-paused *::before,
+.nitro-optical-paused *::after {
+  animation-play-state: paused !important;
+}
+
+.nitro-optical-reduced *,
+.nitro-optical-reduced *::before,
+.nitro-optical-reduced *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ---- Shared Atmospheric Layer: Aurora, Top Edge Sheen, Micro-Dot Grid & Tap Ripple ---- */
+.nitro-optical-aurora {
+  position: absolute;
+  top: -38%;
+  left: -18%;
+  width: 68%;
+  height: 155%;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at 36% 42%,
+    color-mix(in srgb, var(--opt-primary) 16%, transparent) 0%,
+    color-mix(in srgb, var(--opt-secondary) 9%, transparent) 46%,
+    transparent 74%
+  );
+  opacity: 0.72;
+  will-change: transform, opacity;
+  animation: nitro-opt-aurora-drift 14s ease-in-out infinite;
+}
+
+.dark .nitro-optical-aurora {
+  opacity: 0.88;
+}
+
+@keyframes nitro-opt-aurora-drift {
+  0%, 100% {
+    transform: translate3d(-4%, -2%, 0) scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(6%, 5%, 0) scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+.nitro-optical-edge-sheen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 30%,
+    color-mix(in srgb, var(--opt-primary) 75%, transparent) 50%,
+    color-mix(in srgb, var(--opt-secondary) 55%, transparent) 62%,
+    transparent 76%,
+    transparent 100%
+  );
+  opacity: 0.55;
+  will-change: transform, opacity;
+  animation: nitro-opt-edge-sweep 7.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.nitro-optical-cards .nitro-optical-edge-sheen {
+  animation-delay: 1.8s;
+}
+
+.nitro-optical-matches .nitro-optical-edge-sheen {
+  animation-delay: 3.6s;
+}
+
+@keyframes nitro-opt-edge-sweep {
+  0%, 14% {
+    transform: translate3d(68%, 0, 0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.78;
+  }
+  62% {
+    transform: translate3d(-68%, 0, 0);
+    opacity: 0.62;
+  }
+  74%, 100% {
+    transform: translate3d(-85%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.nitro-optical-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--opt-primary) 28%, transparent) 0.9px,
+    transparent 0.9px
+  );
+  background-size: 16px 16px;
+  -webkit-mask-image: radial-gradient(ellipse 56% 78% at 14% 38%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(ellipse 56% 78% at 14% 38%, #000 0%, transparent 78%);
+  opacity: 0.26;
+}
+
+.dark .nitro-optical-grid {
+  opacity: 0.34;
+}
+
+.nitro-optical-tap-ripple {
+  position: absolute;
+  left: 56px;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  margin-left: -60px;
+  margin-top: -60px;
+  border-radius: 9999px;
+  border: 1.5px solid color-mix(in srgb, var(--opt-primary) 68%, transparent);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--opt-primary) 16%, transparent) 0%,
+    transparent 68%
+  );
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: nitro-opt-ripple-expand 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes nitro-opt-ripple-expand {
+  0% {
+    transform: scale(0.32);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+/* ---- Shared Motif Positioning & Motion Primitives ---- */
+.nitro-motif-anchor {
+  position: absolute;
+  pointer-events: none;
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms ease;
+}
+
+.nitro-motif-balance {
+  left: 6px;
+  top: 10px;
+  width: 136px;
+  height: 136px;
+  opacity: 0.82;
+}
+
+.dark .nitro-motif-balance {
+  opacity: 0.94;
+}
+
+.nitro-motif-balance.nitro-motif-active {
+  transform: scale(1.06);
+  opacity: 1;
+}
+
+@media (min-width: 640px) {
+  .nitro-motif-balance {
+    left: 24px;
+    top: 50%;
+    width: 170px;
+    height: 170px;
+    margin-top: -85px;
+  }
+}
+
+.nitro-motif-cards {
+  left: 10px;
+  top: 12px;
+  width: 124px;
+  height: 108px;
+  opacity: 0.92;
+}
+
+.nitro-motif-cards.nitro-motif-active {
+  transform: translate3d(2px, -3px, 0) scale(1.04);
+  opacity: 1;
+}
+
+.nitro-motif-matches {
+  left: 10px;
+  top: 10px;
+  width: 152px;
+  height: 126px;
+  opacity: 0.88;
+}
+
+.dark .nitro-motif-matches {
+  opacity: 0.96;
+}
+
+.nitro-motif-matches.nitro-motif-active {
+  transform: scale(1.04);
+  opacity: 1;
+}
+
+/* Precision SVG Kinetic Loops (transform-box: fill-box safe on Chromium / WebView) */
+.nitro-opt-spin-slow {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: nitro-opt-rotate-cw 36s linear infinite;
+}
+
+.nitro-opt-spin-reverse {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: nitro-opt-rotate-ccw 24s linear infinite;
+}
+
+.nitro-opt-spin-inner {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: nitro-opt-rotate-cw 16s linear infinite;
+}
+
+.nitro-motif-active .nitro-opt-spin-slow {
+  animation-duration: 18s;
+}
+
+.nitro-motif-active .nitro-opt-spin-reverse {
+  animation-duration: 12s;
+}
+
+@keyframes nitro-opt-rotate-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes nitro-opt-rotate-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+.nitro-opt-core-breathe {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: nitro-opt-breathe 4.4s ease-in-out infinite;
+}
+
+@keyframes nitro-opt-breathe {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.82;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+/* ---- Motif 2: Titanium Foil Deck ---- */
+.nitro-vault-deck {
+  position: absolute;
+  left: 24px;
+  top: 14px;
+  width: 68px;
+  height: 86px;
+}
+
+.nitro-vault-card {
+  position: absolute;
+  inset: 0;
+  width: 58px;
+  height: 82px;
+  border-radius: 9px;
+  overflow: hidden;
+  will-change: transform;
+  transition: transform 380ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nitro-vault-card-back {
+  z-index: 1;
+  transform: translate3d(-11px, 4px, 0) rotate(-14deg);
+  animation: nitro-vault-float-back 6.8s ease-in-out infinite;
+}
+
+.nitro-vault-card-mid {
+  z-index: 2;
+  transform: translate3d(2px, -1px, 0) rotate(-3deg);
+  animation: nitro-vault-float-mid 6.2s ease-in-out infinite;
+}
+
+.nitro-vault-card-front {
+  z-index: 3;
+  transform: translate3d(15px, 5px, 0) rotate(9deg);
+  animation: nitro-vault-float-front 5.6s ease-in-out infinite;
+}
+
+.nitro-motif-cards.nitro-motif-active .nitro-vault-card-back {
+  animation: none;
+  transform: translate3d(-17px, 2px, 0) rotate(-22deg);
+}
+
+.nitro-motif-cards.nitro-motif-active .nitro-vault-card-mid {
+  animation: none;
+  transform: translate3d(2px, -6px, 0) rotate(-2deg) scale(1.04);
+}
+
+.nitro-motif-cards.nitro-motif-active .nitro-vault-card-front {
+  animation: none;
+  transform: translate3d(22px, 2px, 0) rotate(17deg);
+}
+
+@keyframes nitro-vault-float-back {
+  0%, 100% { transform: translate3d(-11px, 4px, 0) rotate(-14deg); }
+  50% { transform: translate3d(-13px, 0px, 0) rotate(-16deg); }
+}
+
+@keyframes nitro-vault-float-mid {
+  0%, 100% { transform: translate3d(2px, -1px, 0) rotate(-3deg); }
+  50% { transform: translate3d(2px, -5px, 0) rotate(-1deg); }
+}
+
+@keyframes nitro-vault-float-front {
+  0%, 100% { transform: translate3d(15px, 5px, 0) rotate(9deg); }
+  50% { transform: translate3d(17px, 0px, 0) rotate(12deg); }
+}
+
+.nitro-vault-foil-sweep {
+  position: absolute;
+  inset: -40% -90%;
+  background: linear-gradient(
+    118deg,
+    transparent 36%,
+    rgba(255, 255, 255, 0.36) 49%,
+    color-mix(in srgb, var(--opt-primary) 26%, transparent) 56%,
+    transparent 66%
+  );
+  will-change: transform, opacity;
+  animation: nitro-vault-sheen 6.4s ease-in-out infinite;
+}
+
+.nitro-vault-foil-delay {
+  animation-delay: 2.2s;
+}
+
+@keyframes nitro-vault-sheen {
+  0%, 52%, 100% {
+    transform: translate3d(-80%, 0, 0);
+    opacity: 0;
+  }
+  66% {
+    opacity: 0.78;
+  }
+  88% {
+    transform: translate3d(80%, 0, 0);
+    opacity: 0;
+  }
+}
+
+/* ---- Motif 3: Architectural Tactical Radar Pitch ---- */
+.nitro-opt-sonar-sweep {
+  transform-box: view-box;
+  transform-origin: 83px 69px;
+  animation: nitro-opt-rotate-cw 8.8s linear infinite;
+}
+
+.nitro-motif-matches.nitro-motif-active .nitro-opt-sonar-sweep {
+  animation-duration: 4.4s;
+}
+
+.nitro-opt-ping-a {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: nitro-opt-ping 3.8s ease-out infinite;
+}
+
+.nitro-opt-ping-b {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: nitro-opt-ping 3.8s ease-out infinite;
+  animation-delay: 1.9s;
+}
+
+@keyframes nitro-opt-ping {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.85;
+  }
+  75%, 100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nitro-optical-layer *,
+  .nitro-optical-layer *::before,
+  .nitro-optical-layer *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+
 
 
 

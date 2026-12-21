@@ -67,7 +67,7 @@ export const ADMIN_CONTROL_CENTER_SECTIONS: ReadonlyArray<AdminControlSectionDes
       id: 'wheel-control',
       title: 'إعدادات بطائق نيترو',
       shortTitle: 'بطائق نيترو',
-      subtitle: 'تفعيل اللعبة، نسبة الكشط، احتمالات الفوز، ومحاولات فئات الكروت',
+      subtitle: 'تفعيل اللعبة، نسبة الكشط، احتمالات الفوز، ونقاط نيترو لفئات الكروت',
       tone: 'violet',
     },
     {

@@ -454,7 +454,12 @@ export async function loadCustomerMyPrizesMerged(
           prizeProfile: String(d.prize_profile ?? 'هدية نيترو'),
           prizeCode: String(d.prize_code ?? ''),
           maskedCode: String(d.masked_code ?? '••••'),
-          sourceGame: d.source_game === 'WHEEL' ? 'WHEEL' : 'NITRO_CARDS',
+          sourceGame:
+            d.source_game === 'WHEEL'
+              ? 'WHEEL'
+              : d.source_game === 'MATCH_PREDICTIONS'
+              ? 'MATCH_PREDICTIONS'
+              : 'NITRO_CARDS',
           status:
             d.status === 'REDEEMED' || d.status === 'ACKNOWLEDGED'
               ? d.status

@@ -82,6 +82,7 @@ import { AdminWheelControlSection } from './admin/AdminWheelControlSection';
 import { AdminWheelWinnersSection } from './admin/AdminWheelWinnersSection';
 import { AdminUpdatesPanel } from '../AdminUpdatesPanel';
 import { AdminNotificationsPanel } from '../AdminNotificationsPanel';
+import { FootballAdminMiniPanel } from '../football/FootballAdminMiniPanel';
 import {
   subscribeActiveUpdate,
   subscribeAppUpdates,
@@ -606,14 +607,17 @@ export function AdminDashboardView({
       </div>
 
       {!isSectionView ? (
-        <AdminControlHub
-          metrics={hubMetrics}
-          pinnedSections={pinnedSections}
-          unseenCounts={unseenCounts}
-          priorityAlerts={priorityAlerts}
-          onSelectSection={(sec) => onSelectSection?.(sec)}
-          onTogglePinSection={onTogglePinSection}
-        />
+        <div className="space-y-4">
+          <AdminControlHub
+            metrics={hubMetrics}
+            pinnedSections={pinnedSections}
+            unseenCounts={unseenCounts}
+            priorityAlerts={priorityAlerts}
+            onSelectSection={(sec) => onSelectSection?.(sec)}
+            onTogglePinSection={onTogglePinSection}
+          />
+          <FootballAdminMiniPanel isAdmin />
+        </div>
       ) : (
         <motion.div
           key={activeSection}
