@@ -255,6 +255,14 @@ export function isNativeOtaRuntime(): boolean {
   return hasNativeUpdaterBridge() || isNativeCapacitorRuntime();
 }
 
+export function hasNativeAndroidHostBridge(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.AndroidBridge?.getNativeAppInfoJson ||
+      window.AndroidBridge?.openExternalUrl
+  );
+}
+
 function emitProgress(
   onProgress: ((progress: OtaProgressEvent) => void) | undefined,
   event: OtaProgressEvent

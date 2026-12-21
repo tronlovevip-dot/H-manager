@@ -410,3 +410,84 @@ export function sortOtaUpdatesNewestFirst(
     return b.createdAt - a.createdAt;
   });
 }
+
+export interface MandatoryUpdateGatePolicyInput {
+  hasAutomatedOtaEngine: boolean;
+  hasNativeAndroidHostBridge: boolean;
+  decision: OtaClientUpdateDecision;
+  activeApkUrl?: string | null;
+}
+
+export interface MandatoryUpdateGatePolicy {
+  canCheckForUpdates: boolean;
+  shouldRunBootGuard: boolean;
+  isGateVisible: boolean;
+  mode: 'hidden' | 'apk_external' | 'ota_auto' | 'apk_missing_notice';
+  hasHttpsApkUrl: boolean;
+}
+
+/**
+ * Pure runtime policy separating plain Web (never blocked) from:
+ * - NativeUpdater / Capacitor hosts (automated OTA ZIP + external APK upgrades)
+ * - Current AndroidBridge WebView host (displays mandatory updates immediately,
+ *   opening HTTPS `apkUrl` externally instead of failing on missing `NativeUpdater`)
+ */
+export function resolveMandatoryUpdateGatePolicy(
+  input: MandatoryUpdateGatePolicyInput
+): MandatoryUpdateGatePolicy {
+  const canCheckForUpdates =
+    input.hasAutomatedOtaEngine || input.hasNativeAndroidHostBridge;
+  const shouldRunBootGuard = input.hasAutomatedOtaEngine;
+  const normalizedApkUrl = normalizeOptionalUrl(input.activeApkUrl);
+  const hasHttpsApkUrl = Boolean(
+    normalizedApkUrl && OTA_HTTPS_URL_REGEX.test(normalizedApkUrl)
+  );
+
+  if (!canCheckForUpdates) {
+    return {
+      canCheckForUpdates: false,
+      shouldRunBootGuard: false,
+      isGateVisible: false,
+      mode: 'hidden',
+      hasHttpsApkUrl,
+    };
+  }
+
+  if (input.decision.action === 'UP_TO_DATE' || !input.decision.mandatory) {
+    return {
+      canCheckForUpdates,
+      shouldRunBootGuard,
+      isGateVisible: false,
+      mode: 'hidden',
+      hasHttpsApkUrl,
+    };
+  }
+
+  if (input.decision.action === 'NATIVE_APK_UPDATE_REQUIRED') {
+    return {
+      canCheckForUpdates,
+      shouldRunBootGuard,
+      isGateVisible: true,
+      mode: hasHttpsApkUrl ? 'apk_external' : 'apk_missing_notice',
+      hasHttpsApkUrl,
+    };
+  }
+
+  if (input.hasAutomatedOtaEngine) {
+    return {
+      canCheckForUpdates,
+      shouldRunBootGuard,
+      isGateVisible: true,
+      mode: 'ota_auto',
+      hasHttpsApkUrl,
+    };
+  }
+
+  return {
+    canCheckForUpdates,
+    shouldRunBootGuard,
+    isGateVisible: true,
+    mode: hasHttpsApkUrl ? 'apk_external' : 'apk_missing_notice',
+    hasHttpsApkUrl,
+  };
+}

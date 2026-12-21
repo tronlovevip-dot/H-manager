@@ -9,19 +9,20 @@ import {
   Smartphone,
 } from 'lucide-react';
 import type { ActiveOtaUpdateConfig } from '../types/ota';
-import {
-  isOtaLocalDemoModeActive,
-  subscribeActiveUpdate,
-} from '../services/updatesRepository';
+import { subscribeActiveUpdate } from '../services/updatesRepository';
 import {
   confirmBootHealth,
   downloadAndApplyUpdate,
   getCurrentInstalledDeploymentVersion,
   getNativeAndroidVersionCode,
+  hasNativeAndroidHostBridge,
   initializeOtaBootGuard,
   isNativeOtaRuntime,
 } from '../services/otaUpdater';
-import { evaluateOtaClientDecision } from '../utils/otaLogic';
+import {
+  evaluateOtaClientDecision,
+  resolveMandatoryUpdateGatePolicy,
+} from '../utils/otaLogic';
 import type { OtaProgressEvent } from '../utils/otaEngineLogic';
 import { AndroidBridge } from '../utils/androidBridge';
 
@@ -43,8 +44,18 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
   const [progress, setProgress] = useState<OtaProgressEvent | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
 
-  // 1. Arm Boot Health Handshake on mount & confirm healthy boot once React mounts cleanly
+  // Mandatory OTA updates are strictly disabled on plain web browsers.
+  // Inside native Android apps:
+  // - NativeUpdater / Capacitor hosts run automated OTA ZIP updates + boot guard.
+  // - AndroidBridge WebView hosts subscribe to `config/active_update` and display
+  //   mandatory updates immediately, directing users to the HTTPS APK upgrade link.
+  const hasAutomatedOtaEngine = useMemo(() => isNativeOtaRuntime(), []);
+  const hasAndroidHost = useMemo(() => hasNativeAndroidHostBridge(), []);
+  const canCheckForUpdates = hasAutomatedOtaEngine || hasAndroidHost;
+
+  // 1. Arm Boot Health Handshake on mount (only on hosts with automated OTA ZIP switching)
   useEffect(() => {
+    if (!hasAutomatedOtaEngine) return;
     let cancelled = false;
 
     async function runBootHandshake() {
@@ -73,11 +84,11 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [hasAutomatedOtaEngine]);
 
-  // 2. Listen for dev-only Local Demo Mode changes in the same tab
+  // 2. Listen for OTA version updates in the same tab (native Android hosts only)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (!canCheckForUpdates || typeof window === 'undefined') return;
     const onDemoChanged = () => {
       setLocalDeploymentVersion(getCurrentInstalledDeploymentVersion());
       setSubscriptionEpoch((n) => n + 1);
@@ -86,19 +97,11 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
     return () => {
       window.removeEventListener('nitro-ota-demo-changed', onDemoChanged);
     };
-  }, []);
+  }, [canCheckForUpdates]);
 
-  // Plain production Web browsers already serve the live bundle directly from the server
-  // and cannot install Android WebView ZIPs or APKs. Only enforce the blocking OTA gate
-  // inside native Android/Capacitor runtimes or when dev Local Demo Mode is explicitly enabled.
-  const canEnforceOtaGate = useMemo(
-    () => isNativeOtaRuntime() || isOtaLocalDemoModeActive(),
-    [subscriptionEpoch]
-  );
-
-  // 3. Subscribe live to `config/active_update` (only when runtime can apply OTA/APK updates)
+  // 3. Subscribe live to `config/active_update` (native Android hosts only; never Web)
   useEffect(() => {
-    if (!canEnforceOtaGate) {
+    if (!canCheckForUpdates) {
       setActiveUpdate(null);
       return;
     }
@@ -113,7 +116,7 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
     return () => {
       unsubscribe();
     };
-  }, [canEnforceOtaGate, subscriptionEpoch]);
+  }, [canCheckForUpdates, subscriptionEpoch]);
 
   const decision = useMemo(
     () =>
@@ -127,15 +130,22 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
     [localDeploymentVersion, localNativeVersionCode, activeUpdate]
   );
 
-  const shouldBlockForNativeApk =
-    canEnforceOtaGate &&
-    decision.action === 'NATIVE_APK_UPDATE_REQUIRED' &&
-    decision.mandatory;
-  const shouldBlockForOtaBundle =
-    canEnforceOtaGate &&
-    decision.action === 'OTA_WEB_BUNDLE_UPDATE' &&
-    decision.mandatory;
-  const isGateVisible = shouldBlockForNativeApk || shouldBlockForOtaBundle;
+  const policy = useMemo(
+    () =>
+      resolveMandatoryUpdateGatePolicy({
+        hasAutomatedOtaEngine,
+        hasNativeAndroidHostBridge: hasAndroidHost,
+        decision,
+        activeApkUrl: activeUpdate?.apkUrl,
+      }),
+    [hasAutomatedOtaEngine, hasAndroidHost, decision, activeUpdate?.apkUrl]
+  );
+
+  const shouldBlockForNativeApk = decision.action === 'NATIVE_APK_UPDATE_REQUIRED';
+  const shouldBlockForOtaBundle = policy.mode === 'ota_auto';
+  const shouldUseExternalApkAction =
+    policy.mode === 'apk_external' || policy.mode === 'apk_missing_notice';
+  const isGateVisible = policy.isGateVisible;
 
   // Prevent Escape key dismissal while mandatory gate is active
   useEffect(() => {
@@ -322,24 +332,32 @@ export function MandatoryUpdateGate({ children }: MandatoryUpdateGateProps) {
             )}
 
             {/* Primary Mandatory Action */}
-            {shouldBlockForNativeApk ? (
+            {shouldUseExternalApkAction ? (
               <div className="space-y-2.5">
                 <p className="text-xs text-amber-800 dark:text-amber-200/90 leading-relaxed flex items-start gap-2">
                   <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    إصدار التطبيق المثبت على جهازك أقدم من الحد الأدنى المتوافق مع هذا التحديث، لذا يجب ترقية ملف التطبيق الأساسي أولاً.
+                    {policy.hasHttpsApkUrl
+                      ? shouldBlockForNativeApk
+                        ? 'إصدار التطبيق المثبت على جهازك أقدم من الحد الأدنى المتوافق مع هذا التحديث، لذا يجب ترقية ملف التطبيق الأساسي أولاً.'
+                        : 'يتطلب تثبيت هذا التحديث تنزيل حزمة التطبيق الجديدة (APK) وتثبيتها على جهازك.'
+                      : 'هذا التحديث إجباري ولكن الإدارة لم تُرفق رابط تنزيل مباشر (APK) لهذا الإصدار بعد. يرجى التواصل مع الدعم الفني.'}
                   </span>
                 </p>
 
                 <button
                   type="button"
                   data-testid="mandatory-apk-update-btn"
-                  disabled={!activeUpdate.apkUrl}
+                  disabled={!policy.hasHttpsApkUrl}
                   onClick={handleOpenApkUpgrade}
                   className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ExternalLink className="w-4 h-4 shrink-0" />
-                  <span>تحديث التطبيق الأساسي (APK)</span>
+                  <span>
+                    {shouldBlockForNativeApk
+                      ? 'تحديث التطبيق الأساسي (APK)'
+                      : 'تنزيل وتثبيت التحديث (APK)'}
+                  </span>
                 </button>
               </div>
             ) : (

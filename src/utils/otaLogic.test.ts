@@ -10,6 +10,7 @@ import {
   computeNextDeploymentVersion,
   evaluateOtaClientDecision,
   isOtaLocalDemoModeAllowed,
+  resolveMandatoryUpdateGatePolicy,
   sortOtaUpdatesNewestFirst,
   validateOtaComment,
   validateOtaUpdatePayload,
@@ -237,4 +238,75 @@ test('validateOtaComment and sortOtaUpdatesNewestFirst handle edge cases cleanly
     sorted.map((r) => r.id),
     ['b', 'c', 'a']
   );
+});
+
+test('resolveMandatoryUpdateGatePolicy hides updates on Web and shows them safely on AndroidBridge hosts', () => {
+  const activeWithApk = makeActiveConfig({
+    deploymentVersion: 5,
+    minNativeVersionCode: 1,
+    apkUrl: 'https://cdn.nitro5gnet.example/apk/v5.apk',
+    mandatory: true,
+  });
+  const otaDecision = evaluateOtaClientDecision(
+    { deploymentVersion: 0, nativeVersionCode: 1 },
+    activeWithApk
+  );
+
+  // 1. Plain Web browser: NEVER checks or blocks
+  const webPolicy = resolveMandatoryUpdateGatePolicy({
+    hasAutomatedOtaEngine: false,
+    hasNativeAndroidHostBridge: false,
+    decision: otaDecision,
+    activeApkUrl: activeWithApk.apkUrl,
+  });
+  assert.equal(webPolicy.canCheckForUpdates, false);
+  assert.equal(webPolicy.isGateVisible, false);
+  assert.equal(webPolicy.mode, 'hidden');
+
+  // 2. AndroidBridge WebView host with HTTPS apkUrl: shows gate with external APK upgrade action
+  const androidWithApk = resolveMandatoryUpdateGatePolicy({
+    hasAutomatedOtaEngine: false,
+    hasNativeAndroidHostBridge: true,
+    decision: otaDecision,
+    activeApkUrl: activeWithApk.apkUrl,
+  });
+  assert.equal(androidWithApk.canCheckForUpdates, true);
+  assert.equal(androidWithApk.shouldRunBootGuard, false);
+  assert.equal(androidWithApk.isGateVisible, true);
+  assert.equal(androidWithApk.mode, 'apk_external');
+
+  // 3. AndroidBridge WebView host WITHOUT apkUrl: still displays gate with clear missing-APK notice
+  const androidWithoutApk = resolveMandatoryUpdateGatePolicy({
+    hasAutomatedOtaEngine: false,
+    hasNativeAndroidHostBridge: true,
+    decision: otaDecision,
+    activeApkUrl: undefined,
+  });
+  assert.equal(androidWithoutApk.isGateVisible, true);
+  assert.equal(androidWithoutApk.mode, 'apk_missing_notice');
+
+  // 4. Optional update (mandatory: false): hidden everywhere
+  const optionalDecision = evaluateOtaClientDecision(
+    { deploymentVersion: 0, nativeVersionCode: 1 },
+    { ...activeWithApk, mandatory: false }
+  );
+  const androidOptional = resolveMandatoryUpdateGatePolicy({
+    hasAutomatedOtaEngine: false,
+    hasNativeAndroidHostBridge: true,
+    decision: optionalDecision,
+    activeApkUrl: activeWithApk.apkUrl,
+  });
+  assert.equal(androidOptional.isGateVisible, false);
+  assert.equal(androidOptional.mode, 'hidden');
+
+  // 5. Automated OTA engine host (NativeUpdater / Capacitor): uses ota_auto + boot guard
+  const autoHost = resolveMandatoryUpdateGatePolicy({
+    hasAutomatedOtaEngine: true,
+    hasNativeAndroidHostBridge: false,
+    decision: otaDecision,
+    activeApkUrl: activeWithApk.apkUrl,
+  });
+  assert.equal(autoHost.shouldRunBootGuard, true);
+  assert.equal(autoHost.isGateVisible, true);
+  assert.equal(autoHost.mode, 'ota_auto');
 });
