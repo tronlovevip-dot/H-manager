@@ -5,6 +5,7 @@ import { handleAdApiRequest } from './server/adRewardHandler';
 import { applyNitroApiCors } from './server/firestoreRestCore';
 import { handleFootballApiRequest } from './server/footballHandler';
 import { handleNitroCardsApiRequest } from './server/nitroCardsHandler';
+import { startPeriodicFootballSync } from './server/services/liveFootballService.js';
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -48,5 +49,6 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
 });
 
 app.listen(port, '0.0.0.0', () => {
+  startPeriodicFootballSync();
   console.log(`NITRO server listening on port ${port}`);
 });

@@ -478,12 +478,21 @@ test('Android Native & Web contract check: NetworkGuard probes www.n.net domain 
   );
   assert.ok(alertWorkerKt.includes('verifyAuthorizedNow()'));
 
+  const keystoreB64Path = path.join(root, 'app/nitro-debug-signing.b64.txt');
   assert.ok(
-    fs.existsSync(path.join(root, 'app/nitro-debug.keystore')),
-    'Persistent Android signing keystore must exist so APK upgrades keep a stable signature'
+    fs.existsSync(keystoreB64Path),
+    'Persistent Android signing keystore (base64 text) must exist so APK upgrades keep a stable signature'
+  );
+  const decodedKeystore = Buffer.from(
+    fs.readFileSync(keystoreB64Path, 'utf8').replace(/\s+/g, ''),
+    'base64'
+  );
+  assert.ok(
+    decodedKeystore.length > 1000 && decodedKeystore[0] === 0x30,
+    'Decoded persistent Android signing keystore must be a valid PKCS12 ASN.1 DER archive'
   );
   const gradleKts = read('app/build.gradle.kts');
-  assert.ok(gradleKts.includes('nitro-debug.keystore'));
+  assert.ok(gradleKts.includes('nitro-debug-signing.b64.txt'));
   assert.ok(gradleKts.includes('enableV2Signing = true'));
 });
 

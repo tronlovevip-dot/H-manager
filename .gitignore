@@ -15,5 +15,4 @@ local.properties
 *.aab
 *.jks
 *.keystore
-!app/nitro-debug.keystore
 .playwright-cli/

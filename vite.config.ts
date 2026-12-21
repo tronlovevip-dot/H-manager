@@ -7,6 +7,7 @@ import {handleAdApiRequest} from './server/adRewardHandler';
 import {applyNitroApiCors} from './server/firestoreRestCore';
 import {handleFootballApiRequest} from './server/footballHandler';
 import {handleNitroCardsApiRequest} from './server/nitroCardsHandler';
+import {startPeriodicFootballSync} from './server/services/liveFootballService.js';
 
 const WEBKIT_PREFIXED_PROPS = new Set([
   'backdrop-filter',
@@ -189,6 +190,7 @@ function adRewardApiPlugin(): Plugin {
   return {
     name: 'nitro-ad-reward-api',
     configureServer(server) {
+      startPeriodicFootballSync();
       server.middlewares.use(async (req, res, next) => {
         try {
           if (applyNitroApiCors(req, res)) return;
@@ -202,6 +204,7 @@ function adRewardApiPlugin(): Plugin {
       });
     },
     configurePreviewServer(server) {
+      startPeriodicFootballSync();
       server.middlewares.use(async (req, res, next) => {
         try {
           if (applyNitroApiCors(req, res)) return;

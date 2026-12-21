@@ -1090,9 +1090,179 @@ export async function getSeoLeagueData(slug) {
   };
 }
 
+export const PERIODIC_SYNC_LIVE_MS = 60 * 1000;
+export const PERIODIC_SYNC_IDLE_MS = 3 * 60 * 1000;
+const PERIODIC_SYNC_IMMINENT_LEAD_MS = 5 * 60 * 1000;
+const PERIODIC_SYNC_RECENT_GRACE_MS = 15 * 60 * 1000;
+
+/** @type {ReturnType<typeof setTimeout> | null} */
+let periodicSyncTimer = null;
+let periodicSyncActive = false;
+let periodicSyncRunning = false;
+let periodicSyncLastRunAt = null;
+let periodicSyncLastIntervalMs = PERIODIC_SYNC_IDLE_MS;
+let periodicSyncCycleCount = 0;
+
+/**
+ * Determine whether synced scoreboard events require fast live polling cadence.
+ * @param {Array<{ state?: string, completed?: boolean, lockAtMillis?: number | null }>} events
+ * @param {number} [nowMillis=Date.now()]
+ * @returns {number}
+ */
+export function resolveServerPeriodicSyncIntervalMs(events, nowMillis = Date.now()) {
+  const needsFastPoll = (Array.isArray(events) ? events : []).some((ev) => {
+    if (!ev || ev.completed) return false;
+    if (ev.state === 'in') return true;
+    if (typeof ev.lockAtMillis === 'number' && Number.isFinite(ev.lockAtMillis) && ev.lockAtMillis > 0) {
+      const delta = ev.lockAtMillis - nowMillis;
+      if (delta <= PERIODIC_SYNC_IMMINENT_LEAD_MS && delta >= -PERIODIC_SYNC_RECENT_GRACE_MS) {
+        return true;
+      }
+    }
+    return false;
+  });
+  return needsFastPoll ? PERIODIC_SYNC_LIVE_MS : PERIODIC_SYNC_IDLE_MS;
+}
+
+/**
+ * Execute one non-overlapping automatic match sync cycle across target leagues
+ * without requiring admin authentication or manual approval.
+ * @param {{ leagueSlugs?: string[], includeStandings?: boolean }} [options]
+ */
+export async function runPeriodicFootballSyncCycle(options = {}) {
+  if (periodicSyncRunning) {
+    return {
+      ok: true,
+      skipped: true,
+      syncedLeagues: 0,
+      matchesCount: 0,
+      nextIntervalMs: periodicSyncLastIntervalMs,
+      syncedAt: periodicSyncLastRunAt,
+    };
+  }
+
+  periodicSyncRunning = true;
+  const targetSlugs =
+    Array.isArray(options.leagueSlugs) && options.leagueSlugs.length > 0
+      ? options.leagueSlugs
+      : HIGHLIGHT_SLUGS;
+  const includeStandings =
+    typeof options.includeStandings === 'boolean'
+      ? options.includeStandings
+      : periodicSyncCycleCount % 10 === 0;
+
+  /** @type {Array<{ state?: string, completed?: boolean, lockAtMillis?: number | null }>} */
+  const collectedEvents = [];
+  let syncedLeagues = 0;
+
+  try {
+    const BATCH_SIZE = 4;
+    for (let i = 0; i < targetSlugs.length; i += BATCH_SIZE) {
+      const batch = targetSlugs.slice(i, i + BATCH_SIZE);
+      await Promise.allSettled(
+        batch.map(async (slug) => {
+          const sb = await getScoreboard(slug, '');
+          if (sb) {
+            syncedLeagues += 1;
+            if (Array.isArray(sb.events)) {
+              for (const ev of sb.events) {
+                collectedEvents.push(ev);
+              }
+            }
+          }
+          if (includeStandings && !slug.includes('fa') && !slug.includes('copa')) {
+            await getStandings(slug, null).catch(() => null);
+          }
+        })
+      );
+    }
+
+    periodicSyncCycleCount += 1;
+    periodicSyncLastRunAt = new Date().toISOString();
+    periodicSyncLastIntervalMs = resolveServerPeriodicSyncIntervalMs(collectedEvents);
+
+    return {
+      ok: true,
+      skipped: false,
+      syncedLeagues,
+      matchesCount: collectedEvents.length,
+      nextIntervalMs: periodicSyncLastIntervalMs,
+      syncedAt: periodicSyncLastRunAt,
+    };
+  } finally {
+    periodicSyncRunning = false;
+  }
+}
+
+/**
+ * Start the automatic periodic background match sync loop (idempotent).
+ * Keeps server match caches warm continuously with zero admin intervention.
+ * @param {{ leagueSlugs?: string[], initialDelayMs?: number }} [options]
+ */
+export function startPeriodicFootballSync(options = {}) {
+  if (periodicSyncActive) {
+    return getPeriodicFootballSyncState();
+  }
+  periodicSyncActive = true;
+  const initialDelayMs =
+    typeof options.initialDelayMs === 'number' && options.initialDelayMs >= 0
+      ? options.initialDelayMs
+      : 2000;
+
+  const scheduleNext = (delayMs) => {
+    if (!periodicSyncActive) return;
+    if (periodicSyncTimer) {
+      clearTimeout(periodicSyncTimer);
+    }
+    periodicSyncTimer = setTimeout(async () => {
+      periodicSyncTimer = null;
+      if (!periodicSyncActive) return;
+      let nextDelay = PERIODIC_SYNC_IDLE_MS;
+      try {
+        const result = await runPeriodicFootballSyncCycle({
+          leagueSlugs: options.leagueSlugs,
+        });
+        nextDelay = result.nextIntervalMs;
+      } catch {
+        nextDelay = PERIODIC_SYNC_IDLE_MS;
+      }
+      scheduleNext(nextDelay);
+    }, delayMs);
+    if (typeof periodicSyncTimer.unref === 'function') {
+      periodicSyncTimer.unref();
+    }
+  };
+
+  scheduleNext(initialDelayMs);
+  return getPeriodicFootballSyncState();
+}
+
+export function stopPeriodicFootballSync() {
+  periodicSyncActive = false;
+  if (periodicSyncTimer) {
+    clearTimeout(periodicSyncTimer);
+    periodicSyncTimer = null;
+  }
+}
+
+export function getPeriodicFootballSyncState() {
+  return {
+    active: periodicSyncActive,
+    running: periodicSyncRunning,
+    cycleCount: periodicSyncCycleCount,
+    lastRunAt: periodicSyncLastRunAt,
+    nextIntervalMs: periodicSyncLastIntervalMs,
+  };
+}
+
 export function __clearLiveFootballCacheForTests() {
+  stopPeriodicFootballSync();
   cache.clear();
   inFlightRequests.clear();
+  periodicSyncRunning = false;
+  periodicSyncLastRunAt = null;
+  periodicSyncLastIntervalMs = PERIODIC_SYNC_IDLE_MS;
+  periodicSyncCycleCount = 0;
 }
 
 export function __getLiveFootballCacheStatsForTests() {

@@ -214,8 +214,8 @@ export function FootballAdminMiniPanel({
             <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
               إدارة مباريات كرة القدم والتوقعات
             </h3>
-            <p className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8] truncate">
-              أدوات الإدارة الحصرية للمزامنة والتسوية والاعتماد اليدوي
+            <p className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
+              المزامنة التلقائية الدورية مفعّلة لجميع المشتركين بدون موافقة الإدارة — أدوات اختيارية للتحديث الفوري والتسوية والاعتماد اليدوي
             </p>
           </div>
         </div>

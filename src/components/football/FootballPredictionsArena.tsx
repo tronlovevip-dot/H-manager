@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import {
   ALL_LEAGUES_SLUG,
+  FOOTBALL_PERIODIC_SYNC_SECONDARY_TAB_MS,
   getAllLeaguesScoreboard,
   getFootballLeagues,
   getLeaderboardTop50,
@@ -28,6 +29,7 @@ import {
   getLeagueStandings,
   getMyPointsLedger,
   redeemPredictionPrize,
+  resolvePeriodicFootballSyncIntervalMs,
   submitMatchPrediction,
   type FootballLeagueItem,
   type FootballMatchItem,
@@ -212,10 +214,17 @@ export function FootballPredictionsArena({
   }, [selectedSlug, leagues]);
 
   const mountedRef = useRef(true);
+  const leaguesRef = useRef<FootballLeagueItem[]>([]);
   const leaguesReqIdRef = useRef(0);
   const scoreboardReqIdRef = useRef(0);
   const standingsReqIdRef = useRef(0);
   const leaderboardReqIdRef = useRef(0);
+  const autoSyncInFlightRef = useRef(false);
+  const lastAutoSyncAtRef = useRef(0);
+
+  useEffect(() => {
+    leaguesRef.current = leagues;
+  }, [leagues]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -230,6 +239,7 @@ export function FootballPredictionsArena({
     setLeaguesError(null);
     const res = await getFootballLeagues({ forceRefresh });
     if (!mountedRef.current || reqId !== leaguesReqIdRef.current) return;
+    leaguesRef.current = res.leagues;
     setLeagues(res.leagues);
     setLeaguesError(res.error || null);
     setLeaguesLoading(false);
@@ -243,58 +253,99 @@ export function FootballPredictionsArena({
   }, []);
 
   const loadScoreboard = useCallback(
-    async (slug: string, forceRefresh = false, leagueList?: FootballLeagueItem[]) => {
+    async (
+      slug: string,
+      forceRefresh = false,
+      leagueList?: FootballLeagueItem[],
+      options?: { silent?: boolean }
+    ) => {
+      const silent = options?.silent === true;
       const reqId = ++scoreboardReqIdRef.current;
-      setMatchesLoading(true);
-      setMatchesError(null);
+      if (!silent) {
+        setMatchesLoading(true);
+        setMatchesError(null);
+      }
       if (slug === ALL_LEAGUES_SLUG) {
-        const slugs = (leagueList ?? leagues).map((l) => l.slug);
+        const slugs = (leagueList ?? leaguesRef.current).map((l) => l.slug);
         const res = await getAllLeaguesScoreboard(slugs, { forceRefresh });
         if (!mountedRef.current || reqId !== scoreboardReqIdRef.current) return;
+        if (silent && res.source === 'empty') {
+          return;
+        }
         setMatches(res.events);
         setMatchesUpdatedAt(res.updatedAt);
         setMatchesError(res.error || null);
-        setMatchesLoading(false);
+        if (!silent) {
+          setMatchesLoading(false);
+        }
         return;
       }
       const res = await getLeagueScoreboard(slug, { forceRefresh });
       if (!mountedRef.current || reqId !== scoreboardReqIdRef.current) return;
+      if (silent && res.source === 'empty') {
+        return;
+      }
       setMatches(res.events);
       setMatchesUpdatedAt(res.updatedAt);
       setMatchesError(res.error || null);
-      setMatchesLoading(false);
+      if (!silent) {
+        setMatchesLoading(false);
+      }
     },
-    [leagues]
+    []
   );
 
-  const loadStandings = useCallback(async (slug: string, forceRefresh = false) => {
-    const reqId = ++standingsReqIdRef.current;
-    const targetSlug = slug === ALL_LEAGUES_SLUG ? effectiveStandingsSlug : slug;
-    setStandingsLoading(true);
-    setStandingsError(null);
-    const res = await getLeagueStandings(targetSlug, { forceRefresh });
-    if (!mountedRef.current || reqId !== standingsReqIdRef.current) return;
-    setStandingsGroups(res.groups);
-    setStandingsUpdatedAt(res.updatedAt);
-    setStandingsError(res.error || null);
-    setStandingsLoading(false);
-  }, [effectiveStandingsSlug]);
+  const loadStandings = useCallback(
+    async (slug: string, forceRefresh = false, options?: { silent?: boolean }) => {
+      const silent = options?.silent === true;
+      const reqId = ++standingsReqIdRef.current;
+      const targetSlug = slug === ALL_LEAGUES_SLUG ? effectiveStandingsSlug : slug;
+      if (!silent) {
+        setStandingsLoading(true);
+        setStandingsError(null);
+      }
+      const res = await getLeagueStandings(targetSlug, { forceRefresh });
+      if (!mountedRef.current || reqId !== standingsReqIdRef.current) return;
+      if (silent && res.source === 'empty') {
+        return;
+      }
+      setStandingsGroups(res.groups);
+      setStandingsUpdatedAt(res.updatedAt);
+      setStandingsError(res.error || null);
+      if (!silent) {
+        setStandingsLoading(false);
+      }
+    },
+    [effectiveStandingsSlug]
+  );
 
-  const loadLeaderboardAndLedger = useCallback(async (forceRefresh = false) => {
-    const reqId = ++leaderboardReqIdRef.current;
-    setLeaderboardLoading(true);
-    setLeaderboardError(null);
-    const [lbRes, ledgerRes] = await Promise.all([
-      getLeaderboardTop50({ forceRefresh }),
-      getMyPointsLedger(),
-    ]);
-    if (!mountedRef.current || reqId !== leaderboardReqIdRef.current) return;
-    setLeaderboard(lbRes.entries);
-    setLeaderboardUpdatedAt(lbRes.updatedAt);
-    setLedger(ledgerRes.entries);
-    setLeaderboardError(lbRes.error || ledgerRes.error || null);
-    setLeaderboardLoading(false);
-  }, []);
+  const loadLeaderboardAndLedger = useCallback(
+    async (forceRefresh = false, options?: { silent?: boolean }) => {
+      const silent = options?.silent === true;
+      const reqId = ++leaderboardReqIdRef.current;
+      if (!silent) {
+        setLeaderboardLoading(true);
+        setLeaderboardError(null);
+      }
+      const [lbRes, ledgerRes] = await Promise.all([
+        getLeaderboardTop50({ forceRefresh }),
+        getMyPointsLedger(),
+      ]);
+      if (!mountedRef.current || reqId !== leaderboardReqIdRef.current) return;
+      if (!silent || lbRes.source !== 'empty') {
+        setLeaderboard(lbRes.entries);
+        setLeaderboardUpdatedAt(lbRes.updatedAt);
+      }
+      if (!silent || !ledgerRes.error) {
+        setLedger(ledgerRes.entries);
+      }
+      if (!silent) {
+        setLeaderboardError(lbRes.error || ledgerRes.error || null);
+        setLeaderboardLoading(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void loadLeagues(false);
@@ -313,34 +364,64 @@ export function FootballPredictionsArena({
     }
   }, [activeTab, effectiveStandingsSlug, loadStandings, loadLeaderboardAndLedger]);
 
-  // Automatic background refresh on resume/focus & periodic timer (no manual admin sync required)
-  const hasLiveMatches = useMemo(
-    () => matches.some((m) => !m.completed && m.state === 'in'),
-    [matches]
+  // Automatic periodic background sync (zero admin approval required; silent to prevent UI flicker)
+  const periodicSyncIntervalMs = useMemo(
+    () =>
+      activeTab === 'matches'
+        ? resolvePeriodicFootballSyncIntervalMs(matches)
+        : FOOTBALL_PERIODIC_SYNC_SECONDARY_TAB_MS,
+    [activeTab, matches]
   );
 
   useEffect(() => {
-    if (activeTab !== 'matches' || !selectedSlug) return;
-    const intervalMs = hasLiveMatches ? 60_000 : 5 * 60_000;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void loadScoreboard(selectedSlug, true);
-      }
-    }, intervalMs);
-    const onAutoResume = () => {
-      if (document.visibilityState === 'visible') {
-        void loadScoreboard(selectedSlug, false);
+    const runSilentAutoSync = async (forceRefresh: boolean) => {
+      if (document.visibilityState !== 'visible') return;
+      if (autoSyncInFlightRef.current) return;
+      autoSyncInFlightRef.current = true;
+      lastAutoSyncAtRef.current = Date.now();
+      try {
+        if (activeTab === 'matches' && selectedSlug) {
+          await loadScoreboard(selectedSlug, forceRefresh, undefined, { silent: true });
+        } else if (activeTab === 'standings' && effectiveStandingsSlug) {
+          await loadStandings(effectiveStandingsSlug, forceRefresh, { silent: true });
+        } else if (activeTab === 'leaderboard') {
+          await loadLeaderboardAndLedger(forceRefresh, { silent: true });
+        }
         onRefreshUserPoints?.();
+      } finally {
+        autoSyncInFlightRef.current = false;
       }
     };
-    window.addEventListener('nitro:app-resume', onAutoResume);
-    document.addEventListener('visibilitychange', onAutoResume);
+
+    const timer = window.setInterval(() => {
+      void runSilentAutoSync(true);
+    }, periodicSyncIntervalMs);
+
+    const onAutoResumeOrReconnect = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastAutoSyncAtRef.current < 15_000) return;
+      void runSilentAutoSync(true);
+    };
+
+    window.addEventListener('nitro:app-resume', onAutoResumeOrReconnect);
+    window.addEventListener('online', onAutoResumeOrReconnect);
+    document.addEventListener('visibilitychange', onAutoResumeOrReconnect);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('nitro:app-resume', onAutoResume);
-      document.removeEventListener('visibilitychange', onAutoResume);
+      window.removeEventListener('nitro:app-resume', onAutoResumeOrReconnect);
+      window.removeEventListener('online', onAutoResumeOrReconnect);
+      document.removeEventListener('visibilitychange', onAutoResumeOrReconnect);
     };
-  }, [activeTab, selectedSlug, hasLiveMatches, loadScoreboard, onRefreshUserPoints]);
+  }, [
+    activeTab,
+    selectedSlug,
+    effectiveStandingsSlug,
+    periodicSyncIntervalMs,
+    loadScoreboard,
+    loadStandings,
+    loadLeaderboardAndLedger,
+    onRefreshUserPoints,
+  ]);
 
   // Seed draft scores from saved predictions
   useEffect(() => {
@@ -640,7 +721,7 @@ export function FootballPredictionsArena({
               data-testid="predictions-aden-time"
               className="text-[10px] font-semibold text-slate-300/90 tabular-nums"
             >
-              {formatAdenLastUpdated(activeUpdatedAt)}
+              {formatAdenLastUpdated(activeUpdatedAt)} · مزامنة تلقائية دورية
             </p>
           </div>
 
@@ -1597,10 +1678,13 @@ export function FootballPredictionsArena({
         </div>
       )}
 
-      {/* Match Details Modal */}
+      {/* Match Details Modal (always receives latest live-synced match snapshot) */}
       {selectedMatchForModal && (
         <MatchDetailsModal
-          match={selectedMatchForModal}
+          match={
+            matches.find((m) => m.id === selectedMatchForModal.id) ??
+            selectedMatchForModal
+          }
           onClose={() => setSelectedMatchForModal(null)}
         />
       )}

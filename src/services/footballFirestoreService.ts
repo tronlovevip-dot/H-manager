@@ -23,6 +23,9 @@ import {
 export const ALL_LEAGUES_SLUG = 'all';
 import {
   FOOTBALL_CACHE_STORAGE_PREFIX,
+  FOOTBALL_PERIODIC_SYNC_IDLE_MS,
+  FOOTBALL_PERIODIC_SYNC_LIVE_MS,
+  FOOTBALL_PERIODIC_SYNC_SECONDARY_TAB_MS,
   FOOTBALL_TTL_LEADERBOARD_MS,
   FOOTBALL_TTL_LEAGUES_MS,
   FOOTBALL_TTL_LIVE_MATCHES_MS,
@@ -32,7 +35,9 @@ import {
   FOOTBALL_TTL_STANDINGS_MS,
   clearFootballLocalCache,
   hasLiveMatchInScoreboard,
+  hasLiveOrImminentKickoffMatch,
   readFootballLocalCache,
+  resolvePeriodicFootballSyncIntervalMs,
   resolveScoreboardCacheTtlMs,
   writeFootballLocalCache,
   type StorageLike,
@@ -40,6 +45,9 @@ import {
 
 export {
   FOOTBALL_CACHE_STORAGE_PREFIX,
+  FOOTBALL_PERIODIC_SYNC_IDLE_MS,
+  FOOTBALL_PERIODIC_SYNC_LIVE_MS,
+  FOOTBALL_PERIODIC_SYNC_SECONDARY_TAB_MS,
   FOOTBALL_TTL_LEADERBOARD_MS,
   FOOTBALL_TTL_LEAGUES_MS,
   FOOTBALL_TTL_LIVE_MATCHES_MS,
@@ -49,7 +57,9 @@ export {
   FOOTBALL_TTL_STANDINGS_MS,
   clearFootballLocalCache,
   hasLiveMatchInScoreboard,
+  hasLiveOrImminentKickoffMatch,
   readFootballLocalCache,
+  resolvePeriodicFootballSyncIntervalMs,
   resolveScoreboardCacheTtlMs,
   writeFootballLocalCache,
   type StorageLike,
@@ -489,12 +499,15 @@ export async function getFootballLeagues(options?: {
 
   // Secondary fallback: backend server route
   const headers = await buildAuthHeaders();
+  const leaguesEndpoint = options?.forceRefresh
+    ? '/api/football/leagues?kind=all&fresh=true'
+    : '/api/football/leagues?kind=all';
   const res = await tryFetchNitroJsonApi<{
     ok?: boolean;
     leagues?: FootballLeagueItem[];
     meta?: { generatedAt?: string };
     error?: string;
-  }>('/api/football/leagues?kind=all', { method: 'GET', headers });
+  }>(leaguesEndpoint, { method: 'GET', headers });
 
   if (res.available && res.ok && Array.isArray(res.data.leagues) && res.data.leagues.length > 0) {
     const updatedAt = res.data.meta?.generatedAt || new Date().toISOString();
@@ -541,6 +554,18 @@ export async function getFootballLeagues(options?: {
 
 // ====================== 2. SCOREBOARD / MATCHES (TTL: 5m, or 1m if live) ======================
 
+// Coalesce concurrent identical scoreboard refreshes (prevents overlapping periodic + resume bursts)
+const inFlightScoreboardRequests = new Map<
+  string,
+  Promise<{
+    events: FootballMatchItem[];
+    updatedAt: string | null;
+    source: FootballDataSource;
+    hasLive: boolean;
+    error?: string;
+  }>
+>();
+
 export async function getLeagueScoreboard(
   slug: string,
   options?: { forceRefresh?: boolean }
@@ -552,6 +577,33 @@ export async function getLeagueScoreboard(
   error?: string;
 }> {
   const cleanSlug = slug.trim().toLowerCase();
+  const flightKey = `${cleanSlug}:${options?.forceRefresh ? 'fresh' : 'cached'}`;
+  const existingFlight = inFlightScoreboardRequests.get(flightKey);
+  if (existingFlight) {
+    return existingFlight;
+  }
+
+  const task = fetchLeagueScoreboardInternal(cleanSlug, options);
+  inFlightScoreboardRequests.set(flightKey, task);
+  try {
+    return await task;
+  } finally {
+    if (inFlightScoreboardRequests.get(flightKey) === task) {
+      inFlightScoreboardRequests.delete(flightKey);
+    }
+  }
+}
+
+async function fetchLeagueScoreboardInternal(
+  cleanSlug: string,
+  options?: { forceRefresh?: boolean }
+): Promise<{
+  events: FootballMatchItem[];
+  updatedAt: string | null;
+  source: FootballDataSource;
+  hasLive: boolean;
+  error?: string;
+}> {
   const cacheKey = `scoreboard_${cleanSlug}`;
 
   if (!options?.forceRefresh) {
@@ -600,14 +652,17 @@ export async function getLeagueScoreboard(
     }
   }
 
-  // Secondary fallback: backend API
+  // Secondary fallback: backend API (automatic live fetch — no admin approval required)
   const headers = await buildAuthHeaders();
+  const scoreboardEndpoint = options?.forceRefresh
+    ? `/api/football/scoreboard/${encodeURIComponent(cleanSlug)}?fresh=true`
+    : `/api/football/scoreboard/${encodeURIComponent(cleanSlug)}`;
   const res = await tryFetchNitroJsonApi<{
     ok?: boolean;
     events?: FootballMatchItem[];
     updatedAt?: string;
     error?: string;
-  }>(`/api/football/scoreboard/${encodeURIComponent(cleanSlug)}`, {
+  }>(scoreboardEndpoint, {
     method: 'GET',
     headers,
   });
@@ -703,11 +758,17 @@ export async function getAllLeaguesScoreboard(
     }
   }
 
-  const results = await Promise.allSettled(
-    uniqueSlugs.map((slug) =>
-      getLeagueScoreboard(slug, { forceRefresh: options?.forceRefresh })
-    )
-  );
+  const results: PromiseSettledResult<Awaited<ReturnType<typeof getLeagueScoreboard>>>[] = [];
+  const BATCH_SIZE = 6;
+  for (let i = 0; i < uniqueSlugs.length; i += BATCH_SIZE) {
+    const batch = uniqueSlugs.slice(i, i + BATCH_SIZE);
+    const batchResults = await Promise.allSettled(
+      batch.map((slug) =>
+        getLeagueScoreboard(slug, { forceRefresh: options?.forceRefresh })
+      )
+    );
+    results.push(...batchResults);
+  }
 
   const byEventId = new Map<string, FootballMatchItem>();
   let latestUpdatedAt: string | null = null;
@@ -828,13 +889,16 @@ export async function getLeagueStandings(
 
   // Secondary fallback: backend API
   const headers = await buildAuthHeaders();
+  const standingsEndpoint = options?.forceRefresh
+    ? `/api/football/standings/${encodeURIComponent(cleanSlug)}?fresh=true`
+    : `/api/football/standings/${encodeURIComponent(cleanSlug)}`;
   const res = await tryFetchNitroJsonApi<{
     ok?: boolean;
     groups?: FootballStandingGroup[];
     season?: number;
     updatedAt?: string;
     error?: string;
-  }>(`/api/football/standings/${encodeURIComponent(cleanSlug)}`, {
+  }>(standingsEndpoint, {
     method: 'GET',
     headers,
   });

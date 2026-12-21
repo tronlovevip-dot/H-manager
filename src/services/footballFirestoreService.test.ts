@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  FOOTBALL_PERIODIC_SYNC_IDLE_MS,
+  FOOTBALL_PERIODIC_SYNC_LIVE_MS,
   FOOTBALL_TTL_LEAGUES_MS,
   FOOTBALL_TTL_LIVE_MATCHES_MS,
   FOOTBALL_TTL_MATCHES_MS,
   FOOTBALL_TTL_MATCH_PREDICTIONS_MS,
   FOOTBALL_TTL_STANDINGS_MS,
   clearFootballLocalCache,
+  hasLiveOrImminentKickoffMatch,
   readFootballLocalCache,
+  resolvePeriodicFootballSyncIntervalMs,
   resolveScoreboardCacheTtlMs,
   writeFootballLocalCache,
   type StorageLike,
@@ -350,4 +354,71 @@ test('Phase 3 architectural contract: getDoc only (no onSnapshot), no direct ESP
   assert.ok(adminPanelSrc.includes('مزامنة المباريات من ESPN'));
   assert.ok(adminPanelSrc.includes('تسوية المباريات المنتهية وتوزيع النقاط'));
   assert.ok(adminPanelSrc.includes('اعتماد نتيجة مباراة أو بطل دوري يدوياً'));
+});
+
+test('Automatic periodic match sync adapts interval for live/imminent matches and runs silently without admin approval', () => {
+  const now = Date.UTC(2026, 11, 21, 18, 0, 0);
+
+  // Far-future or completed matches use standard 3-minute periodic interval
+  assert.equal(
+    resolvePeriodicFootballSyncIntervalMs(
+      [
+        { state: 'pre', completed: false, lockAtMillis: now + 2 * 60 * 60 * 1000 },
+        { state: 'post', completed: true, lockAtMillis: now - 3 * 60 * 60 * 1000 },
+      ],
+      now
+    ),
+    FOOTBALL_PERIODIC_SYNC_IDLE_MS
+  );
+
+  // Live match uses fast 1-minute periodic interval
+  assert.equal(
+    resolvePeriodicFootballSyncIntervalMs(
+      [{ state: 'in', completed: false, lockAtMillis: now - 20 * 60 * 1000 }],
+      now
+    ),
+    FOOTBALL_PERIODIC_SYNC_LIVE_MS
+  );
+
+  // Match kicking off within 5 minutes switches to fast 1-minute sync automatically
+  assert.equal(
+    hasLiveOrImminentKickoffMatch(
+      [{ state: 'pre', completed: false, lockAtMillis: now + 3 * 60 * 1000 }],
+      now
+    ),
+    true
+  );
+  assert.equal(
+    resolvePeriodicFootballSyncIntervalMs(
+      [{ state: 'pre', completed: false, lockAtMillis: now + 3 * 60 * 1000 }],
+      now
+    ),
+    FOOTBALL_PERIODIC_SYNC_LIVE_MS
+  );
+
+  // Match that just passed scheduled kickoff while still marked 'pre' also triggers fast sync
+  assert.equal(
+    resolvePeriodicFootballSyncIntervalMs(
+      [{ state: 'pre', completed: false, lockAtMillis: now - 4 * 60 * 1000 }],
+      now
+    ),
+    FOOTBALL_PERIODIC_SYNC_LIVE_MS
+  );
+
+  // Verify client Arena + Modal + Server all wire automatic periodic sync without admin gating
+  const rootDir = process.cwd();
+  const arenaSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/football/FootballPredictionsArena.tsx'),
+    'utf8'
+  );
+  assert.ok(arenaSrc.includes('resolvePeriodicFootballSyncIntervalMs'));
+  assert.ok(arenaSrc.includes('{ silent: true }'));
+  assert.ok(arenaSrc.includes("window.addEventListener('online'"));
+  assert.ok(arenaSrc.includes('مزامنة تلقائية دورية'));
+
+  const serverSrc = fs.readFileSync(path.join(rootDir, 'server.ts'), 'utf8');
+  assert.ok(serverSrc.includes('startPeriodicFootballSync()'));
+
+  const viteSrc = fs.readFileSync(path.join(rootDir, 'vite.config.ts'), 'utf8');
+  assert.ok(viteSrc.includes('startPeriodicFootballSync()'));
 });

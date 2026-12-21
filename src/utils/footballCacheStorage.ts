@@ -42,18 +42,55 @@ export function getBrowserFootballStorage(): StorageLike | null {
   return null;
 }
 
+export const FOOTBALL_PERIODIC_SYNC_LIVE_MS = 60 * 1000; // 1 minute when live or kickoff is imminent
+export const FOOTBALL_PERIODIC_SYNC_IDLE_MS = 3 * 60 * 1000; // 3 minutes standard periodic sync
+export const FOOTBALL_PERIODIC_SYNC_SECONDARY_TAB_MS = 5 * 60 * 1000; // 5 minutes for standings/leaderboard
+export const FOOTBALL_IMMINENT_KICKOFF_LEAD_MS = 5 * 60 * 1000; // 5 minutes before kickoff
+export const FOOTBALL_RECENT_KICKOFF_GRACE_MS = 15 * 60 * 1000; // 15 minutes after scheduled kickoff while still 'pre'
+
 export function hasLiveMatchInScoreboard(
   events: ReadonlyArray<{ state: string; completed: boolean }>
 ): boolean {
   return events.some((ev) => !ev.completed && ev.state === 'in');
 }
 
+export function hasLiveOrImminentKickoffMatch(
+  events: ReadonlyArray<{
+    state: string;
+    completed: boolean;
+    lockAtMillis?: number | null;
+  }>,
+  nowMillis: number = Date.now()
+): boolean {
+  return events.some((ev) => {
+    if (ev.completed) return false;
+    if (ev.state === 'in') return true;
+    if (typeof ev.lockAtMillis === 'number' && Number.isFinite(ev.lockAtMillis) && ev.lockAtMillis > 0) {
+      const delta = ev.lockAtMillis - nowMillis;
+      if (delta <= FOOTBALL_IMMINENT_KICKOFF_LEAD_MS && delta >= -FOOTBALL_RECENT_KICKOFF_GRACE_MS) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
 export function resolveScoreboardCacheTtlMs(
-  events: ReadonlyArray<{ state: string; completed: boolean }>
+  events: ReadonlyArray<{ state: string; completed: boolean; lockAtMillis?: number | null }>,
+  nowMillis: number = Date.now()
 ): number {
-  return hasLiveMatchInScoreboard(events)
+  return hasLiveOrImminentKickoffMatch(events, nowMillis)
     ? FOOTBALL_TTL_LIVE_MATCHES_MS
     : FOOTBALL_TTL_MATCHES_MS;
+}
+
+export function resolvePeriodicFootballSyncIntervalMs(
+  events: ReadonlyArray<{ state: string; completed: boolean; lockAtMillis?: number | null }>,
+  nowMillis: number = Date.now()
+): number {
+  return hasLiveOrImminentKickoffMatch(events, nowMillis)
+    ? FOOTBALL_PERIODIC_SYNC_LIVE_MS
+    : FOOTBALL_PERIODIC_SYNC_IDLE_MS;
 }
 
 export function readFootballLocalCache<T>(

@@ -16,8 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  FOOTBALL_PERIODIC_SYNC_LIVE_MS,
   getMatchDetailsSummary,
   getMatchPredictionsSummary,
+  hasLiveOrImminentKickoffMatch,
   type FootballMatchItem,
   type MatchDetailsSummary,
   type MatchPredictionsSummaryPayload,
@@ -144,34 +146,46 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
   }, []);
 
   const loadDetails = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, options?: { silent?: boolean }) => {
+      const silent = options?.silent === true;
       const reqId = ++detailsReqIdRef.current;
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       const res = await getMatchDetailsSummary(match.leagueSlug, match.id, {
         forceRefresh,
       });
       if (!mountedRef.current || reqId !== detailsReqIdRef.current) return;
+      if (silent && !res.summary) return;
       setSummary(res.summary);
-      setError(res.error || null);
-      setLoading(false);
+      if (!silent) {
+        setError(res.error || null);
+        setLoading(false);
+      }
     },
     [match.leagueSlug, match.id]
   );
 
   const loadMatchPredictions = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, options?: { silent?: boolean }) => {
+      const silent = options?.silent === true;
       const reqId = ++predictionsReqIdRef.current;
-      setPredictionsLoading(true);
-      setPredictionsError(null);
+      if (!silent) {
+        setPredictionsLoading(true);
+        setPredictionsError(null);
+      }
       const res = await getMatchPredictionsSummary(match.id, {
         forceRefresh,
         lockAtMillis: match.lockAtMillis ?? undefined,
       });
       if (!mountedRef.current || reqId !== predictionsReqIdRef.current) return;
+      if (silent && res.error) return;
       setMatchPredictions(res);
-      setPredictionsError(res.error || null);
-      setPredictionsLoading(false);
+      if (!silent) {
+        setPredictionsError(res.error || null);
+        setPredictionsLoading(false);
+      }
     },
     [match.id, match.lockAtMillis]
   );
@@ -180,6 +194,25 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
     void loadDetails(false);
     void loadMatchPredictions(false);
   }, [loadDetails, loadMatchPredictions]);
+
+  // Automatic silent periodic sync while match details modal is open for live/imminent matches
+  const shouldAutoSyncModal = hasLiveOrImminentKickoffMatch([match]);
+  useEffect(() => {
+    if (!shouldAutoSyncModal) return;
+    const syncSilently = () => {
+      if (document.visibilityState !== 'visible') return;
+      void loadDetails(true, { silent: true });
+      void loadMatchPredictions(true, { silent: true });
+    };
+    const timer = window.setInterval(syncSilently, FOOTBALL_PERIODIC_SYNC_LIVE_MS);
+    window.addEventListener('online', syncSilently);
+    document.addEventListener('visibilitychange', syncSilently);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', syncSilently);
+      document.removeEventListener('visibilitychange', syncSilently);
+    };
+  }, [shouldAutoSyncModal, loadDetails, loadMatchPredictions]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

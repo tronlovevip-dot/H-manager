@@ -102,8 +102,9 @@ export async function handleFootballApiRequest(
       });
       const slug = safeDecodeSlug(scoreboardMatch[1]);
       const dateKey = searchParams.get('dates') || '';
+      const forceLive = searchParams.get('fresh') === 'true';
       const caller = await authenticateCallerOptional(req);
-      const result = await readScoreboardCachedOrLive(caller, slug, dateKey);
+      const result = await readScoreboardCachedOrLive(caller, slug, dateKey, { forceLive });
       sendJson(res, 200, { ok: true, source: result.source, ...result.data });
       return true;
     }
@@ -119,8 +120,9 @@ export async function handleFootballApiRequest(
       });
       const slug = safeDecodeSlug(standingsMatch[1]);
       const season = searchParams.get('season');
+      const forceLive = searchParams.get('fresh') === 'true';
       const caller = await authenticateCallerOptional(req);
-      const result = await readStandingsCachedOrLive(caller, slug, season);
+      const result = await readStandingsCachedOrLive(caller, slug, season, { forceLive });
       sendJson(res, 200, { ok: true, source: result.source, ...result.data });
       return true;
     }

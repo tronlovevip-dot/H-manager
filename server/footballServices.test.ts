@@ -5,9 +5,16 @@ import { resolve } from 'node:path';
 import {
   LEAGUE_CATALOG,
   MAX_CACHE_ENTRIES,
+  PERIODIC_SYNC_IDLE_MS,
+  PERIODIC_SYNC_LIVE_MS,
   fetchJson,
   findCatalogEntry,
   extractCanonicalMatchInfo,
+  getPeriodicFootballSyncState,
+  resolveServerPeriodicSyncIntervalMs,
+  runPeriodicFootballSyncCycle,
+  startPeriodicFootballSync,
+  stopPeriodicFootballSync,
   __clearLiveFootballCacheForTests,
   __getLiveFootballCacheStatsForTests,
 } from './services/liveFootballService.js';
@@ -373,4 +380,77 @@ test('per-match predictions aggregation classifies exactScore (+3), win (+2), dr
     lostCount: 1,
     pendingCount: 0,
   });
+});
+
+test('server periodic football sync runs automatically without admin credentials and adapts cadence for live matches', async () => {
+  __clearLiveFootballCacheForTests();
+  const originalFetch = globalThis.fetch;
+  let requestedUrls: string[] = [];
+
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      const isLiveLeague = url.includes('/eng.1/');
+      return new Response(
+        JSON.stringify({
+          leagues: [{ id: '1', name: 'League' }],
+          events: [
+            {
+              id: isLiveLeague ? 'live-101' : 'pre-202',
+              date: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+              name: 'Team A vs Team B',
+              shortName: 'A vs B',
+              status: {
+                displayClock: isLiveLeague ? "42'" : '',
+                type: {
+                  state: isLiveLeague ? 'in' : 'pre',
+                  completed: false,
+                  shortDetail: isLiveLeague ? "42'" : 'Scheduled',
+                },
+              },
+              competitions: [{ competitors: [] }],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    // 1. Run automatic sync cycle with zero admin auth
+    const cycleRes = await runPeriodicFootballSyncCycle({
+      leagueSlugs: ['eng.1', 'esp.1'],
+      includeStandings: false,
+    });
+    assert.equal(cycleRes.ok, true);
+    assert.equal(cycleRes.skipped, false);
+    assert.equal(cycleRes.syncedLeagues, 2);
+    assert.equal(cycleRes.matchesCount, 2);
+    assert.equal(cycleRes.nextIntervalMs, PERIODIC_SYNC_LIVE_MS);
+    assert.ok(requestedUrls.some((u) => u.includes('/eng.1/scoreboard')));
+    assert.ok(requestedUrls.some((u) => u.includes('/esp.1/scoreboard')));
+
+    // 2. Idle cadence when no matches are live or imminent
+    const now = Date.UTC(2026, 11, 21, 18, 0, 0);
+    assert.equal(
+      resolveServerPeriodicSyncIntervalMs(
+        [{ state: 'pre', completed: false, lockAtMillis: now + 3 * 60 * 60 * 1000 }],
+        now
+      ),
+      PERIODIC_SYNC_IDLE_MS
+    );
+
+    // 3. Idempotent start & clean stop
+    const started = startPeriodicFootballSync({
+      leagueSlugs: ['eng.1'],
+      initialDelayMs: 60_000,
+    });
+    assert.equal(started.active, true);
+    assert.equal(getPeriodicFootballSyncState().active, true);
+    stopPeriodicFootballSync();
+    assert.equal(getPeriodicFootballSyncState().active, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    __clearLiveFootballCacheForTests();
+  }
 });

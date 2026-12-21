@@ -53,19 +53,37 @@ android {
 
     signingConfigs {
         val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
-        val persistentDebugKeystore = file("nitro-debug.keystore")
+        val ciKeystoreFile = ciKeystorePath?.let { file(it) }?.takeIf { it.exists() }
+        val bundledB64File = file("nitro-debug-signing.b64.txt")
+        val resolvedKeystoreFile: java.io.File? = when {
+            ciKeystoreFile != null -> ciKeystoreFile
+            bundledB64File.exists() -> {
+                val outFile = java.io.File(
+                    System.getProperty("java.io.tmpdir"),
+                    "nitro-hotspot-debug-signing.keystore"
+                )
+                val decodedBytes = java.util.Base64.getMimeDecoder()
+                    .decode(bundledB64File.readText().trim())
+                if (!outFile.exists() || !outFile.readBytes().contentEquals(decodedBytes)) {
+                    outFile.writeBytes(decodedBytes)
+                }
+                outFile
+            }
+            else -> null
+        }
         create("nitroStable") {
-            if (ciKeystorePath != null && file(ciKeystorePath).exists()) {
-                storeFile = file(ciKeystorePath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: storePassword
-            } else if (persistentDebugKeystore.exists()) {
-                storeFile = persistentDebugKeystore
-                storeType = "PKCS12"
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+            if (resolvedKeystoreFile != null) {
+                storeFile = resolvedKeystoreFile
+                if (ciKeystoreFile != null) {
+                    storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
+                    keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
+                    keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: storePassword
+                } else {
+                    storeType = "PKCS12"
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
             }
             enableV1Signing = true
             enableV2Signing = true

@@ -286,31 +286,46 @@ export async function readLeaguesCachedOrLive(
 export async function readScoreboardCachedOrLive(
   caller: AuthenticatedCaller | null,
   rawSlug: string,
-  dateKey = ''
+  dateKey = '',
+  options: { forceLive?: boolean } = {}
 ): Promise<{ source: 'firestore_cache' | 'espn_live'; data: Record<string, unknown> }> {
   const slug = assertValidLeagueSlug(rawSlug);
   const cleanDateKey = /^\d{8}$/.test(dateKey) ? dateKey : '';
 
-  if (caller && !cleanDateKey) {
+  if (caller && !cleanDateKey && !options.forceLive) {
     try {
       const docId = `scoreboard_${slug}`;
       const cachedDoc = await getDocRest(FOOTBALL_CACHE_COLLECTION, docId, caller.idToken);
       const updatedAtMillis = Number(cachedDoc.data.updatedAtMillis || 0);
-      if (
-        cachedDoc.exists &&
-        Array.isArray(cachedDoc.data.events) &&
-        Date.now() - updatedAtMillis < CACHE_TTL_SCOREBOARD_MS
-      ) {
-        return {
-          source: 'firestore_cache',
-          data: {
-            leagueSlug: slug,
-            league: cachedDoc.data.league || null,
-            eventsCount: Number(cachedDoc.data.eventsCount || cachedDoc.data.events.length),
-            events: cachedDoc.data.events,
-            updatedAt: cachedDoc.data.updatedAt || new Date(updatedAtMillis).toISOString(),
-          },
-        };
+      if (cachedDoc.exists && Array.isArray(cachedDoc.data.events)) {
+        const now = Date.now();
+        const cachedEvents = cachedDoc.data.events as Array<{
+          state?: string;
+          completed?: boolean;
+          lockAtMillis?: number | null;
+        }>;
+        const hasLiveOrImminent = cachedEvents.some((ev) => {
+          if (!ev || ev.completed) return false;
+          if (ev.state === 'in') return true;
+          if (typeof ev.lockAtMillis === 'number' && Number.isFinite(ev.lockAtMillis) && ev.lockAtMillis > 0) {
+            const delta = ev.lockAtMillis - now;
+            if (delta <= 5 * 60 * 1000 && delta >= -15 * 60 * 1000) return true;
+          }
+          return false;
+        });
+        const effectiveTtlMs = hasLiveOrImminent ? 45 * 1000 : CACHE_TTL_SCOREBOARD_MS;
+        if (now - updatedAtMillis < effectiveTtlMs) {
+          return {
+            source: 'firestore_cache',
+            data: {
+              leagueSlug: slug,
+              league: cachedDoc.data.league || null,
+              eventsCount: Number(cachedDoc.data.eventsCount || cachedDoc.data.events.length),
+              events: cachedDoc.data.events,
+              updatedAt: cachedDoc.data.updatedAt || new Date(updatedAtMillis).toISOString(),
+            },
+          };
+        }
       }
     } catch {
       // Fall back to live ESPN service
@@ -339,12 +354,13 @@ export async function readScoreboardCachedOrLive(
 export async function readStandingsCachedOrLive(
   caller: AuthenticatedCaller | null,
   rawSlug: string,
-  season: string | null = null
+  season: string | null = null,
+  options: { forceLive?: boolean } = {}
 ): Promise<{ source: 'firestore_cache' | 'espn_live'; data: Record<string, unknown> }> {
   const slug = assertValidLeagueSlug(rawSlug);
   const cleanSeason = season && /^\d{4}$/.test(season) ? season : null;
 
-  if (caller && !cleanSeason) {
+  if (caller && !cleanSeason && !options.forceLive) {
     try {
       const docId = `standings_${slug}`;
       const cachedDoc = await getDocRest(FOOTBALL_CACHE_COLLECTION, docId, caller.idToken);
