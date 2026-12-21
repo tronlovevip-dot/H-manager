@@ -185,9 +185,11 @@ export function useAdsAndRewardsDomain({
     [adminAds, adStats, adAnalyticsPeriod]
   );
 
+  const firebaseUserUid = firebaseUser?.uid ?? '';
+
   // Real-time Client Ad Subscriptions
   useEffect(() => {
-    if (!isVerifiedSession || !firebaseUser || isCloudAdmin) {
+    if (!isVerifiedSession || !firebaseUserUid || isCloudAdmin) {
       setClientEligibleAds([]);
       setUserDailyAdCaps([]);
       setActiveOverlayAd(null);
@@ -197,14 +199,14 @@ export function useAdsAndRewardsDomain({
     }
     const unsubClientAds = subscribeClientEligibleAds(setClientEligibleAds);
     const unsubDailyCaps = subscribeUserDailyAdCaps(
-      firebaseUser.uid,
+      firebaseUserUid,
       setUserDailyAdCaps
     );
     return () => {
       unsubClientAds();
       unsubDailyCaps();
     };
-  }, [isVerifiedSession, firebaseUser, isCloudAdmin]);
+  }, [isVerifiedSession, firebaseUserUid, isCloudAdmin]);
 
   // Real-time Admin Ad Subscriptions
   useEffect(() => {
@@ -223,12 +225,12 @@ export function useAdsAndRewardsDomain({
 
   // Real-time Nitro Cards Governance Subscription
   useEffect(() => {
-    if (!isVerifiedSession || !firebaseUser) {
+    if (!isVerifiedSession || !firebaseUserUid) {
       setRemoteWheelGovernance(null);
       return;
     }
     return subscribeWheelGovernance(setRemoteWheelGovernance);
-  }, [isVerifiedSession, firebaseUser]);
+  }, [isVerifiedSession, firebaseUserUid]);
 
   const refreshCustomerGiftBox = useCallback(async () => {
     if (!isVerifiedSession || !firebaseUser || isCloudAdmin) {

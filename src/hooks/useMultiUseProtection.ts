@@ -23,6 +23,7 @@ import {
 } from '../services/localNitroDb';
 import {
   computeCanonicalVoucherHash,
+  dismissSupportInboxNotice,
   executeOwnerMultiUseAction,
   fetchVoucherGuardContextByHash,
   loadInitialMultiUseState,
@@ -459,6 +460,35 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
     [actorUid]
   );
 
+  const dismissNotice = useCallback(
+    async (notice: SupportInboxNotificationRecord) => {
+      setSupportInboxNotices((prev) => prev.filter((n) => n.id !== notice.id));
+      const next = await dismissSupportInboxNotice(notice);
+      setSupportInboxNotices(
+        next.filter((n) => !actorUid || n.recipientUid === actorUid)
+      );
+      AndroidBridge.clearSupportNotifications();
+    },
+    [actorUid]
+  );
+
+  const dismissAllNotices = useCallback(
+    async (notices: SupportInboxNotificationRecord[]) => {
+      if (notices.length === 0) return;
+      const targetIds = new Set(notices.map((n) => n.id));
+      setSupportInboxNotices((prev) => prev.filter((n) => !targetIds.has(n.id)));
+      let latest: SupportInboxNotificationRecord[] = [];
+      for (const notice of notices) {
+        latest = await dismissSupportInboxNotice(notice);
+      }
+      setSupportInboxNotices(
+        latest.filter((n) => !actorUid || n.recipientUid === actorUid)
+      );
+      AndroidBridge.clearSupportNotifications();
+    },
+    [actorUid]
+  );
+
   const activeConnectedSessions = useMemo(() => {
     const out: VoucherGuardSessionRecord[] = [];
     for (const guard of ownedGuards) {
@@ -487,5 +517,7 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
     archiveRejectedReportToPhone,
     removeArchivedRejectedNotice,
     markNoticeAsRead,
+    dismissNotice,
+    dismissAllNotices,
   };
 }

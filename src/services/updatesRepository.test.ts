@@ -123,6 +123,19 @@ test('full OTA lifecycle: pending -> publish -> rollback (new higher version) ->
   const syncedLinked = readDemoOtaState(storage).updates.find((u) => u.id === rb.record.id);
   assert.equal(syncedLinked?.comment, 'تحديث مستقر ومعتمد — يرجى التحديث الآن');
 
+  // 5b. Toggle mandatory flag false -> true syncs both config/active_update and linked active doc
+  const disabledMandatory = repo.updateActiveUpdateMandatory(false, 1_700_000_008_500);
+  assert.equal(disabledMandatory.mandatory, false);
+  const linkedAfterDisable = readDemoOtaState(storage).updates.find((u) => u.id === rb.record.id);
+  assert.equal(linkedAfterDisable?.mandatory, false);
+  assert.equal(readDemoOtaState(storage).activeUpdate?.mandatory, false);
+
+  const enabledMandatory = repo.updateActiveUpdateMandatory(true, 1_700_000_008_800);
+  assert.equal(enabledMandatory.mandatory, true);
+  const linkedAfterEnable = readDemoOtaState(storage).updates.find((u) => u.id === rb.record.id);
+  assert.equal(linkedAfterEnable?.mandatory, true);
+  assert.equal(readDemoOtaState(storage).activeUpdate?.mandatory, true);
+
   // 6. Deleting the ACTIVE update MUST be strictly blocked
   assert.throws(() => repo.deleteInactiveUpdate(rb.record.id));
 

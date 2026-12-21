@@ -99,21 +99,77 @@ storage.maxUploadRetryTime = 8000;
 storage.maxOperationRetryTime = 8000;
 
 if (typeof window !== 'undefined') {
-  const handleReconnect = () => {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  let sawOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  let lastReconnectAt = 0;
+  const RECONNECT_COOLDOWN_MS = 15_000;
+  const ASSERTION_RECOVERY_KEY = 'nitro_fs_assertion_recovery_at';
+  const ASSERTION_RECOVERY_COOLDOWN_MS = 30_000;
+
+  const isFatalFirestoreAssertion = (value: unknown): boolean => {
+    const text =
+      value instanceof Error
+        ? `${value.message}\n${value.stack ?? ''}`
+        : String(value ?? '');
+    return (
+      text.includes('INTERNAL ASSERTION FAILED') &&
+      (text.includes('ID: ca9') || text.includes('ID: b815'))
+    );
+  };
+
+  let recoveryTriggered = false;
+  const handleFatalFirestoreAssertion = (value: unknown) => {
+    if (recoveryTriggered || !isFatalFirestoreAssertion(value)) return;
+    const now = Date.now();
+    try {
+      const last = Number(window.sessionStorage.getItem(ASSERTION_RECOVERY_KEY) || '0');
+      if (Number.isFinite(last) && now - last < ASSERTION_RECOVERY_COOLDOWN_MS) {
+        return;
+      }
+      window.sessionStorage.setItem(ASSERTION_RECOVERY_KEY, String(now));
+    } catch {
+      return;
+    }
+    recoveryTriggered = true;
+    window.setTimeout(() => {
+      window.location.reload();
+    }, 250);
+  };
+
+  const handleReconnect = (force = false) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      sawOffline = true;
+      return;
+    }
+    const now = Date.now();
+    if (!force && !sawOffline) return;
+    if (now - lastReconnectAt < RECONNECT_COOLDOWN_MS) return;
+    sawOffline = false;
+    lastReconnectAt = now;
     void enableNetwork(db).catch(() => undefined);
   };
-  window.addEventListener('online', handleReconnect);
+
+  window.addEventListener('offline', () => {
+    sawOffline = true;
+  });
+  window.addEventListener('online', () => handleReconnect(true));
   window.addEventListener('nitro:network-change', (event: Event) => {
     const online = (event as CustomEvent<{ online?: boolean }>)?.detail?.online;
-    if (online !== false) {
-      handleReconnect();
+    if (online === false) {
+      sawOffline = true;
+    } else {
+      handleReconnect(false);
     }
+  });
+  window.addEventListener('error', (event: ErrorEvent) => {
+    handleFatalFirestoreAssertion(event.error ?? event.message);
+  });
+  window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
+    handleFatalFirestoreAssertion(event.reason);
   });
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        handleReconnect();
+        handleReconnect(false);
       }
     });
   }

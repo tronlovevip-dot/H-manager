@@ -1065,19 +1065,43 @@ export function subscribeHybridRelayListener(params: {
     }
   );
 
+  let disposed = false;
+  const inFlightAckDeletes = new Set<string>();
+  const pendingDeleteTimers = new Set<ReturnType<typeof setTimeout>>();
+
   const unsubAck = onSnapshot(
     qOutgoingAck,
     (snap) => {
-      if (snap.metadata.fromCache) return;
+      if (disposed || snap.metadata.fromCache) return;
       for (const d of snap.docs) {
-        void deleteDoc(doc(db, 'sync_relay', d.id)).catch(() => undefined);
-        void deleteSyncQueueItemsBySafeEventId(d.id).catch(() => undefined);
+        const docId = d.id;
+        if (inFlightAckDeletes.has(docId)) continue;
+        inFlightAckDeletes.add(docId);
+        const timer = setTimeout(() => {
+          pendingDeleteTimers.delete(timer);
+          if (disposed) {
+            inFlightAckDeletes.delete(docId);
+            return;
+          }
+          void deleteDoc(doc(db, 'sync_relay', docId))
+            .catch(() => undefined)
+            .finally(() => {
+              inFlightAckDeletes.delete(docId);
+            });
+          void deleteSyncQueueItemsBySafeEventId(docId).catch(() => undefined);
+        }, 150);
+        pendingDeleteTimers.add(timer);
       }
     },
     () => undefined
   );
 
   return () => {
+    disposed = true;
+    for (const timer of pendingDeleteTimers) {
+      clearTimeout(timer);
+    }
+    pendingDeleteTimers.clear();
     unsubIn();
     unsubAck();
   };

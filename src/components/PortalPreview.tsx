@@ -841,6 +841,8 @@ export function PortalPreview({
     archiveRejectedReportToPhone,
     removeArchivedRejectedNotice,
     markNoticeAsRead,
+    dismissNotice,
+    dismissAllNotices,
   } = useMultiUseProtection({
     actorUid: localActorUid,
     actorName: resolvedAccountName || 'مشترك نيترو',
@@ -1242,10 +1244,7 @@ export function PortalPreview({
     return thread?.messages ?? [];
   }, [adminThreads, localActorUid]);
 
-  const autoMarkedSupportNoticeIdsRef = useRef<Set<string>>(new Set());
-
   useEffect(() => {
-    autoMarkedSupportNoticeIdsRef.current.clear();
     try {
       const raw = window.localStorage.getItem(
         `nitro_support_last_read_${localActorUid}`
@@ -1282,19 +1281,6 @@ export function PortalPreview({
       return dest.route === 'chat' ? null : prev;
     });
   }, [activeRoute, subscriberChatMessages, localActorUid, isCloudAdmin]);
-
-  useEffect(() => {
-    if (activeRoute !== 'chat' || isCloudAdmin) return;
-    const unreadNotices = supportInboxNotices.filter(
-      (notice) =>
-        !notice.isRead && !autoMarkedSupportNoticeIdsRef.current.has(notice.id)
-    );
-    if (unreadNotices.length === 0) return;
-    for (const notice of unreadNotices) {
-      autoMarkedSupportNoticeIdsRef.current.add(notice.id);
-      void markNoticeAsRead(notice);
-    }
-  }, [activeRoute, isCloudAdmin, supportInboxNotices, markNoticeAsRead]);
 
   // Track visited routes for phone hardware/gesture Back navigation
   const routeHistoryRef = useRef<PortalSubRoute[]>([]);
@@ -2650,6 +2636,8 @@ export function PortalPreview({
                 onSendMessage={handleSendSupportMessage}
                 supportInboxNotices={supportInboxNotices}
                 onMarkSupportNoticeRead={markNoticeAsRead}
+                onDismissSupportNotice={dismissNotice}
+                onDismissAllSupportNotices={dismissAllNotices}
               />
             </Suspense>
           </ErrorBoundary>

@@ -86,3 +86,11 @@ export async function saveLocalSupportInboxNotice(
   broadcastSyncNotification('support_inbox_notices');
   return loadLocalSupportInboxNotices();
 }
+
+export async function deleteLocalSupportInboxNotice(
+  id: string
+): Promise<SupportInboxNotificationRecord[]> {
+  await deleteOneFromStore('support_inbox_notices', id);
+  broadcastSyncNotification('support_inbox_notices');
+  return loadLocalSupportInboxNotices();
+}

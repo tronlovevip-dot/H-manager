@@ -491,6 +491,33 @@ export function createDemoOtaController(storage?: StorageAdapter | null) {
       return nextActive;
     },
 
+    updateActiveUpdateMandatory(
+      nextMandatory: boolean,
+      nowMillis: number = Date.now()
+    ): ActiveOtaUpdateConfig {
+      assertDevAllowed();
+      const state = readDemoOtaState(storage);
+      if (!state.activeUpdate) {
+        throw new Error('لا يوجد تحديث نشط حالياً لتعديل إلزاميته.');
+      }
+
+      const flag = Boolean(nextMandatory);
+      const nextActive: ActiveOtaUpdateConfig = {
+        ...state.activeUpdate,
+        mandatory: flag,
+        updatedAt: nowMillis,
+      };
+
+      const nextUpdates = state.updates.map((item) =>
+        item.id === state.activeUpdate?.activeUpdateId
+          ? { ...item, mandatory: flag, updatedAt: nowMillis }
+          : item
+      );
+
+      writeDemoOtaState({ updates: nextUpdates, activeUpdate: nextActive }, storage);
+      return nextActive;
+    },
+
     rejectPendingUpdate(
       updateId: string,
       reason?: string,
@@ -1094,6 +1121,64 @@ export async function updateActiveUpdateComment(
       return {
         ...currentActive,
         comment: trimmed,
+        updatedAt: Date.now(),
+      };
+    });
+  } catch (error) {
+    if (error instanceof Error && !error.message.includes('permission')) {
+      throw error;
+    }
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `${CONFIG_COLLECTION}/${ACTIVE_UPDATE_DOC_ID}`
+    );
+  }
+}
+
+/**
+ * Atomically toggles whether `config/active_update` (and its linked active
+ * `app_updates/{activeUpdateId}` record) is mandatory or optional.
+ */
+export async function updateActiveUpdateMandatory(
+  nextMandatory: boolean
+): Promise<ActiveOtaUpdateConfig> {
+  if (isOtaLocalDemoModeActive()) {
+    return createDemoOtaController().updateActiveUpdateMandatory(nextMandatory);
+  }
+
+  const flag = Boolean(nextMandatory);
+  const activeRef = doc(db, CONFIG_COLLECTION, ACTIVE_UPDATE_DOC_ID);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const activeSnap = await tx.get(activeRef);
+      if (!activeSnap.exists()) {
+        throw new Error('لا يوجد تحديث نشط حالياً لتعديل إلزاميته.');
+      }
+
+      const currentActive = mapDocToActiveUpdateConfig(activeSnap.data());
+      const linkedUpdateRef =
+        currentActive.activeUpdateId && OTA_DOC_ID_REGEX.test(currentActive.activeUpdateId)
+          ? doc(db, APP_UPDATES_COLLECTION, currentActive.activeUpdateId)
+          : null;
+      const linkedSnap = linkedUpdateRef ? await tx.get(linkedUpdateRef) : null;
+
+      tx.update(activeRef, {
+        mandatory: flag,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (linkedUpdateRef && linkedSnap?.exists()) {
+        tx.update(linkedUpdateRef, {
+          mandatory: flag,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return {
+        ...currentActive,
+        mandatory: flag,
         updatedAt: Date.now(),
       };
     });

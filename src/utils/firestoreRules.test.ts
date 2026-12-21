@@ -168,6 +168,19 @@ test('firestore.rules enforces atomic prediction prize redemption from game_priz
   assert.ok(rulesContent.includes('matchesAtomicUserPredictionAfter(data.eventId)'));
 });
 
+test('firestore.rules allows OTA admin to toggle mandatory flag on active update and linked app_updates record', () => {
+  assert.ok(
+    rulesContent.includes(
+      "incoming().diff(existing()).affectedKeys().hasOnly([\n              'comment',\n              'mandatory',\n              'updatedAt'\n            ])"
+    )
+  );
+  assert.ok(
+    rulesContent.includes(
+      "incoming().diff(existing()).affectedKeys().hasOnly([\n            'comment',\n            'mandatory',\n            'updatedAt'\n          ])"
+    )
+  );
+});
+
 test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRESTORE_EMULATOR_HOST is configured', async (t) => {
   if (!process.env.FIRESTORE_EMULATOR_HOST) {
     t.skip('FIRESTORE_EMULATOR_HOST not running in sandbox; structural security assertions executed.');

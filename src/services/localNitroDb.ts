@@ -113,6 +113,7 @@ export {
 
 export {
   deleteLocalRejectedVoucherNotice,
+  deleteLocalSupportInboxNotice,
   loadLocalMultiUseBlocks,
   loadLocalMultiUseIncidents,
   loadLocalRejectedVoucherNotices,

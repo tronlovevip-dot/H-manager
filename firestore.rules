@@ -3664,13 +3664,14 @@ service cloud.firestore {
               'updatedAt'
             ])
           ) ||
-          // Action 3: Edit Comment on Currently Active Published Update
+          // Action 3: Edit Comment or Mandatory Flag on Currently Active Published Update
           (
             existing().status == 'published' &&
             incoming().status == 'published' &&
             incoming().deploymentVersion == existing().deploymentVersion &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'comment',
+              'mandatory',
               'updatedAt'
             ]) &&
             exists(/databases/$(database)/documents/config/active_update) &&
@@ -3701,9 +3702,10 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().deploymentVersion >= existing().deploymentVersion &&
         incoming().highestDeploymentVersion >= existing().highestDeploymentVersion && (
-          // Action 1: Update Active Update Comment only
+          // Action 1: Update Active Update Comment or Mandatory Flag only
           incoming().diff(existing()).affectedKeys().hasOnly([
             'comment',
+            'mandatory',
             'updatedAt'
           ]) ||
           // Action 2: Atomic Publish or Safe Monotonic Rollback to a strictly higher deploymentVersion

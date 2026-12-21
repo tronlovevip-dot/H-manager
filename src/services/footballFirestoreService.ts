@@ -10,6 +10,12 @@ import {
 import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
 import { auth, db, OperationType } from './firebaseClient';
 import {
+  fetchDirectFootballScoreboard,
+  fetchDirectFootballStandings,
+  fetchDirectMatchDetailsSummary,
+  getFallbackFootballLeagues,
+} from './footballDirectFallback';
+import {
   FOOTBALL_CACHE_STORAGE_PREFIX,
   FOOTBALL_TTL_LEADERBOARD_MS,
   FOOTBALL_TTL_LEAGUES_MS,
@@ -427,6 +433,21 @@ export async function getFootballLeagues(options?: {
     };
   }
 
+  if (!res.available) {
+    const fallbackLeagues = getFallbackFootballLeagues();
+    const updatedAt = new Date().toISOString();
+    writeFootballLocalCache(
+      cacheKey,
+      { leagues: fallbackLeagues, updatedAt },
+      FOOTBALL_TTL_LEAGUES_MS
+    );
+    return {
+      leagues: fallbackLeagues,
+      updatedAt,
+      source: 'server_api',
+    };
+  }
+
   return {
     leagues: [],
     updatedAt: null,
@@ -518,6 +539,24 @@ export async function getLeagueScoreboard(
       source: 'server_api',
       hasLive: hasLiveMatchInScoreboard(events),
     };
+  }
+
+  if (!res.available) {
+    const direct = await fetchDirectFootballScoreboard(cleanSlug);
+    if (direct) {
+      const ttlMs = resolveScoreboardCacheTtlMs(direct.events);
+      writeFootballLocalCache(
+        cacheKey,
+        { events: direct.events, updatedAt: direct.updatedAt },
+        ttlMs
+      );
+      return {
+        events: direct.events,
+        updatedAt: direct.updatedAt,
+        source: 'server_api',
+        hasLive: hasLiveMatchInScoreboard(direct.events),
+      };
+    }
   }
 
   return {
@@ -616,6 +655,23 @@ export async function getLeagueStandings(
       updatedAt,
       source: 'server_api',
     };
+  }
+
+  if (!res.available) {
+    const direct = await fetchDirectFootballStandings(cleanSlug);
+    if (direct) {
+      writeFootballLocalCache(
+        cacheKey,
+        { groups: direct.groups, season: direct.season, updatedAt: direct.updatedAt },
+        FOOTBALL_TTL_STANDINGS_MS
+      );
+      return {
+        groups: direct.groups,
+        season: direct.season,
+        updatedAt: direct.updatedAt,
+        source: 'server_api',
+      };
+    }
   }
 
   return {
@@ -1050,6 +1106,14 @@ export async function getMatchDetailsSummary(
   if (res.available && res.ok && res.data.summary) {
     writeFootballLocalCache(cacheKey, res.data.summary, FOOTBALL_TTL_MATCH_DETAIL_MS);
     return { summary: res.data.summary };
+  }
+
+  if (!res.available) {
+    const directSummary = await fetchDirectMatchDetailsSummary(cleanSlug, cleanEventId);
+    if (directSummary) {
+      writeFootballLocalCache(cacheKey, directSummary, FOOTBALL_TTL_MATCH_DETAIL_MS);
+      return { summary: directSummary };
+    }
   }
 
   return {

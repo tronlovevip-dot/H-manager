@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -31,6 +32,7 @@ import { sha256Hex16WebCrypto } from '../utils/nitroCardsCrypto';
 import { maskUsedVoucherCode } from '../utils/usageReorgLogic';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 import {
+  deleteLocalSupportInboxNotice,
   getOrCreateLocalDeviceId,
   loadLocalMultiUseBlocks,
   loadLocalMultiUseIncidents,
@@ -917,6 +919,31 @@ export async function markSupportInboxNoticeRead(
       );
     } catch {
       // Local mark preserved
+    }
+  }
+  return next;
+}
+
+export async function dismissSupportInboxNotice(
+  notice: SupportInboxNotificationRecord
+): Promise<SupportInboxNotificationRecord[]> {
+  const next = await deleteLocalSupportInboxNotice(notice.id);
+  if (
+    auth.currentUser &&
+    auth.currentUser.emailVerified &&
+    notice.recipientUid
+  ) {
+    const noticeRef = doc(db, 'users', notice.recipientUid, 'support_inbox', notice.id);
+    try {
+      await deleteDoc(noticeRef);
+    } catch {
+      if (auth.currentUser.uid === notice.recipientUid) {
+        try {
+          await updateDoc(noticeRef, { is_read: true });
+        } catch {
+          // Local deletion preserved
+        }
+      }
     }
   }
   return next;

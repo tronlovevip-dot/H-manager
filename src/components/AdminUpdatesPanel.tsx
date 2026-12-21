@@ -28,6 +28,7 @@ import {
   subscribeActiveUpdate,
   subscribeAppUpdates,
   updateActiveUpdateComment,
+  updateActiveUpdateMandatory,
 } from '../services/updatesRepository';
 import {
   canDeleteOtaUpdate,
@@ -145,9 +146,12 @@ export function AdminUpdatesPanel() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
-  // Per-pending-update draft comments keyed by update ID
+  // Per-pending-update draft comments and mandatory toggles keyed by update ID
   const [pendingCommentDrafts, setPendingCommentDrafts] = useState<
     Record<string, string>
+  >({});
+  const [pendingMandatoryDrafts, setPendingMandatoryDrafts] = useState<
+    Record<string, boolean>
   >({});
 
   // Inline editing of the active update comment
@@ -332,16 +336,22 @@ export function AdminUpdatesPanel() {
         pendingCommentDrafts[item.id] !== undefined
           ? pendingCommentDrafts[item.id].trim()
           : item.comment.trim();
+      const draftMandatory =
+        pendingMandatoryDrafts[item.id] !== undefined
+          ? pendingMandatoryDrafts[item.id]
+          : item.mandatory;
 
       const res = await approveAndPublishUpdate(item.id, {
         comment: draftComment || item.comment,
-        mandatory: true,
+        mandatory: draftMandatory,
       });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('nitro-ota-demo-changed'));
       }
       notifySuccess(
-        `تمت الموافقة ونشر الإصدار ${res.record.versionName} (النشر #${res.record.deploymentVersion}) كتحديث إجباري نشط.`
+        draftMandatory
+          ? `تمت الموافقة ونشر الإصدار ${res.record.versionName} (النشر #${res.record.deploymentVersion}) كتحديث إجباري نشط.`
+          : `تمت الموافقة ونشر الإصدار ${res.record.versionName} (النشر #${res.record.deploymentVersion}) كتحديث اختياري نشط.`
       );
     } catch (err) {
       notifyError(err, 'فشل نشر التحديث. يرجى المحاولة مرة أخرى.');
@@ -379,6 +389,32 @@ export function AdminUpdatesPanel() {
       notifySuccess('تم تحديث تعليق الإصدار النشط ومزامنته مع العملاء.');
     } catch (err) {
       notifyError(err, 'تعذر حفظ تعليق التحديث النشط.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleToggleActiveMandatory() {
+    if (!activeUpdate) return;
+    const nextMandatory = !activeUpdate.mandatory;
+    setBusyId('active-mandatory');
+    try {
+      await updateActiveUpdateMandatory(nextMandatory);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('nitro-ota-demo-changed'));
+      }
+      notifySuccess(
+        nextMandatory
+          ? 'تم تفعيل إلزامية التحديث النشط لدى جميع العملاء.'
+          : 'تم إيقاف التحديث الإجباري وتحويل الإصدار النشط إلى اختياري.'
+      );
+    } catch (err) {
+      notifyError(
+        err,
+        nextMandatory
+          ? 'تعذر تفعيل التحديث الإجباري.'
+          : 'تعذر إيقاف التحديث الإجباري.'
+      );
     } finally {
       setBusyId(null);
     }
@@ -655,6 +691,25 @@ export function AdminUpdatesPanel() {
                   />
                 </div>
 
+                {/* Mandatory vs optional toggle before publishing */}
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-testid={`ota-pending-mandatory-toggle-${item.id}`}
+                    checked={pendingMandatoryDrafts[item.id] ?? item.mandatory}
+                    onChange={(e) =>
+                      setPendingMandatoryDrafts((prev) => ({
+                        ...prev,
+                        [item.id]: e.target.checked,
+                      }))
+                    }
+                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                  />
+                  <span>
+                    نشر كتحديث إجباري (إيقاف الخيار يجعله اختيارياً دون حجب التطبيق)
+                  </span>
+                </label>
+
                 {/* Actions */}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
@@ -669,7 +724,11 @@ export function AdminUpdatesPanel() {
                     ) : (
                       <ShieldCheck className="w-4 h-4 shrink-0" />
                     )}
-                    <span>موافقة ونشر إجباري</span>
+                    <span>
+                      {(pendingMandatoryDrafts[item.id] ?? item.mandatory)
+                        ? 'موافقة ونشر إجباري'
+                        : 'موافقة ونشر اختياري'}
+                    </span>
                   </button>
 
                   <button
@@ -703,18 +762,43 @@ export function AdminUpdatesPanel() {
           </div>
 
           {activeUpdate && !isEditingActiveComment && (
-            <button
-              type="button"
-              data-testid="ota-edit-active-comment-btn"
-              onClick={() => {
-                setActiveCommentDraft(activeUpdate.comment);
-                setIsEditingActiveComment(true);
-              }}
-              className="min-h-[34px] px-3 py-1 rounded-xl hud-action-tile text-[11px] font-bold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Edit3 className="w-3.5 h-3.5 shrink-0" />
-              <span>تعديل التعليق</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="ota-toggle-active-mandatory-btn"
+                disabled={busyId === 'active-mandatory'}
+                onClick={() => void handleToggleActiveMandatory()}
+                className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap border transition-colors disabled:opacity-60 ${
+                  activeUpdate.mandatory
+                    ? 'bg-rose-600/12 hover:bg-rose-600/20 dark:bg-rose-500/18 dark:hover:bg-rose-500/28 border-rose-500/40 text-rose-700 dark:text-rose-200'
+                    : 'bg-emerald-600/12 hover:bg-emerald-600/20 dark:bg-emerald-500/18 dark:hover:bg-emerald-500/28 border-emerald-500/40 text-emerald-700 dark:text-emerald-200'
+                }`}
+              >
+                {busyId === 'active-mandatory' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>
+                  {activeUpdate.mandatory
+                    ? 'إيقاف التحديث الإجباري'
+                    : 'تفعيل التحديث الإجباري'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="ota-edit-active-comment-btn"
+                onClick={() => {
+                  setActiveCommentDraft(activeUpdate.comment);
+                  setIsEditingActiveComment(true);
+                }}
+                className="min-h-[34px] px-3 py-1 rounded-xl hud-action-tile text-[11px] font-bold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <span>تعديل التعليق</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -733,7 +817,15 @@ export function AdminUpdatesPanel() {
                 أدنى <span className="font-mono">APK: {activeUpdate.minNativeVersionCode}</span>
               </span>
               <span aria-hidden="true">·</span>
-              <span>{activeUpdate.mandatory ? 'إجباري' : 'اختياري'}</span>
+              <span
+                className={
+                  activeUpdate.mandatory
+                    ? 'font-bold text-rose-700 dark:text-rose-300'
+                    : 'font-bold text-emerald-700 dark:text-emerald-300'
+                }
+              >
+                {activeUpdate.mandatory ? 'إجباري (نشط)' : 'اختياري (الإجباري متوقف)'}
+              </span>
               {activeUpdate.apkUrl && (
                 <>
                   <span aria-hidden="true">·</span>

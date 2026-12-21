@@ -175,6 +175,9 @@ export function useWeeklyRewardsDomain({
     return subscribeWeeklyWinnerShowcase(setWeeklyWinnerShowcase);
   }, []);
 
+  const userProfileRef = useRef(userProfile);
+  userProfileRef.current = userProfile;
+
   // Private Winner Prize Delivery Subscription (verified non-admin subscribers only)
   useEffect(() => {
     const uid =
@@ -185,12 +188,13 @@ export function useWeeklyRewardsDomain({
     }
     return subscribeUserWeeklyWinnerDeliveries(uid, (deliveries) => {
       setUserWeeklyDeliveries(deliveries);
+      const currentProfile = userProfileRef.current;
       for (const d of deliveries) {
         if (syncedUserDeliveryIdsRef.current.has(d.deliveryId)) continue;
         syncedUserDeliveryIdsRef.current.add(d.deliveryId);
         const msgText = formatWeeklyWinnerCongratsMessage({
           template: DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
-          winnerName: d.winnerName || userProfile?.fullName || 'مشترك نيترو',
+          winnerName: d.winnerName || currentProfile?.fullName || 'مشترك نيترو',
           prizeCode: d.prizeCode,
           giftLabel: d.giftLabel,
           startYmd: d.startYmd,
@@ -198,8 +202,8 @@ export function useWeeklyRewardsDomain({
         });
         void saveLocalSupportMessage({
           threadUid: uid,
-          userName: d.winnerName || userProfile?.fullName || 'مشترك نيترو',
-          userPhone: userProfile?.phone || '',
+          userName: d.winnerName || currentProfile?.fullName || 'مشترك نيترو',
+          userPhone: currentProfile?.phone || '',
           message: {
             id: `weekly-prize-${d.deliveryId}`,
             senderId: d.sentByUid || 'mt-admin',
@@ -213,14 +217,7 @@ export function useWeeklyRewardsDomain({
         }).then(setAdminThreads);
       }
     });
-  }, [
-    isVerifiedSession,
-    isCloudAdmin,
-    firebaseUser?.uid,
-    userProfile?.fullName,
-    userProfile?.phone,
-    setAdminThreads,
-  ]);
+  }, [isVerifiedSession, isCloudAdmin, firebaseUser?.uid, setAdminThreads]);
 
   // Weekly Top Consumers Archives & Weekly Prize Rewards Subscriptions (MT Admin only)
   useEffect(() => {

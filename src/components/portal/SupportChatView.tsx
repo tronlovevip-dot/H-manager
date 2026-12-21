@@ -22,6 +22,8 @@ interface SupportChatViewProps {
   onSendMessage: (text: string) => Promise<void> | void;
   supportInboxNotices?: SupportInboxNotificationRecord[];
   onMarkSupportNoticeRead?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
+  onDismissSupportNotice?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
+  onDismissAllSupportNotices?: (notices: SupportInboxNotificationRecord[]) => Promise<void> | void;
 }
 
 const QUICK_TOPICS = [
@@ -48,9 +50,49 @@ export function SupportChatView({
   onSendMessage,
   supportInboxNotices = [],
   onMarkSupportNoticeRead,
+  onDismissSupportNotice,
+  onDismissAllSupportNotices,
 }: SupportChatViewProps) {
   const [draft, setDraft] = useState('');
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const endRef = useRef<HTMLDivElement | null>(null);
+  const visibleNotices = supportInboxNotices.filter(
+    (notice) => !notice.isRead && !dismissedIds.has(notice.id)
+  );
+  const handleDismissNotice = async (notice: SupportInboxNotificationRecord) => {
+    AndroidBridge.haptic('light');
+    setDismissedIds((prev) => {
+      const next = new Set(prev);
+      next.add(notice.id);
+      return next;
+    });
+    if (onDismissSupportNotice) {
+      await onDismissSupportNotice(notice);
+    } else if (onMarkSupportNoticeRead) {
+      await onMarkSupportNoticeRead(notice);
+    }
+  };
+  const handleDismissAll = async () => {
+    AndroidBridge.haptic('light');
+    const targets = visibleNotices;
+    if (targets.length === 0) return;
+    setDismissedIds((prev) => {
+      const next = new Set(prev);
+      for (const n of targets) next.add(n.id);
+      return next;
+    });
+    if (onDismissAllSupportNotices) {
+      await onDismissAllSupportNotices(targets);
+    } else {
+      for (const n of targets) {
+        if (onDismissSupportNotice) {
+          await onDismissSupportNotice(n);
+        } else if (onMarkSupportNoticeRead) {
+          await onMarkSupportNoticeRead(n);
+        }
+      }
+    }
+  };
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -116,7 +158,7 @@ export function SupportChatView({
         ))}
       </div>
 
-      {supportInboxNotices.length > 0 && (
+      {visibleNotices.length > 0 && (
         <section
           data-testid="nitro-support-inbox-notices"
           className="rounded-[22px] hud-glass-panel border border-amber-500/35 dark:border-amber-400/35 p-3.5 space-y-2.5"
@@ -126,12 +168,24 @@ export function SupportChatView({
               <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-300" />
               <span>إشعارات NITRO SUPPORT</span>
             </span>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-              {supportInboxNotices.length} إشعار
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                {visibleNotices.length} إشعار
+              </span>
+              {visibleNotices.length > 1 && (
+                <button
+                  type="button"
+                  data-testid="nitro-support-inbox-clear-all-btn"
+                  onClick={() => void handleDismissAll()}
+                  className="min-h-[30px] px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-[11px] font-black text-amber-800 dark:text-amber-200 cursor-pointer"
+                >
+                  إخفاء الكل
+                </button>
+              )}
+            </div>
           </div>
           <div className="space-y-2 max-h-48 overflow-y-auto">
-            {supportInboxNotices.map((notice) => (
+            {visibleNotices.map((notice) => (
               <div
                 key={notice.id}
                 className="rounded-xl hud-subpanel border border-slate-900/10 dark:border-white/[0.08] p-3 space-y-1.5"
@@ -145,15 +199,14 @@ export function SupportChatView({
                 <p className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed">
                   {notice.bodyAr}
                 </p>
-                {!notice.isRead && onMarkSupportNoticeRead && (
-                  <button
-                    type="button"
-                    onClick={() => void onMarkSupportNoticeRead(notice)}
-                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/5 hover:bg-slate-900/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-[11px] font-black text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    تمت القراءة
-                  </button>
-                )}
+                <button
+                  type="button"
+                  data-testid={`nitro-support-notice-dismiss-${notice.id}`}
+                  onClick={() => void handleDismissNotice(notice)}
+                  className="min-h-[38px] px-3 rounded-xl bg-slate-900/5 hover:bg-slate-900/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-[11px] font-black text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  تمت القراءة وإخفاء
+                </button>
               </div>
             ))}
           </div>

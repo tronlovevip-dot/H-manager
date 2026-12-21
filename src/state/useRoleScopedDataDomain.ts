@@ -344,18 +344,27 @@ export function useRoleScopedDataDomain({
     ]
   );
 
+  const activeVoucherCodeRef = useRef(activeVoucherCode);
+  activeVoucherCodeRef.current = activeVoucherCode;
+  const hydrateFromLocalStoreRef = useRef(hydrateFromLocalStore);
+  hydrateFromLocalStoreRef.current = hydrateFromLocalStore;
+  const triggerLiveHybridSyncRef = useRef(triggerLiveHybridSync);
+  triggerLiveHybridSyncRef.current = triggerLiveHybridSync;
+  const firebaseUserUid = firebaseUser?.uid ?? '';
+
   // Hybrid Firestore Relay Live Listener + Auto-Sync on Verified Login, Online & Visibility Restore
   useEffect(() => {
-    if (!canUseRelaySync || !firebaseUser) {
+    if (!canUseRelaySync || !firebaseUserUid) {
       return;
     }
 
-    void triggerLiveHybridSync(true);
+    const onHydrateStable = () => hydrateFromLocalStoreRef.current();
+    void triggerLiveHybridSyncRef.current(true);
 
     const unsubRelay = subscribeHybridRelayListener({
-      uid: firebaseUser.uid,
+      uid: firebaseUserUid,
       isAdmin: isCloudAdmin,
-      activeVoucherCode: activeVoucherCode || undefined,
+      activeVoucherCode: activeVoucherCodeRef.current || undefined,
       onStatusChange: (status) => {
         setClientSyncReport((prev) =>
           prev
@@ -372,32 +381,32 @@ export function useRoleScopedDataDomain({
               }
         );
       },
-      onHydrate: hydrateFromLocalStore,
+      onHydrate: onHydrateStable,
     });
 
     const unsubRealtimeChats = subscribeRealtimeSupportChats({
-      uid: firebaseUser.uid,
+      uid: firebaseUserUid,
       isAdmin: isCloudAdmin,
-      onHydrate: hydrateFromLocalStore,
+      onHydrate: onHydrateStable,
     });
 
     const unsubCloudCustomers = subscribeCloudRegisteredCustomersForAdmin({
       isAdmin: isCloudAdmin,
-      onHydrate: hydrateFromLocalStore,
+      onHydrate: onHydrateStable,
     });
 
     const onOnline = () => {
-      void triggerLiveHybridSync(true);
+      void triggerLiveHybridSyncRef.current(true);
     };
     const onNativeNetworkChange = (event: Event) => {
       const online = (event as CustomEvent<{ online?: boolean }>)?.detail?.online;
       if (online !== false) {
-        void triggerLiveHybridSync(true);
+        void triggerLiveHybridSyncRef.current(true);
       }
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        void triggerLiveHybridSync(true);
+        void triggerLiveHybridSyncRef.current(true);
       }
     };
     window.addEventListener('online', onOnline);
@@ -412,14 +421,7 @@ export function useRoleScopedDataDomain({
       window.removeEventListener('nitro:network-change', onNativeNetworkChange);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [
-    canUseRelaySync,
-    firebaseUser,
-    isCloudAdmin,
-    activeVoucherCode,
-    hydrateFromLocalStore,
-    triggerLiveHybridSync,
-  ]);
+  }, [canUseRelaySync, firebaseUserUid, isCloudAdmin]);
 
   return {
     hydrationRole,
