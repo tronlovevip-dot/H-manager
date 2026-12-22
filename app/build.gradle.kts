@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Base64
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -55,14 +58,14 @@ android {
         val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
         val ciKeystoreFile = ciKeystorePath?.let { file(it) }?.takeIf { it.exists() }
         val bundledB64File = file("nitro-debug-signing.b64.txt")
-        val resolvedKeystoreFile: java.io.File? = when {
+        val resolvedKeystoreFile: File? = when {
             ciKeystoreFile != null -> ciKeystoreFile
             bundledB64File.exists() -> {
-                val outFile = java.io.File(
+                val outFile = File(
                     System.getProperty("java.io.tmpdir"),
                     "nitro-hotspot-debug-signing.keystore"
                 )
-                val decodedBytes = java.util.Base64.getMimeDecoder()
+                val decodedBytes = Base64.getMimeDecoder()
                     .decode(bundledB64File.readText().trim())
                 if (!outFile.exists() || !outFile.readBytes().contentEquals(decodedBytes)) {
                     outFile.writeBytes(decodedBytes)

@@ -494,5 +494,11 @@ test('Android Native & Web contract check: NetworkGuard probes www.n.net domain 
   const gradleKts = read('app/build.gradle.kts');
   assert.ok(gradleKts.includes('nitro-debug-signing.b64.txt'));
   assert.ok(gradleKts.includes('enableV2Signing = true'));
+  assert.ok(gradleKts.includes('import java.io.File'));
+  assert.ok(gradleKts.includes('import java.util.Base64'));
+  assert.ok(
+    !/java\.(io|util)\.[A-Z]/.test(gradleKts.replace(/^import\s+java\..*$/gm, '')),
+    'app/build.gradle.kts must not use inline java.io./java.util. class references (shadowed by Gradle Project.java)'
+  );
 });
 
