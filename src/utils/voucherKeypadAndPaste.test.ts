@@ -137,8 +137,9 @@ test('VoucherCommandDeck and Android Kotlin bridge contracts enforce strict clip
   assert.ok(!deck.includes('const fallbackCode = quickSuggestion?.code ?? savedCards[0]?.username'));
   assert.ok(deck.includes('AndroidBridge.readClipboardText()'));
   assert.ok(deck.includes('resolveClipboardPasteOutcome'));
-  assert.ok(deck.includes('tactical-key-mode-toggle'));
+  assert.equal(deck.split('data-testid="tactical-key-mode-toggle"').length - 1, 1);
   assert.ok(deck.includes('tactical-key-case-toggle'));
+  assert.ok(!deck.includes('tactical-key-case-label'));
   assert.ok(deck.includes('tactical-letters-pad'));
   assert.ok(deck.includes('tactical-numbers-pad'));
 

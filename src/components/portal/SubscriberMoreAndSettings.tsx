@@ -5,14 +5,11 @@ import {
   BellRing,
   ChevronLeft,
   Clock,
-  Coffee,
-  Download,
   Gauge,
   Lock,
   Moon,
   MoonStar,
   Shield,
-  Smartphone,
   Sun,
   Tv,
   Volume2,
@@ -20,7 +17,6 @@ import {
 } from 'lucide-react';
 import type {
   HotspotConfig,
-  NitroAppItem,
   SimulatedSession,
 } from '../../types/hotspot';
 import type {
@@ -72,7 +68,6 @@ export interface SubscriberMoreMultiUseProps {
 
 interface SubscriberMoreViewProps {
   config: HotspotConfig;
-  cloudApps?: NitroAppItem[];
   multiUseProps?: SubscriberMoreMultiUseProps;
   isHotspotLoggedIn?: boolean;
   isCloudAdmin?: boolean;
@@ -81,14 +76,12 @@ interface SubscriberMoreViewProps {
 
 export function SubscriberMoreView({
   config,
-  cloudApps = [],
   multiUseProps,
   isHotspotLoggedIn = false,
   isCloudAdmin = false,
   onBlockedAction,
 }: SubscriberMoreViewProps) {
   const hasBroadcast = Boolean(config.moba?.trim());
-  const hasBreak = Boolean(config.estr?.trim());
   const liveBroadcastPolicy = resolveLiveBroadcastAccessPolicy({
     isHotspotLoggedIn,
     isCloudAdmin,
@@ -102,11 +95,11 @@ export function SubscriberMoreView({
             الخدمات الترفيهية والمحلية
           </h2>
           <p className="text-xs text-slate-600 dark:text-[#9CA8C7]">
-            الوصول المباشر إلى البث المباشر والاستراحة المحلية للشبكة
+            الوصول المباشر إلى البث المباشر المحلي للشبكة
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {hasBroadcast &&
             (liveBroadcastPolicy.locked ? (
               <button
@@ -172,107 +165,14 @@ export function SubscriberMoreView({
               </a>
             ))}
 
-          {hasBreak && (
-            <a
-              href={config.estr}
-              target="_blank"
-              rel="noreferrer"
-              data-testid="more-local-break-link"
-              onClick={(e) => {
-                AndroidBridge.haptic('light');
-                if (AndroidBridge.hasNativeInterface()) {
-                  e.preventDefault();
-                  AndroidBridge.openExternalUrl(config.estr);
-                }
-              }}
-              className="rounded-2xl hud-action-tile hud-action-tile-blue p-4 flex items-center justify-between gap-3 border border-sky-500/35 dark:border-[#00E5FF]/35 hover:border-sky-500/60 transition-all"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-11 h-11 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/15 border border-sky-500/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
-                  <Coffee className="w-5 h-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-black text-slate-900 dark:text-white">
-                    الاستراحة
-                  </div>
-                  <div className="text-[11px] text-slate-600 dark:text-[#9CA8C7] truncate">
-                    المحتوى والأفلام والملفات المحلية
-                  </div>
-                </div>
-              </div>
-              <ChevronLeft className="w-4 h-4 text-sky-700 dark:text-[#00E5FF] shrink-0" />
-            </a>
-          )}
         </div>
 
-        {!hasBroadcast && !hasBreak && (
+        {!hasBroadcast && (
           <div className="rounded-2xl hud-subpanel p-5 text-center text-xs text-slate-600 dark:text-[#9CA8C7]">
-            لا توجد روابط مضافة حالياً للبث المباشر أو الاستراحة.
+            لا توجد روابط مضافة حالياً للبث المباشر.
           </div>
         )}
       </section>
-
-      {cloudApps.length > 0 && (
-        <section
-          data-testid="more-cloud-apps-section"
-          className="rounded-[24px] hud-glass-panel p-4 sm:p-5 space-y-3"
-        >
-          <div>
-            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-              تطبيقات شبكة نيترو
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-[#9CA8C7]">
-              روابط التحميل المرفوعة مباشرة من إدارة الشبكة
-            </p>
-          </div>
-          <div className="space-y-2.5">
-            {cloudApps.map((app) => {
-              const Icon =
-                app.icon === 'tv'
-                  ? Tv
-                  : app.icon === 'shield'
-                  ? Shield
-                  : Smartphone;
-              return (
-                <a
-                  key={app.id}
-                  href={app.apkFile}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(e) => {
-                    AndroidBridge.haptic('light');
-                    if (AndroidBridge.hasNativeInterface()) {
-                      e.preventDefault();
-                      AndroidBridge.openExternalUrl(app.apkFile);
-                    }
-                  }}
-                  className="rounded-2xl hud-action-tile p-3.5 flex items-center justify-between gap-3 border border-sky-500/35 dark:border-[#00E5FF]/35"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-10 h-10 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/15 border border-sky-500/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
-                      <Icon className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-sm font-black text-slate-900 dark:text-white truncate">
-                        {app.name}
-                      </div>
-                      {app.description && (
-                        <div className="text-[11px] text-slate-600 dark:text-[#9CA8C7] truncate">
-                          {app.description}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-500/15 dark:bg-[#00E5FF]/15 text-xs font-black text-sky-700 dark:text-[#00E5FF] shrink-0">
-                    <Download className="w-3.5 h-3.5" />
-                    <span>تنزيل</span>
-                  </span>
-                </a>
-              );
-            })}
-          </div>
-        </section>
-      )}
       {multiUseProps && <MultiUseProtectionView {...multiUseProps} />}
     </div>
   );

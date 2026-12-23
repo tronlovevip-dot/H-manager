@@ -67,7 +67,7 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(!bottomNav.includes("id: 'chat'"));
   assert.ok(!bottomNav.includes("id: 'profile'"));
 
-  // 2: SubscriberMoreView keeps ONLY Live Broadcast and Break
+  // 2: SubscriberMoreView keeps Live Broadcast only (Lounge & APK uploads removed)
   const moreAndSettings = fs.readFileSync(
     path.join(srcRoot, 'components/portal/SubscriberMoreAndSettings.tsx'),
     'utf8'
@@ -77,7 +77,8 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(moreStart >= 0 && settingsStart > moreStart);
   const moreBlock = moreAndSettings.slice(moreStart, settingsStart);
   assert.ok(moreBlock.includes('more-live-broadcast-link'));
-  assert.ok(moreBlock.includes('more-local-break-link'));
+  assert.ok(!moreBlock.includes('more-local-break-link'));
+  assert.ok(!moreBlock.includes('more-cloud-apps-section'));
   assert.ok(!moreBlock.includes('أسعار الكروت'));
   assert.ok(!moreBlock.includes('نقاط البيع'));
   assert.ok(!moreBlock.includes('معلومات الشبكة'));
@@ -363,4 +364,19 @@ test('Header profile button displays user name when logged in and إنشاء ح�
     }),
     'MT'
   );
+
+  const portalPreviewSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/PortalPreview.tsx'),
+    'utf8'
+  );
+  assert.ok(portalPreviewSrc.includes("setProfileAuthMode('register')"));
+  assert.ok(portalPreviewSrc.includes('initialAuthMode={profileAuthMode}'));
+  assert.ok(portalPreviewSrc.includes('authModeSignal={profileAuthModeSignal}'));
+
+  const profileAuthSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/portal/ProfileAuthView.tsx'),
+    'utf8'
+  );
+  assert.ok(profileAuthSrc.includes("initialAuthMode = 'login'"));
+  assert.ok(profileAuthSrc.includes('setMode(initialAuthMode);'));
 });

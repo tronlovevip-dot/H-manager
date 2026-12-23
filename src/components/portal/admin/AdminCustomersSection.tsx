@@ -1,24 +1,21 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Archive,
+  ArrowRight,
   BarChart3,
   Check,
-  ChevronDown,
-  ChevronUp,
+  ChevronLeft,
   Clock,
-  Copy,
   CreditCard,
-  Download,
   Edit3,
+  Info,
   Layers,
   Mail,
   MessageSquare,
   Phone,
-  RefreshCw,
   Search,
   Shield,
   Trash2,
-  Upload,
   User,
   Users,
   Wifi,
@@ -46,7 +43,6 @@ interface AdminCustomersSectionProps {
   customers: AdminCustomerRecord[];
   customerVoucherUsages?: CustomerVoucherUsageRecord[];
   onMessageCustomer?: (customer: AdminCustomerRecord) => Promise<void> | void;
-  pendingSyncCount: number;
   onUpdateCustomer: (
     uid: string,
     updates: {
@@ -59,11 +55,6 @@ interface AdminCustomersSectionProps {
   ) => Promise<void> | void;
   onDisableCustomer: (uid: string) => Promise<void> | void;
   onPermanentDeleteCustomer: (uid: string) => Promise<void> | void;
-  onMarkPendingSynced: () => Promise<void> | void;
-  onSyncAllCustomersNow?: () => Promise<void> | void;
-  isSyncingCustomers?: boolean;
-  onExportSyncBundle: () => Promise<string>;
-  onImportSyncBundle: (rawPacket: string) => Promise<void>;
   focusedCustomerRequest?: { uid: string; token: number } | null;
   onClearFocusedCustomer?: () => void;
 }
@@ -120,26 +111,22 @@ export function AdminCustomersSection({
   customers,
   customerVoucherUsages = [],
   onMessageCustomer,
-  pendingSyncCount,
   onUpdateCustomer,
   onDisableCustomer,
   onPermanentDeleteCustomer,
-  onMarkPendingSynced,
-  onSyncAllCustomersNow,
-  isSyncingCustomers = false,
-  onExportSyncBundle,
-  onImportSyncBundle,
   focusedCustomerRequest = null,
   onClearFocusedCustomer,
 }: AdminCustomersSectionProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<AdminCustomerFilter>('ALL');
-  const [expandedUid, setExpandedUid] = useState<string | null>(null);
+  const [actionMenuUid, setActionMenuUid] = useState<string | null>(null);
+  const [modalView, setModalView] = useState<
+    'actions' | 'info' | 'edit' | 'confirm-disable' | 'confirm-permanent'
+  >('actions');
   const [highlightedUid, setHighlightedUid] = useState<string | null>(null);
   const [missingCustomerNotice, setMissingCustomerNotice] = useState<string | null>(
     null
   );
-  const [editingUid, setEditingUid] = useState<string | null>(null);
   const [vouchersModalCustomer, setVouchersModalCustomer] =
     useState<AdminCustomerRecord | null>(null);
   const [devicesModalCustomer, setDevicesModalCustomer] =
@@ -149,10 +136,6 @@ export function AdminCustomersSection({
   const [localUsageMap, setLocalUsageMap] = useState<
     Record<string, AdminLocalCustomerAppUsageRecord>
   >({});
-  const [confirmAction, setConfirmAction] = useState<{
-    uid: string;
-    mode: 'disable' | 'permanent';
-  } | null>(null);
 
   useEffect(() => {
     if (!focusedCustomerRequest?.uid) return;
@@ -174,7 +157,8 @@ export function AdminCustomersSection({
     }
 
     setMissingCustomerNotice(null);
-    setExpandedUid(targetUid);
+    setActionMenuUid(targetUid);
+    setModalView('actions');
     setHighlightedUid(targetUid);
 
     const scrollTimer = window.setTimeout(() => {
@@ -194,6 +178,19 @@ export function AdminCustomersSection({
       window.clearTimeout(clearGlowTimer);
     };
   }, [focusedCustomerRequest, customers, onClearFocusedCustomer]);
+
+  useEffect(() => {
+    if (!actionMenuUid) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActionMenuUid(null);
+        setModalView('actions');
+        setFormError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [actionMenuUid]);
 
   useEffect(() => {
     let cancelled = false;
@@ -229,16 +226,6 @@ export function AdminCustomersSection({
   const [editAttempts, setEditAttempts] = useState('3');
   const [formError, setFormError] = useState<string | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
-
-  // Offline NITRO-SYNC-V1 Panel
-  const [syncPanelOpen, setSyncPanelOpen] = useState(false);
-  const [exportedBundle, setExportedBundle] = useState('');
-  const [importPacket, setImportPacket] = useState('');
-  const [syncFeedback, setSyncFeedback] = useState<{
-    type: 'ok' | 'err';
-    text: string;
-  } | null>(null);
-  const [syncBusy, setSyncBusy] = useState(false);
 
   const visibleCustomers = useMemo(
     () =>
@@ -281,15 +268,28 @@ export function AdminCustomersSection({
     });
   }, [vouchersModalCustomer, customerVoucherUsages]);
 
-  function startEdit(customer: AdminCustomerRecord) {
-    setConfirmAction(null);
+  const actionMenuCustomer = useMemo(
+    () =>
+      actionMenuUid
+        ? customers.find((c) => c.uid === actionMenuUid && !c.isDeleted) ?? null
+        : null,
+    [customers, actionMenuUid]
+  );
+
+  function closeActionMenu() {
+    setActionMenuUid(null);
+    setModalView('actions');
     setFormError(null);
-    setEditingUid(customer.uid);
+  }
+
+  function startEdit(customer: AdminCustomerRecord) {
+    setFormError(null);
     setEditFullName(customer.fullName);
     setEditEmail(customer.email);
     setEditPhone(customer.phone);
     setEditRole(customer.role);
     setEditAttempts(String(customer.remainingAttempts));
+    setModalView('edit');
   }
 
   async function handleSaveEdit(e: FormEvent, uid: string) {
@@ -309,7 +309,7 @@ export function AdminCustomersSection({
     setBusyUid(uid);
     try {
       await onUpdateCustomer(uid, check.normalized);
-      setEditingUid(null);
+      setModalView('info');
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : 'تعذر حفظ تعديلات الحساب'
@@ -319,76 +319,28 @@ export function AdminCustomersSection({
     }
   }
 
-  async function handleExecuteAction() {
-    if (!confirmAction) return;
-    setBusyUid(confirmAction.uid);
+  async function handleExecuteAction(
+    uid: string,
+    mode: 'disable' | 'permanent'
+  ) {
+    setBusyUid(uid);
     try {
-      if (confirmAction.mode === 'disable') {
-        await onDisableCustomer(confirmAction.uid);
+      if (mode === 'disable') {
+        await onDisableCustomer(uid);
+        setModalView('actions');
       } else {
-        await onPermanentDeleteCustomer(confirmAction.uid);
-        handleLocalUsageChanged(confirmAction.uid, null);
+        await onPermanentDeleteCustomer(uid);
+        handleLocalUsageChanged(uid, null);
+        closeActionMenu();
       }
-      setConfirmAction(null);
-      if (editingUid === confirmAction.uid) setEditingUid(null);
-      if (expandedUid === confirmAction.uid) setExpandedUid(null);
     } finally {
       setBusyUid(null);
     }
   }
 
-  async function handleExportBundle() {
-    setSyncBusy(true);
-    setSyncFeedback(null);
-    try {
-      const packet = await onExportSyncBundle();
-      setExportedBundle(packet);
-      try {
-        await navigator.clipboard?.writeText(packet);
-        setSyncFeedback({
-          type: 'ok',
-          text: 'تم إنشاء ونسخ حزمة المزامنة المحلية (NITRO-SYNC-V1) بنجاح.',
-        });
-      } catch {
-        setSyncFeedback({
-          type: 'ok',
-          text: 'تم إنشاء حزمة المزامنة المحلية — انسخها من الصندوق أدناه.',
-        });
-      }
-    } catch (err) {
-      setSyncFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'تعذر تصدير الحزمة',
-      });
-    } finally {
-      setSyncBusy(false);
-    }
-  }
-
-  async function handleImportBundle() {
-    if (!importPacket.trim()) return;
-    setSyncBusy(true);
-    setSyncFeedback(null);
-    try {
-      await onImportSyncBundle(importPacket.trim());
-      setImportPacket('');
-      setSyncFeedback({
-        type: 'ok',
-        text: 'تم استيراد ودمج حزمة المزامنة مع تطبيق سجلات الحذف (Tombstones).',
-      });
-    } catch (err) {
-      setSyncFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'صيغة حزمة المزامنة غير صالحة',
-      });
-    } finally {
-      setSyncBusy(false);
-    }
-  }
-
   return (
     <div className="space-y-3.5" data-testid="admin-customers-section">
-      {/* Header, Offline Sync Hub & Filters */}
+      {/* Header & Filters */}
       <div className="rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -399,113 +351,7 @@ export function AdminCustomersSection({
                 : `إدارة العملاء المحلية (${visibleCustomers.length})`}
             </h3>
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {onSyncAllCustomersNow && (
-              <button
-                type="button"
-                disabled={isSyncingCustomers}
-                onClick={() => void onSyncAllCustomersNow()}
-                data-testid="sync-all-customers-now-btn"
-                className="h-8 px-2.5 rounded-xl hud-cta-primary text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`w-3 h-3 ${isSyncingCustomers ? 'animate-spin' : ''}`}
-                />
-                <span>
-                  {isSyncingCustomers ? 'جاري المزامنة...' : 'مزامنة العملاء الآن'}
-                </span>
-              </button>
-            )}
-            {pendingSyncCount > 0 && (
-              <button
-                type="button"
-                onClick={() => void onMarkPendingSynced()}
-                data-testid="flush-sync-queue-btn"
-                className="h-8 px-2.5 rounded-xl bg-amber-500/16 dark:bg-amber-500/20 border border-amber-500/45 dark:border-amber-400/50 text-[10.5px] font-black text-amber-800 dark:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>تأكيد مزامنة ({pendingSyncCount})</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setSyncPanelOpen((v) => !v)}
-              data-testid="toggle-local-sync-panel-btn"
-              className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>مزامنة محلية (بدون إنترنت)</span>
-            </button>
-          </div>
         </div>
-
-        {/* Deferred Local Sync Panel */}
-        {syncPanelOpen && (
-          <div
-            data-testid="local-sync-bundle-panel"
-            className="rounded-2xl hud-subpanel border-sky-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-black text-sky-700 dark:text-[#00E5FF]">
-                تبادل حزم المزامنة المحلية · NITRO-SYNC-V1
-              </div>
-              <button
-                type="button"
-                disabled={syncBusy}
-                onClick={() => void handleExportBundle()}
-                data-testid="export-sync-bundle-btn"
-                className="h-8 px-3 rounded-xl hud-cta-primary text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>تصدير حزمة</span>
-              </button>
-            </div>
-
-            {exportedBundle && (
-              <textarea
-                readOnly
-                dir="ltr"
-                value={exportedBundle}
-                aria-label="حزمة المزامنة المصدرة"
-                className="w-full h-16 rounded-xl bg-slate-900 dark:bg-black/40 border border-slate-700 dark:border-white/[0.12] p-2 text-[10px] font-mono text-emerald-300 focus:outline-none"
-              />
-            )}
-
-            <div className="space-y-1.5">
-              <textarea
-                dir="ltr"
-                value={importPacket}
-                onChange={(e) => setImportPacket(e.target.value)}
-                placeholder="الصق حزمة NITRO-SYNC-V1 الواردة من جهاز العميل..."
-                aria-label="استيراد حزمة المزامنة"
-                className="w-full h-16 rounded-xl hud-input-chassis p-2.5 text-[11px] font-mono text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={!importPacket.trim() || syncBusy}
-                onClick={() => void handleImportBundle()}
-                data-testid="import-sync-bundle-btn"
-                className="min-h-[38px] px-3.5 rounded-xl hud-action-tile text-xs font-black text-slate-900 dark:text-white inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
-                <span>استيراد ودمج البيانات</span>
-              </button>
-            </div>
-
-            {syncFeedback && (
-              <div
-                className={`rounded-xl px-3 py-2 text-[11px] font-bold border ${
-                  syncFeedback.type === 'ok'
-                    ? 'bg-emerald-500/14 dark:bg-emerald-500/15 border-emerald-500/40 dark:border-emerald-400/40 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-rose-500/14 dark:bg-rose-500/15 border-rose-500/40 dark:border-rose-400/40 text-rose-700 dark:text-rose-300'
-                }`}
-              >
-                {syncFeedback.text}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* Filter Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
@@ -718,319 +564,403 @@ export function AdminCustomersSection({
           لا توجد سجلات عملاء محفوظة محلياً تطابق التصفية الحالية.
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-2" data-testid="admin-customers-list">
           {visibleCustomers.map((cust) => {
-            const isEditing = editingUid === cust.uid;
-            const isExpanded = expandedUid === cust.uid;
             const isHighlighted = highlightedUid === cust.uid;
-            const activeConfirm =
-              confirmAction?.uid === cust.uid ? confirmAction : null;
-            const syncMeta = syncBadgeMeta(cust);
-
             return (
-              <div
+              <button
                 key={cust.uid}
+                type="button"
                 data-testid={`admin-customer-card-${cust.uid}`}
-                className={`rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden transition-all duration-300 ${
+                onClick={() => {
+                  setFormError(null);
+                  setActionMenuUid(cust.uid);
+                  setModalView('actions');
+                }}
+                aria-label={`فتح خيارات العميل ${cust.fullName || 'مشترك نيترو'}`}
+                className={`w-full rounded-[20px] hud-glass-panel px-4 py-3.5 flex items-center justify-between gap-3 text-right cursor-pointer transition-all duration-200 hover:border-sky-500/45 dark:hover:border-[#00E5FF]/45 active:scale-[0.99] ${
                   isHighlighted
                     ? 'ring-2 ring-sky-500 dark:ring-[#00E5FF] shadow-[0_0_28px_-4px_rgba(0,229,255,0.65)]'
                     : ''
                 }`}
               >
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF] shrink-0">
-                      <User className="w-4.5 h-4.5" />
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
-                          {cust.fullName || 'مشترك نيترو'}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border ${syncMeta.className}`}
-                        >
-                          {syncMeta.label}
-                        </span>
-                        {cust.isDisabled && (
-                          <span className="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border bg-rose-500/14 dark:bg-rose-500/20 border-rose-500/45 dark:border-rose-400/50 text-rose-700 dark:text-rose-200">
-                            معطّل
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-                        <span dir="ltr" className="inline-flex items-center gap-1 font-mono">
-                          <Mail className="w-3 h-3 text-blue-600 dark:text-[#93C5FD]" />
-                          <span className="truncate max-w-[175px]">{cust.email}</span>
-                        </span>
-                        <span dir="ltr" className="inline-flex items-center gap-1 font-mono text-emerald-700 dark:text-emerald-300">
-                          <Phone className="w-3 h-3" />
-                          <span>{cust.phone || '—'}</span>
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono text-slate-600 dark:text-[#9CA8C7]">
-                        <span>الكروت: {cust.usedVouchersCount ?? (cust.activeVoucher && cust.activeVoucher !== '—' ? 1 : 0)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>نقاط نيترو: {cust.remainingAttempts}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-sky-700 dark:text-[#00E5FF]">
-                          الاستهلاك: {toArabicBytes(cust.bytesUsedTotal)}
-                        </span>
-                      </div>
-                    </div>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF] shrink-0">
+                    <User className="w-4.5 h-4.5" />
                   </div>
+                  <span className="text-sm font-black text-slate-900 dark:text-white truncate">
+                    {cust.fullName || 'مشترك نيترو'}
+                  </span>
+                </div>
+                <ChevronLeft className="w-4 h-4 text-slate-400 dark:text-[#9CA8C7] shrink-0" />
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-                  {/* Quick Actions */}
-                  <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
-                    {onMessageCustomer && (
-                      <button
-                        type="button"
-                        onClick={() => void onMessageCustomer(cust)}
-                        aria-label={`مراسلة ${cust.fullName}`}
-                        data-testid={`message-customer-${cust.uid}`}
-                        className="min-h-[36px] px-2.5 rounded-xl hud-action-tile text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" />
-                        <span>مراسلة</span>
-                      </button>
-                    )}
+      {/* Customer Actions / Info / Edit Popup Modal */}
+      {actionMenuCustomer && (() => {
+        const cust = actionMenuCustomer;
+        const syncMeta = syncBadgeMeta(cust);
+        const savedUsage = localUsageMap[cust.uid] ?? null;
+        const vouchersCount =
+          cust.usedVouchersCount ??
+          (cust.activeVoucher && cust.activeVoucher !== '—' ? 1 : 0);
 
-                    <button
-                      type="button"
-                      onClick={() => setVouchersModalCustomer(cust)}
-                      aria-label={`رؤية كروت ${cust.fullName}`}
-                      data-testid={`view-vouchers-customer-${cust.uid}`}
-                      className="min-h-[36px] px-2.5 rounded-xl hud-action-tile text-sky-700 dark:text-[#00E5FF] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <CreditCard className="w-3.5 h-3.5" />
-                      <span>الكروت</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setDevicesModalCustomer(cust)}
-                      aria-label={`الأجهزة وشبكات Wi-Fi للعميل ${cust.fullName}`}
-                      data-testid={`view-devices-customer-${cust.uid}`}
-                      className="min-h-[36px] px-2.5 rounded-xl hud-action-tile text-indigo-700 dark:text-[#C4B5FD] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Wifi className="w-3.5 h-3.5" />
-                      <span>الأجهزة</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedUid(isExpanded ? null : cust.uid)
-                      }
-                      aria-label={`عرض تفاصيل ${cust.fullName}`}
-                      data-testid={`expand-customer-${cust.uid}`}
-                      className="min-w-[36px] min-h-[36px] px-2 rounded-xl hud-action-tile text-sky-700 dark:text-[#00E5FF] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      {isExpanded ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      )}
-                      <span>التفاصيل</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        isEditing ? setEditingUid(null) : startEdit(cust)
-                      }
-                      aria-label={`تعديل حساب ${cust.fullName}`}
-                      data-testid={`edit-customer-${cust.uid}`}
-                      className="min-w-[36px] min-h-[36px] px-2 rounded-xl hud-action-tile text-violet-700 dark:text-[#E9D5FF] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customer-actions-modal-title"
+            data-testid="customer-actions-modal"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeActionMenu();
+            }}
+            className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center nitro-safe-modal"
+          >
+            <div className="w-full max-w-md rounded-[24px] hud-glass-panel p-4 sm:p-5 space-y-4 max-h-[88vh] flex flex-col overflow-hidden">
+              {/* Modal Header */}
+              <div className="flex items-center justify-between gap-2.5 pb-3 border-b border-slate-200/80 dark:border-white/[0.08] shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {modalView !== 'actions' ? (
                     <button
                       type="button"
                       onClick={() => {
-                        setEditingUid(null);
-                        setConfirmAction(
-                          activeConfirm?.mode === 'disable'
-                            ? null
-                            : { uid: cust.uid, mode: 'disable' }
-                        );
+                        setFormError(null);
+                        setModalView('actions');
                       }}
-                      title="تعطيل / أرشفة الحساب"
-                      aria-label={`تعطيل حساب ${cust.fullName}`}
-                      data-testid={`disable-customer-${cust.uid}`}
-                      className="min-w-[36px] min-h-[36px] px-2 rounded-xl hud-action-tile text-amber-600 dark:text-amber-300 inline-flex items-center justify-center cursor-pointer"
+                      aria-label="رجوع إلى قائمة خيارات العميل"
+                      data-testid="customer-modal-back-btn"
+                      className="w-9 h-9 rounded-xl hud-action-tile text-sky-700 dark:text-[#00E5FF] flex items-center justify-center cursor-pointer shrink-0"
                     >
-                      <Archive className="w-3.5 h-3.5" />
+                      <ArrowRight className="w-4 h-4" />
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingUid(null);
-                        setConfirmAction(
-                          activeConfirm?.mode === 'permanent'
-                            ? null
-                            : { uid: cust.uid, mode: 'permanent' }
-                        );
-                      }}
-                      title="حذف نهائي مع سجل المنع"
-                      aria-label={`حذف نهائي لحساب ${cust.fullName}`}
-                      data-testid={`delete-customer-${cust.uid}`}
-                      className="min-w-[36px] min-h-[36px] px-2 rounded-xl hud-action-tile hud-action-tile-danger text-rose-600 dark:text-rose-300 inline-flex items-center justify-center cursor-pointer"
+                  ) : (
+                    <div className="w-10 h-10 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF] shrink-0">
+                      <User className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h4
+                      id="customer-actions-modal-title"
+                      className="text-sm font-black text-slate-900 dark:text-white truncate"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      {cust.fullName || 'مشترك نيترو'}
+                    </h4>
+                    <p className="text-[11px] font-bold text-slate-500 dark:text-[#9CA8C7] truncate">
+                      {modalView === 'info'
+                        ? 'معلومات العميل الكاملة'
+                        : modalView === 'edit'
+                          ? 'تعديل بيانات العميل'
+                          : modalView === 'confirm-disable'
+                            ? 'تأكيد تعطيل الحساب'
+                            : modalView === 'confirm-permanent'
+                              ? 'تأكيد الحذف النهائي'
+                              : 'خيارات إدارة العميل'}
+                    </p>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={closeActionMenu}
+                  aria-label="إغلاق نافذة العميل"
+                  data-testid="close-customer-actions-modal-btn"
+                  className="w-9 h-9 rounded-xl hud-action-tile text-slate-600 dark:text-[#9CA8C7] flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-                {/* Expanded Customer Details Drawer */}
-                {isExpanded && (
-                  <div
-                    data-testid={`customer-details-${cust.uid}`}
-                    className="rounded-2xl hud-subpanel p-3.5 space-y-2.5 text-[11px]"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-white/[0.08]">
-                      <span className="font-black text-sky-700 dark:text-[#00E5FF]">
-                        ملف العميل الشامل
-                      </span>
-                      <span dir="ltr" className="font-mono text-[10px] text-slate-600 dark:text-[#9CA8C7]">
-                        UID: {cust.uid}
-                      </span>
+              {/* Modal Body */}
+              <div className="overflow-y-auto pe-0.5 flex-1 space-y-3">
+                {modalView === 'actions' && (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setModalView('info')}
+                        data-testid={`info-customer-${cust.uid}`}
+                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-sky-700 dark:text-[#00E5FF] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Info className="w-4 h-4 shrink-0" />
+                        <span>معلومات</span>
+                      </button>
+
+                      {onMessageCustomer && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeActionMenu();
+                            void onMessageCustomer(cust);
+                          }}
+                          data-testid={`message-customer-${cust.uid}`}
+                          className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-emerald-700 dark:text-emerald-300 text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <MessageSquare className="w-4 h-4 shrink-0" />
+                          <span>مراسلة</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeActionMenu();
+                          setVouchersModalCustomer(cust);
+                        }}
+                        data-testid={`view-vouchers-customer-${cust.uid}`}
+                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-sky-700 dark:text-[#00E5FF] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <CreditCard className="w-4 h-4 shrink-0" />
+                        <span>الكروت</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeActionMenu();
+                          setDevicesModalCustomer(cust);
+                        }}
+                        data-testid={`view-devices-customer-${cust.uid}`}
+                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-indigo-700 dark:text-[#C4B5FD] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Wifi className="w-4 h-4 shrink-0" />
+                        <span>الأجهزة</span>
+                      </button>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 p-2">
-                        <div className="text-slate-600 dark:text-[#9CA8C7]">تاريخ التسجيل</div>
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          {formatDateTimeAr(cust.createdAtMillis)}
+                    {/* Moved from old Details drawer: Fetch App Usage button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeActionMenu();
+                        setAppUsageModalCustomer(cust);
+                      }}
+                      data-testid={`view-app-usage-customer-${cust.uid}`}
+                      className="w-full min-h-[54px] px-4 rounded-2xl hud-cta-primary text-xs font-black flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <BarChart3 className="w-4.5 h-4.5 shrink-0" />
+                        <span className="truncate">
+                          {savedUsage
+                            ? 'عرض تقرير استهلاك التطبيقات'
+                            : 'جلب استهلاك التطبيقات'}
+                        </span>
+                      </span>
+                      {savedUsage && (
+                        <span className="text-[10px] font-mono opacity-90 shrink-0 tabular-nums">
+                          {toArabicBytes(savedUsage.today.totalBytes)}
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(cust)}
+                        data-testid={`edit-customer-${cust.uid}`}
+                        className="min-h-[48px] px-2 rounded-2xl hud-action-tile text-violet-700 dark:text-[#E9D5FF] text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                        <span>تعديل</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setModalView('confirm-disable')}
+                        data-testid={`disable-customer-${cust.uid}`}
+                        className="min-h-[48px] px-2 rounded-2xl hud-action-tile text-amber-700 dark:text-amber-300 text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Archive className="w-4 h-4" />
+                        <span>تعطيل</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setModalView('confirm-permanent')}
+                        data-testid={`delete-customer-${cust.uid}`}
+                        className="min-h-[48px] px-2 rounded-2xl hud-action-tile hud-action-tile-danger text-rose-600 dark:text-rose-300 text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>حذف نهائي</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {modalView === 'info' && (
+                  <div
+                    data-testid={`customer-details-${cust.uid}`}
+                    className="space-y-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${syncMeta.className}`}
+                      >
+                        {syncMeta.label}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border bg-violet-500/12 border-violet-500/35 text-violet-700 dark:text-[#E9D5FF]">
+                        {cust.role === 'admin' ? 'مدير' : 'مشترك'}
+                      </span>
+                      {cust.isDisabled && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border bg-rose-500/14 dark:bg-rose-500/20 border-rose-500/45 dark:border-rose-400/50 text-rose-700 dark:text-rose-200">
+                          معطّل
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="rounded-2xl hud-subpanel p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7] shrink-0">
+                          <Mail className="w-3.5 h-3.5 text-blue-600 dark:text-[#93C5FD]" />
+                          <span>البريد</span>
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="font-mono text-[11px] font-bold text-slate-900 dark:text-white break-all text-left"
+                        >
+                          {cust.email || '—'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-white/[0.06]">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7] shrink-0">
+                          <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
+                          <span>الهاتف</span>
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+                        >
+                          {cust.phone || '—'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-white/[0.06]">
+                        <span className="text-[11px] text-slate-600 dark:text-[#9CA8C7] shrink-0">
+                          UID
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="font-mono text-[10px] text-slate-700 dark:text-[#CBD5E1] break-all text-left"
+                        >
+                          {cust.uid}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                      <div className="rounded-xl hud-subpanel p-2.5">
+                        <div className="text-slate-600 dark:text-[#9CA8C7]">الكروت</div>
+                        <div className="font-mono font-black text-slate-900 dark:text-white tabular-nums">
+                          {vouchersCount}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 p-2">
-                        <div className="text-slate-600 dark:text-[#9CA8C7]">آخر اتصال بالنظام</div>
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          {formatDateTimeAr(cust.lastConnectedAtMillis)}
+                      <div className="rounded-xl hud-subpanel p-2.5">
+                        <div className="text-slate-600 dark:text-[#9CA8C7]">نقاط نيترو</div>
+                        <div className="font-mono font-black text-violet-700 dark:text-[#E9D5FF] tabular-nums">
+                          {cust.remainingAttempts}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 p-2">
-                        <div className="text-slate-600 dark:text-[#9CA8C7]">آخر مزامنة</div>
-                        <div className="font-bold text-emerald-700 dark:text-emerald-300">
-                          {formatDateTimeAr(cust.lastSyncedAtMillis)}
+                      <div className="rounded-xl hud-subpanel p-2.5">
+                        <div className="text-slate-600 dark:text-[#9CA8C7]">الاستهلاك</div>
+                        <div className="font-mono font-black text-sky-700 dark:text-[#00E5FF] tabular-nums">
+                          {toArabicBytes(cust.bytesUsedTotal)}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 p-2">
+                      <div className="rounded-xl hud-subpanel p-2.5">
                         <div className="text-slate-600 dark:text-[#9CA8C7]">عدد الجلسات</div>
-                        <div className="font-mono font-black text-slate-900 dark:text-white">
+                        <div className="font-mono font-black text-slate-900 dark:text-white tabular-nums">
                           {cust.sessionsCount ?? 0}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 p-2">
-                        <div className="text-slate-600 dark:text-[#9CA8C7]">مرات الفوز بالعجلة</div>
-                        <div className="font-mono font-black text-violet-700 dark:text-[#E9D5FF]">
+                      <div className="rounded-xl hud-subpanel p-2.5">
+                        <div className="text-slate-600 dark:text-[#9CA8C7]">مرات الفوز</div>
+                        <div className="font-mono font-black text-violet-700 dark:text-[#E9D5FF] tabular-nums">
                           {cust.wheelWinsCount ?? 0}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 p-2">
+                      <div className="rounded-xl hud-subpanel p-2.5">
                         <div className="text-slate-600 dark:text-[#9CA8C7]">رسائل الدعم</div>
-                        <div className="font-mono font-black text-blue-700 dark:text-[#93C5FD]">
+                        <div className="font-mono font-black text-blue-700 dark:text-[#93C5FD] tabular-nums">
                           {cust.supportMessagesCount ?? 0}
                         </div>
                       </div>
                     </div>
 
-                    {/* Customer Wi-Fi App Usage Inspector (Fetch-Once + Cloud Purge) */}
-                    {(() => {
-                      const savedUsage = localUsageMap[cust.uid] ?? null;
-                      return (
-                        <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
-                          <div className="flex items-start gap-2 min-w-0">
-                            <span className="w-8 h-8 rounded-lg bg-sky-500/14 dark:bg-[#00E5FF]/15 border border-sky-500/35 dark:border-[#00E5FF]/35 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0 mt-0.5">
-                              <BarChart3 className="w-4 h-4" />
-                            </span>
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="text-xs font-black text-slate-900 dark:text-white">
-                                استهلاك التطبيقات عبر Wi-Fi
-                              </div>
-                              <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
-                                {savedUsage ? (
-                                  <>
-                                    <span className="text-emerald-700 dark:text-emerald-300 font-bold">
-                                      محفوظ بهاتفك
-                                    </span>
-                                    <span aria-hidden="true"> · </span>
-                                    <span className="font-mono tabular-nums">
-                                      اليوم: {toArabicBytes(savedUsage.today.totalBytes)}
-                                    </span>
-                                    <span aria-hidden="true"> · </span>
-                                    <span className="font-mono tabular-nums">
-                                      آخر جلب: {formatDateTimeAr(savedUsage.fetchedAtMillis)}
-                                    </span>
-                                  </>
-                                ) : (
-                                  'جلب لقطة استهلاك اليوم وآخر 7 أيام ثم حذفها من السحابة تلقائياً'
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => setAppUsageModalCustomer(cust)}
-                            data-testid={`view-app-usage-customer-${cust.uid}`}
-                            className="min-h-[44px] px-3.5 rounded-xl hud-cta-primary text-[11.5px] font-black inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                          >
-                            <BarChart3 className="w-4 h-4" />
-                            <span>
-                              {savedUsage
-                                ? 'عرض تقرير التطبيقات'
-                                : 'جلب استهلاك التطبيقات'}
-                            </span>
-                          </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                      <div className="rounded-xl hud-subpanel p-2.5">
+                        <div className="text-slate-600 dark:text-[#9CA8C7]">تاريخ التسجيل</div>
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {formatDateTimeAr(cust.createdAtMillis)}
                         </div>
-                      );
-                    })()}
+                      </div>
+                      <div className="rounded-xl hud-subpanel p-2.5">
+                        <div className="text-slate-600 dark:text-[#9CA8C7]">آخر اتصال</div>
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {formatDateTimeAr(cust.lastConnectedAtMillis)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl hud-subpanel p-2.5">
+                        <div className="text-slate-600 dark:text-[#9CA8C7]">آخر مزامنة</div>
+                        <div className="font-bold text-emerald-700 dark:text-emerald-300">
+                          {formatDateTimeAr(cust.lastSyncedAtMillis)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {savedUsage && (
+                      <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/35 p-2.5 text-[11px] text-emerald-800 dark:text-emerald-200 font-bold">
+                        لقطة استهلاك التطبيقات محفوظة بهاتفك · اليوم: {toArabicBytes(savedUsage.today.totalBytes)} · آخر جلب: {formatDateTimeAr(savedUsage.fetchedAtMillis)}
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Confirm Disable or Permanent Delete + Tombstone */}
-                {activeConfirm && (
+                {(modalView === 'confirm-disable' ||
+                  modalView === 'confirm-permanent') && (
                   <div
-                    className={`rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 border ${
-                      activeConfirm.mode === 'permanent'
+                    className={`rounded-2xl p-4 space-y-3 border ${
+                      modalView === 'confirm-permanent'
                         ? 'bg-rose-500/12 dark:bg-rose-500/14 border-rose-500/45 dark:border-rose-500/50'
                         : 'bg-amber-500/12 dark:bg-amber-500/14 border-amber-500/45 dark:border-amber-400/45'
                     }`}
                   >
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      {activeConfirm.mode === 'permanent'
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-relaxed">
+                      {modalView === 'confirm-permanent'
                         ? `تأكيد الحذف النهائي لحساب (${cust.fullName})؟ سيتم مسح الحساب وفك ارتباط معرف الجهاز لتمكينه من التسجيل لاحقاً بحساب جديد دون حظر أو تصنيف متعدد.`
                         : `تأكيد تعطيل وأرشفة حساب (${cust.fullName})؟`}
-                    </span>
+                    </p>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         disabled={busyUid === cust.uid}
-                        onClick={() => void handleExecuteAction()}
+                        onClick={() =>
+                          void handleExecuteAction(
+                            cust.uid,
+                            modalView === 'confirm-permanent'
+                              ? 'permanent'
+                              : 'disable'
+                          )
+                        }
                         data-testid={`confirm-customer-action-${cust.uid}`}
-                        className={`min-h-[36px] px-3 rounded-xl text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer ${
-                          activeConfirm.mode === 'permanent'
+                        className={`min-h-[40px] px-4 rounded-xl text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+                          modalView === 'confirm-permanent'
                             ? 'bg-rose-600 hover:bg-rose-500'
                             : 'bg-amber-600 hover:bg-amber-500'
                         }`}
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>
-                          {activeConfirm.mode === 'permanent'
+                          {modalView === 'confirm-permanent'
                             ? 'حذف نهائي وتحرير الجهاز'
                             : 'تأكيد التعطيل'}
                         </span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmAction(null)}
-                        className="min-h-[36px] px-3 rounded-xl hud-action-tile text-slate-600 dark:text-[#9CA8C7] text-xs font-bold cursor-pointer"
+                        onClick={() => setModalView('actions')}
+                        className="min-h-[40px] px-3.5 rounded-xl hud-action-tile text-slate-600 dark:text-[#9CA8C7] text-xs font-bold cursor-pointer"
                       >
                         إلغاء
                       </button>
@@ -1038,17 +968,12 @@ export function AdminCustomersSection({
                   </div>
                 )}
 
-                {/* Inline Edit Form */}
-                {isEditing && (
+                {modalView === 'edit' && (
                   <form
                     onSubmit={(e) => void handleSaveEdit(e, cust.uid)}
-                    className="rounded-2xl hud-subpanel border-violet-500/35 dark:border-[#A855F7]/40 p-3.5 space-y-3"
+                    className="space-y-3"
                     noValidate
                   >
-                    <div className="text-xs font-black text-violet-700 dark:text-[#E9D5FF]">
-                      تعديل بيانات العميل محلياً
-                    </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <label className="space-y-1 block">
                         <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
@@ -1077,7 +1002,7 @@ export function AdminCustomersSection({
                         />
                       </label>
 
-                      <label className="space-y-1 block">
+                      <label className="space-y-1 block sm:col-span-2">
                         <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
                           البريد الإلكتروني
                         </span>
@@ -1091,49 +1016,47 @@ export function AdminCustomersSection({
                         />
                       </label>
 
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="space-y-1 block">
-                          <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
-                            الصلاحية
-                          </span>
-                          <div className="relative flex items-center rounded-xl hud-input-chassis px-2">
-                            <Shield className="w-3.5 h-3.5 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
-                            <select
-                              value={editRole}
-                              onChange={(e) =>
-                                setEditRole(
-                                  e.target.value === 'admin' ? 'admin' : 'user'
-                                )
-                              }
-                              aria-label="تعديل الصلاحية"
-                              className="w-full min-h-[40px] bg-transparent px-1.5 text-xs text-slate-900 dark:text-white focus:outline-none"
-                            >
-                              <option value="user" className="bg-white text-slate-900 dark:bg-[#0B0F23] dark:text-white">
-                                مشترك
-                              </option>
-                              <option value="admin" className="bg-white text-slate-900 dark:bg-[#0B0F23] dark:text-white">
-                                مدير
-                              </option>
-                            </select>
-                          </div>
-                        </label>
+                      <label className="space-y-1 block">
+                        <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                          الصلاحية
+                        </span>
+                        <div className="relative flex items-center rounded-xl hud-input-chassis px-2">
+                          <Shield className="w-3.5 h-3.5 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
+                          <select
+                            value={editRole}
+                            onChange={(e) =>
+                              setEditRole(
+                                e.target.value === 'admin' ? 'admin' : 'user'
+                              )
+                            }
+                            aria-label="تعديل الصلاحية"
+                            className="w-full min-h-[40px] bg-transparent px-1.5 text-xs text-slate-900 dark:text-white focus:outline-none"
+                          >
+                            <option value="user" className="bg-white text-slate-900 dark:bg-[#0B0F23] dark:text-white">
+                              مشترك
+                            </option>
+                            <option value="admin" className="bg-white text-slate-900 dark:bg-[#0B0F23] dark:text-white">
+                              مدير
+                            </option>
+                          </select>
+                        </div>
+                      </label>
 
-                        <label className="space-y-1 block">
-                          <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
-                            نقاط نيترو
-                          </span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={1000000}
-                            dir="ltr"
-                            value={editAttempts}
-                            onChange={(e) => setEditAttempts(e.target.value)}
-                            aria-label="تعديل رصيد نقاط نيترو"
-                            className="w-full min-h-[40px] rounded-xl hud-input-chassis px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none"
-                          />
-                        </label>
-                      </div>
+                      <label className="space-y-1 block">
+                        <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                          نقاط نيترو
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={1000000}
+                          dir="ltr"
+                          value={editAttempts}
+                          onChange={(e) => setEditAttempts(e.target.value)}
+                          aria-label="تعديل رصيد نقاط نيترو"
+                          className="w-full min-h-[40px] rounded-xl hud-input-chassis px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none"
+                        />
+                      </label>
                     </div>
 
                     {formError && (
@@ -1147,7 +1070,7 @@ export function AdminCustomersSection({
                         type="submit"
                         disabled={busyUid === cust.uid}
                         data-testid={`save-customer-${cust.uid}`}
-                        className="min-h-[40px] px-4 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                        className="min-h-[40px] px-4 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
                         <Check className="w-4 h-4" />
                         <span>
@@ -1156,7 +1079,7 @@ export function AdminCustomersSection({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setEditingUid(null)}
+                        onClick={() => setModalView('actions')}
                         className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-bold text-slate-600 dark:text-[#9CA8C7] cursor-pointer"
                       >
                         إلغاء
@@ -1165,10 +1088,10 @@ export function AdminCustomersSection({
                   </form>
                 )}
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Customer Entered Vouchers Popup Modal */}
       {vouchersModalCustomer && (

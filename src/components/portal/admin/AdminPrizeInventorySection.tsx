@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -6,19 +6,24 @@ import {
   Gamepad2,
   KeyRound,
   Lock,
+  Pencil,
+  Plus,
   ShieldCheck,
   Sparkles,
   Square,
   Trash2,
+  Trophy,
   UploadCloud,
   UserPlus,
   X,
 } from 'lucide-react';
+import type { PackageItem } from '../../../types/hotspot';
 import type {
   PrizeDeleteSummary,
   PrizePoolCategory,
   PrizeVoucherRecord,
   PrizeVoucherStatus,
+  WheelGovernanceConfig,
 } from '../../../types/nitroFeatures';
 import { hashPrizeCodeSha256 } from '../../../services/localNitroDb';
 import {
@@ -31,15 +36,24 @@ import {
 } from '../../../utils/adminHubLogic';
 import {
   DEFAULT_GAME_PRIZE_PROFILE,
+  DEFAULT_PREDICTION_PRIZE_PROFILE,
   DEFAULT_WELCOME_PRIZE_PROFILE,
   countAvailableByPrizeCategory,
   defaultProfileForPrizeCategory,
   normalizePrizeCategory,
   prizeCategoryArabicLabel,
 } from '../../../utils/welcomeGiftAndDeviceGuardLogic';
+import {
+  buildDynamicPrizeTiersFromPortal,
+  countAvailableGamePrizesByProfile,
+  createCustomPrizeOddsRule,
+} from '../../../utils/wheelControlLogic';
 
 interface AdminPrizeInventorySectionProps {
   prizes: PrizeVoucherRecord[];
+  wheelGovernance?: WheelGovernanceConfig;
+  packages?: PackageItem[];
+  onSaveWheelGovernance?: (next: WheelGovernanceConfig) => Promise<void>;
   onBulkAddPrizes: (
     validCodes: string[],
     prizeProfile: string,
@@ -67,18 +81,48 @@ const INVENTORY_STATUS_BADGE: Record<PrizeVoucherStatus, string> = {
 
 export function AdminPrizeInventorySection({
   prizes,
+  wheelGovernance,
+  packages,
+  onSaveWheelGovernance,
   onBulkAddPrizes,
   onUpdatePrizeStatus,
   onDeletePrizes,
 }: AdminPrizeInventorySectionProps) {
+  const registeredPrizeTiers = useMemo(
+    () =>
+      buildDynamicPrizeTiersFromPortal({
+        prizes,
+        packages,
+        existingRules: wheelGovernance?.prizeOddsRules,
+      }),
+    [prizes, packages, wheelGovernance?.prizeOddsRules]
+  );
+
+  const availableGameByProfile = useMemo(
+    () => countAvailableGamePrizesByProfile(prizes),
+    [prizes]
+  );
+
+  const defaultSelectedGameProfile = useMemo(() => {
+    const firstEnabled = registeredPrizeTiers.find(
+      (r) => r.enabled && r.probabilityPercent > 0
+    );
+    return (
+      firstEnabled?.prizeProfile ??
+      registeredPrizeTiers[0]?.prizeProfile ??
+      DEFAULT_GAME_PRIZE_PROFILE
+    );
+  }, [registeredPrizeTiers]);
+
   const [selectedPrizeCategory, setSelectedPrizeCategory] =
     useState<PrizePoolCategory>('GAME_PRIZE');
   const [rawBulkText, setRawBulkText] = useState('');
-  const [prizeProfile, setPrizeProfile] = useState(DEFAULT_GAME_PRIZE_PROFILE);
+  const [prizeProfile, setPrizeProfile] = useState(defaultSelectedGameProfile);
   const [preview, setPreview] = useState<BulkPrizeImportPreview | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<
     PrizePoolCategory | 'ALL'
   >('ALL');
+  const [profileFilter, setProfileFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<PrizeVoucherStatus | 'ALL'>(
     'ALL'
   );
@@ -95,6 +139,54 @@ export function AdminPrizeInventorySection({
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
+  const [showAddTierForm, setShowAddTierForm] = useState(false);
+  const [newTierProfile, setNewTierProfile] = useState('');
+  const [newTierProb, setNewTierProb] = useState('0');
+  const [editingTierId, setEditingTierId] = useState<string | null>(null);
+  const [editingTierName, setEditingTierName] = useState('');
+  const [tierActionBusy, setTierActionBusy] = useState(false);
+  const [tierActionFeedback, setTierActionFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  // Keep GAME_PRIZE selection aligned with a valid registered prize tier when tiers load
+  useEffect(() => {
+    if (selectedPrizeCategory !== 'GAME_PRIZE') return;
+    if (registeredPrizeTiers.length === 0) return;
+    const stillExists = registeredPrizeTiers.some(
+      (r) => r.prizeProfile.trim() === prizeProfile.trim()
+    );
+    if (!stillExists) {
+      setPrizeProfile(defaultSelectedGameProfile);
+    }
+  }, [
+    selectedPrizeCategory,
+    registeredPrizeTiers,
+    prizeProfile,
+    defaultSelectedGameProfile,
+  ]);
+
+  const selectedGameTier = useMemo(
+    () =>
+      registeredPrizeTiers.find(
+        (r) => r.prizeProfile.trim() === prizeProfile.trim()
+      ) ?? null,
+    [registeredPrizeTiers, prizeProfile]
+  );
+
+  const inventoryProfiles = useMemo(() => {
+    const names = new Set<string>();
+    for (const p of prizes) {
+      const catMatch =
+        categoryFilter === 'ALL' ||
+        normalizePrizeCategory(p.prizeCategory) === categoryFilter;
+      if (!catMatch) continue;
+      const clean = (p.prizeProfile || '').trim();
+      if (clean) names.add(clean);
+    }
+    return Array.from(names);
+  }, [prizes, categoryFilter]);
 
   const knownShaHashes = useMemo(
     () => new Set(prizes.map((p) => p.codeHash)),
@@ -142,17 +234,160 @@ export function AdminPrizeInventorySection({
 
   function handleSelectPrizeCategory(nextCategory: PrizePoolCategory) {
     setSelectedPrizeCategory(nextCategory);
-    setPrizeProfile((prev) => {
-      const trimmed = prev.trim();
-      if (
-        !trimmed ||
-        trimmed === DEFAULT_GAME_PRIZE_PROFILE ||
-        trimmed === DEFAULT_WELCOME_PRIZE_PROFILE
-      ) {
-        return defaultProfileForPrizeCategory(nextCategory);
-      }
-      return prev;
+    setTierActionFeedback(null);
+    setShowAddTierForm(false);
+    setEditingTierId(null);
+    if (nextCategory === 'GAME_PRIZE') {
+      setPrizeProfile(defaultSelectedGameProfile);
+    } else if (nextCategory === 'PREDICTION_PRIZE') {
+      setPrizeProfile((prev) => {
+        const trimmed = prev.trim();
+        const isGameTier = registeredPrizeTiers.some(
+          (r) => r.prizeProfile.trim() === trimmed
+        );
+        if (
+          !trimmed ||
+          trimmed === DEFAULT_GAME_PRIZE_PROFILE ||
+          trimmed === DEFAULT_WELCOME_PRIZE_PROFILE ||
+          isGameTier
+        ) {
+          return DEFAULT_PREDICTION_PRIZE_PROFILE;
+        }
+        return prev;
+      });
+    } else {
+      setPrizeProfile((prev) => {
+        const trimmed = prev.trim();
+        const isGameTier = registeredPrizeTiers.some(
+          (r) => r.prizeProfile.trim() === trimmed
+        );
+        if (
+          !trimmed ||
+          trimmed === DEFAULT_GAME_PRIZE_PROFILE ||
+          trimmed === DEFAULT_PREDICTION_PRIZE_PROFILE ||
+          isGameTier
+        ) {
+          return DEFAULT_WELCOME_PRIZE_PROFILE;
+        }
+        return prev;
+      });
+    }
+  }
+
+  async function handleAddPrizePackageFromInventory() {
+    if (!wheelGovernance || !onSaveWheelGovernance) {
+      setTierActionFeedback({
+        type: 'err',
+        text: 'تعذر حفظ الباقة الجديدة لأن إعدادات اللعبة غير محملة حالياً.',
+      });
+      return;
+    }
+    const parsedProb = newTierProb.trim() === '' ? 0 : Number(newTierProb);
+    const created = createCustomPrizeOddsRule({
+      prizeProfile: newTierProfile,
+      probabilityPercent: parsedProb,
+      existingRules: registeredPrizeTiers,
     });
+    if (!created.ok) {
+      setTierActionFeedback({ type: 'err', text: created.errorAr });
+      return;
+    }
+    setTierActionBusy(true);
+    setTierActionFeedback(null);
+    try {
+      const nextRules = [...registeredPrizeTiers, created.rule];
+      await onSaveWheelGovernance({
+        ...wheelGovernance,
+        prizeOddsRules: nextRules,
+        updatedAtMillis: Date.now(),
+      });
+      setPrizeProfile(created.rule.prizeProfile);
+      setNewTierProfile('');
+      setNewTierProb('0');
+      setShowAddTierForm(false);
+      setTierActionFeedback({
+        type: 'ok',
+        text: `تمت إضافة باقة «${created.rule.prizeProfile}» وتحديدها تلقائياً لإضافة كروتها.`,
+      });
+    } catch (err) {
+      setTierActionFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'تعذر إضافة الباقة الجديدة حالياً.',
+      });
+    } finally {
+      setTierActionBusy(false);
+    }
+  }
+
+  function handleStartEditSelectedTier() {
+    if (!selectedGameTier) return;
+    setTierActionFeedback(null);
+    setShowAddTierForm(false);
+    setEditingTierId(selectedGameTier.tierId);
+    setEditingTierName(selectedGameTier.prizeProfile);
+  }
+
+  async function handleSaveRenamedPrizePackage() {
+    if (!editingTierId || !wheelGovernance || !onSaveWheelGovernance) return;
+    const cleanName = editingTierName.trim().replace(/\s+/g, ' ');
+    if (cleanName.length < 2) {
+      setTierActionFeedback({
+        type: 'err',
+        text: 'يرجى إدخال اسم واضح لباقة الجائزة (حرفان على الأقل).',
+      });
+      return;
+    }
+    if (cleanName.length > 80) {
+      setTierActionFeedback({
+        type: 'err',
+        text: 'اسم باقة الجائزة طويل جداً (الحد الأقصى 80 حرفاً).',
+      });
+      return;
+    }
+    const duplicate = registeredPrizeTiers.some(
+      (r) =>
+        r.tierId !== editingTierId &&
+        r.prizeProfile.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      setTierActionFeedback({
+        type: 'err',
+        text: 'توجد باقة جائزة مسجلة بهذا الاسم بالفعل.',
+      });
+      return;
+    }
+    setTierActionBusy(true);
+    setTierActionFeedback(null);
+    try {
+      const nextRules = registeredPrizeTiers.map((r) =>
+        r.tierId === editingTierId ? { ...r, prizeProfile: cleanName } : r
+      );
+      await onSaveWheelGovernance({
+        ...wheelGovernance,
+        prizeOddsRules: nextRules,
+        updatedAtMillis: Date.now(),
+      });
+      setPrizeProfile(cleanName);
+      setEditingTierId(null);
+      setEditingTierName('');
+      setTierActionFeedback({
+        type: 'ok',
+        text: `تم تحديث اسم الباقة إلى «${cleanName}» بنجاح.`,
+      });
+    } catch (err) {
+      setTierActionFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'تعذر تعديل اسم الباقة حالياً.',
+      });
+    } finally {
+      setTierActionBusy(false);
+    }
   }
 
   async function handleCommitImport() {
@@ -160,10 +395,14 @@ export function AdminPrizeInventorySection({
     setBusy(true);
     setFeedback(null);
     try {
+      const resolvedProfile =
+        prizeProfile.trim() ||
+        (selectedPrizeCategory === 'GAME_PRIZE'
+          ? defaultSelectedGameProfile
+          : defaultProfileForPrizeCategory(selectedPrizeCategory));
       await onBulkAddPrizes(
         preview.validCodes,
-        prizeProfile.trim() ||
-          defaultProfileForPrizeCategory(selectedPrizeCategory),
+        resolvedProfile,
         selectedPrizeCategory
       );
       setFeedback({
@@ -171,7 +410,9 @@ export function AdminPrizeInventorySection({
         text:
           selectedPrizeCategory === 'NEW_USER_WELCOME'
             ? `تم تشفير وإضافة ${preview.validCodes.length} كرت إلى مخزون «جوائز المستخدمين الجدد» ومزامنتها للصرف التلقائي عبر الدعم.`
-            : `تم تشفير وإضافة ${preview.validCodes.length} كرت إلى مخزون «جوائز اللعبة» المحمي.`,
+            : selectedPrizeCategory === 'PREDICTION_PRIZE'
+              ? `تم تشفير وإضافة ${preview.validCodes.length} كرت إلى خزنة «جوائز التوقعات» ومزامنتها للاستبدال الفوري.`
+              : `تم تشفير وإضافة ${preview.validCodes.length} كرت لباقة «${resolvedProfile}» ضمن مخزون جوائز اللعبة المحمي.`,
       });
       setRawBulkText('');
       setPreview(null);
@@ -196,9 +437,12 @@ export function AdminPrizeInventorySection({
         const categoryMatch =
           categoryFilter === 'ALL' ||
           normalizePrizeCategory(p.prizeCategory) === categoryFilter;
-        return statusMatch && categoryMatch;
+        const profileMatch =
+          profileFilter === 'ALL' ||
+          (p.prizeProfile || '').trim() === profileFilter;
+        return statusMatch && categoryMatch && profileMatch;
       }),
-    [prizes, statusFilter, categoryFilter]
+    [prizes, statusFilter, categoryFilter, profileFilter]
   );
 
   const poolCounts = useMemo(
@@ -210,6 +454,7 @@ export function AdminPrizeInventorySection({
     () => ({
       available: poolCounts.totalAvailable,
       gameAvailable: poolCounts.gameAvailable,
+      predictionAvailable: poolCounts.predictionAvailable,
       welcomeAvailable: poolCounts.welcomeAvailable,
       assigned: prizes.filter(
         (p) =>
@@ -335,11 +580,13 @@ export function AdminPrizeInventorySection({
           <div className="text-[10.5px] font-mono font-bold text-slate-600 dark:text-[#9CA8C7] shrink-0 tabular-nums">
             {selectedPrizeCategory === 'NEW_USER_WELCOME'
               ? `${counts.welcomeAvailable} متاح للجدد`
-              : `${counts.gameAvailable} متاح للعبة`}
+              : selectedPrizeCategory === 'PREDICTION_PRIZE'
+                ? `${counts.predictionAvailable} متاح للتوقعات`
+                : `${counts.gameAvailable} متاح للعبة`}
           </div>
         </div>
 
-        {/* Segmented Pool Selector: Game Prizes vs New Users Welcome Prizes */}
+        {/* Segmented Pool Selector: Game Prizes vs Predictions Prizes vs New Users Welcome Prizes */}
         <div className="space-y-1.5">
           <span className="block text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
             وجهة مخزون الكروت
@@ -348,7 +595,7 @@ export function AdminPrizeInventorySection({
             role="tablist"
             aria-label="اختيار نوع مخزون الجوائز"
             data-testid="prize-pool-selector"
-            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08]"
+            className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08]"
           >
             <button
               type="button"
@@ -366,6 +613,25 @@ export function AdminPrizeInventorySection({
               <span>جوائز اللعبة</span>
               <span className="font-mono text-[10.5px] opacity-85 tabular-nums">
                 ({counts.gameAvailable})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedPrizeCategory === 'PREDICTION_PRIZE'}
+              data-testid="prize-pool-btn-prediction"
+              onClick={() => handleSelectPrizeCategory('PREDICTION_PRIZE')}
+              className={`min-h-[42px] px-3 rounded-lg text-xs font-black inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
+                selectedPrizeCategory === 'PREDICTION_PRIZE'
+                  ? 'bg-violet-600 dark:bg-[#8B5CF6]/28 text-white dark:text-[#E9D5FF] border border-violet-500/60 dark:border-[#C084FC]/60 shadow-sm'
+                  : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <Trophy className="w-4 h-4 shrink-0" />
+              <span>جوائز التوقعات</span>
+              <span className="font-mono text-[10.5px] opacity-85 tabular-nums">
+                ({counts.predictionAvailable})
               </span>
             </button>
 
@@ -391,22 +657,288 @@ export function AdminPrizeInventorySection({
           <p className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
             {selectedPrizeCategory === 'NEW_USER_WELCOME'
               ? 'تُصرف هذه الكروت تلقائياً عبر رسالة الدعم فور تسجيل أي حساب عميل جديد مؤهل (مع حماية معرف الجهاز).'
-              : 'تُصرف هذه الكروت حصراً للفائزين داخل لعبة بطائق نيترو دون التداخل مع مخزون المستخدمين الجدد.'}
+              : selectedPrizeCategory === 'PREDICTION_PRIZE'
+                ? 'خزنة مستقلة تُصرف كروتها حصراً عند استبدال نقاط التوقعات دون التداخل مع مخزون بطائق نيترو أو المستخدمين الجدد.'
+                : 'تُصرف هذه الكروت حصراً للفائزين داخل لعبة بطائق نيترو دون التداخل مع خزنتي التوقعات أو المستخدمين الجدد.'}
           </p>
         </div>
 
-        <label className="block space-y-1">
-          <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
-            وصف باقة الهدية
-          </span>
-          <input
-            type="text"
-            value={prizeProfile}
-            onChange={(e) => setPrizeProfile(e.target.value)}
-            aria-label="وصف باقة الهدية"
-            className="w-full min-h-[40px] rounded-xl hud-input-chassis px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
-          />
-        </label>
+        {selectedPrizeCategory === 'GAME_PRIZE' ? (
+          <div
+            data-testid="game-prize-tier-selector"
+            className="rounded-2xl hud-subpanel p-3 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-black text-slate-900 dark:text-white">
+                  اختر باقة الجائزة المسجّلة في احتمالات الفوز
+                </div>
+                <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
+                  تُصرف الكروت المضافة فقط عند فوز اللاعب بنفس الباقة المحددة أدناه.
+                </div>
+              </div>
+              {onSaveWheelGovernance && wheelGovernance && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selectedGameTier && (
+                    <button
+                      type="button"
+                      data-testid="inventory-edit-prize-tier-btn"
+                      onClick={handleStartEditSelectedTier}
+                      className="min-h-[32px] px-2.5 rounded-lg hud-action-tile text-[10.5px] font-bold text-violet-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>تعديل الاسم</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="inventory-add-prize-tier-toggle-btn"
+                    onClick={() => {
+                      setTierActionFeedback(null);
+                      setEditingTierId(null);
+                      setShowAddTierForm((v) => !v);
+                    }}
+                    className="min-h-[32px] px-2.5 rounded-lg bg-sky-500/15 dark:bg-[#00E5FF]/15 border border-sky-500/45 dark:border-[#00E5FF]/45 text-[10.5px] font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {showAddTierForm ? (
+                      <>
+                        <X className="w-3 h-3" />
+                        <span>إغلاق</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3 h-3" />
+                        <span>إضافة باقة</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {showAddTierForm && (
+              <div
+                data-testid="inventory-add-prize-tier-form"
+                className="rounded-xl bg-sky-500/[0.08] dark:bg-[#00E5FF]/[0.07] border border-sky-500/35 dark:border-[#00E5FF]/35 p-3 space-y-2"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <label className="sm:col-span-2 space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                    <span>اسم الباقة الجديدة *</span>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={newTierProfile}
+                      onChange={(e) => setNewTierProfile(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          void handleAddPrizePackageFromInventory();
+                        }
+                      }}
+                      placeholder="مثال: هدية 300 ريال · 1 جيجا"
+                      data-testid="inventory-new-prize-tier-name-input"
+                      className="w-full min-h-[36px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                    />
+                  </label>
+                  <label className="space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                    <span>احتمال الفوز (%)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={0.5}
+                      value={newTierProb}
+                      onChange={(e) => setNewTierProb(e.target.value)}
+                      data-testid="inventory-new-prize-tier-prob-input"
+                      className="w-full min-h-[36px] rounded-xl hud-input-chassis px-3 text-center font-mono text-xs font-black text-slate-900 dark:text-white"
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={tierActionBusy}
+                    data-testid="inventory-new-prize-tier-submit-btn"
+                    onClick={() => void handleAddPrizePackageFromInventory()}
+                    className="min-h-[34px] px-3.5 rounded-xl hud-cta-primary text-[11px] font-black cursor-pointer disabled:opacity-60"
+                  >
+                    {tierActionBusy ? 'جاري الحفظ...' : 'إضافة وتحديد الباقة'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddTierForm(false);
+                      setTierActionFeedback(null);
+                    }}
+                    className="min-h-[34px] px-3 rounded-xl hud-action-tile text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {editingTierId && (
+              <div
+                data-testid="inventory-edit-prize-tier-form"
+                className="rounded-xl bg-violet-500/[0.08] dark:bg-[#8B5CF6]/[0.1] border border-violet-500/35 dark:border-[#C084FC]/35 p-3 space-y-2"
+              >
+                <label className="block space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                  <span>تعديل اسم الباقة المحددة</span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={editingTierName}
+                    onChange={(e) => setEditingTierName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        void handleSaveRenamedPrizePackage();
+                      }
+                      if (e.key === 'Escape') {
+                        setEditingTierId(null);
+                        setEditingTierName('');
+                      }
+                    }}
+                    data-testid="inventory-edit-prize-tier-input"
+                    className="w-full min-h-[36px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                    autoFocus
+                  />
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={tierActionBusy}
+                    data-testid="inventory-edit-prize-tier-save-btn"
+                    onClick={() => void handleSaveRenamedPrizePackage()}
+                    className="min-h-[34px] px-3.5 rounded-xl hud-cta-primary text-[11px] font-black cursor-pointer disabled:opacity-60"
+                  >
+                    {tierActionBusy ? 'جاري الحفظ...' : 'حفظ الاسم'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingTierId(null);
+                      setEditingTierName('');
+                      setTierActionFeedback(null);
+                    }}
+                    className="min-h-[34px] px-3 rounded-xl hud-action-tile text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {tierActionFeedback && (
+              <div
+                className={`rounded-xl border px-3 py-2 text-[11px] font-bold flex items-center gap-2 ${
+                  tierActionFeedback.type === 'err'
+                    ? 'bg-rose-500/14 border-rose-500/40 text-rose-700 dark:text-rose-200'
+                    : 'bg-emerald-500/14 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {tierActionFeedback.type === 'err' ? (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{tierActionFeedback.text}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {registeredPrizeTiers.map((tier) => {
+                const isSelected =
+                  prizeProfile.trim() === tier.prizeProfile.trim();
+                const stockCount =
+                  availableGameByProfile[tier.prizeProfile.trim()] ?? 0;
+                const isActiveOdds = tier.enabled && tier.probabilityPercent > 0;
+                return (
+                  <button
+                    key={tier.tierId}
+                    type="button"
+                    data-testid={`game-prize-tier-option-${tier.tierId}`}
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setPrizeProfile(tier.prizeProfile);
+                      setTierActionFeedback(null);
+                      if (editingTierId && editingTierId !== tier.tierId) {
+                        setEditingTierId(null);
+                        setEditingTierName('');
+                      }
+                    }}
+                    className={`rounded-xl p-2.5 text-right border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                      isSelected
+                        ? 'bg-sky-500/16 dark:bg-[#00E5FF]/14 border-sky-500/60 dark:border-[#00E5FF]/60 shadow-sm'
+                        : 'bg-slate-100/65 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] hover:border-sky-500/40'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                        {tier.prizeProfile}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                        <span
+                          className={
+                            isActiveOdds
+                              ? 'text-violet-700 dark:text-[#C084FC]'
+                              : 'text-slate-500 dark:text-[#9CA8C7]'
+                          }
+                        >
+                          {isActiveOdds
+                            ? `مفعّلة ${tier.probabilityPercent}%`
+                            : 'معطّلة 0%'}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={`tabular-nums ${
+                            stockCount > 0
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : isActiveOdds
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : 'text-slate-500 dark:text-[#9CA8C7]'
+                          }`}
+                        >
+                          {stockCount} كرت متاح
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                        isSelected
+                          ? 'border-sky-600 dark:border-[#00E5FF]'
+                          : 'border-slate-400 dark:border-white/30'
+                      }`}
+                    >
+                      {isSelected && (
+                        <span className="w-2 h-2 rounded-full bg-sky-600 dark:bg-[#00E5FF]" />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-[10.5px] font-bold text-sky-800 dark:text-[#93EFFF] flex items-center gap-1.5 pt-0.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                الباقة المحددة لإضافة الكروت: {prizeProfile}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <label className="block space-y-1">
+            <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+              وصف باقة الهدية
+            </span>
+            <input
+              type="text"
+              value={prizeProfile}
+              onChange={(e) => setPrizeProfile(e.target.value)}
+              aria-label="وصف باقة الهدية"
+              className="w-full min-h-[40px] rounded-xl hud-input-chassis px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
+            />
+          </label>
+        )}
 
         <label className="block space-y-1">
           <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
@@ -546,6 +1078,10 @@ export function AdminPrizeInventorySection({
               { id: 'ALL', label: `كل المخزون (${counts.total})` },
               { id: 'GAME_PRIZE', label: `جوائز اللعبة (${counts.gameAvailable} متاح)` },
               {
+                id: 'PREDICTION_PRIZE',
+                label: `جوائز التوقعات (${counts.predictionAvailable} متاح)`,
+              },
+              {
                 id: 'NEW_USER_WELCOME',
                 label: `جوائز الجدد (${counts.welcomeAvailable} متاح)`,
               },
@@ -555,7 +1091,10 @@ export function AdminPrizeInventorySection({
               key={cat.id}
               type="button"
               data-testid={`prize-filter-cat-${cat.id}`}
-              onClick={() => setCategoryFilter(cat.id)}
+              onClick={() => {
+                setCategoryFilter(cat.id);
+                setProfileFilter('ALL');
+              }}
               className={`min-h-[34px] px-3 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap cursor-pointer border ${
                 categoryFilter === cat.id
                   ? 'hud-tab-active border-emerald-500/50 dark:border-emerald-400/50'
@@ -566,6 +1105,39 @@ export function AdminPrizeInventorySection({
             </button>
           ))}
         </div>
+
+        {inventoryProfiles.length > 1 && (
+          <div
+            data-testid="prize-profile-filter-bar"
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+          >
+            <button
+              type="button"
+              onClick={() => setProfileFilter('ALL')}
+              className={`min-h-[30px] px-2.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap cursor-pointer border ${
+                profileFilter === 'ALL'
+                  ? 'bg-violet-600/18 dark:bg-[#8B5CF6]/25 border-violet-500/50 text-violet-800 dark:text-[#E9D5FF]'
+                  : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
+              }`}
+            >
+              كل الباقات
+            </button>
+            {inventoryProfiles.map((prof) => (
+              <button
+                key={prof}
+                type="button"
+                onClick={() => setProfileFilter(prof)}
+                className={`min-h-[30px] px-2.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap cursor-pointer border ${
+                  profileFilter === prof
+                    ? 'bg-violet-600/18 dark:bg-[#8B5CF6]/25 border-violet-500/50 text-violet-800 dark:text-[#E9D5FF]'
+                    : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
+                }`}
+              >
+                {prof}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
           {(
@@ -669,9 +1241,11 @@ export function AdminPrizeInventorySection({
           <div className="rounded-2xl hud-subpanel p-6 text-center text-xs text-slate-600 dark:text-[#9CA8C7]">
             {categoryFilter === 'NEW_USER_WELCOME'
               ? 'لا توجد كروت في مخزون جوائز المستخدمين الجدد ضمن هذه الحالة حالياً.'
-              : categoryFilter === 'GAME_PRIZE'
-                ? 'لا توجد كروت في مخزون جوائز اللعبة ضمن هذه الحالة حالياً.'
-                : 'لا توجد كروت جوائز في هذا التصنيف حالياً.'}
+              : categoryFilter === 'PREDICTION_PRIZE'
+                ? 'لا توجد كروت في خزنة جوائز التوقعات ضمن هذه الحالة حالياً.'
+                : categoryFilter === 'GAME_PRIZE'
+                  ? 'لا توجد كروت في مخزون جوائز اللعبة ضمن هذه الحالة حالياً.'
+                  : 'لا توجد كروت جوائز في هذا التصنيف حالياً.'}
           </div>
         ) : (
           <div className="space-y-2 max-h-[360px] overflow-y-auto pe-1">
@@ -723,7 +1297,9 @@ export function AdminPrizeInventorySection({
                           className={`text-[10px] font-extrabold ${
                             itemCategory === 'NEW_USER_WELCOME'
                               ? 'text-emerald-700 dark:text-emerald-300'
-                              : 'text-sky-700 dark:text-[#00E5FF]'
+                              : itemCategory === 'PREDICTION_PRIZE'
+                                ? 'text-violet-700 dark:text-[#C084FC]'
+                                : 'text-sky-700 dark:text-[#00E5FF]'
                           }`}
                         >
                           · {prizeCategoryArabicLabel(itemCategory)}

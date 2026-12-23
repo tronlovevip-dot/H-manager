@@ -288,8 +288,8 @@ test('firestore.rules enforces football_cache, predictions lockAt/settled, and p
     'Server must expose atomic redeemPredictionPrize transaction'
   );
   assert.ok(
-    serverFootballSrc.includes('game_prize_pool'),
-    'Redemption must claim directly from game_prize_pool'
+    serverFootballSrc.includes('prediction_prize_pool'),
+    'Redemption must claim directly from prediction_prize_pool'
   );
   assert.ok(
     serverFootballSrc.includes('system_predictions'),

@@ -540,7 +540,8 @@ test('Admin bottom bar keeps ONLY الرئيسية + لوحة التحكم while
   );
   assert.ok(adminDashboardView.includes('AdminControlHub'));
   assert.ok(adminDashboardView.includes('data-testid="admin-active-section-banner"'));
-  assert.ok(adminDashboardView.includes('data-testid="admin-section-back-to-hub-btn"'));
+  assert.ok(adminDashboardView.includes('admin-back-to-hub-btn'));
+  assert.ok(!adminDashboardView.includes('data-testid="admin-section-back-to-hub-btn"'));
 
   const controlHub = fs.readFileSync(
     path.join(srcRoot, 'components/portal/admin/AdminControlHub.tsx'),
@@ -704,7 +705,7 @@ test('Strict Web & Android structural parity: zero viewport-hidden elements, uni
 
   for (const rel of ['components/portal/SubscriberMoreAndSettings.tsx', 'components/portal/UtilityActionGrid.tsx']) {
     const src = fs.readFileSync(path.join(srcRoot, rel), 'utf8');
-    assert.ok(src.includes('AndroidBridge.openExternalUrl(app.apkFile)'), `${rel} must route cloudApps downloads via AndroidBridge.openExternalUrl`);
+    assert.ok(!src.includes('AndroidBridge.openExternalUrl(app.apkFile)'), `${rel} must not contain removed cloudApps APK downloads`);
   }
 
   const otaManagerKt = fs.readFileSync(

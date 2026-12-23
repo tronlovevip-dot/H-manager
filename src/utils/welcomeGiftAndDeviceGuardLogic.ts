@@ -7,29 +7,32 @@ import type {
 
 export const DEFAULT_GAME_PRIZE_PROFILE = 'نيترو هدية 1 جيجا · 4M';
 export const DEFAULT_WELCOME_PRIZE_PROFILE = 'هدية ترحيب مستخدم جديد · نيترو';
+export const DEFAULT_PREDICTION_PRIZE_PROFILE = 'جائزة توقعات المباريات · نيترو';
 
 export function normalizePrizeCategory(
   raw?: string | null
 ): PrizePoolCategory {
-  return raw?.trim().toUpperCase() === 'NEW_USER_WELCOME'
-    ? 'NEW_USER_WELCOME'
-    : 'GAME_PRIZE';
+  const upper = raw?.trim().toUpperCase();
+  if (upper === 'NEW_USER_WELCOME') return 'NEW_USER_WELCOME';
+  if (upper === 'PREDICTION_PRIZE') return 'PREDICTION_PRIZE';
+  return 'GAME_PRIZE';
 }
 
 export function prizeCategoryArabicLabel(
   category?: PrizePoolCategory | string | null
 ): string {
-  return normalizePrizeCategory(category) === 'NEW_USER_WELCOME'
-    ? 'جوائز المستخدمين الجدد'
-    : 'جوائز اللعبة';
+  const normalized = normalizePrizeCategory(category);
+  if (normalized === 'NEW_USER_WELCOME') return 'جوائز المستخدمين الجدد';
+  if (normalized === 'PREDICTION_PRIZE') return 'جوائز التوقعات';
+  return 'جوائز اللعبة';
 }
 
 export function defaultProfileForPrizeCategory(
   category: PrizePoolCategory
 ): string {
-  return category === 'NEW_USER_WELCOME'
-    ? DEFAULT_WELCOME_PRIZE_PROFILE
-    : DEFAULT_GAME_PRIZE_PROFILE;
+  if (category === 'NEW_USER_WELCOME') return DEFAULT_WELCOME_PRIZE_PROFILE;
+  if (category === 'PREDICTION_PRIZE') return DEFAULT_PREDICTION_PRIZE_PROFILE;
+  return DEFAULT_GAME_PRIZE_PROFILE;
 }
 
 export function filterPrizesByCategory(
@@ -47,14 +50,19 @@ export function countAvailableByPrizeCategory(
 ): {
   gameAvailable: number;
   welcomeAvailable: number;
+  predictionAvailable: number;
   totalAvailable: number;
 } {
   let gameAvailable = 0;
   let welcomeAvailable = 0;
+  let predictionAvailable = 0;
   for (const p of prizes) {
     if (p.status !== 'AVAILABLE') continue;
-    if (normalizePrizeCategory(p.prizeCategory) === 'NEW_USER_WELCOME') {
+    const cat = normalizePrizeCategory(p.prizeCategory);
+    if (cat === 'NEW_USER_WELCOME') {
       welcomeAvailable += 1;
+    } else if (cat === 'PREDICTION_PRIZE') {
+      predictionAvailable += 1;
     } else {
       gameAvailable += 1;
     }
@@ -62,7 +70,8 @@ export function countAvailableByPrizeCategory(
   return {
     gameAvailable,
     welcomeAvailable,
-    totalAvailable: gameAvailable + welcomeAvailable,
+    predictionAvailable,
+    totalAvailable: gameAvailable + welcomeAvailable + predictionAvailable,
   };
 }
 

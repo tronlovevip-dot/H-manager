@@ -20,6 +20,7 @@ export type AdminTabSection =
   | 'inbox'
   | 'ads-control'
   | 'dropdown-content'
+  | 'speed-control'
   | 'database-control';
 
 export type PortalSubRoute =
@@ -255,7 +256,10 @@ export type PrizeVoucherStatus =
   | 'DELIVERED'
   | 'REDEEMED';
 
-export type PrizePoolCategory = 'GAME_PRIZE' | 'NEW_USER_WELCOME';
+export type PrizePoolCategory =
+  | 'GAME_PRIZE'
+  | 'NEW_USER_WELCOME'
+  | 'PREDICTION_PRIZE';
 
 export interface PrizeVoucherRecord {
   id: string;
@@ -348,6 +352,8 @@ export type SupportMessageDeliveryStatus =
   | 'DELIVERED'
   | 'READ';
 
+export type SupportMessageMediaType = 'IMAGE' | 'AUDIO';
+
 export interface ChatMessage {
   id: string;
   senderId: string;
@@ -360,6 +366,11 @@ export interface ChatMessage {
   category?: string;
   actorName?: string;
   voucherHash?: string;
+  mediaType?: SupportMessageMediaType;
+  mediaDataUrl?: string;
+  mediaMimeType?: string;
+  mediaDurationSeconds?: number;
+  mediaFileName?: string;
 }
 
 export type AuthSessionState =
@@ -514,6 +525,7 @@ export interface AdminSupportThread {
   updatedAtMillis: number;
   unreadByAdmin: number;
   status?: 'OPEN' | 'RESOLVED' | 'PENDING_SYNC';
+  isHidden?: boolean;
   messages: ChatMessage[];
 }
 

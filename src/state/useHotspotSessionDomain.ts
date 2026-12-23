@@ -551,7 +551,12 @@ export function useHotspotSessionDomain({
             transitionSpeedLabel
           );
           if (transition.shouldSaveRecentVoucher) {
-            setSavedCards(saveRecentVoucher(transition.resolvedVoucher));
+            setSavedCards(
+              saveRecentVoucher(transition.resolvedVoucher, undefined, {
+                savedAtMillis: Date.now(),
+                status: 'ACTIVE',
+              })
+            );
           }
         }
 
@@ -1204,7 +1209,12 @@ export function useHotspotSessionDomain({
     liveRouterConnected: boolean
   ) {
     setFailedAttempts(0);
-    setSavedCards(saveRecentVoucher(submittedUsername));
+    setSavedCards(
+      saveRecentVoucher(submittedUsername, undefined, {
+        savedAtMillis: Date.now(),
+        status: 'ACTIVE',
+      })
+    );
 
     const freshRemain = liveStatus?.remainBytesTotal ?? 0;
     const freshIn = liveStatus?.bytesIn ?? 0;

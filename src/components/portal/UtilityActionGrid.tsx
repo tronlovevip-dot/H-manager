@@ -3,12 +3,7 @@ import { motion } from 'motion/react';
 import {
   ChevronLeft,
   ChevronRight,
-  Download,
-  Shield,
-  Smartphone,
-  Tv,
 } from 'lucide-react';
-import type { NitroAppItem } from '../../types/hotspot';
 import { AndroidBridge } from '../../utils/androidBridge';
 import type { PortalSliderImage } from '../../utils/portalMediaLogic';
 import { CyberEngineerSignature } from './CyberEngineerSignature';
@@ -19,7 +14,6 @@ interface UtilityActionGridProps {
   sliderVisible?: boolean;
   sliderHidden: boolean;
   onToggleSlider: () => void;
-  cloudApps?: NitroAppItem[];
 }
 
 export function UtilityActionGrid({
@@ -28,7 +22,6 @@ export function UtilityActionGrid({
   sliderVisible = true,
   sliderHidden,
   onToggleSlider,
-  cloudApps = [],
 }: UtilityActionGridProps) {
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
 
@@ -118,64 +111,6 @@ export function UtilityActionGrid({
             </div>
           )}
         </div>
-      )}
-
-      {cloudApps.length > 0 && (
-        <section
-          data-testid="portal-cloud-apps-section"
-          className="rounded-2xl hud-glass-panel p-3.5 space-y-2.5 overflow-hidden"
-        >
-          <div className="text-xs font-black text-slate-800 dark:text-white">
-            تطبيقات شبكة نيترو المتوفرة للتحميل
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {cloudApps.map((app) => {
-              const Icon =
-                app.icon === 'tv'
-                  ? Tv
-                  : app.icon === 'shield'
-                  ? Shield
-                  : Smartphone;
-              return (
-                <a
-                  key={app.id}
-                  href={app.apkFile}
-                  target="_blank"
-                  rel="noreferrer"
-                  data-testid={`cloud-app-download-${app.id}`}
-                  onClick={(e) => {
-                    AndroidBridge.haptic('light');
-                    if (AndroidBridge.hasNativeInterface()) {
-                      e.preventDefault();
-                      AndroidBridge.openExternalUrl(app.apkFile);
-                    }
-                  }}
-                  className="rounded-xl hud-action-tile p-3 flex items-center justify-between gap-2.5 border border-sky-500/30 dark:border-[#00E5FF]/30"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-lg bg-sky-500/15 dark:bg-[#00E5FF]/15 border border-sky-500/35 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
-                      <Icon className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-black text-slate-900 dark:text-white truncate">
-                        {app.name}
-                      </div>
-                      {app.description && (
-                        <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7] truncate">
-                          {app.description}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 dark:bg-[#00E5FF]/15 text-[11px] font-black text-sky-700 dark:text-[#00E5FF] shrink-0">
-                    <Download className="w-3.5 h-3.5" />
-                    <span>تنزيل</span>
-                  </span>
-                </a>
-              );
-            })}
-          </div>
-        </section>
       )}
 
       {/* Logo-Free Dynamic Cybernetic Engineer Signature Footer */}

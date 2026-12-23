@@ -106,6 +106,13 @@ export const ADMIN_CONTROL_CENTER_SECTIONS: ReadonlyArray<AdminControlSectionDes
       tone: 'rose',
     },
     {
+      id: 'speed-control',
+      title: 'إدارة السرعات',
+      shortTitle: 'السرعات',
+      subtitle: 'تعديل أسماء وقيم سرعات الشبكة وإظهارها والسرعة الافتراضية تلقائياً',
+      tone: 'cyan',
+    },
+    {
       id: 'database-control',
       title: 'إدارة القاعدة والمزامنة',
       shortTitle: 'القاعدة',
@@ -140,6 +147,7 @@ export const ADMIN_SECTION_TITLE_MAP: Record<AdminTabSection, string> = {
   inbox: 'صندوق الدعم',
   'ads-control': 'التحكم بالإعلانات',
   'dropdown-content': 'القائمة المنسدلة',
+  'speed-control': 'إدارة السرعات',
   'database-control': 'إدارة القاعدة والمزامنة',
 };
 
@@ -215,6 +223,8 @@ export interface AdminControlHubSummaryMetrics {
   unreadThreadsCount: number;
   totalAdsCount: number;
   dropdownItemsCount: number;
+  speedOptionsCount?: number;
+  visibleSpeedOptionsCount?: number;
   pendingSyncCount: number;
 }
 
@@ -232,6 +242,8 @@ export function computeAdminControlHubMetrics(params: {
   threads: AdminSupportThread[];
   adsCount: number;
   dropdownItemsCount?: number;
+  speedOptionsCount?: number;
+  visibleSpeedOptionsCount?: number;
   pendingSyncCount: number;
 }): AdminControlHubSummaryMetrics {
   return {
@@ -252,6 +264,8 @@ export function computeAdminControlHubMetrics(params: {
     unreadThreadsCount: getTotalUnreadSupportCount(params.threads),
     totalAdsCount: params.adsCount,
     dropdownItemsCount: Math.max(0, params.dropdownItemsCount ?? 0),
+    speedOptionsCount: Math.max(0, params.speedOptionsCount ?? 0),
+    visibleSpeedOptionsCount: Math.max(0, params.visibleSpeedOptionsCount ?? 0),
     pendingSyncCount: Math.max(0, params.pendingSyncCount),
   };
 }
@@ -298,6 +312,14 @@ export function getControlSectionMetricLabel(
       return `${metrics.totalAdsCount} حملة`;
     case 'dropdown-content':
       return `${metrics.dropdownItemsCount} عنصر`;
+    case 'speed-control': {
+      const total = Math.max(0, metrics.speedOptionsCount ?? 0);
+      const visible = Math.max(0, metrics.visibleSpeedOptionsCount ?? 0);
+      if (total > 0) {
+        return visible < total ? `${visible} ظاهرة · ${total} سرعات` : `${total} سرعات`;
+      }
+      return 'تعديل السرعات';
+    }
     case 'database-control':
       return metrics.pendingSyncCount > 0
         ? `${metrics.pendingSyncCount} معلق`

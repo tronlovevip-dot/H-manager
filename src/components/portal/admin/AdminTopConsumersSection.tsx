@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   AlertTriangle,
@@ -205,6 +205,22 @@ export function AdminTopConsumersSection({
   const [correctionFeedback, setCorrectionFeedback] = useState<string | null>(null);
   const [showCorrectionForm, setShowCorrectionForm] = useState(false);
 
+  // Automatic sync on mount and periodic refresh while visible
+  const onRefreshSyncRef = useRef(onRefreshSync);
+  onRefreshSyncRef.current = onRefreshSync;
+  useEffect(() => {
+    void onRefreshSyncRef.current();
+    const timer = window.setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        void onRefreshSyncRef.current();
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const sortedArchives = useMemo(
     () =>
       [...weeklyArchives]
@@ -396,7 +412,7 @@ export function AdminTopConsumersSection({
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
               />
-              <span>{isRefreshing ? 'جاري المزامنة...' : 'تحديث البيانات'}</span>
+              <span>{isRefreshing ? 'جاري المزامنة...' : 'مزامنة تلقائية'}</span>
             </button>
           </div>
         </div>

@@ -14,7 +14,6 @@ import {
 import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
 import { auth, db, OperationType } from './firebaseClient';
 import {
-  clearStaticMatchesCdnCache,
   getFallbackFootballLeagues,
   getStaticCdnAllScoreboards,
   getStaticCdnLeagues,
@@ -1470,7 +1469,7 @@ async function redeemPredictionPrizeDirectFirestore(): Promise<RedeemPredictionP
 
   try {
     const availQuery = query(
-      collection(db, 'game_prize_pool'),
+      collection(db, 'prediction_prize_pool'),
       where('status', '==', 'AVAILABLE'),
       limit(10)
     );
@@ -1501,7 +1500,7 @@ async function redeemPredictionPrizeDirectFirestore(): Promise<RedeemPredictionP
       try {
         const txResult = await runTransaction(db, async (tx) => {
           const profileRef = doc(db, 'football_profiles', user.uid);
-          const prizeRef = doc(db, 'game_prize_pool', prizeId);
+          const prizeRef = doc(db, 'prediction_prize_pool', prizeId);
           const ledgerRef = doc(db, 'points_ledger', redemptionId);
           const myPrizeRef = doc(db, 'user_my_prizes', redemptionId);
           const userRef = doc(db, 'users', user.uid);
@@ -2023,193 +2022,3 @@ export async function getMatchPredictionsSummary(
   };
 }
 
-// ====================== 7. ADMIN ACTIONS (SYNC + SETTLE + MANUAL OVERRIDE) ======================
-
-export interface AdminFootballSyncResult {
-  ok: boolean;
-  leaguesIndexed?: number;
-  syncedScoreboards?: string[];
-  syncedStandings?: string[];
-  writtenDocsCount?: number;
-  errorsCount?: number;
-  syncedAt?: string;
-  error?: string;
-}
-
-export async function adminSyncFootballFromEspn(options?: {
-  leagueSlugs?: string[];
-  includeStandings?: boolean;
-  includeAllLeagues?: boolean;
-}): Promise<AdminFootballSyncResult> {
-  const headers = await buildAuthHeaders();
-  headers['Content-Type'] = 'application/json';
-
-  const res = await tryFetchNitroJsonApi<AdminFootballSyncResult>('/api/football/sync', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      leagueSlugs: options?.leagueSlugs,
-      includeStandings: options?.includeStandings ?? true,
-      includeAllLeagues: options?.includeAllLeagues ?? false,
-    }),
-  });
-
-  clearStaticMatchesCdnCache();
-  if (res.available && res.ok && res.data.ok) {
-    clearFootballLocalCache();
-    return res.data;
-  }
-
-  // Direct client-side Admin sync fallback from static matches.json -> Firestore football_cache/*
-  const isAdminUser = await isCurrentUserAdminForCache();
-  if (!isAdminUser) {
-    return {
-      ok: false,
-      error: 'تعذر تنفيذ مزامنة المباريات. تأكد من صلاحية الإدارة والاتصال.',
-    };
-  }
-
-  const cdnLeagues = await getStaticCdnLeagues({ forceRefresh: true });
-  const allLeagues = cdnLeagues?.leagues?.length ? cdnLeagues.leagues : getFallbackFootballLeagues();
-  const targetSlugs =
-    options?.leagueSlugs && options.leagueSlugs.length > 0
-      ? options.leagueSlugs
-      : options?.includeAllLeagues
-      ? allLeagues.map((l) => l.slug)
-      : allLeagues.slice(0, 7).map((l) => l.slug);
-
-  const syncedScoreboards: string[] = [];
-  const syncedStandings: string[] = [];
-  let writtenDocsCount = 0;
-  let errorsCount = 0;
-
-  try {
-    await setDoc(doc(db, 'football_cache', 'leagues_index'), {
-      docType: 'leagues_index',
-      count: allLeagues.length,
-      leagues: allLeagues,
-      updatedAtMillis: Date.now(),
-      updatedAt: serverTimestamp(),
-    });
-    writtenDocsCount += 1;
-  } catch {
-    errorsCount += 1;
-  }
-
-  await Promise.allSettled(
-    targetSlugs.map(async (slug) => {
-      try {
-        const staticBoard = await getStaticCdnScoreboard(slug);
-        if (staticBoard) {
-          await setDoc(doc(db, 'football_cache', `scoreboard_${slug}`), {
-            docType: 'scoreboard',
-            leagueSlug: slug,
-            eventsCount: staticBoard.events.length,
-            events: staticBoard.events,
-            updatedAtMillis: Date.now(),
-            updatedAt: serverTimestamp(),
-          });
-          syncedScoreboards.push(slug);
-          writtenDocsCount += 1;
-        }
-      } catch {
-        errorsCount += 1;
-      }
-
-      if (options?.includeStandings ?? true) {
-        try {
-          const staticStandings = await getStaticCdnStandings(slug);
-          if (staticStandings && staticStandings.groups.length > 0) {
-            await setDoc(doc(db, 'football_cache', `standings_${slug}`), {
-              docType: 'standings',
-              leagueSlug: slug,
-              season: staticStandings.season ?? new Date().getUTCFullYear(),
-              groupsCount: staticStandings.groups.length,
-              groups: staticStandings.groups,
-              updatedAtMillis: Date.now(),
-              updatedAt: serverTimestamp(),
-            });
-            syncedStandings.push(slug);
-            writtenDocsCount += 1;
-          }
-        } catch {
-          errorsCount += 1;
-        }
-      }
-    })
-  );
-
-  clearFootballLocalCache();
-  if (writtenDocsCount > 0) {
-    return {
-      ok: true,
-      leaguesIndexed: allLeagues.length,
-      syncedScoreboards,
-      syncedStandings,
-      writtenDocsCount,
-      errorsCount,
-      syncedAt: new Date().toISOString(),
-    };
-  }
-
-  return {
-    ok: false,
-    error: 'تعذر تنفيذ مزامنة المباريات حالياً. تحقق من الاتصال وحاول مجدداً.',
-  };
-}
-
-export interface AdminSettlePredictionsResult {
-  ok: boolean;
-  mode?: string;
-  settledPredictionsCount?: number;
-  alreadySettledCount?: number;
-  totalPointsDistributed?: number;
-  leaderboardCount?: number;
-  settledAt?: string;
-  error?: string;
-}
-
-export async function adminSettleFootballPredictions(options?: {
-  leagueSlugs?: string[];
-  manualResult?: {
-    leagueSlug: string;
-    eventId: string;
-    homeScore: number;
-    awayScore: number;
-    homeTeamName?: string;
-    awayTeamName?: string;
-  };
-  manualChampion?: {
-    leagueSlug: string;
-    championTeamId: string;
-    championTeamName: string;
-    bonusPoints?: number;
-  };
-}): Promise<AdminSettlePredictionsResult> {
-  const headers = await buildAuthHeaders();
-  headers['Content-Type'] = 'application/json';
-
-  const res = await tryFetchNitroJsonApi<AdminSettlePredictionsResult>(
-    '/api/predictions/settle',
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(options || {}),
-    }
-  );
-
-  if (res.available && res.ok && res.data.ok) {
-    clearFootballLocalCache('leaderboard_top50');
-    clearFootballLocalCache('scoreboard_');
-    clearFootballLocalCache('match_predictions_');
-    return res.data;
-  }
-
-  return {
-    ok: false,
-    error:
-      res.available && res.data.error
-        ? res.data.error
-        : 'تعذر تنفيذ تسوية المباريات وتوزيع النقاط حالياً.',
-  };
-}

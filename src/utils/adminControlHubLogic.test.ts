@@ -18,10 +18,10 @@ import type {
   PrizeVoucherRecord,
 } from '../types/nitroFeatures';
 
-test('ADMIN_CONTROL_CENTER_SECTIONS covers all 11 Admin sections without duplicates or Home', () => {
+test('ADMIN_CONTROL_CENTER_SECTIONS covers all 12 Admin sections without duplicates or Home', () => {
   const ids = ADMIN_CONTROL_CENTER_SECTIONS.map((s) => s.id);
-  assert.equal(ids.length, 11);
-  assert.equal(new Set(ids).size, 11);
+  assert.equal(ids.length, 12);
+  assert.equal(new Set(ids).size, 12);
   for (const expected of [
     'notifications',
     'customers',
@@ -33,6 +33,7 @@ test('ADMIN_CONTROL_CENTER_SECTIONS covers all 11 Admin sections without duplica
     'inbox',
     'ads-control',
     'dropdown-content',
+    'speed-control',
     'database-control',
   ] as const) {
     assert.ok(ids.includes(expected), `Missing ${expected} in Control Hub`);
@@ -81,6 +82,8 @@ test('computeAdminControlHubMetrics and getControlSectionMetricLabel return accu
     threads: [{ uid: 'u1', unreadByAdmin: 3 } as AdminSupportThread],
     adsCount: 4,
     dropdownItemsCount: 27,
+    speedOptionsCount: 6,
+    visibleSpeedOptionsCount: 5,
     pendingSyncCount: 2,
   });
 
@@ -109,6 +112,15 @@ test('computeAdminControlHubMetrics and getControlSectionMetricLabel return accu
   assert.equal(getControlSectionMetricLabel('inbox', metrics), '3 غير مقروءة');
   assert.equal(getControlSectionMetricLabel('ads-control', metrics), '4 حملة');
   assert.equal(getControlSectionMetricLabel('dropdown-content', metrics), '27 عنصر');
+  assert.equal(getControlSectionMetricLabel('speed-control', metrics), '5 ظاهرة · 6 سرعات');
+  assert.equal(
+    getControlSectionMetricLabel('speed-control', {
+      ...metrics,
+      speedOptionsCount: 6,
+      visibleSpeedOptionsCount: 6,
+    }),
+    '6 سرعات'
+  );
   assert.equal(getControlSectionMetricLabel('database-control', metrics), '2 معلق');
 });
 

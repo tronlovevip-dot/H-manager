@@ -55,7 +55,6 @@ import {
   translateMatchStatusToArabic,
 } from './footballFormatters';
 import { MatchDetailsModal } from './MatchDetailsModal';
-import { FootballAdminMiniPanel } from './FootballAdminMiniPanel';
 import { AndroidBridge } from '../../utils/androidBridge';
 
 export interface FootballPredictionsArenaProps {
@@ -133,7 +132,6 @@ const PREDICTION_REDEEM_THRESHOLD = 10;
 
 export function FootballPredictionsArena({
   currentUserUid = '',
-  isAdmin = false,
   totalPoints,
   predictionPoints,
   leaderboardPoints,
@@ -1111,23 +1109,6 @@ export function FootballPredictionsArena({
             </p>
           </div>
         </div>
-      )}
-
-      {/* Admin-Only Mini Control Panel */}
-      {isAdmin && (
-        <FootballAdminMiniPanel
-          isAdmin={isAdmin}
-          leagues={leagues}
-          currentLeagueSlug={effectiveStandingsSlug}
-          currentMatches={matches}
-          onDataUpdated={() => {
-            void loadLeagues(true);
-            void loadScoreboard(selectedSlug, true);
-            if (activeTab === 'standings') void loadStandings(effectiveStandingsSlug, true);
-            if (activeTab === 'leaderboard') void loadLeaderboardAndLedger(true);
-            onRefreshUserPoints?.();
-          }}
-        />
       )}
 
       {/* Save Feedback Banner */}

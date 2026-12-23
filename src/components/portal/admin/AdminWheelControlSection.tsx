@@ -6,13 +6,17 @@ import {
   CreditCard,
   Layers,
   Loader2,
+  Pencil,
   Percent,
+  Plus,
   Power,
   RefreshCw,
   RotateCcw,
   Save,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
 import type { PackageItem } from '../../../types/hotspot';
 import type {
@@ -32,9 +36,14 @@ import {
   clampNonNegativeInt,
   clampProbability,
   clampRevealThresholdPercent,
+  countAvailableGamePrizesByProfile,
+  createCustomCardTierRule,
+  createCustomPrizeOddsRule,
   DEFAULT_SCRATCH_REVEAL_THRESHOLD_PERCENT,
+  isSpeedProfileOrNonPackageTier,
   MAX_SCRATCH_REVEAL_THRESHOLD_PERCENT,
   MIN_SCRATCH_REVEAL_THRESHOLD_PERCENT,
+  parseArabicPackageBytes,
   validateWheelGovernanceConfig,
 } from '../../../utils/wheelControlLogic';
 
@@ -89,6 +98,32 @@ export function AdminWheelControlSection({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [editingTierId, setEditingTierId] = useState<string | null>(null);
+  const [editingTierLabel, setEditingTierLabel] = useState('');
+  const [editingTierSize, setEditingTierSize] = useState('');
+  const [tierFormFeedback, setTierFormFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [showAddTierForm, setShowAddTierForm] = useState(false);
+  const [newTierLabel, setNewTierLabel] = useState('');
+  const [newTierSize, setNewTierSize] = useState('');
+  const [newTierTime, setNewTierTime] = useState('');
+  const [newTierAttempts, setNewTierAttempts] = useState('1');
+  const [editingPrizeId, setEditingPrizeId] = useState<string | null>(null);
+  const [editingPrizeProfile, setEditingPrizeProfile] = useState('');
+  const [showAddPrizeForm, setShowAddPrizeForm] = useState(false);
+  const [newPrizeProfile, setNewPrizeProfile] = useState('');
+  const [newPrizeProb, setNewPrizeProb] = useState('0');
+  const [prizeFormFeedback, setPrizeFormFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const availableGameStockByProfile = useMemo(
+    () => countAvailableGamePrizesByProfile(prizes),
+    [prizes]
+  );
 
   const refreshStats = useCallback(async () => {
     setIsLoadingStats(true);
@@ -178,6 +213,102 @@ export function AdminWheelControlSection({
     );
   }
 
+  function handleStartEditTier(tier: CardTierAttemptsRule) {
+    setTierFormFeedback(null);
+    setEditingTierId(tier.tierId);
+    setEditingTierLabel(tier.label);
+    setEditingTierSize(tier.sizeLabel === 'غير محدد' ? '' : tier.sizeLabel);
+  }
+
+  function handleCancelEditTier() {
+    setEditingTierId(null);
+    setEditingTierLabel('');
+    setEditingTierSize('');
+    setTierFormFeedback(null);
+  }
+
+  function handleSaveEditTier(tierId: string) {
+    const cleanLabel = editingTierLabel.trim().replace(/\s+/g, ' ');
+    if (cleanLabel.length < 2) {
+      setTierFormFeedback({
+        type: 'error',
+        text: 'يرجى إدخال اسم واضح لفئة الكرت (حرفان على الأقل).',
+      });
+      return;
+    }
+    if (isSpeedProfileOrNonPackageTier(cleanLabel)) {
+      setTierFormFeedback({
+        type: 'error',
+        text: 'لا يمكن استخدام اسم سرعة أو تسمية مؤقتة كاسم لفئة الكرت.',
+      });
+      return;
+    }
+    const cleanSize = editingTierSize.trim() || 'غير محدد';
+    setFeedback(null);
+    setIsDirty(true);
+    setCardTierRules((prev) =>
+      prev.map((r) =>
+        r.tierId === tierId
+          ? {
+              ...r,
+              label: cleanLabel,
+              sizeLabel: cleanSize,
+              estimatedBytes:
+                parseArabicPackageBytes(cleanSize) || r.estimatedBytes,
+            }
+          : r
+      )
+    );
+    setEditingTierId(null);
+    setEditingTierLabel('');
+    setEditingTierSize('');
+    setTierFormFeedback({
+      type: 'success',
+      text: 'تم تعديل اسم الكرت — اضغط «حفظ إعدادات بطائق نيترو» لحفظ التغيير على الخادم.',
+    });
+  }
+
+  function handleAddCustomTier() {
+    const parsedAttempts =
+      newTierAttempts.trim() === '' ? 1 : Number(newTierAttempts);
+    const result = createCustomCardTierRule({
+      label: newTierLabel,
+      sizeLabel: newTierSize,
+      timeLabel: newTierTime,
+      initialAttempts: parsedAttempts,
+      existingTierIds: cardTierRules.map((t) => t.tierId),
+    });
+    if (!result.ok) {
+      setTierFormFeedback({ type: 'error', text: result.errorAr });
+      return;
+    }
+    setFeedback(null);
+    setIsDirty(true);
+    setCardTierRules((prev) => [...prev, result.rule]);
+    setNewTierLabel('');
+    setNewTierSize('');
+    setNewTierTime('');
+    setNewTierAttempts('1');
+    setShowAddTierForm(false);
+    setTierFormFeedback({
+      type: 'success',
+      text: `تمت إضافة «${result.rule.label}» — اضغط «حفظ إعدادات بطائق نيترو» لحفظها على الخادم.`,
+    });
+  }
+
+  function handleDeleteCustomTier(tierId: string) {
+    setFeedback(null);
+    setIsDirty(true);
+    if (editingTierId === tierId) {
+      handleCancelEditTier();
+    }
+    setCardTierRules((prev) => prev.filter((r) => r.tierId !== tierId));
+    setTierFormFeedback({
+      type: 'success',
+      text: 'تمت إزالة فئة الكرت المضافة — اضغط «حفظ إعدادات بطائق نيترو» لتطبيق الحذف.',
+    });
+  }
+
   function handleTogglePrizeRuleEnabled(tierId: string) {
     setFeedback(null);
     setIsDirty(true);
@@ -202,6 +333,91 @@ export function AdminWheelControlSection({
           : r
       )
     );
+  }
+
+  function handleStartEditPrizeRule(rule: WheelPrizeOddsRule) {
+    setPrizeFormFeedback(null);
+    setEditingPrizeId(rule.tierId);
+    setEditingPrizeProfile(rule.prizeProfile);
+  }
+
+  function handleCancelEditPrizeRule() {
+    setEditingPrizeId(null);
+    setEditingPrizeProfile('');
+    setPrizeFormFeedback(null);
+  }
+
+  function handleSaveEditPrizeRule(tierId: string) {
+    const cleanProfile = editingPrizeProfile.trim().replace(/\s+/g, ' ');
+    if (cleanProfile.length < 2) {
+      setPrizeFormFeedback({
+        type: 'error',
+        text: 'يرجى إدخال اسم واضح لباقة الجائزة (حرفان على الأقل).',
+      });
+      return;
+    }
+    const duplicate = prizeOddsRules.some(
+      (r) =>
+        r.tierId !== tierId &&
+        r.prizeProfile.trim().toLowerCase() === cleanProfile.toLowerCase()
+    );
+    if (duplicate) {
+      setPrizeFormFeedback({
+        type: 'error',
+        text: 'توجد باقة جائزة مسجلة بهذا الاسم بالفعل.',
+      });
+      return;
+    }
+    setFeedback(null);
+    setIsDirty(true);
+    setPrizeOddsRules((prev) =>
+      prev.map((r) =>
+        r.tierId === tierId ? { ...r, prizeProfile: cleanProfile } : r
+      )
+    );
+    setEditingPrizeId(null);
+    setEditingPrizeProfile('');
+    setPrizeFormFeedback({
+      type: 'success',
+      text: 'تم تعديل اسم باقة الجائزة — اضغط «حفظ إعدادات بطائق نيترو» لحفظ التغيير.',
+    });
+  }
+
+  function handleAddCustomPrizeRule() {
+    const parsedProb = newPrizeProb.trim() === '' ? 0 : Number(newPrizeProb);
+    const result = createCustomPrizeOddsRule({
+      prizeProfile: newPrizeProfile,
+      probabilityPercent: parsedProb,
+      existingRules: prizeOddsRules,
+    });
+    if (!result.ok) {
+      setPrizeFormFeedback({ type: 'error', text: result.errorAr });
+      return;
+    }
+    setFeedback(null);
+    setIsDirty(true);
+    setPrizeOddsRules((prev) => [...prev, result.rule]);
+    setNewPrizeProfile('');
+    setNewPrizeProb('0');
+    setShowAddPrizeForm(false);
+    setPrizeFormFeedback({
+      type: 'success',
+      text: `تمت إضافة باقة «${result.rule.prizeProfile}» — اضغط «حفظ إعدادات بطائق نيترو» لحفظها على الخادم.`,
+    });
+  }
+
+  function handleDeleteCustomPrizeRule(tierId: string) {
+    setFeedback(null);
+    setIsDirty(true);
+    if (editingPrizeId === tierId) {
+      handleCancelEditPrizeRule();
+    }
+    setPrizeOddsRules((prev) => prev.filter((r) => r.tierId !== tierId));
+    setSelectedPrizeTierIds((prev) => prev.filter((id) => id !== tierId));
+    setPrizeFormFeedback({
+      type: 'success',
+      text: 'تمت إزالة باقة الجائزة المضافة — اضغط «حفظ إعدادات بطائق نيترو» لتطبيق الحذف.',
+    });
   }
 
   function handleToggleUnifiedSelection(tierId: string) {
@@ -255,6 +471,12 @@ export function AdminWheelControlSection({
     setOddsMode('CUSTOM');
     setUnifiedRatePercent(freshPrizes[0]?.probabilityPercent ?? 25);
     setSelectedPrizeTierIds(freshPrizes[0] ? [freshPrizes[0].tierId] : []);
+    setEditingTierId(null);
+    setShowAddTierForm(false);
+    setTierFormFeedback(null);
+    setEditingPrizeId(null);
+    setShowAddPrizeForm(false);
+    setPrizeFormFeedback(null);
   }
 
   async function handleSave() {
@@ -280,6 +502,8 @@ export function AdminWheelControlSection({
         updatedAtMillis: Date.now(),
       });
       setIsDirty(false);
+      setTierFormFeedback(null);
+      setPrizeFormFeedback(null);
       setFeedback({
         type: 'success',
         text: 'تم حفظ إعدادات لعبة بطائق نيترو ونقاط نيترو والاحتمالات على الخادم بنجاح.',
@@ -466,77 +690,293 @@ export function AdminWheelControlSection({
 
       {/* Section 1: Card Tier First-Login Attempts Table */}
       <section className="rounded-[22px] hud-glass-panel p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <CreditCard className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
-            <div>
+            <div className="min-w-0">
               <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 أولاً: عدد نقاط نيترو الممنوحة حسب فئة الكرت
               </h4>
               <p className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
-                تُجلب الفئات تلقائياً من باقات النظام والكروت المسجلة وتُمنح عند أول دخول ناجح لكل كرت.
+                تُجلب الفئات تلقائياً من باقات النظام والكروت المسجلة ويمكنك تعديل أسمائها أو إضافة فئات جديدة.
               </p>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-xl hud-subpanel text-[11px] font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums shrink-0">
-            {cardTierRules.length} فئات
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="px-2.5 py-1 rounded-xl hud-subpanel text-[11px] font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums shrink-0">
+              {cardTierRules.length} فئات
+            </span>
+            <button
+              type="button"
+              data-testid="wheel-add-tier-toggle-btn"
+              onClick={() => {
+                setTierFormFeedback(null);
+                setShowAddTierForm((prev) => !prev);
+              }}
+              className="min-h-[34px] px-2.5 rounded-xl bg-sky-500/15 dark:bg-[#00E5FF]/15 border border-sky-500/45 dark:border-[#00E5FF]/45 text-[11px] font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              {showAddTierForm ? (
+                <>
+                  <X className="w-3.5 h-3.5 shrink-0" />
+                  <span>إغلاق</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>إضافة كرت</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
-        <div className="space-y-2">
-          {cardTierRules.map((tier) => (
-            <div
-              key={tier.tierId}
-              data-testid={`wheel-card-tier-${tier.tierId}`}
-              className={`rounded-2xl hud-subpanel p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-opacity ${
-                tier.enabled ? 'opacity-100' : 'opacity-65'
-              }`}
-            >
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
-                    {tier.label}
-                  </span>
-                </div>
-                <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
-                  السعة المرجعية: <span className="font-bold">{tier.sizeLabel}</span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5 shrink-0">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  <span>نقاط نيترو:</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={50}
-                    step={1}
-                    value={tier.initialAttempts}
-                    onChange={(e) =>
-                      handleChangeCardAttempts(tier.tierId, e.target.value)
-                    }
-                    data-testid={`wheel-tier-attempts-input-${tier.tierId}`}
-                    className="w-16 min-h-[38px] rounded-xl hud-input-chassis px-2 text-center font-mono text-xs font-black text-slate-900 dark:text-white"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={tier.enabled}
-                  onClick={() => handleToggleCardTier(tier.tierId)}
-                  data-testid={`wheel-tier-toggle-${tier.tierId}`}
-                  className={`min-h-[38px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors ${
-                    tier.enabled
-                      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-slate-200/70 dark:bg-white/[0.05] border-slate-300 dark:border-white/[0.12] text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {tier.enabled ? 'مفعّل' : 'معطّل'}
-                </button>
-              </div>
+        {showAddTierForm && (
+          <div
+            data-testid="wheel-add-tier-form"
+            className="rounded-2xl bg-sky-500/[0.07] dark:bg-[#00E5FF]/[0.06] border border-sky-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-2.5"
+          >
+            <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+              <span>إضافة فئة كرت جديدة</span>
             </div>
-          ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                <span>اسم الكرت / الفئة *</span>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={newTierLabel}
+                  onChange={(e) => setNewTierLabel(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleAddCustomTier();
+                  }}
+                  placeholder="مثال: كرت 300 ريال · باقة 3 أيام"
+                  data-testid="wheel-new-tier-label-input"
+                  className="w-full min-h-[38px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                />
+              </label>
+              <label className="space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                <span>السعة المرجعية (اختياري)</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={newTierSize}
+                  onChange={(e) => setNewTierSize(e.target.value)}
+                  placeholder="مثال: 1 جيجا"
+                  data-testid="wheel-new-tier-size-input"
+                  className="w-full min-h-[38px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                />
+              </label>
+              <label className="space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                <span>المدة المرجعية (اختياري)</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={newTierTime}
+                  onChange={(e) => setNewTierTime(e.target.value)}
+                  placeholder="مثال: 72 ساعة"
+                  data-testid="wheel-new-tier-time-input"
+                  className="w-full min-h-[38px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                />
+              </label>
+              <label className="space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                <span>نقاط نيترو الممنوحة</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={1}
+                  value={newTierAttempts}
+                  onChange={(e) => setNewTierAttempts(e.target.value)}
+                  data-testid="wheel-new-tier-attempts-input"
+                  className="w-full min-h-[38px] rounded-xl hud-input-chassis px-3 text-center font-mono text-xs font-black text-slate-900 dark:text-white"
+                />
+              </label>
+            </div>
+            <div className="flex items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                data-testid="wheel-new-tier-submit-btn"
+                onClick={handleAddCustomTier}
+                className="min-h-[38px] px-4 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>إضافة الكرت</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddTierForm(false);
+                  setTierFormFeedback(null);
+                }}
+                className="min-h-[38px] px-3 rounded-xl hud-action-tile text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tierFormFeedback && (
+          <div
+            data-testid="wheel-tier-form-feedback"
+            className={`rounded-2xl border px-3 py-2 text-[11px] font-bold flex items-center gap-2 ${
+              tierFormFeedback.type === 'success'
+                ? 'bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500/40 text-emerald-700 dark:text-emerald-200'
+                : 'bg-rose-500/12 dark:bg-rose-500/18 border-rose-500/40 text-rose-700 dark:text-rose-200'
+            }`}
+          >
+            {tierFormFeedback.type === 'success' ? (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{tierFormFeedback.text}</span>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          {cardTierRules.map((tier) => {
+            const isEditing = editingTierId === tier.tierId;
+            const isCustomTier = tier.tierId.startsWith('tier_custom_');
+            return (
+              <div
+                key={tier.tierId}
+                data-testid={`wheel-card-tier-${tier.tierId}`}
+                className={`rounded-2xl hud-subpanel p-3 space-y-2.5 transition-opacity ${
+                  tier.enabled ? 'opacity-100' : 'opacity-65'
+                }`}
+              >
+                {isEditing ? (
+                  <div
+                    data-testid={`wheel-tier-edit-form-${tier.tierId}`}
+                    className="space-y-2"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <label className="space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                        <span>اسم الكرت</span>
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={editingTierLabel}
+                          onChange={(e) => setEditingTierLabel(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSaveEditTier(tier.tierId);
+                            if (e.key === 'Escape') handleCancelEditTier();
+                          }}
+                          data-testid={`wheel-tier-edit-label-input-${tier.tierId}`}
+                          className="w-full min-h-[36px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                          autoFocus
+                        />
+                      </label>
+                      <label className="space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                        <span>السعة المرجعية</span>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={editingTierSize}
+                          onChange={(e) => setEditingTierSize(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSaveEditTier(tier.tierId);
+                            if (e.key === 'Escape') handleCancelEditTier();
+                          }}
+                          placeholder="مثال: 700 ميجا"
+                          data-testid={`wheel-tier-edit-size-input-${tier.tierId}`}
+                          className="w-full min-h-[36px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid={`wheel-tier-edit-save-btn-${tier.tierId}`}
+                        onClick={() => handleSaveEditTier(tier.tierId)}
+                        className="min-h-[34px] px-3 rounded-xl hud-cta-primary text-[11px] font-black cursor-pointer"
+                      >
+                        حفظ الاسم
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`wheel-tier-edit-cancel-btn-${tier.tierId}`}
+                        onClick={handleCancelEditTier}
+                        className="min-h-[34px] px-3 rounded-xl hud-action-tile text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                          {tier.label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditTier(tier)}
+                          aria-label={`تعديل اسم ${tier.label}`}
+                          title="تعديل اسم الكرت"
+                          data-testid={`wheel-tier-edit-btn-${tier.tierId}`}
+                          className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] border border-slate-300/70 dark:border-white/[0.12] flex items-center justify-center text-sky-700 dark:text-[#00E5FF] cursor-pointer shrink-0 hover:bg-sky-500/15"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        {isCustomTier && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCustomTier(tier.tierId)}
+                            aria-label={`حذف ${tier.label}`}
+                            title="حذف الكرت المضاف"
+                            data-testid={`wheel-tier-delete-btn-${tier.tierId}`}
+                            className="w-7 h-7 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-600 dark:text-rose-300 cursor-pointer shrink-0 hover:bg-rose-500/20"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
+                        السعة المرجعية: <span className="font-bold">{tier.sizeLabel}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                        <span>نقاط نيترو:</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={50}
+                          step={1}
+                          value={tier.initialAttempts}
+                          onChange={(e) =>
+                            handleChangeCardAttempts(tier.tierId, e.target.value)
+                          }
+                          data-testid={`wheel-tier-attempts-input-${tier.tierId}`}
+                          className="w-16 min-h-[38px] rounded-xl hud-input-chassis px-2 text-center font-mono text-xs font-black text-slate-900 dark:text-white"
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={tier.enabled}
+                        onClick={() => handleToggleCardTier(tier.tierId)}
+                        data-testid={`wheel-tier-toggle-${tier.tierId}`}
+                        className={`min-h-[38px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors ${
+                          tier.enabled
+                            ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-slate-200/70 dark:bg-white/[0.05] border-slate-300 dark:border-white/[0.12] text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {tier.enabled ? 'مفعّل' : 'معطّل'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -555,49 +995,153 @@ export function AdminWheelControlSection({
             </div>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="وضع احتساب احتمالات الجوائز"
-            className="inline-flex rounded-xl hud-subpanel p-1 gap-1"
-          >
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              role="tab"
-              aria-selected={oddsMode === 'CUSTOM'}
-              data-testid="wheel-odds-mode-custom"
+              data-testid="wheel-add-prize-toggle-btn"
               onClick={() => {
-                setFeedback(null);
-                setIsDirty(true);
-                setOddsMode('CUSTOM');
+                setPrizeFormFeedback(null);
+                setShowAddPrizeForm((prev) => !prev);
               }}
-              className={`min-h-[38px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
-                oddsMode === 'CUSTOM'
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
-              }`}
+              className="min-h-[38px] px-3 rounded-xl bg-violet-500/15 dark:bg-[#8B5CF6]/20 border border-violet-500/45 dark:border-[#C084FC]/45 text-[11px] font-black text-violet-800 dark:text-[#E9D5FF] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
-              احتمالات مخصصة
+              {showAddPrizeForm ? (
+                <>
+                  <X className="w-3.5 h-3.5 shrink-0" />
+                  <span>إغلاق</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>إضافة باقة</span>
+                </>
+              )}
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={oddsMode === 'UNIFIED'}
-              data-testid="wheel-odds-mode-unified"
-              onClick={() => {
-                setFeedback(null);
-                setIsDirty(true);
-                setOddsMode('UNIFIED');
-              }}
-              className={`min-h-[38px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-                oddsMode === 'UNIFIED'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
-              }`}
+            <div
+              role="tablist"
+              aria-label="وضع احتساب احتمالات الجوائز"
+              className="inline-flex rounded-xl hud-subpanel p-1 gap-1"
             >
-              احتمال موحد للمحدد
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={oddsMode === 'CUSTOM'}
+                data-testid="wheel-odds-mode-custom"
+                onClick={() => {
+                  setFeedback(null);
+                  setIsDirty(true);
+                  setOddsMode('CUSTOM');
+                }}
+                className={`min-h-[38px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                  oddsMode === 'CUSTOM'
+                    ? 'bg-violet-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                احتمالات مخصصة
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={oddsMode === 'UNIFIED'}
+                data-testid="wheel-odds-mode-unified"
+                onClick={() => {
+                  setFeedback(null);
+                  setIsDirty(true);
+                  setOddsMode('UNIFIED');
+                }}
+                className={`min-h-[38px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  oddsMode === 'UNIFIED'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                احتمال موحد للمحدد
+              </button>
+            </div>
           </div>
         </div>
+
+        {showAddPrizeForm && (
+          <div
+            data-testid="wheel-add-prize-form"
+            className="rounded-2xl bg-violet-500/[0.08] dark:bg-[#8B5CF6]/[0.1] border border-violet-500/35 dark:border-[#C084FC]/35 p-3.5 space-y-2.5"
+          >
+            <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC]" />
+              <span>إضافة باقة جائزة جديدة</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <label className="sm:col-span-2 space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                <span>اسم باقة الجائزة *</span>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={newPrizeProfile}
+                  onChange={(e) => setNewPrizeProfile(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleAddCustomPrizeRule();
+                  }}
+                  placeholder="مثال: هدية 300 ريال · 1 جيجا"
+                  data-testid="wheel-new-prize-profile-input"
+                  className="w-full min-h-[38px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                />
+              </label>
+              <label className="space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                <span>احتمال الفوز (%)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  value={newPrizeProb}
+                  onChange={(e) => setNewPrizeProb(e.target.value)}
+                  data-testid="wheel-new-prize-prob-input"
+                  className="w-full min-h-[38px] rounded-xl hud-input-chassis px-3 text-center font-mono text-xs font-black text-slate-900 dark:text-white"
+                />
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="wheel-new-prize-submit-btn"
+                onClick={handleAddCustomPrizeRule}
+                className="min-h-[38px] px-4 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>إضافة الباقة</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddPrizeForm(false);
+                  setPrizeFormFeedback(null);
+                }}
+                className="min-h-[38px] px-3 rounded-xl hud-action-tile text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        )}
+
+        {prizeFormFeedback && (
+          <div
+            data-testid="wheel-prize-form-feedback"
+            className={`rounded-2xl border px-3 py-2 text-[11px] font-bold flex items-center gap-2 ${
+              prizeFormFeedback.type === 'success'
+                ? 'bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500/40 text-emerald-700 dark:text-emerald-200'
+                : 'bg-rose-500/12 dark:bg-rose-500/18 border-rose-500/40 text-rose-700 dark:text-rose-200'
+            }`}
+          >
+            {prizeFormFeedback.type === 'success' ? (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{prizeFormFeedback.text}</span>
+          </div>
+        )}
 
         {/* Unified Controls Toolbar when in UNIFIED mode */}
         {oddsMode === 'UNIFIED' && (
@@ -654,74 +1198,160 @@ export function AdminWheelControlSection({
         <div className="space-y-2">
           {prizeOddsRules.map((rule) => {
             const isSelectedForUnified = selectedPrizeTierIds.includes(rule.tierId);
+            const isEditingPrize = editingPrizeId === rule.tierId;
+            const isCustomPrize = rule.tierId.startsWith('tier_prize_custom_');
+            const availableStockCount =
+              availableGameStockByProfile[rule.prizeProfile.trim()] ?? 0;
             return (
               <div
                 key={rule.tierId}
                 data-testid={`wheel-prize-rule-${rule.tierId}`}
-                className={`rounded-2xl hud-subpanel p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 transition-all ${
+                className={`rounded-2xl hud-subpanel p-3 space-y-2.5 transition-all ${
                   oddsMode === 'UNIFIED' && isSelectedForUnified
                     ? 'border-sky-500/50 dark:border-[#00E5FF]/50 bg-sky-500/[0.06] dark:bg-[#00E5FF]/[0.06]'
                     : ''
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  {oddsMode === 'UNIFIED' && (
-                    <input
-                      type="checkbox"
-                      checked={isSelectedForUnified}
-                      onChange={() => handleToggleUnifiedSelection(rule.tierId)}
-                      aria-label={`تحديد ${rule.prizeProfile}`}
-                      data-testid={`wheel-prize-select-${rule.tierId}`}
-                      className="w-4 h-4 accent-sky-600 rounded cursor-pointer shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
-                      {rule.prizeProfile}
-                    </div>
-                    <div className="text-[10.5px] text-slate-500 dark:text-[#9CA8C7]">
-                      {rule.enabled && rule.probabilityPercent > 0
-                        ? `مفعّلة باحتمال ${rule.probabilityPercent}%`
-                        : 'معطّلة حالياً (0%)'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={0.5}
-                      value={rule.probabilityPercent}
-                      disabled={oddsMode === 'UNIFIED'}
-                      onChange={(e) =>
-                        handleChangePrizeProbability(rule.tierId, e.target.value)
-                      }
-                      data-testid={`wheel-prize-prob-input-${rule.tierId}`}
-                      className="w-20 min-h-[38px] rounded-xl hud-input-chassis px-2 text-center font-mono text-xs font-black text-slate-900 dark:text-white disabled:opacity-60"
-                    />
-                    <span className="text-xs font-black text-slate-600 dark:text-[#9CA8C7]">
-                      %
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={rule.enabled}
-                    onClick={() => handleTogglePrizeRuleEnabled(rule.tierId)}
-                    data-testid={`wheel-prize-toggle-${rule.tierId}`}
-                    className={`min-h-[38px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors ${
-                      rule.enabled
-                        ? 'bg-violet-500/15 dark:bg-[#8B5CF6]/25 border-violet-500/45 dark:border-[#C084FC]/50 text-violet-800 dark:text-[#E9D5FF]'
-                        : 'bg-slate-200/70 dark:bg-white/[0.05] border-slate-300 dark:border-white/[0.12] text-slate-600 dark:text-slate-400'
-                    }`}
+                {isEditingPrize ? (
+                  <div
+                    data-testid={`wheel-prize-edit-form-${rule.tierId}`}
+                    className="space-y-2"
                   >
-                    {rule.enabled ? 'مفعّلة' : 'معطّلة'}
-                  </button>
-                </div>
+                    <label className="block space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                      <span>اسم باقة الجائزة</span>
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={editingPrizeProfile}
+                        onChange={(e) => setEditingPrizeProfile(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleSaveEditPrizeRule(rule.tierId);
+                          if (e.key === 'Escape') handleCancelEditPrizeRule();
+                        }}
+                        data-testid={`wheel-prize-edit-input-${rule.tierId}`}
+                        className="w-full min-h-[36px] rounded-xl hud-input-chassis px-3 text-xs font-bold text-slate-900 dark:text-white"
+                        autoFocus
+                      />
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid={`wheel-prize-edit-save-btn-${rule.tierId}`}
+                        onClick={() => handleSaveEditPrizeRule(rule.tierId)}
+                        className="min-h-[34px] px-3 rounded-xl hud-cta-primary text-[11px] font-black cursor-pointer"
+                      >
+                        حفظ الاسم
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`wheel-prize-edit-cancel-btn-${rule.tierId}`}
+                        onClick={handleCancelEditPrizeRule}
+                        className="min-h-[34px] px-3 rounded-xl hud-action-tile text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      {oddsMode === 'UNIFIED' && (
+                        <input
+                          type="checkbox"
+                          checked={isSelectedForUnified}
+                          onChange={() => handleToggleUnifiedSelection(rule.tierId)}
+                          aria-label={`تحديد ${rule.prizeProfile}`}
+                          data-testid={`wheel-prize-select-${rule.tierId}`}
+                          className="w-4 h-4 accent-sky-600 rounded cursor-pointer shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                            {rule.prizeProfile}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditPrizeRule(rule)}
+                            aria-label={`تعديل اسم ${rule.prizeProfile}`}
+                            title="تعديل اسم الباقة"
+                            data-testid={`wheel-prize-edit-btn-${rule.tierId}`}
+                            className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] border border-slate-300/70 dark:border-white/[0.12] flex items-center justify-center text-violet-700 dark:text-[#C084FC] cursor-pointer shrink-0 hover:bg-violet-500/15"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          {isCustomPrize && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCustomPrizeRule(rule.tierId)}
+                              aria-label={`حذف ${rule.prizeProfile}`}
+                              title="حذف الباقة المضافة"
+                              data-testid={`wheel-prize-delete-btn-${rule.tierId}`}
+                              className="w-7 h-7 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-600 dark:text-rose-300 cursor-pointer shrink-0 hover:bg-rose-500/20"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-[#9CA8C7]">
+                          <span>
+                            {rule.enabled && rule.probabilityPercent > 0
+                              ? `مفعّلة باحتمال ${rule.probabilityPercent}%`
+                              : 'معطّلة حالياً (0%)'}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className={`font-bold tabular-nums ${
+                              availableStockCount > 0
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : rule.enabled && rule.probabilityPercent > 0
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-500 dark:text-[#9CA8C7]'
+                            }`}
+                          >
+                            متاح بالمخزون: {availableStockCount} كرت
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          value={rule.probabilityPercent}
+                          disabled={oddsMode === 'UNIFIED'}
+                          onChange={(e) =>
+                            handleChangePrizeProbability(rule.tierId, e.target.value)
+                          }
+                          data-testid={`wheel-prize-prob-input-${rule.tierId}`}
+                          className="w-20 min-h-[38px] rounded-xl hud-input-chassis px-2 text-center font-mono text-xs font-black text-slate-900 dark:text-white disabled:opacity-60"
+                        />
+                        <span className="text-xs font-black text-slate-600 dark:text-[#9CA8C7]">
+                          %
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={rule.enabled}
+                        onClick={() => handleTogglePrizeRuleEnabled(rule.tierId)}
+                        data-testid={`wheel-prize-toggle-${rule.tierId}`}
+                        className={`min-h-[38px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors ${
+                          rule.enabled
+                            ? 'bg-violet-500/15 dark:bg-[#8B5CF6]/25 border-violet-500/45 dark:border-[#C084FC]/50 text-violet-800 dark:text-[#E9D5FF]'
+                            : 'bg-slate-200/70 dark:bg-white/[0.05] border-slate-300 dark:border-white/[0.12] text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {rule.enabled ? 'مفعّلة' : 'معطّلة'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

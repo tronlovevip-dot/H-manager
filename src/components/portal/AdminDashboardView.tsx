@@ -5,6 +5,7 @@ import {
   BellRing,
   Crown,
   Database,
+  Gauge,
   KeyRound,
   Layers,
   LayoutDashboard,
@@ -18,7 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import { DEFAULT_HOTSPOT_CONFIG } from '../../data/defaultConfig';
-import type { HotspotConfig, NitroAppItem, PackageItem } from '../../types/hotspot';
+import type { HotspotConfig, PackageItem } from '../../types/hotspot';
 import {
   countUnreadNotificationLog,
   type AdminNotificationLogEntry,
@@ -78,11 +79,11 @@ import { AdminDropdownContentSection } from './admin/AdminDropdownContentSection
 import { AdminInboxSection } from './admin/AdminInboxSection';
 import { AdminNotificationsSection } from './admin/AdminNotificationsSection';
 import { AdminPrizeInventorySection } from './admin/AdminPrizeInventorySection';
+import { AdminSpeedControlSection } from './admin/AdminSpeedControlSection';
 import { AdminTopConsumersSection } from './admin/AdminTopConsumersSection';
 import { AdminWheelControlSection } from './admin/AdminWheelControlSection';
 import { AdminWheelWinnersSection } from './admin/AdminWheelWinnersSection';
 import { AdminNotificationsPanel } from '../AdminNotificationsPanel';
-import { FootballAdminMiniPanel } from '../football/FootballAdminMiniPanel';
 
 interface AdminDashboardViewProps {
   activeSection: AdminTabSection;
@@ -115,9 +116,6 @@ interface AdminDashboardViewProps {
   ) => Promise<void> | void;
   onDisableCustomer: (uid: string) => Promise<void> | void;
   onPermanentDeleteCustomer: (uid: string) => Promise<void> | void;
-  onMarkPendingSynced: () => Promise<void> | void;
-  onExportSyncBundle: () => Promise<string>;
-  onImportSyncBundle: (rawPacket: string) => Promise<void>;
   // Wheel Winners props
   winners: GameWinnerRecord[];
   onUpdateWinnerDeliveryStatus: (
@@ -151,11 +149,24 @@ interface AdminDashboardViewProps {
     uid: string,
     status: 'OPEN' | 'RESOLVED' | 'PENDING_SYNC'
   ) => Promise<void> | void;
+  onSetThreadHidden?: (params: {
+    uid: string;
+    isHidden: boolean;
+    userName?: string;
+    userPhone?: string;
+  }) => Promise<void> | void;
   onSendAdminReply: (params: {
     customerUid: string;
     customerName: string;
     customerPhone: string;
     text: string;
+    media?: {
+      mediaType: 'IMAGE' | 'AUDIO';
+      mediaDataUrl: string;
+      mediaMimeType: string;
+      mediaDurationSeconds?: number;
+      mediaFileName?: string;
+    } | null;
   }) => Promise<void> | void;
   // Hybrid Sync & Database Control props
   onSyncAllCustomersNow?: () => Promise<void> | void;
@@ -207,11 +218,10 @@ interface AdminDashboardViewProps {
   onArchiveAd: (ad: AdCampaign, isArchived: boolean) => Promise<void>;
   onDeleteAd: (ad: AdCampaign) => Promise<void>;
   portalMedia?: PortalMediaConfig;
-  defaultAppsMeta?: NitroAppItem[];
   onSavePortalMedia?: (next: PortalMediaConfig) => Promise<void>;
   onUploadPortalMediaFile?: (
     file: File,
-    kind: 'slider' | 'apk',
+    kind: 'slider',
     onProgress?: (percent: number) => void
   ) => Promise<string>;
   // Luck Wheel Governance props
@@ -279,6 +289,10 @@ const ADMIN_SECTION_META: Record<
     label: ADMIN_SECTION_TITLE_MAP['dropdown-content'],
     Icon: Layers,
   },
+  'speed-control': {
+    label: ADMIN_SECTION_TITLE_MAP['speed-control'],
+    Icon: Gauge,
+  },
   'database-control': {
     label: ADMIN_SECTION_TITLE_MAP['database-control'],
     Icon: Database,
@@ -306,9 +320,6 @@ export function AdminDashboardView({
   onUpdateCustomer,
   onDisableCustomer,
   onPermanentDeleteCustomer,
-  onMarkPendingSynced,
-  onExportSyncBundle,
-  onImportSyncBundle,
   winners,
   onUpdateWinnerDeliveryStatus,
   onRevealPrizeCode,
@@ -322,6 +333,7 @@ export function AdminDashboardView({
   onClearChatTarget,
   onSelectThread,
   onUpdateThreadStatus,
+  onSetThreadHidden,
   onSendAdminReply,
   onSyncAllCustomersNow,
   isSyncingCustomers,
@@ -353,7 +365,6 @@ export function AdminDashboardView({
   onArchiveAd,
   onDeleteAd,
   portalMedia,
-  defaultAppsMeta,
   onSavePortalMedia,
   onUploadPortalMediaFile,
   wheelGovernance,
@@ -412,6 +423,8 @@ export function AdminDashboardView({
     uid: string;
     token: number;
   } | null>(null);
+  const [openHiddenModalToken, setOpenHiddenModalToken] = useState(0);
+  const [bannerTapTimes, setBannerTapTimes] = useState<number[]>([]);
 
   const hubMetrics = useMemo(
     () =>
@@ -429,6 +442,10 @@ export function AdminDashboardView({
         threads,
         adsCount: ads.length,
         dropdownItemsCount: countTotalDropdownItems(effectivePortalConfig),
+        speedOptionsCount: effectivePortalConfig.speedOptions.length,
+        visibleSpeedOptionsCount: effectivePortalConfig.speedOptions.filter(
+          (opt) => opt.visible
+        ).length,
         pendingSyncCount,
       }),
     [
@@ -528,43 +545,43 @@ export function AdminDashboardView({
         </button>
       </div>
 
-      {/* Top KPI Summary Strip */}
-      <div
-        data-testid="admin-kpi-strip"
-        className="grid grid-cols-2 sm:grid-cols-4 gap-2"
-      >
-        <div className="rounded-2xl hud-subpanel p-3">
-          <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">إجمالي العملاء</div>
-          <div className="text-base font-black font-mono text-slate-900 dark:text-white tabular-nums">
-            {kpis.totalCustomers}
-          </div>
-        </div>
-        <div className="rounded-2xl hud-subpanel p-3">
-          <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">مُزامَن / معلق</div>
-          <div className="text-base font-black font-mono tabular-nums">
-            <span className="text-emerald-700 dark:text-emerald-300">{kpis.syncedCustomers}</span>
-            <span className="text-slate-400 dark:text-[#64748B]"> / </span>
-            <span className="text-amber-700 dark:text-amber-300">{kpis.pendingSyncCustomers}</span>
-          </div>
-        </div>
-        <div className="rounded-2xl hud-subpanel p-3">
-          <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">كروت الجوائز المتاحة</div>
-          <div className="text-base font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums">
-            {kpis.availablePrizes}
-          </div>
-        </div>
-        <div className="rounded-2xl hud-subpanel p-3">
-          <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">المصروفة / الفائزون</div>
-          <div className="text-base font-black font-mono tabular-nums">
-            <span className="text-violet-700 dark:text-[#E9D5FF]">{kpis.distributedPrizes}</span>
-            <span className="text-slate-400 dark:text-[#64748B]"> · </span>
-            <span className="text-emerald-700 dark:text-emerald-300">{kpis.wheelWinnersCount}</span>
-          </div>
-        </div>
-      </div>
-
       {!isSectionView ? (
         <div className="space-y-4">
+          {/* Top KPI Summary Strip */}
+          <div
+            data-testid="admin-kpi-strip"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+          >
+            <div className="rounded-2xl hud-subpanel p-3">
+              <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">إجمالي العملاء</div>
+              <div className="text-base font-black font-mono text-slate-900 dark:text-white tabular-nums">
+                {kpis.totalCustomers}
+              </div>
+            </div>
+            <div className="rounded-2xl hud-subpanel p-3">
+              <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">مُزامَن / معلق</div>
+              <div className="text-base font-black font-mono tabular-nums">
+                <span className="text-emerald-700 dark:text-emerald-300">{kpis.syncedCustomers}</span>
+                <span className="text-slate-400 dark:text-[#64748B]"> / </span>
+                <span className="text-amber-700 dark:text-amber-300">{kpis.pendingSyncCustomers}</span>
+              </div>
+            </div>
+            <div className="rounded-2xl hud-subpanel p-3">
+              <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">كروت الجوائز المتاحة</div>
+              <div className="text-base font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums">
+                {kpis.availablePrizes}
+              </div>
+            </div>
+            <div className="rounded-2xl hud-subpanel p-3">
+              <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">المصروفة / الفائزون</div>
+              <div className="text-base font-black font-mono tabular-nums">
+                <span className="text-violet-700 dark:text-[#E9D5FF]">{kpis.distributedPrizes}</span>
+                <span className="text-slate-400 dark:text-[#64748B]"> · </span>
+                <span className="text-emerald-700 dark:text-emerald-300">{kpis.wheelWinnersCount}</span>
+              </div>
+            </div>
+          </div>
+
           <AdminControlHub
             metrics={hubMetrics}
             pinnedSections={pinnedSections}
@@ -573,7 +590,6 @@ export function AdminDashboardView({
             onSelectSection={(sec) => onSelectSection?.(sec)}
             onTogglePinSection={onTogglePinSection}
           />
-          <FootballAdminMiniPanel isAdmin />
         </div>
       ) : (
         <motion.div
@@ -597,7 +613,23 @@ export function AdminDashboardView({
                   <span className="w-8 h-8 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
                     <ActiveIcon className="w-4 h-4" />
                   </span>
-                  <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                  <span
+                    onClick={() => {
+                      if (activeSection !== 'inbox') return;
+                      const now = Date.now();
+                      const recent = bannerTapTimes.filter((t) => now - t <= 900);
+                      const next = [...recent, now];
+                      if (next.length >= 3) {
+                        setBannerTapTimes([]);
+                        setOpenHiddenModalToken((t) => t + 1);
+                      } else {
+                        setBannerTapTimes(next);
+                      }
+                    }}
+                    className={`text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate ${
+                      activeSection === 'inbox' ? 'select-none cursor-default' : ''
+                    }`}
+                  >
                     {meta.label}
                   </span>
                   {activeSection === 'inbox' && unreadCount > 0 && (
@@ -606,8 +638,8 @@ export function AdminDashboardView({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {onTogglePinSection && (
+                {onTogglePinSection && (
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       aria-pressed={isSectionPinned}
@@ -630,19 +662,8 @@ export function AdminDashboardView({
                         fill={isSectionPinned ? 'currentColor' : 'none'}
                       />
                     </button>
-                  )}
-                  {onReturnToHub && (
-                    <button
-                      type="button"
-                      data-testid="admin-section-back-to-hub-btn"
-                      onClick={onReturnToHub}
-                      className="min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-100/80 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-indigo-500/15 dark:border-white/[0.1] inline-flex items-center gap-1.5 text-[11px] font-extrabold text-sky-700 dark:text-[#00E5FF] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-                    >
-                      <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                      <span>كل الأقسام</span>
-                    </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -668,15 +689,9 @@ export function AdminDashboardView({
               customers={customers}
               customerVoucherUsages={customerVoucherUsages}
               onMessageCustomer={onMessageCustomer}
-              pendingSyncCount={pendingSyncCount}
               onUpdateCustomer={onUpdateCustomer}
               onDisableCustomer={onDisableCustomer}
               onPermanentDeleteCustomer={onPermanentDeleteCustomer}
-              onMarkPendingSynced={onMarkPendingSynced}
-              onSyncAllCustomersNow={onSyncAllCustomersNow}
-              isSyncingCustomers={isSyncingCustomers}
-              onExportSyncBundle={onExportSyncBundle}
-              onImportSyncBundle={onImportSyncBundle}
               focusedCustomerRequest={focusedCustomerRequest}
               onClearFocusedCustomer={() => setFocusedCustomerRequest(null)}
             />
@@ -750,6 +765,9 @@ export function AdminDashboardView({
           {activeSection === 'prize-inventory' && (
             <AdminPrizeInventorySection
               prizes={prizes}
+              wheelGovernance={wheelGovernance}
+              packages={packages}
+              onSaveWheelGovernance={onSaveWheelGovernance}
               onBulkAddPrizes={onBulkAddPrizes}
               onUpdatePrizeStatus={onUpdatePrizeStatus}
               onDeletePrizes={onDeletePrizes}
@@ -759,9 +777,19 @@ export function AdminDashboardView({
           {activeSection === 'inbox' && (
             <AdminInboxSection
               threads={threads}
+              customers={customers}
               selectedChatTarget={selectedChatTarget}
+              openHiddenModalToken={openHiddenModalToken}
               onClearChatTarget={onClearChatTarget}
               onSelectThread={onSelectThread}
+              onNavigateToCustomer={(customerId) => {
+                setFocusedCustomerRequest({
+                  uid: customerId,
+                  token: Date.now(),
+                });
+                onSelectSection?.('customers');
+              }}
+              onSetThreadHidden={onSetThreadHidden}
               onUpdateThreadStatus={onUpdateThreadStatus}
               onSendReply={onSendAdminReply}
             />
@@ -776,7 +804,6 @@ export function AdminDashboardView({
               onArchiveAd={onArchiveAd}
               onDeleteAd={onDeleteAd}
               portalMedia={portalMedia}
-              defaultAppsMeta={defaultAppsMeta}
               onSavePortalMedia={onSavePortalMedia}
               onUploadPortalMediaFile={onUploadPortalMediaFile}
             />
@@ -784,6 +811,17 @@ export function AdminDashboardView({
 
           {activeSection === 'dropdown-content' && (
             <AdminDropdownContentSection
+              config={effectivePortalConfig}
+              onSaveDropdownContent={async (nextContent) => {
+                if (onSaveDropdownContent) {
+                  await onSaveDropdownContent(nextContent);
+                }
+              }}
+            />
+          )}
+
+          {activeSection === 'speed-control' && (
+            <AdminSpeedControlSection
               config={effectivePortalConfig}
               onSaveDropdownContent={async (nextContent) => {
                 if (onSaveDropdownContent) {

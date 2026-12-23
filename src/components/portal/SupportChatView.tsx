@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckCheck,
   Clock,
   Headset,
-  Send,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
@@ -14,12 +13,24 @@ import type {
 } from '../../types/nitroFeatures';
 import { supportDeliveryStatusLabelAr } from '../../utils/adminHubLogic';
 import { AndroidBridge } from '../../utils/androidBridge';
+import {
+  buildSupportMessagePreviewText,
+  type SupportMediaAttachment,
+} from '../../utils/supportMediaLogic';
+import {
+  SupportImageLightbox,
+  SupportMediaComposer,
+  SupportMessageMediaView,
+} from './SupportMediaComponents';
 
 interface SupportChatViewProps {
   messages: ChatMessage[];
   isCloudSynced: boolean;
   isSending: boolean;
-  onSendMessage: (text: string) => Promise<void> | void;
+  onSendMessage: (
+    text: string,
+    media?: SupportMediaAttachment | null
+  ) => Promise<void> | void;
   supportInboxNotices?: SupportInboxNotificationRecord[];
   onMarkSupportNoticeRead?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
   onDismissSupportNotice?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
@@ -54,6 +65,10 @@ export function SupportChatView({
   onDismissAllSupportNotices,
 }: SupportChatViewProps) {
   const [draft, setDraft] = useState('');
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string;
+    caption?: string;
+  } | null>(null);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const endRef = useRef<HTMLDivElement | null>(null);
   const visibleNotices = supportInboxNotices.filter(
@@ -100,8 +115,16 @@ export function SupportChatView({
 
   const sendingRef = useRef(false);
 
-  async function submitText(raw: string, fromDraft = false) {
-    const clean = raw.trim();
+  async function submitText(
+    raw: string,
+    fromDraft = false,
+    media?: SupportMediaAttachment | null
+  ) {
+    const clean = buildSupportMessagePreviewText({
+      text: raw,
+      mediaType: media?.mediaType,
+      mediaDurationSeconds: media?.mediaDurationSeconds,
+    });
     if (!clean || isSending || sendingRef.current) return;
     sendingRef.current = true;
     AndroidBridge.haptic('light');
@@ -109,19 +132,14 @@ export function SupportChatView({
       setDraft('');
     }
     try {
-      await onSendMessage(clean);
+      await onSendMessage(clean, media ?? null);
     } catch {
-      if (fromDraft) {
-        setDraft((prev) => (prev ? prev : clean));
+      if (fromDraft && raw.trim()) {
+        setDraft((prev) => (prev ? prev : raw));
       }
     } finally {
       sendingRef.current = false;
     }
-  }
-
-  function handleFormSubmit(e: FormEvent) {
-    e.preventDefault();
-    void submitText(draft, true);
   }
 
   return (
@@ -274,9 +292,16 @@ export function SupportChatView({
                         {formatMessageTime(msg.timestampMillis)}
                       </span>
                     </div>
-                    <p className="whitespace-pre-wrap break-words font-medium">
-                      {msg.text}
-                    </p>
+                    <SupportMessageMediaView
+                      message={msg}
+                      onOpenImage={(url, caption) => setLightboxImage({ url, caption })}
+                    />
+                    {(!msg.mediaType ||
+                      (msg.text !== '📷 صورة' && !msg.text.startsWith('🎤 رسالة صوتية'))) && (
+                      <p className="whitespace-pre-wrap break-words font-medium">
+                        {msg.text}
+                      </p>
+                    )}
                     {isCustomer && (
                       <div className="flex items-center justify-end gap-1 text-[9.5px] text-slate-500 dark:text-[#9CA8C7]">
                         {msg.deliveryStatus === 'READ' ? (
@@ -297,33 +322,24 @@ export function SupportChatView({
           <div ref={endRef} />
         </div>
 
-        <form
-          onSubmit={handleFormSubmit}
-          className="pt-2.5 editorial-divider flex items-center gap-2"
-        >
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+        <div className="pt-2.5 editorial-divider">
+          <SupportMediaComposer
+            draft={draft}
+            onDraftChange={setDraft}
             placeholder="اكتب رسالتك لفريق الدعم..."
-            aria-label="اكتب رسالتك لفريق الدعم"
-            className="flex-1 min-h-[46px] rounded-xl hud-input-chassis px-3.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+            inputAriaLabel="اكتب رسالتك لفريق الدعم"
+            submitLabel="إرسال"
+            isSending={isSending}
+            onSend={({ text, media }) => submitText(text, true, media)}
           />
-          <button
-            type="submit"
-            disabled={!draft.trim() || isSending}
-            aria-label="إرسال الرسالة"
-            className={`min-h-[46px] min-w-[46px] px-4 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-black cursor-pointer whitespace-nowrap shrink-0 ${
-              draft.trim() && !isSending
-                ? 'hud-cta-primary'
-                : 'hud-subpanel text-slate-400 dark:text-slate-400 cursor-not-allowed'
-            }`}
-          >
-            <Send className="w-4 h-4" />
-            <span>إرسال</span>
-          </button>
-        </form>
+        </div>
       </section>
+
+      <SupportImageLightbox
+        imageUrl={lightboxImage?.url ?? null}
+        caption={lightboxImage?.caption}
+        onClose={() => setLightboxImage(null)}
+      />
     </div>
   );
 }

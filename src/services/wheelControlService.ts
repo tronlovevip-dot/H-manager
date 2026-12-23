@@ -15,6 +15,7 @@ import type {
 } from '../types/nitroFeatures';
 import {
   clampRevealThresholdPercent,
+  filterOutSpeedProfileCardTiers,
   validateWheelGovernanceConfig,
 } from '../utils/wheelControlLogic';
 import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
@@ -57,7 +58,7 @@ function parseGovernanceDocData(
       gameEnabled: typeof parsed.gameEnabled === 'boolean' ? parsed.gameEnabled : true,
       revealThresholdPercent: clampRevealThresholdPercent(parsed.revealThresholdPercent),
       cardTierRules: Array.isArray(parsed.cardTierRules)
-        ? (parsed.cardTierRules as CardTierAttemptsRule[])
+        ? filterOutSpeedProfileCardTiers(parsed.cardTierRules as CardTierAttemptsRule[])
         : [],
       oddsMode:
         parsed.oddsMode === 'UNIFIED' ? 'UNIFIED' : ('CUSTOM' as WheelOddsMode),
@@ -138,6 +139,7 @@ export async function saveWheelGovernanceConfig(
 
   const normalized: WheelGovernanceConfig = {
     ...config,
+    cardTierRules: filterOutSpeedProfileCardTiers(config.cardTierRules),
     gameEnabled: config.gameEnabled !== false,
     revealThresholdPercent: clampRevealThresholdPercent(config.revealThresholdPercent),
     updatedByUid: adminUid,

@@ -5,13 +5,16 @@ import {
   applyUnifiedRateToSelectedPrizeTiers,
   buildDynamicCardTiersFromPortal,
   buildDynamicPrizeTiersFromPortal,
+  countAvailableGamePrizesByProfile,
+  createCustomCardTierRule,
+  createCustomPrizeOddsRule,
   matchCardTierBySessionUsage,
   rollServerWheelOutcome,
   validateWheelGovernanceConfig,
   verifyWheelVoucherEligibility,
 } from './wheelControlLogic';
 
-test('buildDynamicCardTiersFromPortal extracts real portal tiers and custom used voucher tiers', () => {
+test('buildDynamicCardTiersFromPortal extracts real portal tiers and custom used voucher tiers while removing speed-profile ghost tiers', () => {
   const tiers = buildDynamicCardTiersFromPortal({
     packages: DEFAULT_HOTSPOT_CONFIG.packages,
     usedVouchers: [
@@ -30,11 +33,63 @@ test('buildDynamicCardTiersFromPortal extracts real portal tiers and custom used
         remainBytes: 5000,
         sessionsCount: 1,
       },
+      {
+        id: 'uv_2',
+        voucherCode: '1122334455',
+        maskedCode: '•••• 4455',
+        packageName: 'عالي/High Speed/4M-8M',
+        speedProfile: '4M/8M',
+        status: 'ACTIVE',
+        firstLoginAtMillis: 1000,
+        lastUsedAtMillis: 2000,
+        totalBytesUsed: 1000,
+        downloadBytesUsed: 800,
+        uploadBytesUsed: 200,
+        remainBytes: 5000,
+        sessionsCount: 1,
+      },
+      {
+        id: 'uv_3',
+        voucherCode: '2233445566',
+        maskedCode: '•••• 5566',
+        packageName: 'بطيئ/Slow Speed/1M-2M',
+        speedProfile: '1M/2M',
+        status: 'ACTIVE',
+        firstLoginAtMillis: 1000,
+        lastUsedAtMillis: 2000,
+        totalBytesUsed: 1000,
+        downloadBytesUsed: 800,
+        uploadBytesUsed: 200,
+        remainBytes: 5000,
+        sessionsCount: 1,
+      },
+    ],
+    existingRules: [
+      {
+        tierId: 'ghost_high',
+        label: 'عالي/High Speed/4M-8M',
+        priceLabel: 'عالي/High Speed/4M-8M',
+        sizeLabel: 'باقة مخصصة',
+        estimatedBytes: 0,
+        enabled: false,
+        initialAttempts: 1,
+      },
+      {
+        tierId: 'ghost_slow',
+        label: 'بطيئ/Slow Speed/1M-2M',
+        priceLabel: 'بطيئ/Slow Speed/1M-2M',
+        sizeLabel: 'باقة مخصصة',
+        estimatedBytes: 0,
+        enabled: false,
+        initialAttempts: 1,
+      },
     ],
   });
 
   assert.ok(tiers.length >= DEFAULT_HOTSPOT_CONFIG.packages.length + 1);
   assert.ok(tiers.some((t) => t.label.includes('باقة VIP 5000')));
+  assert.equal(tiers.some((t) => t.label.includes('4M-8M')), false);
+  assert.equal(tiers.some((t) => t.label.includes('1M-2M')), false);
   assert.ok(tiers.every((t) => t.enabled && t.initialAttempts >= 1));
 });
 
@@ -204,5 +259,128 @@ test('matchCardTierBySessionUsage distinguishes >2GB packages, self-heals Int32 
     allowUnmatchedFallback: false,
   });
   assert.equal(noTelemetry, null);
+});
+
+test('createCustomCardTierRule validates names, parses bytes/time, and buildDynamicCardTiersFromPortal preserves renamed labels', () => {
+  const rejectedEmpty = createCustomCardTierRule({ label: ' ' });
+  assert.equal(rejectedEmpty.ok, false);
+
+  const rejectedSpeed = createCustomCardTierRule({ label: 'عالي/High Speed/4M-8M' });
+  assert.equal(rejectedSpeed.ok, false);
+
+  const created = createCustomCardTierRule({
+    label: 'كرت 300 ريال',
+    sizeLabel: '1 جيجا',
+    timeLabel: '72 ساعة',
+    initialAttempts: 3,
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  assert.equal(created.rule.label, 'كرت 300 ريال');
+  assert.equal(created.rule.initialAttempts, 3);
+  assert.equal(created.rule.estimatedBytes, 1024 * 1024 * 1024);
+  assert.equal(created.rule.estimatedSeconds, 72 * 3600);
+  assert.ok(created.rule.tierId.startsWith('tier_custom_'));
+
+  // Duplicate custom tier receives a unique tierId
+  const duplicate = createCustomCardTierRule({
+    label: 'كرت 300 ريال',
+    sizeLabel: '1 جيجا',
+    existingTierIds: [created.rule.tierId],
+  });
+  assert.equal(duplicate.ok, true);
+  if (duplicate.ok) {
+    assert.notEqual(duplicate.rule.tierId, created.rule.tierId);
+  }
+
+  // Renamed default package label persists after rebuilding tiers
+  const baseTiers = buildDynamicCardTiersFromPortal({
+    packages: DEFAULT_HOTSPOT_CONFIG.packages,
+  });
+  const renamedExisting = [
+    { ...baseTiers[0], label: 'كرت 200 معدّل', sizeLabel: '750 ميجا' },
+    created.rule,
+  ];
+  const rebuilt = buildDynamicCardTiersFromPortal({
+    packages: DEFAULT_HOTSPOT_CONFIG.packages,
+    existingRules: renamedExisting,
+  });
+  assert.equal(rebuilt[0].label, 'كرت 200 معدّل');
+  assert.equal(rebuilt[0].sizeLabel, '750 ميجا');
+  assert.ok(rebuilt.some((t) => t.tierId === created.rule.tierId));
+});
+
+test('createCustomPrizeOddsRule validates duplicates, countAvailableGamePrizesByProfile ignores welcome pool, and renamed default prizes stay unique', () => {
+  const rejectedEmpty = createCustomPrizeOddsRule({ prizeProfile: ' ' });
+  assert.equal(rejectedEmpty.ok, false);
+
+  const created = createCustomPrizeOddsRule({
+    prizeProfile: 'هدية 300 ريال · 1 جيجا',
+    probabilityPercent: 5,
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  assert.equal(created.rule.enabled, true);
+  assert.equal(created.rule.probabilityPercent, 5);
+  assert.ok(created.rule.tierId.startsWith('tier_prize_custom_'));
+
+  const duplicate = createCustomPrizeOddsRule({
+    prizeProfile: 'هدية 300 ريال · 1 جيجا',
+    existingRules: [created.rule],
+  });
+  assert.equal(duplicate.ok, false);
+
+  // Rename first default package prize rule and ensure default string is not duplicated back
+  const initialPrizeRules = buildDynamicPrizeTiersFromPortal({
+    prizes: [],
+    packages: DEFAULT_HOTSPOT_CONFIG.packages,
+  });
+  const renamedFirst = { ...initialPrizeRules[0], prizeProfile: 'هدية كرت 200 خاص' };
+  const rebuiltPrizes = buildDynamicPrizeTiersFromPortal({
+    prizes: [],
+    packages: DEFAULT_HOTSPOT_CONFIG.packages,
+    existingRules: [renamedFirst, ...initialPrizeRules.slice(1), created.rule],
+  });
+  assert.ok(rebuiltPrizes.some((r) => r.prizeProfile === 'هدية كرت 200 خاص'));
+  assert.equal(
+    rebuiltPrizes.some((r) => r.prizeProfile === initialPrizeRules[0].prizeProfile),
+    false
+  );
+  assert.ok(rebuiltPrizes.some((r) => r.tierId === created.rule.tierId));
+
+  // Only AVAILABLE GAME_PRIZE items count toward per-package stock
+  const counts = countAvailableGamePrizesByProfile([
+    {
+      id: 'p1',
+      codeHash: 'h1',
+      encryptedCode: 'e1',
+      maskedCode: '•••• 1111',
+      prizeProfile: 'هدية كرت 200 خاص',
+      prizeCategory: 'GAME_PRIZE',
+      status: 'AVAILABLE',
+      createdAtMillis: 1,
+    },
+    {
+      id: 'p2',
+      codeHash: 'h2',
+      encryptedCode: 'e2',
+      maskedCode: '•••• 2222',
+      prizeProfile: 'هدية كرت 200 خاص',
+      prizeCategory: 'GAME_PRIZE',
+      status: 'ASSIGNED',
+      createdAtMillis: 2,
+    },
+    {
+      id: 'p3',
+      codeHash: 'h3',
+      encryptedCode: 'e3',
+      maskedCode: '•••• 3333',
+      prizeProfile: 'هدية كرت 200 خاص',
+      prizeCategory: 'NEW_USER_WELCOME',
+      status: 'AVAILABLE',
+      createdAtMillis: 3,
+    },
+  ]);
+  assert.equal(counts['هدية كرت 200 خاص'], 1);
 });
 

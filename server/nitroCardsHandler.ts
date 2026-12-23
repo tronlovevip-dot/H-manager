@@ -31,6 +31,7 @@ import {
 import {
   clampRevealThresholdPercent,
   DEFAULT_PRIZE_PROFILE_LABEL,
+  filterOutSpeedProfileCardTiers,
   matchCardTierBySessionUsage,
   validateWheelGovernanceConfig,
 } from '../src/utils/wheelControlLogic';
@@ -1754,7 +1755,7 @@ function parseCardGrantGovernanceDoc(
           ? parsed.revealThresholdPercent
           : 55,
       cardTierRules: Array.isArray(parsed.cardTierRules)
-        ? (parsed.cardTierRules as CardTierAttemptsRule[])
+        ? filterOutSpeedProfileCardTiers(parsed.cardTierRules as CardTierAttemptsRule[])
         : [],
       oddsMode: parsed.oddsMode === 'UNIFIED' ? 'UNIFIED' : ('CUSTOM' as WheelOddsMode),
       unifiedRatePercent:

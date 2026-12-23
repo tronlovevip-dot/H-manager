@@ -202,10 +202,9 @@ export function mergeCustomerGameWinners(
 }
 
 export function getTotalUnreadSupportCount(threads: AdminSupportThread[]): number {
-  return threads.reduce(
-    (sum, t) => sum + Math.max(0, Math.floor(t.unreadByAdmin)),
-    0
-  );
+  return threads
+    .filter((t) => !t.isHidden)
+    .reduce((sum, t) => sum + Math.max(0, Math.floor(t.unreadByAdmin)), 0);
 }
 
 export function appendMessageToAdminThread(

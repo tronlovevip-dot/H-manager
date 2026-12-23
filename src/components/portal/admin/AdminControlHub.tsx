@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   Crown,
   Database,
+  Gauge,
   KeyRound,
   Layers,
   MapPin,
@@ -50,6 +51,7 @@ export const ADMIN_CONTROL_ICON_MAP: Record<AdminTabSection, typeof Users> = {
   inbox: MessageSquare,
   'ads-control': Megaphone,
   'dropdown-content': Layers,
+  'speed-control': Gauge,
   'database-control': Database,
 };
 

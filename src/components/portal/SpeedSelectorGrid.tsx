@@ -367,7 +367,7 @@ export function SpeedSelectorGrid({
 
             return (
               <button
-                key={opt.name}
+                key={`${opt.value}__${idx}`}
                 type="button"
                 aria-label={opt.name}
                 title={opt.name}

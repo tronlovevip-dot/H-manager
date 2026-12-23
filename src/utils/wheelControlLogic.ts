@@ -99,6 +99,52 @@ function resolveEffectiveTierSeconds(tier: CardTierAttemptsRule): number {
   return parseArabicPackageSeconds(tier.label || '');
 }
 
+const NON_PACKAGE_TIER_LABELS = new Set([
+  'ترحيل سحابي',
+  'الكرت النشط',
+  'غير محدد',
+  'غير محددة',
+  'باقة مخصصة',
+]);
+
+export function isSpeedProfileOrNonPackageTier(raw: string): boolean {
+  const clean = (raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!clean) return true;
+  if (NON_PACKAGE_TIER_LABELS.has(clean)) return true;
+  if (
+    clean.includes('speed/') ||
+    clean.includes('/speed') ||
+    clean.includes('high speed') ||
+    clean.includes('slow speed') ||
+    clean.includes('normal speed') ||
+    clean.includes('eco speed') ||
+    clean.includes('nitro speed') ||
+    clean.includes('manager/') ||
+    clean.includes('/manager') ||
+    clean.includes('خاص بالأدارة') ||
+    clean.includes('خاص بالادارة')
+  ) {
+    return true;
+  }
+  if (/^\d+[km]?\s*\/\s*\d+[km]?$/i.test(clean)) {
+    return true;
+  }
+  if (/(?:^|[\s/])\d+[km]?\s*-\s*(?:\d+[km]?|[km]\d+)(?:$|[\s/])/i.test(clean)) {
+    return true;
+  }
+  return false;
+}
+
+export function filterOutSpeedProfileCardTiers(
+  rules: ReadonlyArray<CardTierAttemptsRule>
+): CardTierAttemptsRule[] {
+  return rules.filter(
+    (rule) =>
+      !isSpeedProfileOrNonPackageTier(rule.label) &&
+      !isSpeedProfileOrNonPackageTier(rule.priceLabel)
+  );
+}
+
 export function buildDynamicCardTiersFromPortal(params: {
   packages: PackageItem[];
   usedVouchers?: UsedVoucherRecord[];
@@ -126,12 +172,23 @@ export function buildDynamicCardTiersFromPortal(params: {
       parseArabicPackageSeconds(timeClean) || parseArabicPackageSeconds(titleClean);
 
     seenIds.add(tierId);
+    const effectiveLabel =
+      prev?.label && prev.label.trim() && !isSpeedProfileOrNonPackageTier(prev.label)
+        ? prev.label.trim()
+        : label;
+    const effectiveSizeLabel =
+      prev?.sizeLabel &&
+      prev.sizeLabel.trim() &&
+      prev.sizeLabel.trim() !== 'غير محدد'
+        ? prev.sizeLabel.trim()
+        : sizeClean || 'غير محدد';
     out.push({
       tierId,
-      label,
+      label: effectiveLabel,
       priceLabel: priceClean || titleClean,
-      sizeLabel: sizeClean || 'غير محدد',
-      estimatedBytes: parseArabicPackageBytes(sizeClean),
+      sizeLabel: effectiveSizeLabel,
+      estimatedBytes:
+        parseArabicPackageBytes(effectiveSizeLabel) || parseArabicPackageBytes(sizeClean),
       timeLabel: timeClean || prev?.timeLabel || '',
       estimatedSeconds: parsedSeconds || prev?.estimatedSeconds || 0,
       enabled: prev ? prev.enabled : true,
@@ -139,10 +196,11 @@ export function buildDynamicCardTiersFromPortal(params: {
     });
   }
 
-  // Also include any distinct packageName discovered in live/used vouchers
+  // Also include any distinct genuine packageName discovered in live/used vouchers,
+  // excluding MikroTik speed profiles and placeholder labels.
   for (const v of params.usedVouchers ?? []) {
     const pkgName = (v.packageName || '').trim();
-    if (!pkgName) continue;
+    if (!pkgName || isSpeedProfileOrNonPackageTier(pkgName)) continue;
     const tierId = sanitizeGovernanceTierId(pkgName);
     if (seenIds.has(tierId)) continue;
     // Skip if already represented by a package title/price
@@ -165,8 +223,14 @@ export function buildDynamicCardTiersFromPortal(params: {
     });
   }
 
-  // Preserve any custom rule saved previously that isn't duplicate
+  // Preserve any custom genuine rule saved previously that isn't duplicate or a speed profile.
   for (const prev of params.existingRules ?? []) {
+    if (
+      isSpeedProfileOrNonPackageTier(prev.label) ||
+      isSpeedProfileOrNonPackageTier(prev.priceLabel)
+    ) {
+      continue;
+    }
     if (!seenIds.has(prev.tierId)) {
       seenIds.add(prev.tierId);
       out.push({
@@ -181,6 +245,64 @@ export function buildDynamicCardTiersFromPortal(params: {
   return out;
 }
 
+export function createCustomCardTierRule(params: {
+  label: string;
+  sizeLabel?: string;
+  timeLabel?: string;
+  initialAttempts?: number;
+  existingTierIds?: ReadonlyArray<string>;
+}):
+  | { ok: true; rule: CardTierAttemptsRule }
+  | { ok: false; errorAr: string } {
+  const cleanLabel = (params.label || '').trim().replace(/\s+/g, ' ');
+  if (cleanLabel.length < 2) {
+    return {
+      ok: false,
+      errorAr: 'يرجى إدخال اسم واضح لفئة الكرت (حرفان على الأقل).',
+    };
+  }
+  if (cleanLabel.length > 80) {
+    return {
+      ok: false,
+      errorAr: 'اسم فئة الكرت طويل جداً (الحد الأقصى 80 حرفاً).',
+    };
+  }
+  if (isSpeedProfileOrNonPackageTier(cleanLabel)) {
+    return {
+      ok: false,
+      errorAr: 'لا يمكن استخدام اسم سرعة أو تسمية مؤقتة كاسم لفئة الكرت.',
+    };
+  }
+
+  const cleanSize = (params.sizeLabel || '').trim() || 'غير محدد';
+  const cleanTime = (params.timeLabel || '').trim();
+  const baseId = sanitizeGovernanceTierId(`custom_${cleanLabel}_${cleanSize}`);
+  const existingSet = new Set(params.existingTierIds ?? []);
+  let tierId = baseId;
+  let counter = 2;
+  while (existingSet.has(tierId)) {
+    tierId = `${baseId}_${counter}`;
+    counter += 1;
+  }
+
+  return {
+    ok: true,
+    rule: {
+      tierId,
+      label: cleanLabel,
+      priceLabel: cleanLabel,
+      sizeLabel: cleanSize,
+      estimatedBytes:
+        parseArabicPackageBytes(cleanSize) || parseArabicPackageBytes(cleanLabel),
+      timeLabel: cleanTime,
+      estimatedSeconds:
+        parseArabicPackageSeconds(cleanTime) || parseArabicPackageSeconds(cleanLabel),
+      enabled: true,
+      initialAttempts: clampNonNegativeInt(params.initialAttempts ?? 1, 50),
+    },
+  };
+}
+
 export function buildDynamicPrizeTiersFromPortal(params: {
   prizes: PrizeVoucherRecord[];
   packages?: PackageItem[];
@@ -188,6 +310,9 @@ export function buildDynamicPrizeTiersFromPortal(params: {
 }): WheelPrizeOddsRule[] {
   const existingByProfile = new Map(
     (params.existingRules ?? []).map((r) => [r.prizeProfile.trim(), r])
+  );
+  const existingByTierId = new Map(
+    (params.existingRules ?? []).map((r) => [r.tierId, r])
   );
 
   const profileNames: string[] = [];
@@ -200,15 +325,20 @@ export function buildDynamicPrizeTiersFromPortal(params: {
     profileNames.push(clean);
   };
 
-  for (const prize of params.prizes) {
-    pushUnique(prize.prizeProfile);
-  }
   for (const rule of params.existingRules ?? []) {
     pushUnique(rule.prizeProfile);
   }
+  for (const prize of params.prizes) {
+    if ((prize.prizeCategory ?? 'GAME_PRIZE') !== 'GAME_PRIZE') continue;
+    pushUnique(prize.prizeProfile);
+  }
   for (const pkg of params.packages ?? []) {
     if (pkg.price.trim()) {
-      pushUnique(`هدية ${pkg.price.trim()} · ${pkg.size.trim()}`);
+      const defaultName = `هدية ${pkg.price.trim()} · ${pkg.size.trim()}`;
+      const defaultTierId = sanitizeGovernanceTierId(`prize_${defaultName}`);
+      // Skip default package label if a rule with the same tierId already exists (e.g. renamed by admin)
+      if (existingByTierId.has(defaultTierId)) continue;
+      pushUnique(defaultName);
     }
   }
   if (profileNames.length === 0) {
@@ -233,6 +363,74 @@ export function buildDynamicPrizeTiersFromPortal(params: {
         : 0,
     };
   });
+}
+
+export function createCustomPrizeOddsRule(params: {
+  prizeProfile: string;
+  probabilityPercent?: number;
+  existingRules?: ReadonlyArray<WheelPrizeOddsRule>;
+}):
+  | { ok: true; rule: WheelPrizeOddsRule }
+  | { ok: false; errorAr: string } {
+  const cleanProfile = (params.prizeProfile || '').trim().replace(/\s+/g, ' ');
+  if (cleanProfile.length < 2) {
+    return {
+      ok: false,
+      errorAr: 'يرجى إدخال اسم واضح لباقة الجائزة (حرفان على الأقل).',
+    };
+  }
+  if (cleanProfile.length > 80) {
+    return {
+      ok: false,
+      errorAr: 'اسم باقة الجائزة طويل جداً (الحد الأقصى 80 حرفاً).',
+    };
+  }
+  const existing = params.existingRules ?? [];
+  const duplicate = existing.some(
+    (r) => r.prizeProfile.trim().toLowerCase() === cleanProfile.toLowerCase()
+  );
+  if (duplicate) {
+    return {
+      ok: false,
+      errorAr: 'توجد باقة جائزة مسجلة بهذا الاسم بالفعل.',
+    };
+  }
+  const prob = clampProbability(params.probabilityPercent ?? 0);
+  const existingIds = new Set(existing.map((r) => r.tierId));
+  const baseId = sanitizeGovernanceTierId(`prize_custom_${cleanProfile}`).replace(
+    /^tier_/,
+    'tier_prize_custom_'
+  );
+  let tierId = baseId;
+  let counter = 2;
+  while (existingIds.has(tierId)) {
+    tierId = `${baseId}_${counter}`;
+    counter += 1;
+  }
+
+  return {
+    ok: true,
+    rule: {
+      tierId,
+      prizeProfile: cleanProfile,
+      enabled: prob > 0,
+      probabilityPercent: prob,
+    },
+  };
+}
+
+export function countAvailableGamePrizesByProfile(
+  prizes: ReadonlyArray<PrizeVoucherRecord>
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const item of prizes) {
+    if (item.status !== 'AVAILABLE') continue;
+    if ((item.prizeCategory ?? 'GAME_PRIZE') !== 'GAME_PRIZE') continue;
+    const key = (item.prizeProfile || '').trim();
+    if (!key) continue;
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
 }
 
 export function clampNonNegativeInt(value: number, max = 50): number {
@@ -335,6 +533,9 @@ export function validateWheelGovernanceConfig(
   }
 
   for (const tier of config.cardTierRules) {
+    if (!tier.label || !tier.label.trim()) {
+      errorsAr.push('اسم فئة الكرت لا يمكن أن يكون فارغاً.');
+    }
     if (!Number.isFinite(tier.initialAttempts) || tier.initialAttempts < 0 || tier.initialAttempts > 50) {
       errorsAr.push(`عدد محاولات فئة "${tier.label}" يجب أن يكون بين 0 و 50.`);
     }
@@ -355,6 +556,9 @@ export function validateWheelGovernanceConfig(
 
   let totalWinProbability = 0;
   for (const rule of config.prizeOddsRules) {
+    if (!rule.prizeProfile || !rule.prizeProfile.trim()) {
+      errorsAr.push('اسم باقة الجائزة لا يمكن أن يكون فارغاً.');
+    }
     if (
       !Number.isFinite(rule.probabilityPercent) ||
       rule.probabilityPercent < 0 ||

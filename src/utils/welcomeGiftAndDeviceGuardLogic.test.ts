@@ -20,6 +20,7 @@ test('normalizePrizeCategory defaults legacy records to GAME_PRIZE and isolates 
   assert.equal(normalizePrizeCategory(undefined), 'GAME_PRIZE');
   assert.equal(normalizePrizeCategory('GAME_PRIZE'), 'GAME_PRIZE');
   assert.equal(normalizePrizeCategory('NEW_USER_WELCOME'), 'NEW_USER_WELCOME');
+  assert.equal(normalizePrizeCategory('PREDICTION_PRIZE'), 'PREDICTION_PRIZE');
 
   const inventory: PrizeVoucherRecord[] = [
     {
@@ -31,6 +32,16 @@ test('normalizePrizeCategory defaults legacy records to GAME_PRIZE and isolates 
       prizeCategory: 'NEW_USER_WELCOME',
       status: 'AVAILABLE',
       createdAtMillis: 1000,
+    },
+    {
+      id: 'prediction_1',
+      encryptedCode: 'enc_p1',
+      codeHash: 'h_p1',
+      maskedCode: '44****66',
+      prizeProfile: 'جائزة توقعات',
+      prizeCategory: 'PREDICTION_PRIZE',
+      status: 'AVAILABLE',
+      createdAtMillis: 1500,
     },
     {
       id: 'game_1',
@@ -57,15 +68,17 @@ test('normalizePrizeCategory defaults legacy records to GAME_PRIZE and isolates 
   assert.deepEqual(counts, {
     gameAvailable: 2,
     welcomeAvailable: 1,
-    totalAvailable: 3,
+    predictionAvailable: 1,
+    totalAvailable: 4,
   });
   assert.equal(filterPrizesByCategory(inventory, 'NEW_USER_WELCOME').length, 1);
+  assert.equal(filterPrizesByCategory(inventory, 'PREDICTION_PRIZE').length, 1);
   assert.equal(filterPrizesByCategory(inventory, 'GAME_PRIZE').length, 2);
 
-  // Critical invariant: Scratch Cards game allocation NEVER pulls from NEW_USER_WELCOME
-  const onlyWelcome = [inventory[0]];
+  // Critical invariant: Scratch Cards game allocation NEVER pulls from NEW_USER_WELCOME or PREDICTION_PRIZE
+  const onlyNonGame = [inventory[0], inventory[1]];
   const blockedAlloc = allocateWheelPrizeAtomically({
-    inventory: onlyWelcome,
+    inventory: onlyNonGame,
     winnerUid: 'u1',
     winnerName: 'أحمد',
     winRecordId: 'card_1',

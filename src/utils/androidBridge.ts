@@ -220,6 +220,8 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
+export const MAX_RECENT_VOUCHERS = 10;
+
 export function loadRecentVouchers(storage?: StorageLike | null): SavedCard[] {
   const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
   if (!target) return DEFAULT_RECENT_VOUCHERS;
@@ -236,7 +238,9 @@ export function loadRecentVouchers(storage?: StorageLike | null): SavedCard[] {
         typeof (item as SavedCard).username === 'string' &&
         (item as SavedCard).username.trim().length > 0
     );
-    return validItems.length > 0 ? validItems.slice(0, 6) : DEFAULT_RECENT_VOUCHERS;
+    return validItems.length > 0
+      ? validItems.slice(0, MAX_RECENT_VOUCHERS)
+      : DEFAULT_RECENT_VOUCHERS;
   } catch {
     return DEFAULT_RECENT_VOUCHERS;
   }
@@ -244,7 +248,11 @@ export function loadRecentVouchers(storage?: StorageLike | null): SavedCard[] {
 
 export function saveRecentVoucher(
   code: string,
-  storage?: StorageLike | null
+  storage?: StorageLike | null,
+  meta?: {
+    savedAtMillis?: number;
+    status?: SavedCard['status'];
+  }
 ): SavedCard[] {
   const clean = normalizeCardInput(code, {
     removeWhiteSpaces: true,
@@ -253,10 +261,24 @@ export function saveRecentVoucher(
   const current = loadRecentVouchers(storage);
   if (!validateCardCode(clean).valid) return current;
 
+  const existing = current.find((item) => item.username === clean);
+  const resolvedSavedAt =
+    typeof meta?.savedAtMillis === 'number' && Number.isFinite(meta.savedAtMillis)
+      ? meta.savedAtMillis
+      : Date.now();
+  const resolvedStatus = meta?.status ?? existing?.status;
+
+  const entry: SavedCard = {
+    username: clean,
+    password: clean,
+    savedAtMillis: resolvedSavedAt,
+    ...(resolvedStatus ? { status: resolvedStatus } : {}),
+  };
+
   const next: SavedCard[] = [
-    { username: clean, password: clean },
+    entry,
     ...current.filter((item) => item.username !== clean),
-  ].slice(0, 6);
+  ].slice(0, MAX_RECENT_VOUCHERS);
 
   const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
   if (target) {

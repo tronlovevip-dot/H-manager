@@ -141,7 +141,7 @@ export async function savePortalMediaConfig(
 
 export async function uploadPortalMediaFile(
   file: File,
-  kind: 'slider' | 'apk',
+  kind: 'slider',
   onProgress?: (percent: number) => void
 ): Promise<string> {
   if (!auth.currentUser) {
@@ -155,10 +155,7 @@ export async function uploadPortalMediaFile(
   const assetId = `${kind}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const path = `portal_media/${assetId}/${cleanName}`;
   const fileRef = storageRef(storage, path);
-  const contentType =
-    kind === 'apk'
-      ? file.type || 'application/vnd.android.package-archive'
-      : file.type || 'image/jpeg';
+  const contentType = file.type || 'image/jpeg';
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -202,15 +199,10 @@ export async function uploadPortalMediaFile(
     const url = await getDownloadURL(fileRef);
     onProgress?.(100);
     return url;
-  } catch (err) {
-    if (kind === 'slider') {
-      onProgress?.(70);
-      const compressed = await compressSliderImageToDataUrl(file);
-      onProgress?.(100);
-      return compressed;
-    }
-    throw err instanceof Error
-      ? err
-      : new Error('تعذر رفع ملف APK إلى التخزين السحابي.');
+  } catch {
+    onProgress?.(70);
+    const compressed = await compressSliderImageToDataUrl(file);
+    onProgress?.(100);
+    return compressed;
   }
 }

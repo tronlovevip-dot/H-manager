@@ -151,6 +151,36 @@ export function AdminDatabaseControlSection({
     }
   }, [relaySummary?.ttlHours]);
 
+  // Automatic metrics refresh on mount and periodically while visible
+  const onRefreshMetricsRef = useRef(onRefreshMetrics);
+  onRefreshMetricsRef.current = onRefreshMetrics;
+  useEffect(() => {
+    void onRefreshMetricsRef.current();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void onRefreshMetricsRef.current();
+      }
+    }, 45_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Automatic ad analytics refresh on mount, period switch, and periodically while visible
+  const onRefreshAdAnalyticsRef = useRef(onRefreshAdAnalytics);
+  onRefreshAdAnalyticsRef.current = onRefreshAdAnalytics;
+  useEffect(() => {
+    if (!onRefreshAdAnalyticsRef.current) return;
+    void onRefreshAdAnalyticsRef.current();
+    const timer = window.setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        void onRefreshAdAnalyticsRef.current?.();
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [adAnalyticsPeriod]);
+
   // Danger Zone Reset Wizard state
   const [resetPanelOpen, setResetPanelOpen] = useState(false);
   const [resetWarningAck, setResetWarningAck] = useState(false);

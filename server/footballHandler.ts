@@ -4,11 +4,9 @@ import {
   authenticateCallerOptional,
   enforceApiRateLimit,
   extractClientIpKey,
-  isVerifiedAdminCaller,
   readJsonBody,
   sanitizeArabicServerError,
   sendJson,
-  type AuthenticatedCaller,
 } from './firestoreRestCore';
 import {
   listUserPredictions,
@@ -18,24 +16,10 @@ import {
   readScoreboardCachedOrLive,
   readStandingsCachedOrLive,
   redeemPredictionPrize,
-  settlePredictions,
-  syncFootballCacheToFirestore,
   upsertUserPrediction,
-  type ManualChampionOverride,
-  type ManualResultOverride,
-  type SettlePredictionsOptions,
   type UpsertPredictionInput,
 } from './services/footballFirestoreService';
 import { findStaticMatchById } from './services/staticMatchesReader';
-
-async function requireAdminCaller(req: IncomingMessage): Promise<AuthenticatedCaller> {
-  const caller = await authenticateCaller(req);
-  const isAdmin = await isVerifiedAdminCaller(caller);
-  if (!isAdmin) {
-    throw Object.assign(new Error('هذا الإجراء مخصص لحساب الإدارة فقط.'), { status: 403 });
-  }
-  return caller;
-}
 
 function parseUrlParts(req: IncomingMessage): { pathname: string; searchParams: URLSearchParams } {
   const rawUrl = req.url || '/';
@@ -201,32 +185,6 @@ export async function handleFootballApiRequest(
       return true;
     }
 
-    // 4. POST /api/football/sync (Admin-only)
-    if (method === 'POST' && pathname === '/api/football/sync') {
-      const adminCaller = await requireAdminCaller(req);
-      enforceApiRateLimit({
-        bucket: 'football_admin_sync',
-        identityKey: adminCaller.uid,
-        limit: 10,
-        windowMs: 60_000,
-      });
-      const body = await readJsonBody(req, 32 * 1024);
-      const leagueSlugs = Array.isArray(body.leagueSlugs)
-        ? body.leagueSlugs.filter((item): item is string => typeof item === 'string')
-        : undefined;
-      const includeStandings =
-        typeof body.includeStandings === 'boolean' ? body.includeStandings : true;
-      const includeAllLeagues = body.includeAllLeagues === true;
-
-      const summary = await syncFootballCacheToFirestore(adminCaller, {
-        leagueSlugs,
-        includeStandings,
-        includeAllLeagues,
-      });
-      sendJson(res, 200, summary);
-      return true;
-    }
-
     // 5. POST /api/predictions (Authenticated verified user)
     if (method === 'POST' && pathname === '/api/predictions') {
       const caller = await authenticateCaller(req);
@@ -280,49 +238,6 @@ export async function handleFootballApiRequest(
       });
       const leaderboard = await readLeaderboardTop50(caller);
       sendJson(res, 200, { ok: true, ...leaderboard });
-      return true;
-    }
-
-    // 8. POST /api/predictions/settle (Admin-only, transactional + manual fallback)
-    if (method === 'POST' && pathname === '/api/predictions/settle') {
-      const adminCaller = await requireAdminCaller(req);
-      enforceApiRateLimit({
-        bucket: 'football_admin_settle',
-        identityKey: adminCaller.uid,
-        limit: 10,
-        windowMs: 60_000,
-      });
-      const body = await readJsonBody(req, 32 * 1024);
-
-      const options: SettlePredictionsOptions = {};
-      if (Array.isArray(body.leagueSlugs)) {
-        options.leagueSlugs = body.leagueSlugs.filter(
-          (item): item is string => typeof item === 'string'
-        );
-      }
-      if (body.manualResult && typeof body.manualResult === 'object') {
-        const mr = body.manualResult as Record<string, unknown>;
-        options.manualResult = {
-          leagueSlug: typeof mr.leagueSlug === 'string' ? mr.leagueSlug : '',
-          eventId: typeof mr.eventId === 'string' ? mr.eventId : '',
-          homeScore: typeof mr.homeScore === 'number' ? mr.homeScore : -1,
-          awayScore: typeof mr.awayScore === 'number' ? mr.awayScore : -1,
-          homeTeamName: typeof mr.homeTeamName === 'string' ? mr.homeTeamName : undefined,
-          awayTeamName: typeof mr.awayTeamName === 'string' ? mr.awayTeamName : undefined,
-        } satisfies ManualResultOverride;
-      }
-      if (body.manualChampion && typeof body.manualChampion === 'object') {
-        const mc = body.manualChampion as Record<string, unknown>;
-        options.manualChampion = {
-          leagueSlug: typeof mc.leagueSlug === 'string' ? mc.leagueSlug : '',
-          championTeamId: typeof mc.championTeamId === 'string' ? mc.championTeamId : '',
-          championTeamName: typeof mc.championTeamName === 'string' ? mc.championTeamName : '',
-          bonusPoints: typeof mc.bonusPoints === 'number' ? mc.bonusPoints : undefined,
-        } satisfies ManualChampionOverride;
-      }
-
-      const result = await settlePredictions(adminCaller, options);
-      sendJson(res, 200, result);
       return true;
     }
 

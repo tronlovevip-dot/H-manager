@@ -72,6 +72,15 @@ export function PointsHistoryLeaderboardView({
 
   useEffect(() => {
     void loadData(false);
+    const timer = window.setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        void loadData(true);
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
   }, [loadData]);
 
   const settledPredictionsFallback = predictions.filter((p) => p.settled);

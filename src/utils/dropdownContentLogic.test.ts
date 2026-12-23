@@ -8,6 +8,7 @@ import {
   moveArrayItem,
   parsePortalContentDoc,
   sanitizeDropdownContent,
+  sanitizeSpeedOptions,
   serializePortalContentDoc,
   validateDropdownContent,
 } from './dropdownContentLogic';
@@ -115,4 +116,61 @@ test('moveArrayItem reorders items cleanly without mutating bounds', () => {
     }),
     6
   );
+});
+
+test('speedOptions sanitize, validate, round-trip, and preserve defaults on legacy docs', () => {
+  const cleaned = sanitizeSpeedOptions([
+    { name: 'سرعة مخصصة', value: '6M/12M', visible: true, default: false },
+    { name: 'مكررة', value: '6M/12M', visible: true, default: false },
+    { name: 'مخفية', value: '1M/1M', visible: false, default: true },
+  ]);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].value, '6M/12M');
+  assert.equal(cleaned[0].default, true); // promoted because hidden item cannot remain default
+  assert.equal(cleaned[1].default, false);
+
+  const base = extractDropdownContentFromConfig(DEFAULT_HOTSPOT_CONFIG);
+  assert.equal(
+    validateDropdownContent({
+      ...base,
+      speedOptions: [{ name: 'خطأ', value: '2M|4M', visible: true, default: true }],
+    }).valid,
+    false
+  );
+  assert.equal(
+    validateDropdownContent({
+      ...base,
+      speedOptions: [{ name: 'سرعة مخفية', value: '2M/4M', visible: false, default: false }],
+    }).valid,
+    false
+  );
+
+  const docPayload = serializePortalContentDoc({
+    ...base,
+    speedOptions: cleaned,
+  });
+  const parsed = parsePortalContentDoc({ ...docPayload });
+  assert.deepEqual(parsed.speedOptions, cleaned);
+
+  const applied = applyDropdownContentToConfig(DEFAULT_HOTSPOT_CONFIG, parsed);
+  assert.equal(applied.speedOptions.length, 2);
+  assert.equal(applied.speedOptions[0].value, '6M/12M');
+
+  // Legacy Firestore doc without speedOptions falls back cleanly
+  const legacyParsed = parsePortalContentDoc({
+    setting_id: 'portal_content',
+    content_json: JSON.stringify({
+      packages: DEFAULT_HOTSPOT_CONFIG.packages,
+      offers: 'عرض',
+      salesPoints: [],
+      networkBannerTitle: 'شبكة نيترو',
+      textSlider1: '',
+      whatsappNumber: '',
+      phoneNumber: '',
+      smsErrorNumber: '',
+      loginEndpoint: DEFAULT_HOTSPOT_CONFIG.loginEndpoint,
+      note: [],
+    }),
+  });
+  assert.equal(legacyParsed.speedOptions?.length, DEFAULT_HOTSPOT_CONFIG.speedOptions.length);
 });

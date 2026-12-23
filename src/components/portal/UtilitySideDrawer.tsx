@@ -474,30 +474,6 @@ export function UtilitySideDrawer({
                   </button>
                 )}
 
-                {onOpenOnboardingGuide && (
-                  <button
-                    type="button"
-                    data-testid="admin-dropdown-guide-btn"
-                    onClick={() => {
-                      AndroidBridge.haptic('light');
-                      onClose();
-                      onOpenOnboardingGuide();
-                    }}
-                    className="w-full min-h-[60px] px-3.5 py-2.5 rounded-2xl bg-violet-500/10 hover:bg-violet-500/18 dark:bg-[#8B5CF6]/14 dark:hover:bg-[#8B5CF6]/24 border border-violet-400/40 dark:border-[#C084FC]/40 flex items-center justify-between gap-2.5 text-right cursor-pointer transition-all"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-9 h-9 rounded-xl bg-violet-500/15 dark:bg-[#8B5CF6]/25 border border-violet-400/45 dark:border-[#C084FC]/50 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF] shrink-0">
-                        <BookOpen className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-black text-slate-900 dark:text-white truncate">تعليمات</div>
-                        <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7] truncate">مشاهدة الدليل التفاعلي وشرح الميزات</div>
-                      </div>
-                    </div>
-                    <ChevronLeft className="w-4 h-4 text-violet-700 dark:text-[#E9D5FF] shrink-0" />
-                  </button>
-                )}
-
                 {onToggleThemeMode && (
                   <button
                     type="button"

@@ -1,4 +1,4 @@
-export type { LocalSyncBundle, SyncQueueItem } from './db/dbCore';
+export type { SyncQueueItem } from './db/dbCore';
 export {
   backupAndMigrateLegacyStorage,
   broadcastSyncNotification,
@@ -52,6 +52,7 @@ export {
   ensureLocalSupportThreadForCustomer,
   loadLocalSupportThreads,
   saveLocalSupportMessage,
+  setLocalThreadHiddenState,
   setLocalThreadUnreadByAdmin,
   updateLocalThreadReadStatus,
 } from './db/supportStore';
@@ -88,9 +89,7 @@ export {
   deleteLocalPrizesByIds,
   deleteLocalWheelWinnersByIds,
   executeMasterDatabaseReset,
-  exportLocalSyncBundle,
   getLegacySyncCounts,
-  importLocalSyncBundle,
   isWinnerTombstoned,
   loadDbOperationLogs,
   loadDbSizeHistory,

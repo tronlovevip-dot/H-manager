@@ -5,7 +5,6 @@ import {
   BarChart3,
   BellRing,
   BookOpen,
-  Coffee,
   Copy,
   Fingerprint,
   Gift,
@@ -654,11 +653,11 @@ export function OnboardingAppScreenPreview({
                   </div>
                 </button>
 
-                {/* Target 2: More Tab (Live Broadcast & Local Break) */}
+                {/* Target 2: More Tab (Live Broadcast) */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(1)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/10 p-2 grid grid-cols-2 gap-1.5 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full rounded-xl bg-[#0F172A] border border-white/10 p-2 grid grid-cols-1 gap-1.5 text-right transition-all cursor-pointer ${spotlightClass(
                     activeHotspotIndex === 1
                   )}`}
                 >
@@ -666,12 +665,6 @@ export function OnboardingAppScreenPreview({
                     <Tv className="w-3 h-3 text-rose-300 shrink-0" />
                     <span className="text-[8.5px] font-black text-white truncate">
                       البث المباشر
-                    </span>
-                  </div>
-                  <div className="rounded-lg bg-amber-500/15 border border-amber-400/35 p-1.5 flex items-center gap-1">
-                    <Coffee className="w-3 h-3 text-amber-300 shrink-0" />
-                    <span className="text-[8.5px] font-black text-white truncate">
-                      الاستراحة
                     </span>
                   </div>
                 </button>

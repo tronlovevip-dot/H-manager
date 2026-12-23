@@ -53,6 +53,8 @@ export interface HotspotConfig {
 export interface SavedCard {
   username: string;
   password: string;
+  savedAtMillis?: number;
+  status?: 'ACTIVE' | 'ENDED' | 'EXHAUSTED';
 }
 
 export interface SimulatedSession {

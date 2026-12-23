@@ -82,6 +82,8 @@ export interface HotspotStatusQueryResult {
 export interface StartStatusQueryOptions {
   baseUrl?: string;
   intervalMs?: number;
+  speedOptions?: readonly SpeedOption[];
+  getSpeedOptions?: () => readonly SpeedOption[];
   isLoggedIn: () => boolean;
   isPaused?: () => boolean;
   onStatus: (result: HotspotStatusQueryResult) => void;
@@ -143,12 +145,10 @@ export function buildHotspotLoginUrl(params: {
   const domainValue = buildDomain(params.speedValue, params.updatesValue);
 
   if (params.reloginOrder) {
-    // Matches switchSpeedOrUpdates sequence:
-    // GET `${baseUrl}/login?username=...&password=...&var=callBack&domain=${speedValue}|${updatesValue}`
-    const reloginDomain = `${(params.speedValue ?? '').trim()}|${params.updatesValue}`;
+    // Matches switchSpeedOrUpdates sequence while preserving consistent Manager domain rules
     return {
-      url: `${origin}/login?username=${encodedCard}&password=${encodedCard}&var=callBack&domain=${reloginDomain}`,
-      domainValue: reloginDomain,
+      url: `${origin}/login?username=${encodedCard}&password=${encodedCard}&var=callBack&domain=${domainValue}`,
+      domainValue,
     };
   }
 
@@ -454,7 +454,9 @@ export function startStatusQuery(
 
     inFlight = true;
     try {
-      const result = await fetchHotspotStatus(options.baseUrl);
+      const activeSpeedOptions =
+        options.getSpeedOptions?.() ?? options.speedOptions ?? SPEED_OPTIONS;
+      const result = await fetchHotspotStatus(options.baseUrl, activeSpeedOptions);
       if (!stopped && !isStatusPollingPaused() && !options.isPaused?.()) {
         options.onStatus(result);
       }

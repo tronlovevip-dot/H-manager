@@ -67,6 +67,7 @@ export function createEmptyUnseenCounts(): AdminSectionUnseenCounts {
     inbox: 0,
     'ads-control': 0,
     'dropdown-content': 0,
+    'speed-control': 0,
     'database-control': 0,
   };
 }
@@ -125,6 +126,7 @@ const VALID_LOG_SECTION_IDS = new Set<AdminTabSection>([
   'inbox',
   'ads-control',
   'dropdown-content',
+  'speed-control',
   'database-control',
 ]);
 

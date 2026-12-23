@@ -24,10 +24,8 @@ import type {
   AdRequirementMode,
   AdType,
 } from '../../../types/nitroFeatures';
-import type { NitroAppItem } from '../../../types/hotspot';
 import {
   DEFAULT_PORTAL_MEDIA_CONFIG,
-  isCloudDownloadUrl,
   isCloudImageUrl,
   type PortalMediaConfig,
   type PortalSliderImage,
@@ -55,11 +53,10 @@ interface AdminAdsControlSectionProps {
   onArchiveAd: (ad: AdCampaign, isArchived: boolean) => Promise<void>;
   onDeleteAd: (ad: AdCampaign) => Promise<void>;
   portalMedia?: PortalMediaConfig;
-  defaultAppsMeta?: NitroAppItem[];
   onSavePortalMedia?: (next: PortalMediaConfig) => Promise<void>;
   onUploadPortalMediaFile?: (
     file: File,
-    kind: 'slider' | 'apk',
+    kind: 'slider',
     onProgress?: (percent: number) => void
   ) => Promise<string>;
 }
@@ -96,7 +93,6 @@ export function AdminAdsControlSection({
   onArchiveAd,
   onDeleteAd,
   portalMedia = DEFAULT_PORTAL_MEDIA_CONFIG,
-  defaultAppsMeta = [],
   onSavePortalMedia,
   onUploadPortalMediaFile,
 }: AdminAdsControlSectionProps) {
@@ -136,15 +132,12 @@ export function AdminAdsControlSection({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Cloud Portal Slider & App Downloads State
+  // Cloud Portal Slider Images State
   const [mediaSliderVisible, setMediaSliderVisible] = useState(
     portalMedia.sliderVisible
   );
   const [mediaSlides, setMediaSlides] = useState<PortalSliderImage[]>(
     portalMedia.sliderImages
-  );
-  const [mediaApps, setMediaApps] = useState<NitroAppItem[]>(() =>
-    portalMedia.apps.length > 0 ? portalMedia.apps : defaultAppsMeta
   );
   const [newSlideUrl, setNewSlideUrl] = useState('');
   const [newSlideTitle, setNewSlideTitle] = useState('');
@@ -158,12 +151,7 @@ export function AdminAdsControlSection({
   useEffect(() => {
     setMediaSliderVisible(portalMedia.sliderVisible);
     setMediaSlides(portalMedia.sliderImages);
-    if (portalMedia.apps.length > 0) {
-      setMediaApps(portalMedia.apps);
-    } else if (defaultAppsMeta.length > 0) {
-      setMediaApps(defaultAppsMeta);
-    }
-  }, [portalMedia, defaultAppsMeta]);
+  }, [portalMedia]);
 
   useEffect(() => {
     if (!pickedFile) {
@@ -373,7 +361,6 @@ export function AdminAdsControlSection({
 
   async function persistPortalMedia(
     nextSlides: PortalSliderImage[],
-    nextApps: NitroAppItem[],
     nextVisible: boolean
   ) {
     if (!onSavePortalMedia) return;
@@ -381,14 +368,14 @@ export function AdminAdsControlSection({
     setMediaNotice(null);
     try {
       await onSavePortalMedia({
-        apps: nextApps,
+        apps: [],
         sliderImages: nextSlides,
         sliderVisible: nextVisible,
         updatedAtMillis: Date.now(),
       });
       setMediaNotice({
         type: 'ok',
-        text: 'تم حفظ إعدادات السلايدر وروابط التطبيقات في السحابة بنجاح.',
+        text: 'تم حفظ إعدادات السلايدر في السحابة بنجاح.',
       });
     } catch (err) {
       setMediaNotice({
@@ -396,7 +383,7 @@ export function AdminAdsControlSection({
         text:
           err instanceof Error
             ? err.message
-            : 'تعذر حفظ وسائط النظام في السحابة.',
+            : 'تعذر حفظ صور السلايدر في السحابة.',
       });
     } finally {
       setMediaBusy(false);
@@ -422,7 +409,7 @@ export function AdminAdsControlSection({
       ];
       setMediaSlides(nextSlides);
       setNewSlideTitle('');
-      await persistPortalMedia(nextSlides, mediaApps, mediaSliderVisible);
+      await persistPortalMedia(nextSlides, mediaSliderVisible);
     } catch (err) {
       setMediaNotice({
         type: 'err',
@@ -454,30 +441,7 @@ export function AdminAdsControlSection({
     setMediaSlides(nextSlides);
     setNewSlideUrl('');
     setNewSlideTitle('');
-    await persistPortalMedia(nextSlides, mediaApps, mediaSliderVisible);
-  }
-
-  async function handleAppApkPicked(appId: string, file: File) {
-    if (!onUploadPortalMediaFile) return;
-    setMediaBusy(true);
-    setMediaNotice(null);
-    setMediaUploadPct(5);
-    try {
-      const url = await onUploadPortalMediaFile(file, 'apk', setMediaUploadPct);
-      const nextApps = mediaApps.map((app) =>
-        app.id === appId ? { ...app, apkFile: url } : app
-      );
-      setMediaApps(nextApps);
-      await persistPortalMedia(mediaSlides, nextApps, mediaSliderVisible);
-    } catch (err) {
-      setMediaNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'تعذر رفع ملف APK.',
-      });
-    } finally {
-      setMediaBusy(false);
-      setMediaUploadPct(0);
-    }
+    await persistPortalMedia(nextSlides, mediaSliderVisible);
   }
 
   return (
@@ -1217,10 +1181,10 @@ export function AdminAdsControlSection({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                صور السلايدر وروابط التطبيقات السحابية
+                صور السلايدر السحابية
               </h4>
               <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-                تُخفى الأزرار والسلايدر تلقائياً عند المشتركين إذا لم يُرفع ملف أو رابط سحابي.
+                تُخفى الصور تلقائياً عند المشتركين إذا لم يُرفع ملف أو رابط سحابي.
               </p>
             </div>
             <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-white cursor-pointer">
@@ -1230,7 +1194,7 @@ export function AdminAdsControlSection({
                 onChange={(e) => {
                   const nextVis = e.target.checked;
                   setMediaSliderVisible(nextVis);
-                  void persistPortalMedia(mediaSlides, mediaApps, nextVis);
+                  void persistPortalMedia(mediaSlides, nextVis);
                 }}
               />
               <span>إظهار السلايدر عند توفر صور</span>
@@ -1327,7 +1291,7 @@ export function AdminAdsControlSection({
                       onClick={() => {
                         const nextSlides = mediaSlides.filter((s) => s.id !== slide.id);
                         setMediaSlides(nextSlides);
-                        void persistPortalMedia(nextSlides, mediaApps, mediaSliderVisible);
+                        void persistPortalMedia(nextSlides, mediaSliderVisible);
                       }}
                       className="h-8 px-2.5 rounded-lg bg-rose-500/12 text-rose-700 dark:text-rose-300 text-[11px] font-bold cursor-pointer shrink-0"
                     >
@@ -1339,106 +1303,15 @@ export function AdminAdsControlSection({
             )}
           </div>
 
-          {/* Cloud Apps Download Links */}
-          <div className="rounded-2xl hud-subpanel p-3.5 space-y-2.5">
-            <div className="text-xs font-black text-slate-900 dark:text-white">
-              روابط تحميل التطبيقات (HTTPS من التخزين السحابي)
-            </div>
-            {mediaApps.map((app) => {
-              const hasValidUrl = isCloudDownloadUrl(app.apkFile);
-              return (
-                <div
-                  key={app.id}
-                  className="rounded-xl bg-white/75 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] p-3 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900 dark:text-white">
-                      {app.name}
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold ${
-                        hasValidUrl
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : 'text-slate-500 dark:text-[#9CA8C7]'
-                      }`}
-                    >
-                      {hasValidUrl ? 'مفعّل للمشتركين' : 'مخفي (لا يوجد رابط)'}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={app.apkFile}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setMediaApps((prev) =>
-                          prev.map((item) =>
-                            item.id === app.id ? { ...item, apkFile: val } : item
-                          )
-                        );
-                      }}
-                      placeholder="https://... رابط ملف APK السحابي"
-                      className="flex-1 min-w-[180px] h-9 rounded-xl hud-input-chassis px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
-                    />
-                    {onUploadPortalMediaFile && (
-                      <label className="h-9 px-3 rounded-xl hud-action-tile text-[11px] font-bold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer shrink-0">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>رفع APK</span>
-                        <input
-                          type="file"
-                          accept=".apk,application/vnd.android.package-archive"
-                          className="sr-only"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            e.target.value = '';
-                            if (f) void handleAppApkPicked(app.id, f);
-                          }}
-                        />
-                      </label>
-                    )}
-                    {app.apkFile && (
-                      <button
-                        type="button"
-                        disabled={mediaBusy}
-                        onClick={() => {
-                          const nextApps = mediaApps.map((item) =>
-                            item.id === app.id ? { ...item, apkFile: '' } : item
-                          );
-                          setMediaApps(nextApps);
-                          void persistPortalMedia(
-                            mediaSlides,
-                            nextApps,
-                            mediaSliderVisible
-                          );
-                        }}
-                        className="h-9 px-2.5 rounded-xl bg-rose-500/12 text-rose-700 dark:text-rose-300 text-[11px] font-bold cursor-pointer shrink-0"
-                      >
-                        مسح
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                disabled={mediaBusy}
-                onClick={() =>
-                  void persistPortalMedia(
-                    mediaSlides,
-                    mediaApps,
-                    mediaSliderVisible
-                  )
-                }
-                className="min-h-[40px] px-4 rounded-xl hud-cta-primary text-xs font-black cursor-pointer disabled:opacity-50"
-              >
-                {mediaBusy ? 'جاري الحفظ...' : 'حفظ روابط التطبيقات والوسائط'}
-              </button>
-            </div>
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              disabled={mediaBusy}
+              onClick={() => void persistPortalMedia(mediaSlides, mediaSliderVisible)}
+              className="min-h-[40px] px-4 rounded-xl hud-cta-primary text-xs font-black cursor-pointer disabled:opacity-50"
+            >
+              {mediaBusy ? 'جاري الحفظ...' : 'حفظ إعدادات السلايدر'}
+            </button>
           </div>
         </section>
       )}

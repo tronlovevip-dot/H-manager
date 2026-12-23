@@ -31,7 +31,7 @@ const FOOTBALL_CACHE_COLLECTION = 'football_cache';
 const PREDICTIONS_COLLECTION = 'predictions';
 const FOOTBALL_PROFILES_COLLECTION = 'football_profiles';
 const POINTS_LEDGER_COLLECTION = 'points_ledger';
-const GAME_PRIZE_POOL_COLLECTION = 'game_prize_pool';
+const PREDICTION_PRIZE_POOL_COLLECTION = 'prediction_prize_pool';
 const USER_MY_PRIZES_COLLECTION = 'user_my_prizes';
 
 const CACHE_TTL_LEAGUES_MS = 10 * 60 * 1000;
@@ -2206,7 +2206,7 @@ function maskPrizeCodeFallback(code: string): string {
 /**
  * Manual prize redemption inside a single atomic Firestore Transaction:
  * 1. Verifies football_profiles/{uid}.predictionPoints >= 10.
- * 2. Claims the oldest AVAILABLE unused voucher from game_prize_pool.
+ * 2. Claims the oldest AVAILABLE unused voucher from prediction_prize_pool.
  * 3. Marks the voucher REWARDED and binds it to userId.
  * 4. Resets ONLY predictionPoints to 0 (keeping totalPoints / نقاط الصدارة and users/{uid} Nitro points intact).
  * 5. Records an immutable redemption entry in points_ledger + Gift Box user_my_prizes.
@@ -2238,7 +2238,7 @@ export async function redeemPredictionPrize(
   // Fetch up to 5 oldest AVAILABLE vouchers from the cloud prize inventory
   const availRows = await runQueryRest(
     {
-      from: [{ collectionId: GAME_PRIZE_POOL_COLLECTION }],
+      from: [{ collectionId: PREDICTION_PRIZE_POOL_COLLECTION }],
       where: {
         fieldFilter: {
           field: { fieldPath: 'status' },
@@ -2268,7 +2268,7 @@ export async function redeemPredictionPrize(
     try {
       const [profileDoc, prizeDoc, userDoc, chatDoc] = await Promise.all([
         getDocRest(FOOTBALL_PROFILES_COLLECTION, caller.uid, caller.idToken),
-        getDocRest(GAME_PRIZE_POOL_COLLECTION, candidate.docId, caller.idToken),
+        getDocRest(PREDICTION_PRIZE_POOL_COLLECTION, candidate.docId, caller.idToken),
         getDocRest('users', caller.uid, caller.idToken),
         getDocRest('chats', caller.uid, caller.idToken),
       ]);
@@ -2336,7 +2336,7 @@ export async function redeemPredictionPrize(
         // 1. Mark prize voucher as REWARDED & bind to userId
         {
           update: {
-            name: getFirestoreDocPath(GAME_PRIZE_POOL_COLLECTION, candidate.docId),
+            name: getFirestoreDocPath(PREDICTION_PRIZE_POOL_COLLECTION, candidate.docId),
             fields: toFirestoreFields({
               status: 'REWARDED',
               assigned_to_uid: caller.uid,

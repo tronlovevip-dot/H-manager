@@ -507,12 +507,20 @@ export function computeAdminPriorityAlerts(params: {
   const stockByProfile = new Map<string, number>();
   let welcomeTotalCount = 0;
   let welcomeAvailableCount = 0;
+  let predictionTotalCount = 0;
+  let predictionAvailableCount = 0;
   for (const item of params.prizes) {
-    const isWelcome = item.prizeCategory === 'NEW_USER_WELCOME';
-    if (isWelcome) {
+    if (item.prizeCategory === 'NEW_USER_WELCOME') {
       welcomeTotalCount += 1;
       if (item.status === 'AVAILABLE') {
         welcomeAvailableCount += 1;
+      }
+      continue;
+    }
+    if (item.prizeCategory === 'PREDICTION_PRIZE') {
+      predictionTotalCount += 1;
+      if (item.status === 'AVAILABLE') {
+        predictionAvailableCount += 1;
       }
       continue;
     }
@@ -584,6 +592,28 @@ export function computeAdminPriorityAlerts(params: {
       detailAr:
         'المتبقي للإرسال التلقائي للمسجلين الجدد قليل — يُنصح بتغذية المخزون.',
       actionLabelAr: 'تعبئة المخزون',
+    });
+  }
+
+  if (predictionTotalCount > 0 && predictionAvailableCount === 0) {
+    alerts.push({
+      id: 'prediction-prize-stock-empty',
+      severity: 'critical',
+      targetSection: 'prize-inventory',
+      titleAr: 'نفد مخزون جوائز التوقعات',
+      detailAr:
+        'أضف أكواداً في خزنة «جوائز التوقعات» حتى يتمكن المشتركون من استبدال نقاط التوقعات.',
+      actionLabelAr: 'تزويد التوقعات',
+    });
+  } else if (predictionTotalCount > 0 && predictionAvailableCount <= threshold) {
+    alerts.push({
+      id: 'prediction-prize-stock-low',
+      severity: 'warning',
+      targetSection: 'prize-inventory',
+      titleAr: `مخزون جوائز التوقعات منخفض (${predictionAvailableCount})`,
+      detailAr:
+        'المتبقي لاستبدال نقاط التوقعات قليل — يُنصح بتغذية الخزنة.',
+      actionLabelAr: 'تعبئة الخزنة',
     });
   }
 

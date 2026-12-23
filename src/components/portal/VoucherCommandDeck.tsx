@@ -5,6 +5,7 @@ import {
   ArrowBigUp,
   CheckCircle2,
   ClipboardPaste,
+  Clock,
   Delete,
   Fingerprint,
   Gift,
@@ -20,8 +21,8 @@ import {
   Zap,
 } from 'lucide-react';
 import type { SavedCard } from '../../types/hotspot';
-import type { UserMyPrizeRecord } from '../../types/nitroFeatures';
-import { AndroidBridge } from '../../utils/androidBridge';
+import type { UsedVoucherRecord, UserMyPrizeRecord } from '../../types/nitroFeatures';
+import { AndroidBridge, MAX_RECENT_VOUCHERS } from '../../utils/androidBridge';
 import { HudAudio } from '../../utils/hudAudioEngine';
 import type { CardValidationResult } from '../../utils/hotspotLogic';
 import {
@@ -40,6 +41,7 @@ import {
   resolveClipboardPasteOutcome,
   resolveQuickVoucherSuggestion,
 } from '../../utils/predictiveIntelligenceLogic';
+import { buildRecentVoucherDisplayItems } from '../../utils/recentVouchersLogic';
 
 interface VoucherCommandDeckProps {
   cardInput: string;
@@ -51,6 +53,7 @@ interface VoucherCommandDeckProps {
   isShaking: boolean;
   isConnecting: boolean;
   savedCards: SavedCard[];
+  usedVouchers?: UsedVoucherRecord[];
   availableGifts?: UserMyPrizeRecord[];
   onSelectSavedCard: (username: string) => void;
   onRemoveSavedCard: (username: string) => void;
@@ -71,6 +74,7 @@ export function VoucherCommandDeck({
   isShaking,
   isConnecting,
   savedCards,
+  usedVouchers,
   availableGifts,
   onSelectSavedCard,
   onRemoveSavedCard,
@@ -78,6 +82,9 @@ export function VoucherCommandDeck({
   onSubmit,
 }: VoucherCommandDeckProps) {
   const [showHistoryTray, setShowHistoryTray] = useState(false);
+  const [historyOpenedAtMillis, setHistoryOpenedAtMillis] = useState<number>(() =>
+    Date.now()
+  );
   const [keypadExpanded, setKeypadExpanded] = useState(true);
   const [keypadMode, setKeypadMode] = useState<TacticalKeypadInputMode>('numbers');
   const [letterCase, setLetterCase] = useState<TacticalLetterCase>('lower');
@@ -271,6 +278,17 @@ export function VoucherCommandDeck({
         savedCards,
       }),
     [cardInput, availableGifts, savedCards]
+  );
+
+  const recentVoucherItems = useMemo(
+    () =>
+      buildRecentVoucherDisplayItems(
+        savedCards,
+        usedVouchers,
+        historyOpenedAtMillis,
+        MAX_RECENT_VOUCHERS
+      ),
+    [savedCards, usedVouchers, historyOpenedAtMillis]
   );
 
   async function handleQuickPaste() {
@@ -514,6 +532,7 @@ export function VoucherCommandDeck({
                   data-testid="recent-vouchers-toggle"
                   onClick={() => {
                     AndroidBridge.haptic('light');
+                    setHistoryOpenedAtMillis(Date.now());
                     setShowHistoryTray((prev) => !prev);
                   }}
                   className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC] ${
@@ -555,7 +574,7 @@ export function VoucherCommandDeck({
                     data-filled={slot.isFilled}
                     className={`hud-digital-slot ${slotClass} ${
                       slot.isPulsing ? 'hud-digital-slot-pulse' : ''
-                    } h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center font-mono font-black text-sm sm:text-base tabular-nums`}
+                    } h-10 sm:h-11 rounded-xl flex flex-col items-center justify-center font-mono font-black text-sm sm:text-base tabular-nums`}
                   >
                     {slot.isFilled ? (
                       <span className="dark:drop-shadow-[0_0_8px_rgba(233,213,255,0.75)]">
@@ -588,18 +607,53 @@ export function VoucherCommandDeck({
               })}
             </div>
 
-            {/* Bottom Slot Telemetry Caption */}
+            {/* Bottom Slot Telemetry Caption + Relocated Compact Mode Switch (ABC <-> 123) */}
             <div className="relative z-10 flex items-center justify-between gap-1.5 text-[9.5px] font-mono text-slate-600 dark:text-[#9CA8C7]">
-              <span className="truncate">
+              <span className="truncate min-w-0">
                 {cardInput.length === 0
-                  ? keypadMode === 'letters'
-                    ? 'اضغط الحروف أدناه أو الصق'
-                    : 'اضغط الأرقام أدناه أو الصق'
+                  ? 'اضغط أو الصق'
                   : `${cardInput.length} خانات · ${ignitionState.subLabelAr}`}
               </span>
-              <span dir="ltr" className="text-violet-700 dark:text-[#C4B5FD] font-bold tabular-nums shrink-0">
-                {cardInput.length} / {slots.length}
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {keypadExpanded && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      HudAudio.play('ui-tap', { force: true });
+                      setKeypadMode((prev) => toggleTacticalKeypadMode(prev));
+                    }}
+                    data-testid="tactical-key-mode-toggle"
+                    aria-label={
+                      keypadMode === 'numbers'
+                        ? 'إخفاء الأرقام وإظهار الحروف'
+                        : 'إخفاء الحروف وإظهار الأرقام'
+                    }
+                    className={`h-[26px] px-2.5 rounded-lg border inline-flex items-center gap-1 text-[10px] font-extrabold cursor-pointer select-none whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC] ${
+                      keypadMode === 'letters'
+                        ? 'bg-violet-500/18 dark:bg-[#8B5CF6]/28 border-violet-500/55 dark:border-[#C084FC]/65 text-violet-800 dark:text-[#E9D5FF]'
+                        : 'bg-slate-100/90 dark:bg-white/[0.06] border-indigo-500/20 dark:border-white/[0.12] text-violet-700 dark:text-[#C4B5FD] hover:border-violet-500/45'
+                    }`}
+                  >
+                    {keypadMode === 'numbers' ? (
+                      <>
+                        <Type className="w-3 h-3 shrink-0" />
+                        <span dir="ltr" className="font-mono font-black">ABC</span>
+                        <span>حروف</span>
+                      </>
+                    ) : (
+                      <>
+                        <Hash className="w-3 h-3 shrink-0" />
+                        <span dir="ltr" className="font-mono font-black">123</span>
+                        <span>أرقام</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                <span dir="ltr" className="text-violet-700 dark:text-[#C4B5FD] font-bold tabular-nums shrink-0">
+                  {cardInput.length} / {slots.length}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -615,14 +669,14 @@ export function VoucherCommandDeck({
               data-testid="tactical-hud-keypad"
               data-keypad-mode={keypadMode}
               data-letter-case={letterCase}
-              className="pt-2 border-t border-indigo-500/15 dark:border-white/[0.08]"
+              className="pt-1.5 border-t border-indigo-500/15 dark:border-white/[0.08]"
             >
               {keypadMode === 'numbers' ? (
-                <div className="space-y-1.5" data-testid="tactical-numbers-pad">
-                  {/* Tactile 6x2 Matrix (42-44px thumb-friendly targets): Row 1 (1-5 + Paste), Row 2 (6-0 + Backspace) */}
+                <div className="space-y-1" data-testid="tactical-numbers-pad">
+                  {/* Compact Tactile 6x2 Matrix: Row 1 (1-5 + Paste), Row 2 (6-0 + Backspace) */}
                   <div
                     dir="ltr"
-                    className="grid grid-cols-6 gap-1.5 select-none"
+                    className="grid grid-cols-6 gap-1 select-none"
                   >
                     {COMPACT_ROW_TOP.map((digit) => {
                       const isJustPressed = lastPressedKey === digit;
@@ -634,7 +688,7 @@ export function VoucherCommandDeck({
                             triggerKeypadUpdate({ type: 'digit', digit }, digit)
                           }
                           data-testid={`tactical-key-${digit}`}
-                          className={`hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center font-mono text-sm sm:text-base font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                          className={`hud-keypad-key h-[35px] sm:h-[37px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
                             isJustPressed ? 'hud-digital-slot-pulse' : ''
                           }`}
                         >
@@ -651,9 +705,9 @@ export function VoucherCommandDeck({
                       onClick={() => void handleQuickPaste()}
                       data-testid="tactical-key-paste"
                       title="لصق سريع من الحافظة"
-                      className="hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                      className="hud-keypad-key h-[35px] sm:h-[37px] rounded-lg flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
                     >
-                      <ClipboardPaste className="w-3.5 h-3.5 text-sky-600 dark:text-[#60A5FA] shrink-0" />
+                      <ClipboardPaste className="w-3 h-3 text-sky-600 dark:text-[#60A5FA] shrink-0" />
                       <span>لصق</span>
                     </button>
 
@@ -667,7 +721,7 @@ export function VoucherCommandDeck({
                             triggerKeypadUpdate({ type: 'digit', digit }, digit)
                           }
                           data-testid={`tactical-key-${digit}`}
-                          className={`hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center font-mono text-sm sm:text-base font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                          className={`hud-keypad-key h-[35px] sm:h-[37px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
                             isJustPressed ? 'hud-digital-slot-pulse' : ''
                           }`}
                         >
@@ -687,38 +741,17 @@ export function VoucherCommandDeck({
                       disabled={cardInput.length === 0}
                       aria-label="حذف آخر رقم"
                       data-testid="tactical-key-backspace"
-                      className="hud-keypad-key h-[42px] sm:h-[44px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-extrabold text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                      className="hud-keypad-key h-[35px] sm:h-[37px] rounded-lg flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                     >
-                      <Delete className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                      <Delete className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                       <span>مسح</span>
                     </button>
                   </div>
-
-                  {/* Mode Switch Strip: Hide Numbers & Show English Letters */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      AndroidBridge.haptic('light');
-                      HudAudio.play('ui-tap', { force: true });
-                      setKeypadMode((prev) => toggleTacticalKeypadMode(prev));
-                    }}
-                    data-testid="tactical-key-mode-toggle"
-                    aria-label="إخفاء الأرقام وإظهار الحروف"
-                    className="hud-keypad-key w-full h-[38px] sm:h-[40px] rounded-xl px-3 flex items-center justify-center gap-2 text-[11px] sm:text-xs font-extrabold text-violet-700 dark:text-[#E9D5FF] hover:text-violet-900 dark:hover:text-white cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC]"
-                  >
-                    <Type className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC] shrink-0" />
-                    <span dir="ltr" className="font-mono font-black tracking-wide">
-                      ABC / abc
-                    </span>
-                    <span className="text-slate-600 dark:text-[#9CA8C7] font-bold">
-                      · إظهار الحروف
-                    </span>
-                  </button>
                 </div>
               ) : (
                 <div
                   dir="ltr"
-                  className="space-y-1.5 select-none"
+                  className="space-y-1 select-none"
                   data-testid="tactical-letters-pad"
                 >
                   {/* QWERTY Row 1 (10 keys) */}
@@ -733,7 +766,7 @@ export function VoucherCommandDeck({
                             triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
                           }
                           data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
-                          className={`hud-keypad-key h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center font-mono text-sm sm:text-base font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                          className={`hud-keypad-key h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
                             isJustPressed ? 'hud-digital-slot-pulse' : ''
                           }`}
                         >
@@ -757,7 +790,7 @@ export function VoucherCommandDeck({
                             triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
                           }
                           data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
-                          className={`hud-keypad-key h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center font-mono text-sm sm:text-base font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                          className={`hud-keypad-key h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
                             isJustPressed ? 'hud-digital-slot-pulse' : ''
                           }`}
                         >
@@ -769,7 +802,7 @@ export function VoucherCommandDeck({
                     })}
                   </div>
 
-                  {/* QWERTY Row 3: Shift (small/CAPITAL) + 7 Letters + Backspace */}
+                  {/* QWERTY Row 3: Single Shift (small/CAPITAL) + 7 Letters + Backspace */}
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -790,14 +823,14 @@ export function VoucherCommandDeck({
                           : 'الحروف صغيرة (small) — اضغط للتحويل إلى كبيرة'
                       }
                       data-testid="tactical-key-case-toggle"
-                      className={`hud-keypad-key min-w-[42px] sm:min-w-[46px] h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                      className={`hud-keypad-key min-w-[38px] sm:min-w-[42px] h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
                         letterCase === 'upper'
                           ? 'border-violet-500/75 dark:border-[#C084FC]/80 bg-violet-500/20 dark:bg-[#8B5CF6]/30 text-violet-800 dark:text-white shadow-[0_0_12px_-3px_rgba(168,85,247,0.65)]'
                           : 'text-slate-600 dark:text-[#9CA8C7]'
                       }`}
                     >
                       <ArrowBigUp
-                        className={`w-4 h-4 sm:w-[18px] sm:h-[18px] ${
+                        className={`w-4 h-4 ${
                           letterCase === 'upper' ? 'fill-current' : ''
                         }`}
                       />
@@ -814,7 +847,7 @@ export function VoucherCommandDeck({
                               triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
                             }
                             data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
-                            className={`hud-keypad-key h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center font-mono text-sm sm:text-base font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                            className={`hud-keypad-key h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
                               isJustPressed ? 'hud-digital-slot-pulse' : ''
                             }`}
                           >
@@ -834,62 +867,23 @@ export function VoucherCommandDeck({
                       disabled={cardInput.length === 0}
                       aria-label="حذف آخر حرف"
                       data-testid="tactical-key-backspace"
-                      className="hud-keypad-key min-w-[42px] sm:min-w-[46px] h-[40px] sm:h-[42px] rounded-lg flex items-center justify-center text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                      className="hud-keypad-key min-w-[38px] sm:min-w-[42px] h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                     >
-                      <Delete className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                      <Delete className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                     </button>
                   </div>
 
-                  {/* Row 4 Utility Bar: Back to 123 Numbers | Case Toggle (small/CAPITAL) | Paste */}
-                  <div className="grid grid-cols-3 gap-1.5 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        AndroidBridge.haptic('light');
-                        HudAudio.play('ui-tap', { force: true });
-                        setKeypadMode((prev) => toggleTacticalKeypadMode(prev));
-                      }}
-                      data-testid="tactical-key-mode-toggle"
-                      aria-label="إخفاء الحروف وإظهار الأرقام"
-                      className="hud-keypad-key h-[38px] sm:h-[40px] rounded-xl flex items-center justify-center gap-1.5 text-[11px] font-extrabold text-violet-700 dark:text-[#E9D5FF] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC]"
-                    >
-                      <Hash className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC] shrink-0" />
-                      <span className="font-mono font-black">123</span>
-                      <span dir="rtl">أرقام</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        AndroidBridge.haptic('light');
-                        HudAudio.play('ui-tap', { force: true });
-                        setLetterCase((prev) => toggleTacticalLetterCase(prev));
-                      }}
-                      aria-pressed={letterCase === 'upper'}
-                      data-testid="tactical-key-case-label"
-                      className={`hud-keypad-key h-[38px] sm:h-[40px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-black font-mono cursor-pointer whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
-                        letterCase === 'upper'
-                          ? 'border-violet-500/70 dark:border-[#C084FC]/75 text-violet-800 dark:text-[#E9D5FF]'
-                          : 'text-slate-700 dark:text-[#CBD5E1]'
-                      }`}
-                    >
-                      <span>{letterCase === 'upper' ? 'CAPITAL' : 'small'}</span>
-                      <span className="opacity-70">
-                        {letterCase === 'upper' ? 'ABC' : 'abc'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleQuickPaste()}
-                      data-testid="tactical-key-paste"
-                      title="لصق سريع من الحافظة"
-                      className="hud-keypad-key h-[38px] sm:h-[40px] rounded-xl flex items-center justify-center gap-1 text-[11px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
-                    >
-                      <ClipboardPaste className="w-3.5 h-3.5 text-sky-600 dark:text-[#60A5FA] shrink-0" />
-                      <span dir="rtl">لصق</span>
-                    </button>
-                  </div>
+                  {/* Slim Paste Action Strip (no duplicate mode or case buttons) */}
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickPaste()}
+                    data-testid="tactical-key-paste"
+                    title="لصق سريع من الحافظة"
+                    className="hud-keypad-key w-full h-[30px] sm:h-[32px] rounded-lg flex items-center justify-center gap-1.5 text-[10.5px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5 text-sky-600 dark:text-[#60A5FA] shrink-0" />
+                    <span dir="rtl">لصق سريع</span>
+                  </button>
                 </div>
               )}
             </motion.div>
@@ -912,55 +906,120 @@ export function VoucherCommandDeck({
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-6 top-0 h-px hud-top-hairline"
             />
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-[#CBD5E1]">
-              <span>الكروت الأخيرة المحفوظة</span>
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700 dark:text-[#CBD5E1]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="truncate">الكروت الأخيرة المحفوظة</span>
+                {recentVoucherItems.length > 0 && (
+                  <span
+                    data-testid="recent-vouchers-count"
+                    dir="ltr"
+                    className="px-1.5 py-0.5 rounded-md bg-violet-500/12 dark:bg-[#8B5CF6]/20 border border-violet-500/25 dark:border-[#C084FC]/35 text-[10px] font-mono font-bold text-violet-700 dark:text-[#E9D5FF] shrink-0"
+                  >
+                    {recentVoucherItems.length} / {MAX_RECENT_VOUCHERS}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowHistoryTray(false)}
-                className="text-violet-700 dark:text-[#C4B5FD] px-2.5 py-1 rounded-lg hover:bg-violet-500/10 dark:hover:bg-white/10 cursor-pointer transition-colors"
+                className="text-violet-700 dark:text-[#C4B5FD] px-2.5 py-1 rounded-lg hover:bg-violet-500/10 dark:hover:bg-white/10 cursor-pointer transition-colors shrink-0"
               >
                 إغلاق
               </button>
             </div>
 
-            {savedCards.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-1">
+            {recentVoucherItems.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-2">
                 لا توجد كروت محفوظة بعد
               </p>
             ) : (
-              <div className="flex flex-wrap gap-2">
-                {savedCards.map((c) => (
-                  <div
-                    key={c.username}
-                    className="inline-flex items-center rounded-xl hud-action-tile overflow-hidden border border-indigo-500/20 dark:border-[#A78BFA]/30"
-                  >
-                    <button
-                      type="button"
-                      dir="ltr"
-                      onClick={() => {
-                        AndroidBridge.haptic('light');
-                        onSelectSavedCard(c.username);
-                        setLastPulsedSlot(Math.min(11, c.username.length - 1));
-                        setPulseNonce((n) => n + 1);
-                        setShowHistoryTray(false);
-                      }}
-                      className="min-h-[40px] px-3 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 hover:text-violet-700 dark:hover:text-[#E9D5FF] cursor-pointer tabular-nums"
+              <div
+                data-testid="recent-vouchers-list"
+                className="max-h-[296px] overflow-y-auto space-y-1.5 pr-0.5"
+              >
+                {recentVoucherItems.map((item) => {
+                  const statusBadgeClass =
+                    item.statusTone === 'active'
+                      ? 'bg-emerald-500/12 dark:bg-emerald-400/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                      : item.statusTone === 'exhausted'
+                      ? 'bg-rose-500/12 dark:bg-rose-400/15 border-rose-500/35 text-rose-700 dark:text-rose-300'
+                      : 'bg-amber-500/12 dark:bg-amber-400/15 border-amber-500/35 text-amber-700 dark:text-amber-300';
+
+                  return (
+                    <div
+                      key={item.card.username}
+                      data-testid={`recent-voucher-item-${item.rank}`}
+                      className="flex items-center rounded-xl hud-action-tile overflow-hidden border border-indigo-500/20 dark:border-[#A78BFA]/28"
                     >
-                      {c.username}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`حذف الكرت ${c.username}`}
-                      onClick={() => {
-                        AndroidBridge.haptic('light');
-                        onRemoveSavedCard(c.username);
-                      }}
-                      className="min-w-[36px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-rose-500 border-r border-slate-200/60 dark:border-white/10 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          AndroidBridge.haptic('light');
+                          onSelectSavedCard(item.card.username);
+                          setLastPulsedSlot(Math.min(11, item.card.username.length - 1));
+                          setPulseNonce((n) => n + 1);
+                          setShowHistoryTray(false);
+                        }}
+                        className="flex-1 min-w-0 min-h-[46px] px-2.5 py-1.5 flex items-center gap-2.5 text-right cursor-pointer hover:bg-violet-500/[0.06] dark:hover:bg-white/[0.04] transition-colors"
+                      >
+                        {/* Rank number badge (1 = latest saved voucher) */}
+                        <span
+                          aria-label={`الترتيب ${item.rank}`}
+                          data-testid={`recent-voucher-rank-${item.rank}`}
+                          dir="ltr"
+                          className={`w-6 h-6 rounded-lg border text-[11px] font-mono font-black flex items-center justify-center shrink-0 tabular-nums ${
+                            item.rank === 1
+                              ? 'bg-violet-600 dark:bg-[#8B5CF6] border-violet-400/70 text-white shadow-[0_0_10px_-2px_rgba(139,92,246,0.6)]'
+                              : 'bg-slate-100/90 dark:bg-white/[0.06] border-indigo-500/20 dark:border-white/[0.12] text-slate-700 dark:text-[#CBD5E1]'
+                          }`}
+                        >
+                          {item.rank}
+                        </span>
+
+                        {/* Code + relative time + optional status */}
+                        <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <span
+                              dir="ltr"
+                              className="text-xs font-mono font-extrabold text-slate-900 dark:text-slate-100 truncate tabular-nums"
+                            >
+                              {item.card.username}
+                            </span>
+                            {item.statusLabelAr && (
+                              <span
+                                data-testid={`recent-voucher-status-${item.rank}`}
+                                className={`px-1.5 py-0.5 rounded-md border text-[9.5px] font-extrabold leading-none whitespace-nowrap shrink-0 ${statusBadgeClass}`}
+                              >
+                                {item.statusLabelAr}
+                              </span>
+                            )}
+                          </div>
+                          {item.relativeTimeAr && (
+                            <span
+                              data-testid={`recent-voucher-time-${item.rank}`}
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-[#9CA8C7] leading-none"
+                            >
+                              <Clock className="w-3 h-3 shrink-0 opacity-75" />
+                              <span className="truncate">{item.relativeTimeAr}</span>
+                            </span>
+                          )}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label={`حذف الكرت ${item.card.username}`}
+                        onClick={() => {
+                          AndroidBridge.haptic('light');
+                          onRemoveSavedCard(item.card.username);
+                        }}
+                        className="w-9 self-stretch flex items-center justify-center text-slate-400 hover:text-rose-500 border-r border-slate-200/60 dark:border-white/10 cursor-pointer shrink-0 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </motion.div>

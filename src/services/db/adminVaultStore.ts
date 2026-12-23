@@ -46,7 +46,6 @@ import {
   getOneFromStore,
   hasIndexedDb,
   hashPrizeCodeSha256,
-  type LocalSyncBundle,
   openNitroDb,
   putManyInStore,
   putOneInStore,
@@ -67,7 +66,7 @@ import {
   loadLocalWeeklyTopConsumerArchives,
   type StoredDailyUsageRow,
 } from './usageStore';
-import { loadLocalSupportThreads } from './supportStore';
+
 import { autoFulfillLocalBackordersAfterRestock } from './cardsAndGiftsStore';
 
 // ====================== ADMIN PRIZE INVENTORY (ENCRYPTED) ======================
@@ -82,7 +81,7 @@ export async function loadLocalPrizeInventory(): Promise<PrizeVoucherRecord[]> {
 export async function addBulkPrizeVouchersEncryptedDetailed(params: {
   validCodes: string[];
   prizeProfile: string;
-  prizeCategory?: 'GAME_PRIZE' | 'NEW_USER_WELCOME';
+  prizeCategory?: 'GAME_PRIZE' | 'NEW_USER_WELCOME' | 'PREDICTION_PRIZE';
 }): Promise<{
   created: Array<{
     record: PrizeVoucherRecord;
@@ -94,11 +93,15 @@ export async function addBulkPrizeVouchersEncryptedDetailed(params: {
   const category =
     params.prizeCategory === 'NEW_USER_WELCOME'
       ? 'NEW_USER_WELCOME'
-      : 'GAME_PRIZE';
+      : params.prizeCategory === 'PREDICTION_PRIZE'
+        ? 'PREDICTION_PRIZE'
+        : 'GAME_PRIZE';
   const defaultProfile =
     category === 'NEW_USER_WELCOME'
       ? 'هدية ترحيب مستخدم جديد · نيترو'
-      : 'نيترو هدية 1 جيجا · 4M';
+      : category === 'PREDICTION_PRIZE'
+        ? 'جائزة توقعات المباريات · نيترو'
+        : 'نيترو هدية 1 جيجا · 4M';
   const createdPairs: Array<{ record: PrizeVoucherRecord; rawCode: string }> = [];
   for (let i = 0; i < params.validCodes.length; i++) {
     const code = params.validCodes[i].trim();
@@ -144,7 +147,7 @@ export async function addBulkPrizeVouchersEncryptedDetailed(params: {
 export async function addBulkPrizeVouchersEncrypted(params: {
   validCodes: string[];
   prizeProfile: string;
-  prizeCategory?: 'GAME_PRIZE' | 'NEW_USER_WELCOME';
+  prizeCategory?: 'GAME_PRIZE' | 'NEW_USER_WELCOME' | 'PREDICTION_PRIZE';
 }): Promise<PrizeVoucherRecord[]> {
   const { inventory } = await addBulkPrizeVouchersEncryptedDetailed(params);
   return inventory;
@@ -669,118 +672,7 @@ export async function applyCustomerTombstone(params: {
   return { customers, tombstones };
 }
 
-// ====================== LOCAL SYNC BUNDLE EXPORT / IMPORT ======================
 
-export async function exportLocalSyncBundle(
-  sourceRole: 'customer' | 'admin_mt'
-): Promise<string> {
-  const [customers, tombstones, threads, winners, winnerTombstones] =
-    await Promise.all([
-      loadLocalCustomers(),
-      loadLocalTombstones(),
-      loadLocalSupportThreads(),
-      loadLocalWinners(),
-      loadLocalWinnerTombstones(),
-    ]);
-  const bundle: LocalSyncBundle = {
-    version: 1,
-    exportedAtMillis: Date.now(),
-    sourceRole,
-    customers,
-    tombstones,
-    threads,
-    winners,
-    winnerTombstones,
-  };
-  return `NITRO-SYNC-V1:${btoa(unescape(encodeURIComponent(JSON.stringify(bundle))))}`;
-}
-
-export async function importLocalSyncBundle(rawPacket: string): Promise<{
-  customers: AdminCustomerRecord[];
-  tombstones: TombstoneEvent[];
-  threads: AdminSupportThread[];
-  winners: GameWinnerRecord[];
-}> {
-  const trimmed = rawPacket.trim();
-  const encoded = trimmed.startsWith('NITRO-SYNC-V1:')
-    ? trimmed.slice('NITRO-SYNC-V1:'.length)
-    : trimmed;
-  const json = decodeURIComponent(escape(atob(encoded)));
-  const parsed = JSON.parse(json) as Partial<LocalSyncBundle>;
-  if (parsed.version !== 1) {
-    throw new Error('صيغة حزمة المزامنة المحلية غير صالحة');
-  }
-
-  const [existingCustomers, existingTombstones, existingWinnerTombstones] =
-    await Promise.all([
-      getAllFromStore<AdminCustomerRecord>('admin_customers'),
-      getAllFromStore<TombstoneEvent>('admin_tombstones'),
-      loadLocalWinnerTombstones(),
-    ]);
-
-  const combinedTombstones = [
-    ...existingTombstones,
-    ...(Array.isArray(parsed.tombstones) ? parsed.tombstones : []),
-  ];
-  await putManyInStore('admin_tombstones', combinedTombstones);
-
-  const combinedWinnerTombstones = mergeWinnerTombstones({
-    existing: existingWinnerTombstones,
-    incoming: Array.isArray(parsed.winnerTombstones)
-      ? parsed.winnerTombstones
-      : [],
-  });
-  await applyIncomingWinnerTombstones(combinedWinnerTombstones);
-
-  const mergedCustomers = mergeCustomersWithTombstones({
-    existing: existingCustomers,
-    incoming: Array.isArray(parsed.customers) ? parsed.customers : [],
-    tombstones: combinedTombstones,
-  });
-  const now = Date.now();
-  await putManyInStore(
-    'admin_customers',
-    mergedCustomers.map((c) => ({
-      ...c,
-      syncStatus: 'SYNCED' as const,
-      lastSyncedAtMillis: now,
-    }))
-  );
-
-  for (const t of parsed.threads ?? []) {
-    await putOneInStore('support_threads', { ...t, messages: [] });
-    for (const m of t.messages ?? []) {
-      await putOneInStore('support_messages', {
-        ...m,
-        threadUid: t.uid,
-        deliveryStatus:
-          m.deliveryStatus === 'PENDING_SEND'
-            ? 'DELIVERED'
-            : m.deliveryStatus ?? 'DELIVERED',
-        syncState: 'SYNCED',
-      });
-    }
-  }
-
-  if (Array.isArray(parsed.winners) && parsed.winners.length > 0) {
-    const filteredWinners = dedupeWinnersById(
-      parsed.winners,
-      combinedWinnerTombstones
-    );
-    if (filteredWinners.length > 0) {
-      await putManyInStore('wheel_winners', filteredWinners);
-    }
-  }
-
-  broadcastSyncNotification('CUSTOMER_SNAPSHOT');
-  const [customers, tombstones, threads, winners] = await Promise.all([
-    loadLocalCustomers(),
-    loadLocalTombstones(),
-    loadLocalSupportThreads(),
-    loadLocalWinners(),
-  ]);
-  return { customers, tombstones, threads, winners };
-}
 
 // ====================== DB COUNTS, OPS LOG, SIZE MONITOR & CLEANUP ======================
 

@@ -819,7 +819,8 @@ service cloud.firestore {
           'user_phone',
           'last_message',
           'updated_at',
-          'unread_by_admin'
+          'unread_by_admin',
+          'is_hidden'
         ]) &&
         data.uid is string &&
         data.uid.size() >= 1 &&
@@ -833,7 +834,29 @@ service cloud.firestore {
         data.last_message.size() <= 2000 &&
         data.updated_at is timestamp &&
         data.unread_by_admin is int &&
-        data.unread_by_admin >= 0;
+        data.unread_by_admin >= 0 &&
+        (!('is_hidden' in data) || data.is_hidden is bool);
+    }
+
+    function isValidChatMessageMedia(data) {
+      return (!('media_type' in data) && !('media_data_url' in data)) || (
+        'media_type' in data &&
+        'media_data_url' in data &&
+        data.media_type in ['IMAGE', 'AUDIO'] &&
+        data.media_data_url is string &&
+        data.media_data_url.size() >= 20 &&
+        data.media_data_url.size() <= 350000 &&
+        (
+          (
+            data.media_type == 'IMAGE' &&
+            data.media_data_url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')
+          ) ||
+          (
+            data.media_type == 'AUDIO' &&
+            data.media_data_url.matches('^data:audio/(webm|ogg|mp4|mpeg|wav|aac|x-m4a|3gpp)(;codecs=[a-zA-Z0-9._-]+)?;base64,[A-Za-z0-9+/=]+$')
+          )
+        )
+      );
     }
 
     function isValidChatMessage(data, userId) {
@@ -847,6 +870,11 @@ service cloud.firestore {
           'sender_id',
           'is_admin',
           'text',
+          'media_type',
+          'media_data_url',
+          'media_mime_type',
+          'media_duration_seconds',
+          'media_file_name',
           'timestamp'
         ]) &&
         data.sender_id is string &&
@@ -856,6 +884,10 @@ service cloud.firestore {
         data.text is string &&
         data.text.size() >= 1 &&
         data.text.size() <= 2000 &&
+        isValidChatMessageMedia(data) &&
+        (!('media_mime_type' in data) || (data.media_mime_type is string && data.media_mime_type.size() <= 80)) &&
+        (!('media_duration_seconds' in data) || (data.media_duration_seconds is int && data.media_duration_seconds >= 0 && data.media_duration_seconds <= 180)) &&
+        (!('media_file_name' in data) || (data.media_file_name is string && data.media_file_name.size() <= 120)) &&
         data.timestamp is timestamp && (
           isAdmin() ||
           (data.sender_id == userId && data.is_admin == false)
@@ -1819,11 +1851,13 @@ service cloud.firestore {
             isOwner(userId) &&
             isEmailVerified() &&
             isActiveUserDoc(userId) &&
+            (!('is_hidden' in incoming()) || incoming().is_hidden == false) &&
             incoming().unread_by_admin == 1
           ) ||
           (
             isOwner(userId) &&
             isSignedIn() &&
+            (!('is_hidden' in incoming()) || incoming().is_hidden == false) &&
             incoming().unread_by_admin == 0 &&
             !exists(/databases/$(database)/documents/welcome_prize_deliveries/$(userId)) &&
             existsAfter(/databases/$(database)/documents/welcome_prize_deliveries/$(userId))
@@ -1831,6 +1865,7 @@ service cloud.firestore {
           (
             isOwner(userId) &&
             isEmailVerified() &&
+            (!('is_hidden' in incoming()) || incoming().is_hidden == false) &&
             incoming().unread_by_admin == 0 &&
             isAtomicPredictionPrizeRedemption(userId)
           )
@@ -5037,6 +5072,64 @@ service cloud.firestore {
       allow delete: if isValidId(codeId) && isAdmin();
     }
 
+    match /prediction_prize_pool/{codeId} {
+      allow get: if isValidId(codeId) && (
+        isAdmin() ||
+        (
+          isEmailVerified() &&
+          resource != null &&
+          existing().status == 'AVAILABLE' &&
+          exists(/databases/$(database)/documents/football_profiles/$(request.auth.uid)) &&
+          'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data &&
+          get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.predictionPoints >= 10
+        )
+      );
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        resource.data.status == 'AVAILABLE' &&
+        request.query.limit != null &&
+        request.query.limit <= 5 &&
+        exists(/databases/$(database)/documents/football_profiles/$(request.auth.uid)) &&
+        'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data &&
+        get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.predictionPoints >= 10
+      );
+
+      allow create: if isValidId(codeId) &&
+        isAdmin() &&
+        isValidGamePrizePoolDoc(incoming(), codeId) &&
+        incoming().created_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time;
+
+      allow update: if isValidId(codeId) &&
+        isValidGamePrizePoolDoc(incoming(), codeId) &&
+        incoming().id == existing().id &&
+        incoming().code == existing().code &&
+        incoming().code_hash == existing().code_hash &&
+        incoming().created_by_uid == existing().created_by_uid &&
+        incoming().created_at_millis == existing().created_at_millis &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (
+            isEmailVerified() &&
+            existing().status == 'AVAILABLE' &&
+            incoming().status == 'REWARDED' &&
+            incoming().assigned_to_uid == request.auth.uid &&
+            incoming().delivered_at_millis > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'assigned_to_uid',
+              'assigned_to_name',
+              'delivered_at_millis',
+              'updated_at'
+            ]) &&
+            isAtomicPredictionPrizeRedemption(request.auth.uid) &&
+            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionPrizeId == codeId
+          )
+        );
+
+      allow delete: if isValidId(codeId) && isAdmin();
+    }
+
     match /football_cache/{cacheId} {
       // Signed-in users can read aggregated cache docs; writes are Admin-only EXCEPT
       // atomic pre-lock match_predictions_{eventId} summary updates paired with the caller's own prediction.
@@ -5191,8 +5284,8 @@ service cloud.firestore {
               'lastRedemptionPrizeId',
               'updatedAt'
             ]) &&
-            exists(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)) &&
-            get(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)).data.status == 'AVAILABLE'
+            exists(/databases/$(database)/documents/prediction_prize_pool/$(incoming().lastRedemptionPrizeId)) &&
+            get(/databases/$(database)/documents/prediction_prize_pool/$(incoming().lastRedemptionPrizeId)).data.status == 'AVAILABLE'
           )
         );
       allow delete: if isValidId(userId) && isAdmin();

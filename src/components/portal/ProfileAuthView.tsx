@@ -45,7 +45,7 @@ import {
   compressAvatarFileToDataUrl,
 } from './AccountAvatarDisplay';
 
-type AuthFormMode = 'login' | 'register' | 'forgot';
+export type AuthFormMode = 'login' | 'register' | 'forgot';
 
 interface ProfileAuthViewProps {
   authState: AuthSessionState;
@@ -94,6 +94,8 @@ interface ProfileAuthViewProps {
   fallbackDisplayName?: string;
   savedGifts?: UserMyPrizeRecord[];
   onOpenGiftBox?: () => void;
+  initialAuthMode?: AuthFormMode;
+  authModeSignal?: number;
 }
 
 export function ProfileAuthView({
@@ -119,6 +121,8 @@ export function ProfileAuthView({
   fallbackDisplayName = '',
   savedGifts = [],
   onOpenGiftBox,
+  initialAuthMode = 'login',
+  authModeSignal = 0,
 }: ProfileAuthViewProps) {
   const resolvedOwnerName = isAdmin
     ? 'MT'
@@ -127,7 +131,11 @@ export function ProfileAuthView({
     savedGifts,
     userProfile?.uid || undefined
   );
-  const [mode, setMode] = useState<AuthFormMode>('login');
+  const [mode, setMode] = useState<AuthFormMode>(initialAuthMode);
+  useEffect(() => {
+    setMode(initialAuthMode);
+    setFeedback(null);
+  }, [initialAuthMode, authModeSignal]);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');

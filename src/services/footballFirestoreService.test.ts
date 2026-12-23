@@ -348,14 +348,17 @@ test('Phase 3 architectural contract: getDoc only (no onSnapshot), no direct ESP
   assert.ok(nitroCardsSrc.includes('نقاط نيترو المتاحة'));
   assert.ok(!nitroCardsSrc.includes('المحاولات المتاحة'));
 
-  const adminPanelSrc = fs.readFileSync(
-    path.join(srcRoot, 'components/football/FootballAdminMiniPanel.tsx'),
-    'utf8'
+  assert.equal(
+    fs.existsSync(path.join(srcRoot, 'components/football/FootballAdminMiniPanel.tsx')),
+    false,
+    'FootballAdminMiniPanel.tsx must be permanently removed'
   );
-  assert.ok(adminPanelSrc.includes('if (!isAdmin) return null;'));
-  assert.ok(adminPanelSrc.includes('تحديث كاش المباريات من matches.json'));
-  assert.ok(adminPanelSrc.includes('تسوية المباريات المنتهية وتوزيع النقاط'));
-  assert.ok(adminPanelSrc.includes('اعتماد نتيجة مباراة أو بطل دوري يدوياً'));
+  assert.ok(!arenaSrc.includes('FootballAdminMiniPanel'));
+  assert.ok(!fsService.includes('adminSyncFootballFromEspn'));
+  assert.ok(!fsService.includes('adminSettleFootballPredictions'));
+  const handlerSrc = fs.readFileSync(path.join(process.cwd(), 'server/footballHandler.ts'), 'utf8');
+  assert.ok(!handlerSrc.includes('/api/football/sync'));
+  assert.ok(!handlerSrc.includes('/api/predictions/settle'));
 });
 
 test('Automatic periodic match sync adapts interval for live/imminent matches and runs silently without admin approval', () => {

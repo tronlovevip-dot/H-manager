@@ -302,6 +302,10 @@
         },
         "unread_by_admin": {
           "type": "number"
+        },
+        "is_hidden": {
+          "type": "boolean",
+          "description": "Admin-only flag hiding this conversation from the default Support Inbox until revealed via triple-tap."
         }
       },
       "required": [
@@ -331,6 +335,30 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 2000
+        },
+        "media_type": {
+          "type": "string",
+          "enum": ["IMAGE", "AUDIO"],
+          "description": "Optional inline attachment type for support chat images or voice recordings."
+        },
+        "media_data_url": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 350000,
+          "description": "Validated compressed base64 data URL for inline image or voice message attachment."
+        },
+        "media_mime_type": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "media_duration_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 180
+        },
+        "media_file_name": {
+          "type": "string",
+          "maxLength": 120
         },
         "timestamp": {
           "type": "string",
@@ -3002,7 +3030,13 @@
       "schema": {
         "$ref": "#/entities/GamePrizePoolItem"
       },
-      "description": "Admin-managed cloud game prize voucher vault consumed atomically during prediction prize redemptions."
+      "description": "Admin-managed cloud game prize voucher vault reserved strictly for Nitro Cards game prizes."
+    },
+    "/prediction_prize_pool/{codeId}": {
+      "schema": {
+        "$ref": "#/entities/GamePrizePoolItem"
+      },
+      "description": "Admin-managed cloud prediction prize voucher vault consumed atomically during match prediction prize redemptions."
     },
     "/test/connection": {
       "schema": {

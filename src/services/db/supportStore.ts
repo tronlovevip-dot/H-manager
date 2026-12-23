@@ -28,6 +28,13 @@ export async function loadLocalSupportThreads(): Promise<AdminSupportThread[]> {
       ...(m.category ? { category: m.category } : {}),
       ...(m.actorName ? { actorName: m.actorName } : {}),
       ...(m.voucherHash ? { voucherHash: m.voucherHash } : {}),
+      ...(m.mediaType ? { mediaType: m.mediaType } : {}),
+      ...(m.mediaDataUrl ? { mediaDataUrl: m.mediaDataUrl } : {}),
+      ...(m.mediaMimeType ? { mediaMimeType: m.mediaMimeType } : {}),
+      ...(typeof m.mediaDurationSeconds === 'number'
+        ? { mediaDurationSeconds: m.mediaDurationSeconds }
+        : {}),
+      ...(m.mediaFileName ? { mediaFileName: m.mediaFileName } : {}),
     });
     msgsByThread.set(key, arr);
   }
@@ -49,6 +56,7 @@ export async function saveLocalSupportMessage(params: {
   message: ChatMessage;
   incrementUnreadForAdmin: boolean;
   queueForSync?: boolean;
+  isHidden?: boolean;
 }): Promise<AdminSupportThread[]> {
   const existingThread = await getOneFromStore<AdminSupportThread>(
     'support_threads',
@@ -59,6 +67,11 @@ export async function saveLocalSupportMessage(params: {
     threadUid: params.threadUid,
   };
   await putOneInStore('support_messages', msgWithThread);
+
+  const resolvedHidden =
+    typeof params.isHidden === 'boolean'
+      ? params.isHidden
+      : Boolean(existingThread?.isHidden);
 
   const nextThread: AdminSupportThread = existingThread
     ? {
@@ -74,6 +87,7 @@ export async function saveLocalSupportMessage(params: {
           params.message.deliveryStatus === 'PENDING_SEND'
             ? 'PENDING_SYNC'
             : 'OPEN',
+        isHidden: resolvedHidden,
         messages: [],
       }
     : {
@@ -87,16 +101,51 @@ export async function saveLocalSupportMessage(params: {
           params.message.deliveryStatus === 'PENDING_SEND'
             ? 'PENDING_SYNC'
             : 'OPEN',
+        isHidden: resolvedHidden,
         messages: [],
       };
   await putOneInStore('support_threads', nextThread);
-  if (params.queueForSync !== false) {
+  if (params.queueForSync !== false && !params.message.mediaDataUrl) {
     await enqueueSyncEvent('SUPPORT_MESSAGE', {
       threadUid: params.threadUid,
       userName: nextThread.userName,
       userPhone: nextThread.userPhone,
       message: params.message,
     });
+  }
+  return loadLocalSupportThreads();
+}
+
+export async function setLocalThreadHiddenState(params: {
+  threadUid: string;
+  isHidden: boolean;
+  userName?: string;
+  userPhone?: string;
+}): Promise<AdminSupportThread[]> {
+  const existing = await getOneFromStore<AdminSupportThread>(
+    'support_threads',
+    params.threadUid
+  );
+  if (existing) {
+    await putOneInStore('support_threads', {
+      ...existing,
+      userName: params.userName || existing.userName,
+      userPhone: params.userPhone ?? existing.userPhone,
+      isHidden: params.isHidden,
+    });
+  } else {
+    const nextThread: AdminSupportThread = {
+      uid: params.threadUid,
+      userName: params.userName?.trim() || 'مشترك نيترو',
+      userPhone: params.userPhone?.trim() || '',
+      lastMessage: '',
+      updatedAtMillis: Date.now(),
+      unreadByAdmin: 0,
+      status: 'OPEN',
+      isHidden: params.isHidden,
+      messages: [],
+    };
+    await putOneInStore('support_threads', nextThread);
   }
   return loadLocalSupportThreads();
 }
@@ -225,6 +274,7 @@ export async function upsertSupportInboxMessagesLocally(params: {
             latest.timestampMillis
           ),
           status: existingThread.status || 'OPEN',
+          isHidden: Boolean(existingThread.isHidden),
           messages: [],
         }
       : {
@@ -235,6 +285,7 @@ export async function upsertSupportInboxMessagesLocally(params: {
           updatedAtMillis: latest.timestampMillis,
           unreadByAdmin: 0,
           status: 'OPEN',
+          isHidden: false,
           messages: [],
         };
     await putOneInStore('support_threads', nextThread);

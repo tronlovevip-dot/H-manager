@@ -36,6 +36,7 @@ export const DEVICE_REGISTRY_COLLECTION = 'device_registry';
 export const WELCOME_PRIZE_POOL_COLLECTION = 'welcome_prize_pool';
 export const WELCOME_PRIZE_DELIVERIES_COLLECTION = 'welcome_prize_deliveries';
 export const GAME_PRIZE_POOL_COLLECTION = 'game_prize_pool';
+export const PREDICTION_PRIZE_POOL_COLLECTION = 'prediction_prize_pool';
 
 const LOCAL_DEVICE_ANCHOR_KEY = 'nitro_device_anchor_v1';
 const UNIQUENESS_COLLECTION = 'uniqueness_index';
@@ -326,6 +327,90 @@ export async function deleteGamePrizeCodesFromCloud(ids: string[]): Promise<void
   for (const id of cleanIds) {
     try {
       await deleteDoc(doc(db, GAME_PRIZE_POOL_COLLECTION, id));
+    } catch {
+      // Non-fatal if doc was not synced
+    }
+  }
+}
+
+/**
+ * Syncs Admin PREDICTION_PRIZE inventory vouchers into Firestore `prediction_prize_pool`
+ * so Match Predictions prize redemptions pull strictly from the dedicated predictions vault.
+ */
+export async function syncPredictionPrizeCodesToCloud(params: {
+  entries: Array<{
+    id: string;
+    code: string;
+    prizeProfile: string;
+    createdAtMillis: number;
+  }>;
+}): Promise<number> {
+  const adminUid = auth.currentUser?.uid;
+  if (!adminUid || params.entries.length === 0) return 0;
+
+  let synced = 0;
+  for (let offset = 0; offset < params.entries.length; offset += 400) {
+    const chunk = params.entries.slice(offset, offset + 400);
+    const batch = writeBatch(db);
+    let chunkCount = 0;
+    for (const entry of chunk) {
+      const cleanCode = entry.code.trim();
+      if (cleanCode.length < 4 || cleanCode.length > 64) continue;
+      const codeHash = await hashPrizeCodeSha256(cleanCode);
+      batch.set(doc(db, PREDICTION_PRIZE_POOL_COLLECTION, entry.id), {
+        id: entry.id,
+        code: cleanCode,
+        masked_code: maskPrizeCode(cleanCode),
+        code_hash: codeHash,
+        prize_profile: entry.prizeProfile.trim() || 'جائزة توقعات المباريات · نيترو',
+        status: 'AVAILABLE',
+        assigned_to_uid: '',
+        assigned_to_name: '',
+        created_by_uid: adminUid,
+        created_at_millis: entry.createdAtMillis,
+        delivered_at_millis: 0,
+        updated_at: serverTimestamp(),
+      });
+      chunkCount += 1;
+      synced += 1;
+    }
+    if (chunkCount > 0) {
+      await batch.commit();
+    }
+  }
+  return synced;
+}
+
+export async function updatePredictionPrizeStatusInCloud(
+  id: string,
+  nextStatus: PrizeVoucherStatus
+): Promise<void> {
+  if (!id.trim()) return;
+  const cloudStatus =
+    nextStatus === 'AVAILABLE'
+      ? 'AVAILABLE'
+      : nextStatus === 'DELIVERED' || nextStatus === 'REDEEMED'
+        ? 'REWARDED'
+        : 'DISABLED';
+  try {
+    const ref = doc(db, PREDICTION_PRIZE_POOL_COLLECTION, id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    await updateDoc(ref, {
+      status: cloudStatus,
+      updated_at: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal offline
+  }
+}
+
+export async function deletePredictionPrizeCodesFromCloud(ids: string[]): Promise<void> {
+  const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+  if (cleanIds.length === 0) return;
+  for (const id of cleanIds) {
+    try {
+      await deleteDoc(doc(db, PREDICTION_PRIZE_POOL_COLLECTION, id));
     } catch {
       // Non-fatal if doc was not synced
     }

@@ -188,8 +188,9 @@ test('firestore.rules guards every users/{userId} atomic update helper with affe
   );
 });
 
-test('firestore.rules enforces atomic prediction prize redemption from game_prize_pool with system message delivery', () => {
+test('firestore.rules enforces atomic prediction prize redemption from prediction_prize_pool with system message delivery', () => {
   assert.ok(rulesContent.includes('match /game_prize_pool/{codeId}'));
+  assert.ok(rulesContent.includes('match /prediction_prize_pool/{codeId}'));
   assert.ok(rulesContent.includes('isValidGamePrizePoolDoc(incoming(), codeId)'));
   assert.ok(rulesContent.includes('isAtomicPredictionPrizeRedemption(userId)'));
   assert.ok(rulesContent.includes('isValidPredictionPrizeSystemMessage(data, userId, messageId)'));
@@ -256,6 +257,11 @@ test('firestore.rules avoids circular getAfter cycles across ad_reward_daily_cap
     fpSection.includes('getAfter(/databases/$(database)/documents/game_prize_pool/'),
     false,
     'football_profiles must not form a circular getAfter(game_prize_pool) cycle'
+  );
+  assert.equal(
+    fpSection.includes('getAfter(/databases/$(database)/documents/prediction_prize_pool/'),
+    false,
+    'football_profiles must not form a circular getAfter(prediction_prize_pool) cycle'
   );
 });
 

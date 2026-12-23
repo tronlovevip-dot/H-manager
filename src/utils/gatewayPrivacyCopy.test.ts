@@ -26,6 +26,7 @@ test('user-facing portal, subscriber, admin UI, and metadata never expose gatewa
     'src/components/portal/OnboardingAppScreenPreview.tsx',
     'src/components/portal/PasswordResetActionView.tsx',
     'src/components/portal/admin/AdminDropdownContentSection.tsx',
+    'src/components/portal/admin/AdminSpeedControlSection.tsx',
     'src/components/portal/admin/AdminTopConsumersSection.tsx',
     'src/components/portal/admin/AdminCustomersSection.tsx',
     'src/components/portal/admin/AdminAdsControlSection.tsx',

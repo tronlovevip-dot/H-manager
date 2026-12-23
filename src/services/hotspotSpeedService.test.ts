@@ -108,6 +108,19 @@ test('buildDomain and buildHotspotLoginUrl preserve /, |, and * raw inside domai
     relogin.url,
     'http://www.n.net/login?username=778899&password=778899&var=callBack&domain=4M/8M|*no**'
   );
+
+  const managerReloginActiveUpdates = buildHotspotLoginUrl({
+    baseUrl: 'http://10.0.0.1',
+    card: '778899',
+    speedValue: '',
+    updatesValue: '*no**',
+    reloginOrder: true,
+  });
+  assert.equal(managerReloginActiveUpdates.domainValue, '');
+  assert.equal(
+    managerReloginActiveUpdates.url,
+    'http://10.0.0.1/login?username=778899&password=778899&var=callBack&domain='
+  );
 });
 
 test('parseSpsDomain decodes URI-encoded speed segment and matches SPEED_OPTIONS by value', () => {
@@ -261,6 +274,29 @@ test('fetchHotspotStatus and startStatusQuery parse sps and respect loggedIn && 
     assert.ok(received.length >= 1);
     assert.equal(received[0], '2M/4M');
     assert.ok(hits >= 2);
+
+    // Verify dynamic admin-edited speedOptions are forwarded by startStatusQuery
+    setHotspotHttpTransportForTesting(async (): Promise<HotspotHttpResponse> => ({
+      ok: true,
+      statusCode: 200,
+      body: 'callBack({"logged_in":true,"username":"112233","sps":"6M/12M|*no**"})',
+      transport: 'custom',
+    }));
+    let matchedName = '';
+    const stopCustom = startStatusQuery({
+      baseUrl: 'http://10.0.0.1',
+      intervalMs: 25,
+      getSpeedOptions: () => [
+        { name: 'سرعة فائقة مخصصة', value: '6M/12M', visible: true, default: true },
+      ],
+      isLoggedIn: () => true,
+      onStatus: (res) => {
+        matchedName = res.sps?.matchedOption?.name ?? '';
+      },
+    });
+    await new Promise((r) => setTimeout(r, 45));
+    stopCustom();
+    assert.equal(matchedName, 'سرعة فائقة مخصصة');
   } finally {
     setHotspotHttpTransportForTesting(null);
   }

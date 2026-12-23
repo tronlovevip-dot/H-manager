@@ -1,5 +1,5 @@
 import { DEFAULT_HOTSPOT_CONFIG } from '../data/defaultConfig';
-import type { HotspotConfig, PackageItem } from '../types/hotspot';
+import type { HotspotConfig, PackageItem, SpeedOption } from '../types/hotspot';
 
 export interface PortalDropdownContentConfig {
   packages: PackageItem[];
@@ -12,6 +12,7 @@ export interface PortalDropdownContentConfig {
   smsErrorNumber: string;
   loginEndpoint: string;
   note: string[];
+  speedOptions?: SpeedOption[];
   updatedAtMillis?: number;
   updatedByUid?: string;
 }
@@ -33,6 +34,9 @@ export const DROPDOWN_CONTENT_LIMITS = {
   maxPackages: 30,
   maxSalesPoints: 120,
   maxNotes: 40,
+  maxSpeedOptions: 12,
+  maxSpeedNameLen: 60,
+  maxSpeedValueLen: 32,
   maxPackageFieldLen: 80,
   maxPriceLen: 60,
   maxOfferLen: 600,
@@ -46,6 +50,57 @@ export const DROPDOWN_CONTENT_LIMITS = {
 } as const;
 
 const ENDPOINT_REGEX = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
+
+export function sanitizeSpeedOptions(
+  raw: unknown,
+  fallback: readonly SpeedOption[] = DEFAULT_HOTSPOT_CONFIG.speedOptions
+): SpeedOption[] {
+  const source = Array.isArray(raw) ? raw : fallback;
+  const seenValues = new Set<string>();
+  const cleaned: SpeedOption[] = [];
+
+  for (const item of source) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<SpeedOption>;
+    const name = String(obj.name ?? '')
+      .trim()
+      .slice(0, DROPDOWN_CONTENT_LIMITS.maxSpeedNameLen);
+    const value = String(obj.value ?? '')
+      .trim()
+      .slice(0, DROPDOWN_CONTENT_LIMITS.maxSpeedValueLen);
+    if (!name) continue;
+    if (seenValues.has(value)) continue;
+    seenValues.add(value);
+    cleaned.push({
+      name,
+      value,
+      visible: obj.visible !== false,
+      default: Boolean(obj.default),
+    });
+    if (cleaned.length >= DROPDOWN_CONTENT_LIMITS.maxSpeedOptions) break;
+  }
+
+  if (cleaned.length === 0) {
+    return fallback.map((opt) => ({ ...opt }));
+  }
+
+  // Ensure at least one visible speed option
+  if (!cleaned.some((opt) => opt.visible)) {
+    cleaned[0].visible = true;
+  }
+
+  // Ensure exactly one default option and that it is visible
+  const visibleDefaultIdx = cleaned.findIndex((opt) => opt.default && opt.visible);
+  const targetDefaultIdx =
+    visibleDefaultIdx >= 0
+      ? visibleDefaultIdx
+      : cleaned.findIndex((opt) => opt.visible);
+
+  return cleaned.map((opt, idx) => ({
+    ...opt,
+    default: idx === targetDefaultIdx,
+  }));
+}
 
 export function extractDropdownContentFromConfig(
   config: HotspotConfig
@@ -61,6 +116,7 @@ export function extractDropdownContentFromConfig(
     smsErrorNumber: config.smsErrorNumber,
     loginEndpoint: config.loginEndpoint,
     note: [...config.note],
+    speedOptions: sanitizeSpeedOptions(config.speedOptions),
   };
 }
 
@@ -172,6 +228,11 @@ export function sanitizeDropdownContent(
 
   const loginEndpoint = rawEndpoint || fallback.loginEndpoint;
 
+  const speedOptions = sanitizeSpeedOptions(
+    draft.speedOptions,
+    fallback.speedOptions ?? DEFAULT_HOTSPOT_CONFIG.speedOptions
+  );
+
   return {
     packages: cleanPackages,
     offers,
@@ -183,6 +244,7 @@ export function sanitizeDropdownContent(
     smsErrorNumber,
     loginEndpoint,
     note: cleanNotes,
+    speedOptions,
     updatedAtMillis:
       typeof draft.updatedAtMillis === 'number' && Number.isFinite(draft.updatedAtMillis)
         ? Math.max(0, draft.updatedAtMillis)
@@ -212,6 +274,14 @@ function buildContentJsonString(content: PortalDropdownContentConfig): string {
     smsErrorNumber: content.smsErrorNumber,
     loginEndpoint: content.loginEndpoint,
     note: content.note,
+    speedOptions: Array.isArray(content.speedOptions)
+      ? content.speedOptions.map((opt) => ({
+          name: opt.name,
+          value: opt.value,
+          visible: opt.visible !== false,
+          default: Boolean(opt.default),
+        }))
+      : undefined,
   });
 }
 
@@ -258,6 +328,52 @@ export function validateDropdownContent(
       errorAr: 'رابط نقطة اتصال النظام غير صالح (يجب أن يبدأ بـ http:// أو https://).',
     };
   }
+  if (Array.isArray(draft.speedOptions)) {
+    if (draft.speedOptions.length === 0) {
+      return {
+        valid: false,
+        errorAr: 'يجب الإبقاء على سرعة واحدة على الأقل داخل إعدادات السرعات.',
+      };
+    }
+    if (draft.speedOptions.length > DROPDOWN_CONTENT_LIMITS.maxSpeedOptions) {
+      return {
+        valid: false,
+        errorAr: `الحد الأقصى للسرعات هو ${DROPDOWN_CONTENT_LIMITS.maxSpeedOptions} سرعة.`,
+      };
+    }
+    const seenValues = new Set<string>();
+    let visibleCount = 0;
+    for (let i = 0; i < draft.speedOptions.length; i++) {
+      const sp = draft.speedOptions[i];
+      if (!sp.name || !sp.name.trim()) {
+        return {
+          valid: false,
+          errorAr: `يرجى إدخال اسم للسرعة رقم ${i + 1}.`,
+        };
+      }
+      const val = (sp.value ?? '').trim();
+      if (val.includes('|')) {
+        return {
+          valid: false,
+          errorAr: `قيمة السرعة "${sp.name.trim()}" لا يجب أن تحتوي على الرمز |.`,
+        };
+      }
+      if (seenValues.has(val)) {
+        return {
+          valid: false,
+          errorAr: `قيمة السرعة "${val || 'فارغة (الإدارة)'}" مكررة، يرجى استخدام قيم مختلفة.`,
+        };
+      }
+      seenValues.add(val);
+      if (sp.visible !== false) visibleCount += 1;
+    }
+    if (visibleCount === 0) {
+      return {
+        valid: false,
+        errorAr: 'يجب أن تبقى سرعة واحدة على الأقل ظاهرة للمشتركين.',
+      };
+    }
+  }
   const jsonLen = buildContentJsonString(draft).length;
   if (jsonLen > DROPDOWN_CONTENT_LIMITS.maxSerializedJsonBytes) {
     return {
@@ -280,6 +396,11 @@ export function applyDropdownContentToConfig(
     : fallback.loginEndpoint;
   const safeBannerTitle = sanitized.networkBannerTitle || fallback.networkBannerTitle;
 
+  const safeSpeedOptions = sanitizeSpeedOptions(
+    sanitized.speedOptions,
+    baseConfig.speedOptions
+  );
+
   return {
     ...baseConfig,
     packages: safePackages,
@@ -292,6 +413,7 @@ export function applyDropdownContentToConfig(
     smsErrorNumber: sanitized.smsErrorNumber,
     loginEndpoint: safeEndpoint,
     note: sanitized.note,
+    speedOptions: safeSpeedOptions,
   };
 }
 
@@ -393,6 +515,12 @@ export function parsePortalContentDoc(
           ? rawEndpoint
           : fallback.loginEndpoint,
         note: rawNotes,
+        speedOptions: Array.isArray(parsed.speedOptions)
+          ? sanitizeSpeedOptions(
+              parsed.speedOptions,
+              fallback.speedOptions ?? DEFAULT_HOTSPOT_CONFIG.speedOptions
+            )
+          : fallback.speedOptions ?? DEFAULT_HOTSPOT_CONFIG.speedOptions,
         updatedByUid:
           typeof data.updated_by_uid === 'string' ? data.updated_by_uid : '',
       },

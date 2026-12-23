@@ -44,14 +44,12 @@ import {
   deleteLocalWheelWinnersByIds,
   ensureLocalSupportThreadForCustomer,
   executeMasterDatabaseReset,
-  exportLocalSyncBundle,
-  importLocalSyncBundle,
   loadLocalSupportThreads,
   loadPendingSyncQueue,
-  markAllSyncQueueDelivered,
   restoreEncryptedMasterBackup,
   runLocalDbCleanup,
   saveLocalSupportMessage,
+  setLocalThreadHiddenState,
   setRelayTtlHours,
   updateLocalPrizeStatus,
   updateLocalThreadReadStatus,
@@ -69,7 +67,12 @@ import {
   publishResetEpochToCloud,
   pullRemoteWinnerTombstones,
   pushPendingOutboxToRelay,
+  setCloudSupportThreadHidden,
 } from '../services/relaySyncService';
+import {
+  buildSupportMessagePreviewText,
+  type SupportMediaAttachment,
+} from '../utils/supportMediaLogic';
 import {
   changeUserPassword,
   checkCurrentEmailVerification,
@@ -86,11 +89,14 @@ import {
 } from '../services/nitroFirebaseService';
 import {
   deleteGamePrizeCodesFromCloud,
+  deletePredictionPrizeCodesFromCloud,
   deleteWelcomePrizeCodesFromCloud,
   permanentlyDeleteCustomerAndReleaseDevice,
   syncGamePrizeCodesToCloud,
+  syncPredictionPrizeCodesToCloud,
   syncWelcomePrizeCodesToCloud,
   updateGamePrizeStatusInCloud,
+  updatePredictionPrizeStatusInCloud,
   updateWelcomePrizeStatusInCloud,
 } from '../services/welcomePrizeAndDeviceService';
 import {
@@ -126,7 +132,6 @@ import {
 } from '../utils/predictiveIntelligenceLogic';
 import {
   DEFAULT_PORTAL_MEDIA_CONFIG,
-  filterAvailableCloudApps,
   filterAvailableSliderImages,
   type PortalMediaConfig,
 } from '../utils/portalMediaLogic';
@@ -357,6 +362,8 @@ export function PortalPreview({
   );
 
   const [activeRoute, setActiveRoute] = useState<PortalSubRoute>('home');
+  const [profileAuthMode, setProfileAuthMode] = useState<'login' | 'register'>('login');
+  const [profileAuthModeSignal, setProfileAuthModeSignal] = useState(0);
   const [activeSheet, setActiveSheet] = useState<BottomSheetKind>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [sideDrawerOpen, setSideDrawerOpen] = useState(false);
@@ -897,19 +904,24 @@ export function PortalPreview({
     }
   }, [session.loggedIn]);
 
-  // Restore user's previously preferred speed tier automatically on mount
+  // Restore user's previously preferred speed tier automatically on mount & after remote speeds sync
   const speedRestoredRef = useRef(false);
   useEffect(() => {
     if (speedRestoredRef.current) return;
     const savedPref = loadPreferredSpeedValue();
+    if (!savedPref) {
+      speedRestoredRef.current = true;
+      return;
+    }
     if (
-      savedPref &&
-      config.speedOptions.some((opt) => opt.value === savedPref)
+      config.speedOptions.some((opt) => opt.visible && opt.value === savedPref)
     ) {
       setSelectedSpeedValue(savedPref);
+      speedRestoredRef.current = true;
+    } else if (portalContentOverride) {
+      speedRestoredRef.current = true;
     }
-    speedRestoredRef.current = true;
-  }, [config.speedOptions, setSelectedSpeedValue]);
+  }, [config.speedOptions, portalContentOverride, setSelectedSpeedValue]);
 
   const handleSelectPreferredSpeed = useCallback(
     (nextSpeedValue: string) => {
@@ -918,6 +930,7 @@ export function PortalPreview({
         showBriefNotice('أنت غير متصل بشبكة نيترو — تم قفل اختيار السرعة مؤقتاً.');
         return;
       }
+      speedRestoredRef.current = true;
       setSelectedSpeedValue(nextSpeedValue);
       savePreferredSpeedValue(nextSpeedValue);
     },
@@ -973,10 +986,6 @@ export function PortalPreview({
     onBriefNotice: showBriefNotice,
   });
 
-  const cloudApps = useMemo(
-    () => filterAvailableCloudApps(portalMedia.apps),
-    [portalMedia.apps]
-  );
   const cloudSliderImages = useMemo(
     () => filterAvailableSliderImages(portalMedia.sliderImages),
     [portalMedia.sliderImages]
@@ -1505,11 +1514,6 @@ export function PortalPreview({
     showBriefNotice('تم حذف العميل نهائياً مع تسجيل Tombstone لمنع عودته.');
   }
 
-  async function handleMarkPendingSynced() {
-    await markAllSyncQueueDelivered();
-    await hydrateFromLocalStore();
-    showBriefNotice('تم تأكيد مزامنة السجلات والرسائل المعلقة مع مركز MT.');
-  }
 
   async function handleDeleteWheelWinners(ids: string[]) {
     if (!isCloudAdmin) return;
@@ -1621,6 +1625,29 @@ export function PortalPreview({
       return;
     }
 
+    if (prizeCategory === 'PREDICTION_PRIZE') {
+      try {
+        const syncedCount = await syncPredictionPrizeCodesToCloud({
+          entries: created.map((pair) => ({
+            id: pair.record.id,
+            code: pair.rawCode,
+            prizeProfile: pair.record.prizeProfile,
+            createdAtMillis: pair.record.createdAtMillis,
+          })),
+        });
+        showBriefNotice(
+          syncedCount > 0
+            ? `تمت إضافة ${validCodes.length} كرت إلى خزنة جوائز التوقعات ومزامنتها للاستبدال الفوري.`
+            : `تمت إضافة ${validCodes.length} كرت إلى خزنة جوائز التوقعات.`
+        );
+      } catch {
+        showBriefNotice(
+          `تم حفظ ${validCodes.length} كرت لجوائز التوقعات محلياً — يرجى التحقق من الاتصال للمزامنة السحابية.`
+        );
+      }
+      return;
+    }
+
     const fulfillment = await fulfillBackordersAndPublishToCloud().catch(
       () => ({ fulfilled: [], remainingPendingCount: 0 })
     );
@@ -1664,6 +1691,8 @@ export function PortalPreview({
     setPrizeInventory(await updateLocalPrizeStatus({ id, nextStatus }));
     if (target?.prizeCategory === 'NEW_USER_WELCOME') {
       void updateWelcomePrizeStatusInCloud(id, nextStatus);
+    } else if (target?.prizeCategory === 'PREDICTION_PRIZE') {
+      void updatePredictionPrizeStatusInCloud(id, nextStatus);
     } else {
       void updateGamePrizeStatusInCloud(id, nextStatus);
     }
@@ -1674,14 +1703,25 @@ export function PortalPreview({
     const welcomeIds = prizeInventory
       .filter((p) => ids.includes(p.id) && p.prizeCategory === 'NEW_USER_WELCOME')
       .map((p) => p.id);
+    const predictionIds = prizeInventory
+      .filter((p) => ids.includes(p.id) && p.prizeCategory === 'PREDICTION_PRIZE')
+      .map((p) => p.id);
     const gamePrizeIds = prizeInventory
-      .filter((p) => ids.includes(p.id) && p.prizeCategory !== 'NEW_USER_WELCOME')
+      .filter(
+        (p) =>
+          ids.includes(p.id) &&
+          p.prizeCategory !== 'NEW_USER_WELCOME' &&
+          p.prizeCategory !== 'PREDICTION_PRIZE'
+      )
       .map((p) => p.id);
     const res = await deleteLocalPrizesByIds(ids);
     setPrizeInventory(res.inventory);
     setGameWinners(res.winners);
     if (welcomeIds.length > 0) {
       void deleteWelcomePrizeCodesFromCloud(welcomeIds);
+    }
+    if (predictionIds.length > 0) {
+      void deletePredictionPrizeCodesFromCloud(predictionIds);
     }
     if (gamePrizeIds.length > 0) {
       void deleteGamePrizeCodesFromCloud(gamePrizeIds);
@@ -1740,20 +1780,68 @@ export function PortalPreview({
     }
   }
 
+  async function handleSetSupportThreadHidden(params: {
+    uid: string;
+    isHidden: boolean;
+    userName?: string;
+    userPhone?: string;
+  }) {
+    const nextThreads = await setLocalThreadHiddenState({
+      threadUid: params.uid,
+      isHidden: params.isHidden,
+      userName: params.userName,
+      userPhone: params.userPhone,
+    });
+    setAdminThreads(nextThreads);
+    showBriefNotice(
+      params.isHidden
+        ? 'تم إخفاء المحادثة ونقلها إلى قائمة المحادثات المخفية.'
+        : 'تم إظهار المحادثة وإعادتها إلى صندوق الدعم.'
+    );
+    if (firebaseUser && isCloudAdmin) {
+      void setCloudSupportThreadHidden({
+        threadUid: params.uid,
+        isHidden: params.isHidden,
+        userName: params.userName,
+        userPhone: params.userPhone,
+      });
+    }
+  }
+
   async function handleSendAdminReply(params: {
     customerUid: string;
     customerName: string;
     customerPhone: string;
     text: string;
+    media?: SupportMediaAttachment | null;
   }) {
+    const cleanText = buildSupportMessagePreviewText({
+      text: params.text,
+      mediaType: params.media?.mediaType,
+      mediaDurationSeconds: params.media?.mediaDurationSeconds,
+    });
+    if (!cleanText) return;
     const replyMsg: ChatMessage = {
       id: `admin-reply-${Date.now()}`,
       senderId: firebaseUser?.uid || 'mt-admin',
       isAdmin: true,
-      text: params.text,
+      text: cleanText,
       timestampMillis: Date.now(),
       deliveryStatus: 'DELIVERED',
       syncState: 'SYNCED',
+      ...(params.media
+        ? {
+            mediaType: params.media.mediaType,
+            mediaDataUrl: params.media.mediaDataUrl,
+            mediaMimeType: params.media.mediaMimeType,
+            ...(typeof params.media.mediaDurationSeconds === 'number'
+              ? { mediaDurationSeconds: params.media.mediaDurationSeconds }
+              : {}),
+            ...(params.media.mediaFileName
+              ? { mediaFileName: params.media.mediaFileName }
+              : {}),
+          }
+        : {}),
     };
     const nextThreads = await saveLocalSupportMessage({
       threadUid: params.customerUid,
@@ -1761,12 +1849,13 @@ export function PortalPreview({
       userPhone: params.customerPhone,
       message: replyMsg,
       incrementUnreadForAdmin: false,
+      queueForSync: !params.media,
     });
     setAdminThreads(nextThreads);
     AndroidBridge.clearSupportNotifications();
     showBriefNotice(`تم إرسال رد MT إلى ${params.customerName}`);
     if (firebaseUser) {
-      void Promise.allSettled([
+      const tasks: Array<Promise<unknown>> = [
         mirrorSupportMessageToCloudChat({
           threadUid: params.customerUid,
           userName: params.customerName,
@@ -1774,27 +1863,54 @@ export function PortalPreview({
           message: replyMsg,
           isAdminSender: true,
         }),
-        pushPendingOutboxToRelay({
-          senderUid: firebaseUser.uid,
-          isAdmin: true,
-        }),
-      ]).then(async () => {
+      ];
+      if (!params.media) {
+        tasks.push(
+          pushPendingOutboxToRelay({
+            senderUid: firebaseUser.uid,
+            isAdmin: true,
+          })
+        );
+      }
+      void Promise.allSettled(tasks).then(async () => {
         setPendingSyncCount((await loadPendingSyncQueue()).length);
       });
     }
   }
 
-  async function handleSendSupportMessage(text: string) {
+  async function handleSendSupportMessage(
+    text: string,
+    media?: SupportMediaAttachment | null
+  ) {
+    const cleanText = buildSupportMessagePreviewText({
+      text,
+      mediaType: media?.mediaType,
+      mediaDurationSeconds: media?.mediaDurationSeconds,
+    });
+    if (!cleanText) return;
     setIsChatSending(true);
     try {
       const msg: ChatMessage = {
         id: `msg-${Date.now()}`,
         senderId: localActorUid,
         isAdmin: false,
-        text,
+        text: cleanText,
         timestampMillis: Date.now(),
         deliveryStatus: 'PENDING_SEND',
         syncState: 'LOCAL',
+        ...(media
+          ? {
+              mediaType: media.mediaType,
+              mediaDataUrl: media.mediaDataUrl,
+              mediaMimeType: media.mediaMimeType,
+              ...(typeof media.mediaDurationSeconds === 'number'
+                ? { mediaDurationSeconds: media.mediaDurationSeconds }
+                : {}),
+              ...(media.mediaFileName
+                ? { mediaFileName: media.mediaFileName }
+                : {}),
+            }
+          : {}),
       };
       const senderName = resolvedAccountName || 'مشترك نيترو';
       const senderPhone = userProfile?.phone || '—';
@@ -1804,6 +1920,7 @@ export function PortalPreview({
         userPhone: senderPhone,
         message: msg,
         incrementUnreadForAdmin: true,
+        queueForSync: !media,
       });
       setAdminThreads(nextThreads);
       setPendingSyncCount((await loadPendingSyncQueue()).length);
@@ -1817,10 +1934,12 @@ export function PortalPreview({
             message: msg,
             isAdminSender: false,
           }),
-          pushPendingOutboxToRelay({
-            senderUid: firebaseUser.uid,
-            isAdmin: isCloudAdmin,
-          }).catch(() => ({ sentCount: 0, failedCount: 1, lastError: null })),
+          media
+            ? Promise.resolve({ sentCount: 0, failedCount: 0, lastError: null })
+            : pushPendingOutboxToRelay({
+                senderUid: firebaseUser.uid,
+                isAdmin: isCloudAdmin,
+              }).catch(() => ({ sentCount: 0, failedCount: 1, lastError: null })),
         ]);
         if (mirrored || pushRes.sentCount > 0) {
           const deliveredThreads = await saveLocalSupportMessage({
@@ -2145,6 +2264,10 @@ export function PortalPreview({
           showProfileButton={true}
           isProfileActive={activeRoute === 'profile'}
           onOpenProfile={() => {
+            if (!isVerifiedSession) {
+              setProfileAuthMode('register');
+              setProfileAuthModeSignal((n) => n + 1);
+            }
             setActiveRoute('profile');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
@@ -2271,6 +2394,7 @@ export function PortalPreview({
                       isShaking={isShaking}
                       isConnecting={isConnecting}
                       savedCards={savedCards}
+                      usedVouchers={usedVouchers}
                       availableGifts={
                         isVerifiedSession && !isCloudAdmin
                           ? customerMyPrizes
@@ -2344,7 +2468,6 @@ export function PortalPreview({
                   sliderVisible={portalMedia.sliderVisible}
                   sliderHidden={sliderHidden}
                   onToggleSlider={() => setSliderHidden((v) => !v)}
-                  cloudApps={cloudApps}
                 />
               </motion.div>
             )}
@@ -2643,7 +2766,6 @@ export function PortalPreview({
             >
               <SubscriberMoreView
                 config={config}
-                cloudApps={cloudApps}
                 isHotspotLoggedIn={session.loggedIn}
                 isCloudAdmin={isCloudAdmin}
                 onBlockedAction={showBriefNotice}
@@ -2695,6 +2817,8 @@ export function PortalPreview({
             >
               <ProfileAuthView
                 authState={authState}
+                initialAuthMode={profileAuthMode}
+                authModeSignal={profileAuthModeSignal}
                 userEmail={firebaseUser?.email ?? userProfile?.email ?? ''}
                 userProfile={userProfile}
                 activeVoucherCode={session.loggedIn ? session.username : ''}
@@ -2796,17 +2920,8 @@ export function PortalPreview({
                 onUpdateCustomer={handleUpdateAdminCustomer}
                 onDisableCustomer={handleDisableAdminCustomer}
                 onPermanentDeleteCustomer={handlePermanentDeleteAdminCustomer}
-                onMarkPendingSynced={handleMarkPendingSynced}
                 onSyncAllCustomersNow={() => triggerLiveHybridSync(false)}
                 isSyncingCustomers={isSyncBusy}
-                onExportSyncBundle={() => exportLocalSyncBundle('admin_mt')}
-                onImportSyncBundle={async (raw) => {
-                  const res = await importLocalSyncBundle(raw);
-                  setAdminCustomers(res.customers);
-                  setAdminThreads(res.threads);
-                  setGameWinners(res.winners);
-                  setPendingSyncCount((await loadPendingSyncQueue()).length);
-                }}
                 winners={gameWinners}
                 onUpdateWinnerDeliveryStatus={handleUpdateWinnerDeliveryStatus}
                 onRevealPrizeCode={handleRevealPrizeCodeForAdmin}
@@ -2820,6 +2935,7 @@ export function PortalPreview({
                 onClearChatTarget={() => setAdminChatTarget(null)}
                 onSelectThread={handleSelectAdminThread}
                 onUpdateThreadStatus={handleUpdateThreadStatus}
+                onSetThreadHidden={handleSetSupportThreadHidden}
                 onSendAdminReply={handleSendAdminReply}
                 dbSizeSummary={dbSizeSummary}
                 dbSizeHistory={dbSizeHistory}
@@ -2915,7 +3031,6 @@ export function PortalPreview({
                 onArchiveAd={setAdArchived}
                 onDeleteAd={deleteAdCampaign}
                 portalMedia={portalMedia}
-                defaultAppsMeta={config.apps}
                 onSavePortalMedia={async (nextMedia) => {
                   await savePortalMediaConfig(nextMedia, firebaseUser?.uid);
                 }}
@@ -3158,6 +3273,8 @@ export function PortalPreview({
           isCloudAdmin ? getTotalUnreadSupportCount(adminThreads) : 0
         }
         onOpenLogin={() => {
+          setProfileAuthMode('login');
+          setProfileAuthModeSignal((n) => n + 1);
           setActiveRoute('profile');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
@@ -3195,9 +3312,13 @@ export function PortalPreview({
             setActiveRoute('profile');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          onOpenOnboardingGuide={() => {
-            openOnboardingGuide({ firstTime: false });
-          }}
+          onOpenOnboardingGuide={
+            isCloudAdmin
+              ? undefined
+              : () => {
+                  openOnboardingGuide({ firstTime: false });
+                }
+          }
           onLogout={async () => {
             await logoutAccount();
             setActiveRoute('home');

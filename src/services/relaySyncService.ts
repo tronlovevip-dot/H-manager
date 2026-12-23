@@ -96,6 +96,7 @@ import {
   saveLocalVoucherSessions,
   saveLocalWinner,
   setActiveResetEpoch,
+  setLocalThreadHiddenState,
   setLocalThreadUnreadByAdmin,
   setSettingValue,
   toSafeRelayEventId,
@@ -1161,12 +1162,83 @@ export async function mirrorSupportMessageToCloudChat(params: {
       });
     }
 
-    await setDoc(msgRef, {
-      sender_id: params.isAdminSender ? (params.message.senderId || 'mt_admin').slice(0, 128) : cleanThreadUid,
+    const msgPayload: Record<string, unknown> = {
+      sender_id: params.isAdminSender
+        ? (params.message.senderId || 'mt_admin').slice(0, 128)
+        : cleanThreadUid,
       is_admin: Boolean(params.isAdminSender),
       text: cleanText,
       timestamp: serverTimestamp(),
-    });
+    };
+    if (
+      (params.message.mediaType === 'IMAGE' ||
+        params.message.mediaType === 'AUDIO') &&
+      params.message.mediaDataUrl &&
+      params.message.mediaDataUrl.length >= 20 &&
+      params.message.mediaDataUrl.length <= 350000
+    ) {
+      msgPayload.media_type = params.message.mediaType;
+      msgPayload.media_data_url = params.message.mediaDataUrl;
+      if (params.message.mediaMimeType) {
+        msgPayload.media_mime_type = params.message.mediaMimeType.slice(0, 80);
+      }
+      if (
+        typeof params.message.mediaDurationSeconds === 'number' &&
+        Number.isFinite(params.message.mediaDurationSeconds)
+      ) {
+        msgPayload.media_duration_seconds = Math.min(
+          180,
+          Math.max(0, Math.round(params.message.mediaDurationSeconds))
+        );
+      }
+      if (params.message.mediaFileName) {
+        msgPayload.media_file_name = params.message.mediaFileName.slice(0, 120);
+      }
+    }
+    await setDoc(msgRef, msgPayload);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sets or clears the Admin-only `is_hidden` flag on `/chats/{threadUid}` in Firestore.
+ * Creates the thread document if it doesn't exist yet (e.g., new hidden conversation).
+ */
+export async function setCloudSupportThreadHidden(params: {
+  threadUid: string;
+  isHidden: boolean;
+  userName?: string;
+  userPhone?: string;
+}): Promise<boolean> {
+  const cleanThreadUid = (params.threadUid || '').trim();
+  if (!cleanThreadUid) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  if (!auth.currentUser) return false;
+
+  const threadRef = doc(db, 'chats', cleanThreadUid);
+  const safeUserName =
+    (params.userName || 'مشترك نيترو').trim().slice(0, 120) || 'مشترك نيترو';
+  const safeUserPhone = (params.userPhone || '').trim().slice(0, 20);
+  try {
+    const existing = await getDoc(threadRef);
+    if (existing.exists()) {
+      await updateDoc(threadRef, {
+        is_hidden: Boolean(params.isHidden),
+        updated_at: serverTimestamp(),
+      });
+    } else {
+      await setDoc(threadRef, {
+        uid: cleanThreadUid,
+        user_name: safeUserName,
+        user_phone: safeUserPhone,
+        last_message: '',
+        updated_at: serverTimestamp(),
+        unread_by_admin: 0,
+        is_hidden: Boolean(params.isHidden),
+      });
+    }
     return true;
   } catch {
     return false;
@@ -1377,7 +1449,8 @@ export function subscribeRealtimeSupportChats(params: {
                 Math.floor(Number(td.unread_by_admin ?? 0) || 0)
               );
               const lastMsgText = String(td.last_message ?? '');
-              const threadStateKey = `${updatedMs}|${cloudUnread}|${lastMsgText.slice(0, 64)}`;
+              const cloudHidden = Boolean(td.is_hidden);
+              const threadStateKey = `${updatedMs}|${cloudUnread}|${cloudHidden ? 1 : 0}|${lastMsgText.slice(0, 64)}`;
               if (lastSeenThreadKey.get(threadUid) === threadStateKey) {
                 continue;
               }
@@ -1403,10 +1476,31 @@ export function subscribeRealtimeSupportChats(params: {
                     updatedMs) ||
                   Date.now();
                 const isFromAdmin = Boolean(md.is_admin);
+                const mediaType =
+                  md.media_type === 'IMAGE' || md.media_type === 'AUDIO'
+                    ? md.media_type
+                    : undefined;
+                const mediaDataUrl =
+                  mediaType && typeof md.media_data_url === 'string'
+                    ? md.media_data_url
+                    : undefined;
+                const mediaMimeType =
+                  mediaType && typeof md.media_mime_type === 'string'
+                    ? md.media_mime_type
+                    : undefined;
+                const mediaDurationSeconds =
+                  mediaType && typeof md.media_duration_seconds === 'number'
+                    ? md.media_duration_seconds
+                    : undefined;
+                const mediaFileName =
+                  mediaType && typeof md.media_file_name === 'string'
+                    ? md.media_file_name
+                    : undefined;
                 await saveLocalSupportMessage({
                   threadUid,
                   userName: String(td.user_name ?? 'مشترك نيترو'),
                   userPhone: String(td.user_phone ?? ''),
+                  isHidden: cloudHidden,
                   message: {
                     id: msgDoc.id,
                     senderId: String(md.sender_id ?? (isFromAdmin ? 'mt_admin' : threadUid)),
@@ -1415,6 +1509,17 @@ export function subscribeRealtimeSupportChats(params: {
                     timestampMillis: tsMillis,
                     deliveryStatus: cloudUnread === 0 && !isFromAdmin ? 'READ' : 'DELIVERED',
                     syncState: 'SYNCED',
+                    ...(mediaType && mediaDataUrl
+                      ? {
+                          mediaType,
+                          mediaDataUrl,
+                          ...(mediaMimeType ? { mediaMimeType } : {}),
+                          ...(typeof mediaDurationSeconds === 'number'
+                            ? { mediaDurationSeconds }
+                            : {}),
+                          ...(mediaFileName ? { mediaFileName } : {}),
+                        }
+                      : {}),
                   },
                   incrementUnreadForAdmin: false,
                   queueForSync: false,
@@ -1423,9 +1528,19 @@ export function subscribeRealtimeSupportChats(params: {
                 changed = true;
               }
 
+              const existingLocal = localThreadByUid.get(threadUid);
+              if (Boolean(existingLocal?.isHidden) !== cloudHidden) {
+                await setLocalThreadHiddenState({
+                  threadUid,
+                  isHidden: cloudHidden,
+                  userName: String(td.user_name ?? 'مشترك نيترو'),
+                  userPhone: String(td.user_phone ?? ''),
+                });
+                changed = true;
+              }
+
               // Keep local unread counter strictly synchronized with Firestore's authoritative unread_by_admin
               // so read threads never resurrect badges on refresh, reconnect, or across devices.
-              const existingLocal = localThreadByUid.get(threadUid);
               if (cloudUnread === 0) {
                 if (insertedForThread || (existingLocal && existingLocal.unreadByAdmin > 0)) {
                   await updateLocalThreadReadStatus(threadUid);
@@ -1495,6 +1610,26 @@ export function subscribeRealtimeSupportChats(params: {
               (md.timestamp as { toMillis?: () => number } | undefined)?.toMillis?.() ??
               Date.now();
             const isFromAdmin = Boolean(md.is_admin);
+            const mediaType =
+              md.media_type === 'IMAGE' || md.media_type === 'AUDIO'
+                ? md.media_type
+                : undefined;
+            const mediaDataUrl =
+              mediaType && typeof md.media_data_url === 'string'
+                ? md.media_data_url
+                : undefined;
+            const mediaMimeType =
+              mediaType && typeof md.media_mime_type === 'string'
+                ? md.media_mime_type
+                : undefined;
+            const mediaDurationSeconds =
+              mediaType && typeof md.media_duration_seconds === 'number'
+                ? md.media_duration_seconds
+                : undefined;
+            const mediaFileName =
+              mediaType && typeof md.media_file_name === 'string'
+                ? md.media_file_name
+                : undefined;
             await saveLocalSupportMessage({
               threadUid: cleanUid,
               userName: existingName,
@@ -1507,6 +1642,17 @@ export function subscribeRealtimeSupportChats(params: {
                 timestampMillis: tsMillis,
                 deliveryStatus: 'DELIVERED',
                 syncState: 'SYNCED',
+                ...(mediaType && mediaDataUrl
+                  ? {
+                      mediaType,
+                      mediaDataUrl,
+                      ...(mediaMimeType ? { mediaMimeType } : {}),
+                      ...(typeof mediaDurationSeconds === 'number'
+                        ? { mediaDurationSeconds }
+                        : {}),
+                      ...(mediaFileName ? { mediaFileName } : {}),
+                    }
+                  : {}),
               },
               incrementUnreadForAdmin: false,
               queueForSync: false,

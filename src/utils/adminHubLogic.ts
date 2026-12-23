@@ -704,10 +704,12 @@ export function filterAdminSupportThreads(params: {
   threads: AdminSupportThread[];
   searchQuery: string;
   statusFilter: ThreadStatusFilter;
+  includeHidden?: boolean;
 }): AdminSupportThread[] {
   const q = params.searchQuery.trim().toLowerCase();
   return params.threads
     .filter((t) => {
+      if (!params.includeHidden && t.isHidden) return false;
       if (params.statusFilter === 'UNREAD' && t.unreadByAdmin <= 0) return false;
       if (params.statusFilter === 'RESOLVED' && t.status !== 'RESOLVED') return false;
       if (
@@ -725,7 +727,12 @@ export function filterAdminSupportThreads(params: {
         t.lastMessage.toLowerCase().includes(q)
       );
     })
-    .sort((a, b) => b.updatedAtMillis - a.updatedAtMillis);
+    .sort((a, b) => {
+      const aUnread = a.unreadByAdmin > 0 ? 1 : 0;
+      const bUnread = b.unreadByAdmin > 0 ? 1 : 0;
+      if (aUnread !== bUnread) return bUnread - aUnread;
+      return b.updatedAtMillis - a.updatedAtMillis;
+    });
 }
 
 export function computeAdminDashboardKpis(params: {
@@ -757,10 +764,9 @@ export function computeAdminDashboardKpis(params: {
   const wheelWinnersCount = params.winners.filter(
     (w) => w.gameType === 'NITRO_CARDS' || w.gameType === 'WHEEL'
   ).length;
-  const unreadMessagesCount = params.threads.reduce(
-    (sum, t) => sum + Math.max(0, Math.floor(t.unreadByAdmin)),
-    0
-  );
+  const unreadMessagesCount = params.threads
+    .filter((t) => !t.isHidden)
+    .reduce((sum, t) => sum + Math.max(0, Math.floor(t.unreadByAdmin)), 0);
 
   return {
     totalCustomers: activeCustomers.length,
