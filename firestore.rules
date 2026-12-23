@@ -124,20 +124,20 @@ service cloud.firestore {
           data.remaining_game_attempts >= 0 &&
           data.remaining_game_attempts <= 1000000
         )) &&
-        (!('last_reward_claim_id' in data) || (
+        (!('last_reward_claim_id' in data) || data.last_reward_claim_id == null || data.last_reward_claim_id == '' || (
           isValidId(data.last_reward_claim_id) &&
           data.last_reward_claim_id.size() >= 4
         )) &&
-        (!('last_wheel_spin_id' in data) || (
+        (!('last_wheel_spin_id' in data) || data.last_wheel_spin_id == null || data.last_wheel_spin_id == '' || (
           isValidId(data.last_wheel_spin_id) &&
           data.last_wheel_spin_id.size() >= 4
         )) &&
-        (!('last_card_grant_id' in data) || isValidVoucherHashHex(data.last_card_grant_id)) &&
-        (!('active_nitro_round_id' in data) || (
+        (!('last_card_grant_id' in data) || data.last_card_grant_id == null || data.last_card_grant_id == '' || isValidVoucherHashHex(data.last_card_grant_id)) &&
+        (!('active_nitro_round_id' in data) || data.active_nitro_round_id == null || data.active_nitro_round_id == '' || (
           isValidId(data.active_nitro_round_id) &&
           data.active_nitro_round_id.size() >= 4
         )) &&
-        (!('last_nitro_card_id' in data) || (
+        (!('last_nitro_card_id' in data) || data.last_nitro_card_id == null || data.last_nitro_card_id == '' || (
           isValidId(data.last_nitro_card_id) &&
           data.last_nitro_card_id.size() >= 4
         )) &&
@@ -171,20 +171,20 @@ service cloud.firestore {
           data.remaining_game_attempts >= 0 &&
           data.remaining_game_attempts <= 1000000
         )) &&
-        (!('last_reward_claim_id' in data) || (
+        (!('last_reward_claim_id' in data) || data.last_reward_claim_id == null || data.last_reward_claim_id == '' || (
           isValidId(data.last_reward_claim_id) &&
           data.last_reward_claim_id.size() >= 4
         )) &&
-        (!('last_wheel_spin_id' in data) || (
+        (!('last_wheel_spin_id' in data) || data.last_wheel_spin_id == null || data.last_wheel_spin_id == '' || (
           isValidId(data.last_wheel_spin_id) &&
           data.last_wheel_spin_id.size() >= 4
         )) &&
-        (!('last_card_grant_id' in data) || isValidVoucherHashHex(data.last_card_grant_id)) &&
-        (!('active_nitro_round_id' in data) || (
+        (!('last_card_grant_id' in data) || data.last_card_grant_id == null || data.last_card_grant_id == '' || isValidVoucherHashHex(data.last_card_grant_id)) &&
+        (!('active_nitro_round_id' in data) || data.active_nitro_round_id == null || data.active_nitro_round_id == '' || (
           isValidId(data.active_nitro_round_id) &&
           data.active_nitro_round_id.size() >= 4
         )) &&
-        (!('last_nitro_card_id' in data) || (
+        (!('last_nitro_card_id' in data) || data.last_nitro_card_id == null || data.last_nitro_card_id == '' || (
           isValidId(data.last_nitro_card_id) &&
           data.last_nitro_card_id.size() >= 4
         )) &&
@@ -607,23 +607,17 @@ service cloud.firestore {
     }
 
     function isValidAppUsageEntry(item) {
+      let keys = [
+        'app_name',
+        'package_name',
+        'rx_bytes',
+        'tx_bytes',
+        'total_bytes',
+        'share_percent'
+      ];
       return item is map &&
-        item.keys().hasAll([
-          'app_name',
-          'package_name',
-          'rx_bytes',
-          'tx_bytes',
-          'total_bytes',
-          'share_percent'
-        ]) &&
-        item.keys().hasOnly([
-          'app_name',
-          'package_name',
-          'rx_bytes',
-          'tx_bytes',
-          'total_bytes',
-          'share_percent'
-        ]) &&
+        item.keys().hasAll(keys) &&
+        item.keys().hasOnly(keys) &&
         item.app_name is string &&
         item.app_name.size() >= 1 &&
         item.app_name.size() <= 100 &&
@@ -645,34 +639,22 @@ service cloud.firestore {
     }
 
     function isValidCustomerAppUsageSnapshot(data, userId) {
-      return data.keys().hasAll([
-          'uid',
-          'schema_version',
-          'captured_at_millis',
-          'today_total_rx_bytes',
-          'today_total_tx_bytes',
-          'today_total_bytes',
-          'today_apps',
-          'week_total_rx_bytes',
-          'week_total_tx_bytes',
-          'week_total_bytes',
-          'week_apps',
-          'updated_at'
-        ]) &&
-        data.keys().hasOnly([
-          'uid',
-          'schema_version',
-          'captured_at_millis',
-          'today_total_rx_bytes',
-          'today_total_tx_bytes',
-          'today_total_bytes',
-          'today_apps',
-          'week_total_rx_bytes',
-          'week_total_tx_bytes',
-          'week_total_bytes',
-          'week_apps',
-          'updated_at'
-        ]) &&
+      let keys = [
+        'uid',
+        'schema_version',
+        'captured_at_millis',
+        'today_total_rx_bytes',
+        'today_total_tx_bytes',
+        'today_total_bytes',
+        'today_apps',
+        'week_total_rx_bytes',
+        'week_total_tx_bytes',
+        'week_total_bytes',
+        'week_apps',
+        'updated_at'
+      ];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
         isValidId(data.uid) &&
         data.uid == userId &&
         data.schema_version is int &&
@@ -1386,9 +1368,9 @@ service cloud.firestore {
           (
             isOwner(userId) &&
             (!('is_deleted' in existing()) || existing().is_deleted == false) &&
-            incoming().role == existing().role &&
+            (!('role' in existing()) ? !('role' in incoming()) : incoming().role == existing().role) &&
             (!('is_deleted' in existing()) || incoming().is_deleted == existing().is_deleted) &&
-            incoming().email == existing().email &&
+            (!('email' in existing()) ? !('email' in incoming()) : incoming().email == existing().email) &&
             isValidUserGameAttemptsFields(incoming()) &&
             'last_reward_claim_id' in incoming().diff(existing()).affectedKeys() &&
             'last_reward_claim_id' in incoming() &&
@@ -1403,9 +1385,9 @@ service cloud.firestore {
             isOwner(userId) &&
             isEmailVerified() &&
             (!('is_deleted' in existing()) || existing().is_deleted == false) &&
-            incoming().role == existing().role &&
+            (!('role' in existing()) ? !('role' in incoming()) : incoming().role == existing().role) &&
             (!('is_deleted' in existing()) || incoming().is_deleted == existing().is_deleted) &&
-            incoming().email == existing().email && (
+            (!('email' in existing()) ? !('email' in incoming()) : incoming().email == existing().email) && (
               isValidUserSelfProfileEdit() ||
               (
                 isValidUserGameAttemptsFields(incoming()) && (
@@ -1419,16 +1401,6 @@ service cloud.firestore {
                       ('remaining_game_attempts' in existing() && incoming().remaining_game_attempts < existing().remaining_game_attempts) ||
                       (!('remaining_game_attempts' in existing()) && incoming().remaining_game_attempts <= 3)
                     )
-                  ) ||
-                  (
-                    'last_reward_claim_id' in incoming().diff(existing()).affectedKeys() &&
-                    'last_reward_claim_id' in incoming() &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'remaining_game_attempts',
-                      'last_reward_claim_id',
-                      'updated_at'
-                    ]) &&
-                    isValidAdRewardUserAttemptsUpdate(userId)
                   ) ||
                   (
                     'last_wheel_spin_id' in incoming().diff(existing()).affectedKeys() &&
@@ -2993,34 +2965,22 @@ service cloud.firestore {
     }
 
     function isValidNitroCardRoundDoc(data, roundDocId) {
-      return data.keys().hasAll([
-          'round_id',
-          'uid',
-          'status',
-          'total_cards',
-          'revealed_count',
-          'card_ids_json',
-          'revealed_card_ids_json',
-          'sealed_outcomes_cipher',
-          'created_at_millis',
-          'completed_at_millis',
-          'created_at',
-          'updated_at'
-        ]) &&
-        data.keys().hasOnly([
-          'round_id',
-          'uid',
-          'status',
-          'total_cards',
-          'revealed_count',
-          'card_ids_json',
-          'revealed_card_ids_json',
-          'sealed_outcomes_cipher',
-          'created_at_millis',
-          'completed_at_millis',
-          'created_at',
-          'updated_at'
-        ]) &&
+      let keys = [
+        'round_id',
+        'uid',
+        'status',
+        'total_cards',
+        'revealed_count',
+        'card_ids_json',
+        'revealed_card_ids_json',
+        'sealed_outcomes_cipher',
+        'created_at_millis',
+        'completed_at_millis',
+        'created_at',
+        'updated_at'
+      ];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
         isValidId(data.round_id) &&
         isValidId(data.uid) &&
         roundDocId == (data.uid + '_' + data.round_id) &&
@@ -3099,42 +3059,26 @@ service cloud.firestore {
     }
 
     function isValidNitroCardRecordDoc(data, cardId) {
-      return data.keys().hasAll([
-          'card_id',
-          'card_index',
-          'round_id',
-          'uid',
-          'created_at_millis',
-          'revealed_at_millis',
-          'outcome',
-          'is_winner',
-          'prize_id',
-          'prize_profile',
-          'prize_code',
-          'masked_prize_code',
-          'attempt_consumed',
-          'reveal_request_id',
-          'status_message_ar',
-          'revealed_at'
-        ]) &&
-        data.keys().hasOnly([
-          'card_id',
-          'card_index',
-          'round_id',
-          'uid',
-          'created_at_millis',
-          'revealed_at_millis',
-          'outcome',
-          'is_winner',
-          'prize_id',
-          'prize_profile',
-          'prize_code',
-          'masked_prize_code',
-          'attempt_consumed',
-          'reveal_request_id',
-          'status_message_ar',
-          'revealed_at'
-        ]) &&
+      let keys = [
+        'card_id',
+        'card_index',
+        'round_id',
+        'uid',
+        'created_at_millis',
+        'revealed_at_millis',
+        'outcome',
+        'is_winner',
+        'prize_id',
+        'prize_profile',
+        'prize_code',
+        'masked_prize_code',
+        'attempt_consumed',
+        'reveal_request_id',
+        'status_message_ar',
+        'revealed_at'
+      ];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
         isValidId(data.card_id) &&
         data.card_id == cardId &&
         data.card_index is int &&
@@ -3217,38 +3161,24 @@ service cloud.firestore {
     }
 
     function isValidNitroPrizeBackorderDoc(data, cardId) {
-      return data.keys().hasAll([
-          'backorder_id',
-          'card_id',
-          'round_id',
-          'uid',
-          'user_name',
-          'user_phone',
-          'prize_profile',
-          'status',
-          'created_at_millis',
-          'fulfilled_at_millis',
-          'fulfilled_prize_id',
-          'fulfilled_masked_code',
-          'customer_notified_at_millis',
-          'created_at'
-        ]) &&
-        data.keys().hasOnly([
-          'backorder_id',
-          'card_id',
-          'round_id',
-          'uid',
-          'user_name',
-          'user_phone',
-          'prize_profile',
-          'status',
-          'created_at_millis',
-          'fulfilled_at_millis',
-          'fulfilled_prize_id',
-          'fulfilled_masked_code',
-          'customer_notified_at_millis',
-          'created_at'
-        ]) &&
+      let keys = [
+        'backorder_id',
+        'card_id',
+        'round_id',
+        'uid',
+        'user_name',
+        'user_phone',
+        'prize_profile',
+        'status',
+        'created_at_millis',
+        'fulfilled_at_millis',
+        'fulfilled_prize_id',
+        'fulfilled_masked_code',
+        'customer_notified_at_millis',
+        'created_at'
+      ];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
         isValidId(data.backorder_id) &&
         data.backorder_id == cardId &&
         data.card_id == cardId &&
@@ -3427,34 +3357,22 @@ service cloud.firestore {
     }
 
     function isValidAdminStockAlertDoc(data, alertId) {
-      return data.keys().hasAll([
-          'alert_id',
-          'type',
-          'severity',
-          'triggered_by_uid',
-          'triggered_by_card_id',
-          'triggered_by_round_id',
-          'pending_backorders_count',
-          'message_ar',
-          'created_at_millis',
-          'resolved_at_millis',
-          'resolved',
-          'created_at'
-        ]) &&
-        data.keys().hasOnly([
-          'alert_id',
-          'type',
-          'severity',
-          'triggered_by_uid',
-          'triggered_by_card_id',
-          'triggered_by_round_id',
-          'pending_backorders_count',
-          'message_ar',
-          'created_at_millis',
-          'resolved_at_millis',
-          'resolved',
-          'created_at'
-        ]) &&
+      let keys = [
+        'alert_id',
+        'type',
+        'severity',
+        'triggered_by_uid',
+        'triggered_by_card_id',
+        'triggered_by_round_id',
+        'pending_backorders_count',
+        'message_ar',
+        'created_at_millis',
+        'resolved_at_millis',
+        'resolved',
+        'created_at'
+      ];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
         isValidId(data.alert_id) &&
         data.alert_id == alertId &&
         data.type == 'PRIZE_STOCK_DEPLETED' &&
@@ -3487,7 +3405,8 @@ service cloud.firestore {
           (
             isEmailVerified() &&
             incoming().triggered_by_uid == request.auth.uid &&
-            getAfter(/databases/$(database)/documents/nitro_prize_backorders/$(incoming().triggered_by_card_id)).data.uid == request.auth.uid
+            getAfter(/databases/$(database)/documents/nitro_card_records/$(incoming().triggered_by_card_id)).data.uid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/nitro_card_records/$(incoming().triggered_by_card_id)).data.is_winner == true
           )
         );
 
@@ -4961,34 +4880,22 @@ service cloud.firestore {
     }
 
     function isValidGamePrizePoolDoc(data, codeId) {
-      return data.keys().hasAll([
-          'id',
-          'code',
-          'masked_code',
-          'code_hash',
-          'prize_profile',
-          'status',
-          'assigned_to_uid',
-          'assigned_to_name',
-          'created_by_uid',
-          'created_at_millis',
-          'delivered_at_millis',
-          'updated_at'
-        ]) &&
-        data.keys().hasOnly([
-          'id',
-          'code',
-          'masked_code',
-          'code_hash',
-          'prize_profile',
-          'status',
-          'assigned_to_uid',
-          'assigned_to_name',
-          'created_by_uid',
-          'created_at_millis',
-          'delivered_at_millis',
-          'updated_at'
-        ]) &&
+      let keys = [
+        'id',
+        'code',
+        'masked_code',
+        'code_hash',
+        'prize_profile',
+        'status',
+        'assigned_to_uid',
+        'assigned_to_name',
+        'created_by_uid',
+        'created_at_millis',
+        'delivered_at_millis',
+        'updated_at'
+      ];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
         isValidId(data.id) &&
         data.id == codeId &&
         data.code is string &&

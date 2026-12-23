@@ -43,12 +43,19 @@ import {
   matchCardTierBySessionUsage,
   validateWheelGovernanceConfig,
 } from '../utils/wheelControlLogic';
+import {
+  buildNitroUserAttemptDecrementPatch,
+  extractFirestoreErrorCode,
+  isNitroFirestoreConnectivityError,
+  isNitroFirestoreContentionError,
+  isNitroSafeDocId,
+  mapNitroDirectFirestoreErrorAr,
+  sanitizeNitroRevealRequestId,
+} from '../utils/nitroDirectErrorLogic';
 import { auth, db, firebaseConfig } from './firebaseClient';
 
-const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{4,120}$/;
-
 function isSafeDocId(id: string): boolean {
-  return SAFE_ID_REGEX.test(id);
+  return isNitroSafeDocId(id);
 }
 
 function parseJsonStringArray(raw: unknown): string[] {
@@ -63,29 +70,8 @@ function parseJsonStringArray(raw: unknown): string[] {
   }
 }
 
-function getFirestoreErrorCode(err: unknown): string {
-  if (err && typeof err === 'object' && 'code' in err) {
-    return String((err as { code?: unknown }).code || '').toLowerCase();
-  }
-  return '';
-}
-
 export function isFirestoreConnectivityError(err: unknown): boolean {
-  const code = getFirestoreErrorCode(err);
-  if (
-    code === 'unavailable' ||
-    code === 'deadline-exceeded' ||
-    code === 'network-request-failed'
-  ) {
-    return true;
-  }
-  const msg = err instanceof Error ? err.message.toLowerCase() : '';
-  return (
-    msg.includes('client is offline') ||
-    msg.includes('failed to fetch') ||
-    msg.includes('network') ||
-    msg.includes('unavailable')
-  );
+  return isNitroFirestoreConnectivityError(err);
 }
 
 function isCipherMismatchError(err: unknown): boolean {
@@ -98,43 +84,48 @@ function isCipherMismatchError(err: unknown): boolean {
   );
 }
 
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function retryWithFreshTokenOnPermissionDenied<T>(
   op: () => Promise<T>
 ): Promise<T> {
-  try {
-    return await op();
-  } catch (err) {
-    if (getFirestoreErrorCode(err) !== 'permission-denied' || !auth.currentUser) {
-      throw err;
-    }
+  let tokenRefreshed = false;
+  let contentionRetries = 0;
+
+  while (true) {
     try {
-      await auth.currentUser.reload().catch(() => undefined);
-      await auth.currentUser.getIdToken(true);
-    } catch {
+      return await op();
+    } catch (err) {
+      const code = extractFirestoreErrorCode(err);
+      if (code === 'permission-denied' && !tokenRefreshed && auth.currentUser) {
+        tokenRefreshed = true;
+        try {
+          await auth.currentUser.reload().catch(() => undefined);
+          await auth.currentUser.getIdToken(true);
+        } catch {
+          throw err;
+        }
+        continue;
+      }
+      if (isNitroFirestoreContentionError(err) && contentionRetries < 2) {
+        contentionRetries += 1;
+        await sleepMs(180 * contentionRetries + Math.floor(Math.random() * 80));
+        continue;
+      }
       throw err;
     }
-    return op();
   }
 }
 
 function mapDirectFirestoreErrorAr(err: unknown, fallbackAr: string): string {
-  const code = getFirestoreErrorCode(err);
-  if (code === 'permission-denied') {
-    if (auth.currentUser && !auth.currentUser.emailVerified) {
-      return 'يجب تأكيد البريد الإلكتروني لحسابك أولاً للمشاركة في بطائق نيترو.';
-    }
-    return 'تعذر إتمام العملية بسبب صلاحيات الحساب في قاعدة البيانات. أعد تسجيل الدخول وحاول مجدداً.';
-  }
-  if (code === 'aborted' || code === 'failed-precondition') {
-    return 'تزامن طلب آخر على حسابك. يرجى إعادة المحاولة.';
-  }
-  if (isFirestoreConnectivityError(err)) {
-    return fallbackAr;
-  }
-  if (err instanceof Error && /[\u0600-\u06FF]/.test(err.message)) {
-    return err.message;
-  }
-  return fallbackAr;
+  return mapNitroDirectFirestoreErrorAr({
+    err,
+    fallbackAr,
+    hasCurrentUser: Boolean(auth.currentUser),
+    emailVerified: Boolean(auth.currentUser?.emailVerified),
+  });
 }
 
 function parseGovernanceDoc(
@@ -746,7 +737,7 @@ export async function revealNitroCardDirect(params: {
 
   const roundId = params.roundId.trim();
   const cardId = params.cardId.trim();
-  const requestId = params.requestId.trim() || `rev_${cardId}`;
+  const requestId = sanitizeNitroRevealRequestId(params.requestId, cardId);
 
   if (!isSafeDocId(roundId) || !isSafeDocId(cardId) || !isSafeDocId(requestId)) {
     return {
@@ -798,8 +789,10 @@ export async function revealNitroCardDirect(params: {
         remainingAttempts: number;
       };
 
-  const txRes = await retryWithFreshTokenOnPermissionDenied(() =>
-    runTransaction<RevealTxResult>(db, async (tx) => {
+  let txRes: RevealTxResult;
+  try {
+    txRes = await retryWithFreshTokenOnPermissionDenied(() =>
+      runTransaction<RevealTxResult>(db, async (tx) => {
     const recRef = doc(db, 'nitro_card_records', cardId);
     const userRef = doc(db, 'users', user.uid);
     const roundDocId = `${user.uid}_${roundId}`;
@@ -941,13 +934,17 @@ export async function revealNitroCardDirect(params: {
       };
     }
 
-    const nowMillis = Math.floor(Date.now());
+    const nowMillis = Math.max(1, Math.floor(Date.now()));
+    const safeCardIndex = Math.max(
+      0,
+      Math.min(NITRO_CARDS_PER_ROUND - 1, Math.floor(Number(sealedCard.cardIndex) || 0))
+    );
     const cardCreatedAtMillis =
       Number.isFinite(sealedCard.createdAtMillis) && sealedCard.createdAtMillis > 0
         ? Math.floor(sealedCard.createdAtMillis)
         : Math.max(1, Math.floor(Number(roundData.created_at_millis) || nowMillis));
     const nextRemainingAttempts = currentAttempts - 1;
-    const nextRevealedIds = [...existingRevealedIds, cardId];
+    const nextRevealedIds = Array.from(new Set([...existingRevealedIds, cardId]));
     const nextRevealedCount = existingRevealedCount + 1;
     const isNowCompleted =
       nextRevealedCount >= NITRO_CARDS_PER_ROUND ||
@@ -971,7 +968,7 @@ export async function revealNitroCardDirect(params: {
 
     const cardRecord: NitroScratchCardRecord = {
       cardId,
-      cardIndex: sealedCard.cardIndex,
+      cardIndex: safeCardIndex,
       roundId,
       uid: user.uid,
       createdAtMillis: cardCreatedAtMillis,
@@ -989,7 +986,7 @@ export async function revealNitroCardDirect(params: {
 
     tx.set(recRef, {
       card_id: cardId,
-      card_index: sealedCard.cardIndex,
+      card_index: safeCardIndex,
       round_id: roundId,
       uid: user.uid,
       created_at_millis: cardCreatedAtMillis,
@@ -1014,11 +1011,11 @@ export async function revealNitroCardDirect(params: {
       updated_at: serverTimestamp(),
     });
 
-    tx.update(userRef, {
-      remaining_game_attempts: nextRemainingAttempts,
-      last_nitro_card_id: cardId,
-      updated_at: serverTimestamp(),
-    });
+    // Minimal proven user attempt decrement (matches server/nitroCardsHandler.ts)
+    tx.update(
+      userRef,
+      buildNitroUserAttemptDecrementPatch(nextRemainingAttempts, serverTimestamp())
+    );
 
     let backorderCreated: NitroPrizeBackorderRecord | null = null;
     if (isWinner && prizeProfile) {
@@ -1081,14 +1078,87 @@ export async function revealNitroCardDirect(params: {
       cardRecord,
       backorderCreated,
       sealedCards,
-      createdAtMillis: Number(roundData.created_at_millis ?? nowMillis),
+      createdAtMillis: Math.max(1, Math.floor(Number(roundData.created_at_millis ?? nowMillis))),
       completedAtMillis: isNowCompleted ? nowMillis : null,
       isNowCompleted,
       revealedCardIds: nextRevealedIds,
       remainingAttempts: nextRemainingAttempts,
     };
   })
-  );
+    );
+  } catch (err) {
+    // Re-throw network/offline errors so nitroCardsService queues the offline idempotent op cleanly
+    if (isFirestoreConnectivityError(err)) {
+      throw err;
+    }
+    const errCode = extractFirestoreErrorCode(err);
+    console.error('[NITRO] revealNitroCardDirect transaction failed:', errCode || err, err);
+
+    // Safe race-recovery check: if a previous retry actually committed this cardId, return confirmed result
+    try {
+      const committedSnap = await getDoc(doc(db, 'nitro_card_records', cardId));
+      if (committedSnap.exists()) {
+        const committed = decodeCardRecordDoc(
+          committedSnap.data() as Record<string, unknown>
+        );
+        if (committed.uid === user.uid && committed.revealRequestId === requestId) {
+          let publicState: NitroScratchRoundPublicState | null = null;
+          let latestAttempts: number | undefined;
+          try {
+            const [hydrated, latestUserSnap] = await Promise.all([
+              hydrateDirectRound({ uid: user.uid, roundId }),
+              getDoc(doc(db, 'users', user.uid)),
+            ]);
+            if (latestUserSnap.exists()) {
+              const rawAttempts = (latestUserSnap.data() as Record<string, unknown>)
+                .remaining_game_attempts;
+              if (typeof rawAttempts === 'number' && Number.isFinite(rawAttempts)) {
+                latestAttempts = Math.max(0, Math.floor(rawAttempts));
+              }
+            }
+            if (hydrated) {
+              publicState = {
+                ...buildPublicRoundState({
+                  round: hydrated,
+                  remainingAttempts: latestAttempts ?? 0,
+                }),
+                gameEnabled,
+                revealThresholdPercent,
+              };
+            }
+          } catch {
+            // Non-fatal hydration during recovery
+          }
+          return {
+            ok: true,
+            idempotentReplay: true,
+            attemptDeducted: false,
+            cardRecord: committed,
+            round: publicState,
+            remainingAttempts: latestAttempts,
+            gameEnabled,
+            revealThresholdPercent,
+            messageAr: committed.statusMessageAr,
+          };
+        }
+      }
+    } catch {
+      // Fall through to structured error response
+    }
+
+    return {
+      ok: false,
+      offlineQueued: false,
+      attemptDeducted: false,
+      errorCode: errCode ? `FIRESTORE_${errCode.toUpperCase()}` : 'FIRESTORE_ERROR',
+      gameEnabled,
+      revealThresholdPercent,
+      messageAr: mapDirectFirestoreErrorAr(
+        err,
+        'تعذر حفظ نتيجة كشف البطاقة حالياً. يرجى إعادة المحاولة.'
+      ),
+    };
+  }
 
   if (txRes.kind === 'ERROR') {
     let publicState: NitroScratchRoundPublicState | null = null;

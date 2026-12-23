@@ -94,4 +94,65 @@ class NitroOtaManagerTest {
             tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun shouldUseCachedOtaBundle_invalidatesStaleOrLegacyOtaWhenApkUpdates() {
+        // Valid newer OTA installed for the exact same APK build & install timestamp
+        assertTrue(
+            NitroOtaManager.shouldUseCachedOtaBundle(
+                installedOtaVersion = 1800000200L,
+                bundledWebEpochSec = 1800000100L,
+                savedApkVersionCode = 5,
+                currentApkVersionCode = 5,
+                savedApkUpdateTimeMs = 1800000150000L,
+                currentApkUpdateTimeMs = 1800000150000L
+            )
+        )
+
+        // Legacy OTA cached without APK version stamp must be purged so new APK assets take effect
+        assertFalse(
+            NitroOtaManager.shouldUseCachedOtaBundle(
+                installedOtaVersion = 1800000200L,
+                bundledWebEpochSec = 1800000100L,
+                savedApkVersionCode = 0,
+                currentApkVersionCode = 5,
+                savedApkUpdateTimeMs = 0L,
+                currentApkUpdateTimeMs = 1800000150000L
+            )
+        )
+
+        // OTA older than or equal to the APK's bundled web epoch must never override fresh APK assets
+        assertFalse(
+            NitroOtaManager.shouldUseCachedOtaBundle(
+                installedOtaVersion = 1800000100L,
+                bundledWebEpochSec = 1800000100L,
+                savedApkVersionCode = 5,
+                currentApkVersionCode = 5,
+                savedApkUpdateTimeMs = 1800000150000L,
+                currentApkUpdateTimeMs = 1800000150000L
+            )
+        )
+
+        // Reinstalled/upgraded APK (changed lastUpdateTime or versionCode) invalidates old OTA cache
+        assertFalse(
+            NitroOtaManager.shouldUseCachedOtaBundle(
+                installedOtaVersion = 1800000200L,
+                bundledWebEpochSec = 1800000100L,
+                savedApkVersionCode = 4,
+                currentApkVersionCode = 5,
+                savedApkUpdateTimeMs = 1800000150000L,
+                currentApkUpdateTimeMs = 1800000150000L
+            )
+        )
+        assertFalse(
+            NitroOtaManager.shouldUseCachedOtaBundle(
+                installedOtaVersion = 1800000200L,
+                bundledWebEpochSec = 1800000100L,
+                savedApkVersionCode = 5,
+                currentApkVersionCode = 5,
+                savedApkUpdateTimeMs = 1800000150000L,
+                currentApkUpdateTimeMs = 1800000300000L
+            )
+        )
+    }
 }

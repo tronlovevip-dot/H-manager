@@ -56,9 +56,15 @@ android {
             ?: System.getenv("NITRO_GITHUB_REPO")?.trim()?.takeIf { it.isNotEmpty() && it.contains("/") }
             ?: System.getenv("GITHUB_REPOSITORY")?.trim()?.takeIf { it.isNotEmpty() && it.contains("/") }
             ?: "H-manager/H-manager"
+        val bundledWebEpochSec = (project.findProperty("NITRO_BUNDLED_WEB_EPOCH_SEC") as? String)
+            ?.trim()
+            ?.toLongOrNull()
+            ?: System.getenv("NITRO_BUNDLED_WEB_EPOCH_SEC")?.trim()?.toLongOrNull()
+            ?: (System.currentTimeMillis() / 1000L)
         buildConfigField("String", "NITRO_API_BASE_URL", "\"$rawApiBaseUrl\"")
         buildConfigField("String", "NITRO_PUBLIC_APP_URL", "\"$rawPublicAppUrl\"")
         buildConfigField("String", "NITRO_GITHUB_REPO", "\"$rawGithubRepo\"")
+        buildConfigField("long", "NITRO_BUNDLED_WEB_EPOCH_SEC", "${bundledWebEpochSec}L")
     }
 
     signingConfigs {

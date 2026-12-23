@@ -585,7 +585,6 @@ class LuckGameRepository(
                             userRef,
                             mapOf(
                                 "remaining_game_attempts" to updatedRemaining,
-                                "last_nitro_card_id" to cardId,
                                 "updated_at" to FieldValue.serverTimestamp()
                             )
                         )

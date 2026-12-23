@@ -31,6 +31,7 @@ import {
   resolveNitroOnlineStatus,
   tryFetchNitroJsonApi,
 } from '../utils/nitroApiTransport';
+import { mapNitroDirectFirestoreErrorAr } from '../utils/nitroDirectErrorLogic';
 import {
   adminPublishFulfilledPrizeToCloudDirect,
   createNitroCardRoundDirect,
@@ -400,9 +401,12 @@ export async function revealNitroCard(params: {
         errorCode: isCipherMismatch ? 'ROUND_EXPIRED_RELOAD' : 'FIRESTORE_ERROR',
         messageAr: isCipherMismatch
           ? 'تم تحديث بيانات المجموعة — جاري تحميل مجموعة جديدة لك دون خسارة أي محاولة.'
-          : err instanceof Error && /[\u0600-\u06FF]/.test(err.message)
-          ? err.message
-          : 'تعذر حفظ نتيجة كشف البطاقة حالياً. يرجى إعادة المحاولة.',
+          : mapNitroDirectFirestoreErrorAr({
+              err,
+              fallbackAr: 'تعذر حفظ نتيجة كشف البطاقة حالياً. يرجى إعادة المحاولة.',
+              hasCurrentUser: Boolean(auth.currentUser),
+              emailVerified: Boolean(auth.currentUser?.emailVerified),
+            }),
       };
     }
     // Network dropped mid-flight: persist idempotent op so reconnect recovers result without double-deducting!

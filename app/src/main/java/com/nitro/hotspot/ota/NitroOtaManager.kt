@@ -37,6 +37,8 @@ object NitroOtaManager {
     private const val PREFS_NAME = "nitro_ota_prefs"
     private const val KEY_INSTALLED_VERSION = "installed_ota_version"
     private const val KEY_INSTALLED_UPDATED_AT = "installed_ota_updated_at"
+    private const val KEY_INSTALLED_FOR_APK_VERSION_CODE = "installed_for_apk_version_code"
+    private const val KEY_INSTALLED_FOR_APK_UPDATE_TIME = "installed_for_apk_update_time"
 
     internal const val OTA_CURRENT_DIR = "web_ota_current"
     internal const val OTA_STAGING_DIR = "web_ota_staging"
@@ -67,28 +69,84 @@ object NitroOtaManager {
         )
     }
 
+    internal fun shouldUseCachedOtaBundle(
+        installedOtaVersion: Long,
+        bundledWebEpochSec: Long,
+        savedApkVersionCode: Int,
+        currentApkVersionCode: Int,
+        savedApkUpdateTimeMs: Long,
+        currentApkUpdateTimeMs: Long
+    ): Boolean {
+        if (installedOtaVersion <= 0L) return false
+        // A newer APK's bundled assets always supersede an older or equal OTA bundle.
+        if (bundledWebEpochSec > 0L && installedOtaVersion <= bundledWebEpochSec) return false
+        // Invalidate legacy OTA bundles (saved before APK stamp tracking) or bundles from an older APK install.
+        if (savedApkVersionCode <= 0 || savedApkVersionCode != currentApkVersionCode) return false
+        if (savedApkUpdateTimeMs <= 0L || savedApkUpdateTimeMs != currentApkUpdateTimeMs) return false
+        return true
+    }
+
+    private fun readApkLastUpdateTimeMs(context: Context): Long {
+        return runCatching {
+            val appContext = context.applicationContext
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).lastUpdateTime
+        }.getOrDefault(0L)
+    }
+
     /**
-     * Returns `filesDir/web_ota_current` ONLY if it exists and contains a valid non-empty `index.html`.
-     * Otherwise returns `null` so [com.nitro.hotspot.web.NitroWebAssetHandler] falls back cleanly
-     * to the APK-bundled `app/src/main/assets/`.
+     * Returns `filesDir/web_ota_current` ONLY if it exists, contains a valid non-empty `index.html`,
+     * and matches the currently installed APK build (preventing stale OTA bundles from overriding
+     * a freshly installed APK). Otherwise purges stale OTA cache and returns `null` so
+     * [com.nitro.hotspot.web.NitroWebAssetHandler] loads the APK-bundled `app/src/main/assets/`.
      */
     fun resolveActiveWebDir(context: Context): File? {
         return runCatching {
-            val dir = File(context.applicationContext.filesDir, OTA_CURRENT_DIR)
+            val appContext = context.applicationContext
+            val dir = File(appContext.filesDir, OTA_CURRENT_DIR)
             val indexFile = File(dir, "index.html")
-            if (dir.isDirectory && indexFile.isFile && indexFile.length() > 0L) {
-                dir
-            } else {
-                null
+            if (!dir.isDirectory || !indexFile.isFile || indexFile.length() <= 0L) {
+                return@runCatching null
             }
+
+            val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val installedVersion = prefs.getLong(KEY_INSTALLED_VERSION, 0L)
+            val savedApkVersionCode = prefs.getInt(KEY_INSTALLED_FOR_APK_VERSION_CODE, 0)
+            val savedApkUpdateTime = prefs.getLong(KEY_INSTALLED_FOR_APK_UPDATE_TIME, 0L)
+            val currentApkUpdateTime = readApkLastUpdateTimeMs(appContext)
+
+            if (
+                !shouldUseCachedOtaBundle(
+                    installedOtaVersion = installedVersion,
+                    bundledWebEpochSec = BuildConfig.NITRO_BUNDLED_WEB_EPOCH_SEC,
+                    savedApkVersionCode = savedApkVersionCode,
+                    currentApkVersionCode = BuildConfig.VERSION_CODE,
+                    savedApkUpdateTimeMs = savedApkUpdateTime,
+                    currentApkUpdateTimeMs = currentApkUpdateTime
+                )
+            ) {
+                Log.i(
+                    TAG,
+                    "Purging stale OTA bundle v$installedVersion because APK build/install changed (bundledEpoch=${BuildConfig.NITRO_BUNDLED_WEB_EPOCH_SEC})."
+                )
+                deleteRecursivelyQuietly(dir)
+                prefs.edit()
+                    .remove(KEY_INSTALLED_VERSION)
+                    .remove(KEY_INSTALLED_UPDATED_AT)
+                    .remove(KEY_INSTALLED_FOR_APK_VERSION_CODE)
+                    .remove(KEY_INSTALLED_FOR_APK_UPDATE_TIME)
+                    .apply()
+                return@runCatching null
+            }
+
+            dir
         }.getOrNull()
     }
 
     fun getInstalledOtaVersion(context: Context): Long {
+        if (resolveActiveWebDir(context) == null) return 0L
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val version = prefs.getLong(KEY_INSTALLED_VERSION, 0L)
-        if (version <= 0L) return 0L
-        return if (resolveActiveWebDir(context) != null) version else 0L
+        return if (version > 0L) version else 0L
     }
 
     fun getInstalledOtaVersionLabel(context: Context): String {
@@ -118,7 +176,10 @@ object NitroOtaManager {
             if (urls.isEmpty()) return@withContext false
 
             val manifest = fetchRemoteManifest(urls) ?: return@withContext false
-            val localVersion = getInstalledOtaVersion(appContext)
+            val localVersion = maxOf(
+                getInstalledOtaVersion(appContext),
+                BuildConfig.NITRO_BUNDLED_WEB_EPOCH_SEC
+            )
 
             if (!isRemoteVersionNewer(remoteVersion = manifest.version, localVersion = localVersion)) {
                 return@withContext false
@@ -150,11 +211,13 @@ object NitroOtaManager {
                 return@withContext false
             }
 
-            // Persist version ONLY after extraction & atomic swap succeed.
+            // Persist version & APK build stamp ONLY after extraction & atomic swap succeed.
             appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putLong(KEY_INSTALLED_VERSION, manifest.version)
                 .putString(KEY_INSTALLED_UPDATED_AT, manifest.updatedAt)
+                .putInt(KEY_INSTALLED_FOR_APK_VERSION_CODE, BuildConfig.VERSION_CODE)
+                .putLong(KEY_INSTALLED_FOR_APK_UPDATE_TIME, readApkLastUpdateTimeMs(appContext))
                 .apply()
 
             Log.i(TAG, "Silent OTA bundle v${manifest.version} staged and ready for next launch.")
