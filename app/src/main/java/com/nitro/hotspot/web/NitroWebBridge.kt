@@ -25,6 +25,7 @@ import com.nitro.hotspot.data.model.AppUsagePeriod
 import com.nitro.hotspot.data.model.CustomDateRange
 import com.nitro.hotspot.data.model.HapticStyle
 import com.nitro.hotspot.di.AppContainer
+import com.nitro.hotspot.ota.NitroOtaManager
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import com.nitro.hotspot.utils.UsageAnalyticsMath
 import java.io.ByteArrayOutputStream
@@ -464,11 +465,17 @@ class NitroWebBridge(
     }
 
     @JavascriptInterface
+    fun getOtaVersion(): String {
+        return NitroOtaManager.getInstalledOtaVersionLabel(appContext)
+    }
+
+    @JavascriptInterface
     fun getNativeAppInfoJson(): String {
         return JSONObject().apply {
             put("applicationId", BuildConfig.APPLICATION_ID)
             put("versionName", BuildConfig.VERSION_NAME)
             put("versionCode", BuildConfig.VERSION_CODE)
+            put("otaVersion", NitroOtaManager.getInstalledOtaVersionLabel(appContext))
             put("sdkInt", Build.VERSION.SDK_INT)
             put("apiBaseUrl", getApiBaseUrl())
         }.toString()

@@ -66,6 +66,7 @@ export interface NativeAndroidBridge {
   triggerHybridSync?: () => boolean;
   getNetworkStatusJson?: () => string;
   getNativeAppInfoJson?: () => string;
+  getOtaVersion?: () => string;
   getConnectedWifiInfoJson?: () => string;
   requestWifiLocationPermission?: () => boolean;
   getNetworkGuardStateJson?: () => string;
@@ -1421,7 +1422,7 @@ export const AndroidBridge = {
         tag: payload.tag,
         requireInteraction: payload.requireInteraction,
         silent: !soundEnabled,
-        icon: './assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png',
+        icon: './assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.webp',
         data: {
           route: payload.targetRoute,
           alertType: payload.alertType,
@@ -1578,6 +1579,7 @@ export const AndroidBridge = {
     versionCode: number;
     sdkInt: number;
     apiBaseUrl: string;
+    otaVersion?: string;
   } | null {
     if (typeof window === 'undefined' || !window.AndroidBridge?.getNativeAppInfoJson) {
       return null;
@@ -1588,6 +1590,21 @@ export const AndroidBridge = {
     } catch {
       return null;
     }
+  },
+
+  getOtaVersion(): string {
+    if (typeof window === 'undefined') return 'web';
+    try {
+      if (typeof window.AndroidBridge?.getOtaVersion === 'function') {
+        const val = String(window.AndroidBridge.getOtaVersion() ?? '').trim();
+        if (val) return val;
+      }
+      const info = this.getNativeAppInfo();
+      if (info?.otaVersion) return info.otaVersion;
+    } catch {
+      // Ignore bridge error
+    }
+    return this.hasNativeInterface() ? 'bundled' : 'web';
   },
 
   closeCaptivePortal(): boolean {
@@ -1725,7 +1742,16 @@ export const AndroidBridge = {
         window.location.href = safeUrl;
         return;
       }
-      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      if (typeof document !== 'undefined' && document.body) {
+        const link = document.createElement('a');
+        link.href = safeUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
     } catch {
       return;
     }

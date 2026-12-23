@@ -1,0 +1,92 @@
+name: Silent Web OTA Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - 'public/**'
+      - 'vite.config.ts'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ota-web-release
+  cancel-in-progress: true
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+        run: npm run build
+
+      - name: Package update.zip and version.json
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p ota-release
+          (cd dist && zip -qr ../ota-release/update.zip .)
+
+          VERSION_TS=$(date -u +%s)
+          UPDATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          ZIP_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/ota-latest/update.zip"
+
+          cat > ota-release/version.json <<EOF
+          {
+            "version": ${VERSION_TS},
+            "buildNumber": ${GITHUB_RUN_NUMBER},
+            "zipUrl": "${ZIP_URL}",
+            "updatedAt": "${UPDATED_AT}"
+          }
+          EOF
+
+          cat ota-release/version.json
+          ls -lh ota-release/update.zip ota-release/version.json
+
+      - name: Publish to fixed ota-latest GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="ota-latest"
+          TITLE="Nitro Silent Web OTA (Latest)"
+          NOTES="Automated silent WebView OTA bundle built from commit ${GITHUB_SHA}."
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              ota-release/update.zip \
+              ota-release/version.json \
+              --clobber
+            gh release edit "${TAG}" \
+              --title "${TITLE}" \
+              --notes "${NOTES}"
+          else
+            gh release create "${TAG}" \
+              ota-release/update.zip \
+              ota-release/version.json \
+              --title "${TITLE}" \
+              --notes "${NOTES}" \
+              --latest=false
+          fi

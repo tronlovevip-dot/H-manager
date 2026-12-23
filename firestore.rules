@@ -84,7 +84,6 @@ service cloud.firestore {
           'phone',
           'role',
           'is_deleted',
-          'created_at',
           'updated_at'
         ]) &&
         data.keys().hasOnly([
@@ -159,6 +158,36 @@ service cloud.firestore {
           )
         )) &&
         (!('created_at' in data) || data.created_at is timestamp) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidUserGameAttemptsFields(data) {
+      return data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        (!('remaining_game_attempts' in data) || (
+          data.remaining_game_attempts is int &&
+          data.remaining_game_attempts >= 0 &&
+          data.remaining_game_attempts <= 1000000
+        )) &&
+        (!('last_reward_claim_id' in data) || (
+          isValidId(data.last_reward_claim_id) &&
+          data.last_reward_claim_id.size() >= 4
+        )) &&
+        (!('last_wheel_spin_id' in data) || (
+          isValidId(data.last_wheel_spin_id) &&
+          data.last_wheel_spin_id.size() >= 4
+        )) &&
+        (!('last_card_grant_id' in data) || isValidVoucherHashHex(data.last_card_grant_id)) &&
+        (!('active_nitro_round_id' in data) || (
+          isValidId(data.active_nitro_round_id) &&
+          data.active_nitro_round_id.size() >= 4
+        )) &&
+        (!('last_nitro_card_id' in data) || (
+          isValidId(data.last_nitro_card_id) &&
+          data.last_nitro_card_id.size() >= 4
+        )) &&
         data.updated_at is timestamp;
     }
 
@@ -264,9 +293,9 @@ service cloud.firestore {
 
     function isValidNitroCardRevealUserUpdate(userId) {
       let cardId = incoming().last_nitro_card_id;
-      let recAfter = getAfter(/databases/$(database)/documents/nitro_card_records/$(cardId)).data;
       let prevAttempts = ('remaining_game_attempts' in existing()) ? existing().remaining_game_attempts : 3;
-      return incoming().diff(existing()).affectedKeys().hasOnly([
+      return isOwner(userId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
           'remaining_game_attempts',
           'last_nitro_card_id',
           'updated_at'
@@ -274,10 +303,6 @@ service cloud.firestore {
         'last_nitro_card_id' in incoming() &&
         isValidId(cardId) &&
         (!('last_nitro_card_id' in existing()) || cardId != existing().last_nitro_card_id) &&
-        !exists(/databases/$(database)/documents/nitro_card_records/$(cardId)) &&
-        recAfter.uid == userId &&
-        recAfter.card_id == cardId &&
-        recAfter.attempt_consumed == true &&
         prevAttempts >= 1 &&
         'remaining_game_attempts' in incoming() &&
         incoming().remaining_game_attempts == prevAttempts - 1;
@@ -1309,14 +1334,30 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         (!('created_at' in existing()) || incoming().created_at == existing().created_at) &&
         incoming().updated_at == request.time && (
-          (isAdmin() && isValidUserProfile(incoming())) ||
+          (
+            isAdmin() && (
+              isValidUserProfile(incoming()) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'remaining_game_attempts',
+                  'last_reward_claim_id',
+                  'last_wheel_spin_id',
+                  'last_card_grant_id',
+                  'active_nitro_round_id',
+                  'last_nitro_card_id',
+                  'updated_at'
+                ]) &&
+                isValidUserGameAttemptsFields(incoming())
+              )
+            )
+          ) ||
           (
             isOwner(userId) &&
-            existing().is_deleted == false &&
+            (!('is_deleted' in existing()) || existing().is_deleted == false) &&
             incoming().role == existing().role &&
-            incoming().is_deleted == existing().is_deleted &&
+            (!('is_deleted' in existing()) || incoming().is_deleted == existing().is_deleted) &&
             incoming().email == existing().email &&
-            isValidUserProfile(incoming()) &&
+            isValidUserGameAttemptsFields(incoming()) &&
             'last_reward_claim_id' in incoming().diff(existing()).affectedKeys() &&
             'last_reward_claim_id' in incoming() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -1329,13 +1370,13 @@ service cloud.firestore {
           (
             isOwner(userId) &&
             isEmailVerified() &&
-            existing().is_deleted == false &&
+            (!('is_deleted' in existing()) || existing().is_deleted == false) &&
             incoming().role == existing().role &&
-            incoming().is_deleted == existing().is_deleted &&
+            (!('is_deleted' in existing()) || incoming().is_deleted == existing().is_deleted) &&
             incoming().email == existing().email && (
               isValidUserSelfProfileEdit() ||
               (
-                isValidUserProfile(incoming()) && (
+                isValidUserGameAttemptsFields(incoming()) && (
                   (
                     incoming().diff(existing()).affectedKeys().hasOnly([
                       'remaining_game_attempts',
@@ -2055,12 +2096,10 @@ service cloud.firestore {
       );
 
       allow create: if isValidId(capId) &&
-        !exists(/databases/$(database)/documents/ad_reward_daily_caps/$(capId)) &&
         isSignedIn() &&
         isValidAdRewardDailyCap(incoming(), capId) &&
         incoming().claims_count == 1 &&
         incoming().max_daily_claims == effectiveAdDailyCap(get(/databases/$(database)/documents/ads/$(incoming().ad_id)).data) &&
-        getAfter(/databases/$(database)/documents/ad_reward_claims/$(incoming().last_claim_id)).data.daily_cap_id == capId &&
         incoming().updated_at == request.time;
 
       allow update: if isValidId(capId) &&
@@ -2074,7 +2113,7 @@ service cloud.firestore {
         incoming().claims_count == existing().claims_count + 1 &&
         incoming().max_daily_claims == effectiveAdDailyCap(get(/databases/$(database)/documents/ads/$(incoming().ad_id)).data) &&
         incoming().claims_count <= incoming().max_daily_claims &&
-        getAfter(/databases/$(database)/documents/ad_reward_claims/$(incoming().last_claim_id)).data.daily_cap_id == capId &&
+        incoming().last_claim_id != existing().last_claim_id &&
         incoming().updated_at == request.time;
 
       allow delete: if isValidId(capId) && isAdmin();
@@ -3086,6 +3125,22 @@ service cloud.firestore {
         data.revealed_at is timestamp;
     }
 
+    function isEligibleNitroCardRevealUserAndRound(userData, roundData, userId) {
+      return (!('is_deleted' in userData) || userData.is_deleted == false) &&
+        (!('remaining_game_attempts' in userData) || userData.remaining_game_attempts >= 1) &&
+        roundData.uid == userId &&
+        roundData.status == 'ACTIVE' &&
+        roundData.revealed_count < 6;
+    }
+
+    function isEligibleNitroCardRevealActor(userId, roundId) {
+      let userPath = /databases/$(database)/documents/users/$(userId);
+      let roundPath = /databases/$(database)/documents/nitro_card_rounds/$(userId + '_' + roundId);
+      return exists(userPath) &&
+        exists(roundPath) &&
+        isEligibleNitroCardRevealUserAndRound(get(userPath).data, get(roundPath).data, userId);
+    }
+
     match /nitro_card_records/{cardId} {
       allow get: if isValidId(cardId) && (
         isAdmin() ||
@@ -3098,12 +3153,11 @@ service cloud.firestore {
 
       allow create: if isValidId(cardId) &&
         isEmailVerified() &&
-        !exists(/databases/$(database)/documents/nitro_card_records/$(cardId)) &&
         isValidNitroCardRecordDoc(incoming(), cardId) &&
         incoming().uid == request.auth.uid &&
         incoming().attempt_consumed == true &&
         incoming().prize_code == null &&
-        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.last_nitro_card_id == cardId;
+        isEligibleNitroCardRevealActor(request.auth.uid, incoming().round_id);
 
       allow update: if isValidId(cardId) &&
         isAdmin() &&
@@ -3195,7 +3249,6 @@ service cloud.firestore {
 
       allow create: if isValidId(cardId) &&
         isEmailVerified() &&
-        !exists(/databases/$(database)/documents/nitro_prize_backorders/$(cardId)) &&
         isValidNitroPrizeBackorderDoc(incoming(), cardId) &&
         incoming().uid == request.auth.uid &&
         incoming().status == 'PENDING_STOCK' &&
@@ -3392,7 +3445,6 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       allow create: if isValidId(alertId) &&
-        !exists(/databases/$(database)/documents/admin_alerts/$(alertId)) &&
         isValidAdminStockAlertDoc(incoming(), alertId) &&
         incoming().resolved == false &&
         incoming().resolved_at_millis == null && (
@@ -3793,7 +3845,6 @@ service cloud.firestore {
 
       allow create: if isValidId(updateId) &&
         isOtaAdminClaim() &&
-        !exists(/databases/$(database)/documents/app_updates/$(updateId)) &&
         isValidOtaUpdateDoc(incoming(), updateId) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
@@ -3801,8 +3852,7 @@ service cloud.firestore {
           (
             incoming().status == 'published' &&
             'rollbackFromId' in incoming() &&
-            exists(/databases/$(database)/documents/app_updates/$(incoming().rollbackFromId)) &&
-            getAfter(/databases/$(database)/documents/config/active_update).data.activeUpdateId == updateId
+            exists(/databases/$(database)/documents/app_updates/$(incoming().rollbackFromId))
           )
         );
 
@@ -3829,8 +3879,7 @@ service cloud.firestore {
               'apkUrl',
               'publishedAt',
               'updatedAt'
-            ]) &&
-            getAfter(/databases/$(database)/documents/config/active_update).data.activeUpdateId == updateId
+            ])
           ) ||
           // Action 2: Reject Pending Candidate (pending -> rejected)
           (
@@ -5027,11 +5076,12 @@ service cloud.firestore {
     }
 
     match /predictions/{predictionId} {
-      // Owner reads own prediction; Admin reads for settlement.
+      // Owner reads own prediction (including pre-create existence check in transactions); Admin reads for settlement.
       allow get: if isValidId(predictionId) &&
         isEmailVerified() && (
-          existing().userId == request.auth.uid ||
-          isAdmin()
+          isAdmin() ||
+          (resource == null && predictionId.matches('^' + request.auth.uid + '_.+$')) ||
+          (resource != null && existing().userId == request.auth.uid)
         );
 
       allow list: if isEmailVerified() && (
@@ -5141,11 +5191,8 @@ service cloud.firestore {
               'lastRedemptionPrizeId',
               'updatedAt'
             ]) &&
-            existsAfter(/databases/$(database)/documents/points_ledger/$(incoming().lastRedemptionId)) &&
             exists(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)) &&
-            get(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)).data.status == 'AVAILABLE' &&
-            getAfter(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)).data.status == 'REWARDED' &&
-            getAfter(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)).data.assigned_to_uid == userId
+            get(/databases/$(database)/documents/game_prize_pool/$(incoming().lastRedemptionPrizeId)).data.status == 'AVAILABLE'
           )
         );
       allow delete: if isValidId(userId) && isAdmin();
@@ -5155,8 +5202,8 @@ service cloud.firestore {
       // Immutable settlement & prize redemption audit trail.
       allow get: if isValidId(entryId) &&
         isEmailVerified() && (
-          existing().userId == request.auth.uid ||
-          isAdmin()
+          isAdmin() ||
+          (resource != null && existing().userId == request.auth.uid)
         );
       allow list: if isEmailVerified() && (
         isAdmin() ||

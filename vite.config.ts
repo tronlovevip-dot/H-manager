@@ -7,7 +7,6 @@ import {handleAdApiRequest} from './server/adRewardHandler';
 import {applyNitroApiCors} from './server/firestoreRestCore';
 import {handleFootballApiRequest} from './server/footballHandler';
 import {handleNitroCardsApiRequest} from './server/nitroCardsHandler';
-import {startPeriodicFootballSync} from './server/services/liveFootballService.js';
 
 const WEBKIT_PREFIXED_PROPS = new Set([
   'backdrop-filter',
@@ -187,35 +186,44 @@ function androidWebViewCssPrefixPlugin(): Plugin {
 }
 
 function adRewardApiPlugin(): Plugin {
+  const apiMiddleware = async (
+    req: import('http').IncomingMessage,
+    res: import('http').ServerResponse,
+    next: (err?: unknown) => void
+  ) => {
+    try {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+      if (applyNitroApiCors(req, res)) return;
+      if (await handleAdApiRequest(req, res)) return;
+      if (await handleNitroCardsApiRequest(req, res)) return;
+      if (await handleFootballApiRequest(req, res)) return;
+      const pathname = (req.url || '').split('?')[0];
+      if (pathname === '/api' || pathname.startsWith('/api/')) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(
+          JSON.stringify({
+            ok: false,
+            errorCode: 'API_NOT_FOUND',
+            error: 'المسار المطلوب في واجهة البرمجة غير موجود.',
+          })
+        );
+        return;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
   return {
     name: 'nitro-ad-reward-api',
     configureServer(server) {
-      startPeriodicFootballSync();
-      server.middlewares.use(async (req, res, next) => {
-        try {
-          if (applyNitroApiCors(req, res)) return;
-          if (await handleAdApiRequest(req, res)) return;
-          if (await handleNitroCardsApiRequest(req, res)) return;
-          if (await handleFootballApiRequest(req, res)) return;
-          next();
-        } catch (err) {
-          next(err);
-        }
-      });
+      server.middlewares.use(apiMiddleware);
     },
     configurePreviewServer(server) {
-      startPeriodicFootballSync();
-      server.middlewares.use(async (req, res, next) => {
-        try {
-          if (applyNitroApiCors(req, res)) return;
-          if (await handleAdApiRequest(req, res)) return;
-          if (await handleNitroCardsApiRequest(req, res)) return;
-          if (await handleFootballApiRequest(req, res)) return;
-          next();
-        } catch (err) {
-          next(err);
-        }
-      });
+      server.middlewares.use(apiMiddleware);
     },
   };
 }
@@ -277,11 +285,19 @@ export default defineConfig(() => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    preview: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true,
     },
   };
 });

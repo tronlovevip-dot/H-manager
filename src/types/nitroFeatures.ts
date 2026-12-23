@@ -20,8 +20,7 @@ export type AdminTabSection =
   | 'inbox'
   | 'ads-control'
   | 'dropdown-content'
-  | 'database-control'
-  | 'ota-updates';
+  | 'database-control';
 
 export type PortalSubRoute =
   | PortalBottomTab

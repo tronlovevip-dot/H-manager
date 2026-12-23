@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BookmarkCheck,
   CalendarClock,
   CheckCircle2,
   Copy,
@@ -18,10 +19,10 @@ import {
   Timer,
   Trophy,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   ALL_LEAGUES_SLUG,
-  FOOTBALL_PERIODIC_SYNC_SECONDARY_TAB_MS,
   getAllLeaguesScoreboard,
   getFootballLeagues,
   getLeaderboardTop50,
@@ -29,7 +30,6 @@ import {
   getLeagueStandings,
   getMyPointsLedger,
   redeemPredictionPrize,
-  resolvePeriodicFootballSyncIntervalMs,
   submitMatchPrediction,
   type FootballLeagueItem,
   type FootballMatchItem,
@@ -50,6 +50,7 @@ import {
   formatAdenKickoffTime,
   formatAdenLastUpdated,
   getArabicLeagueName,
+  partitionUserPredictions,
   resolveMatchPredictionStatusBadge,
   translateMatchStatusToArabic,
 } from './footballFormatters';
@@ -71,31 +72,42 @@ export interface FootballPredictionsArenaProps {
   onBack: () => void;
 }
 
-type ArenaTab = 'matches' | 'standings' | 'leaderboard';
+type ArenaTab = 'matches' | 'my-predictions' | 'standings' | 'leaderboard';
 
 function TeamCrest({
   logo,
   name,
   abbreviation,
   size = 'md',
+  borderless = false,
 }: {
   logo?: string;
   name: string;
   abbreviation?: string;
   size?: 'sm' | 'md';
+  borderless?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
   }, [logo]);
   const initials = (abbreviation || name.slice(0, 2)).toUpperCase().slice(0, 3);
-  const dimClass = size === 'sm' ? 'w-7 h-7 rounded-lg text-[9px]' : 'w-10 h-10 rounded-2xl text-[11px]';
+  const dimClass =
+    size === 'sm'
+      ? 'w-7 h-7 rounded-lg text-[9px]'
+      : borderless
+      ? 'w-8 h-8 sm:w-10 sm:h-10 rounded-xl text-[10px]'
+      : 'w-10 h-10 rounded-2xl text-[11px]';
 
   if (!logo || failed) {
     return (
       <div
         aria-hidden="true"
-        className={`${dimClass} bg-slate-200/80 dark:bg-white/[0.08] border border-slate-300/70 dark:border-white/[0.14] flex items-center justify-center font-black text-slate-700 dark:text-slate-200 shrink-0`}
+        className={`${dimClass} ${
+          borderless
+            ? 'bg-transparent text-slate-700 dark:text-slate-200'
+            : 'bg-slate-200/80 dark:bg-white/[0.08] border border-slate-300/70 dark:border-white/[0.14] text-slate-700 dark:text-slate-200'
+        } flex items-center justify-center font-black shrink-0`}
       >
         {initials}
       </div>
@@ -108,7 +120,11 @@ function TeamCrest({
       alt={name}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`${dimClass} object-contain bg-white/85 dark:bg-white/[0.06] p-1 border border-slate-200/80 dark:border-white/[0.10] shrink-0`}
+      className={`${dimClass} object-contain shrink-0 ${
+        borderless
+          ? 'bg-transparent border-0 p-0'
+          : 'bg-white/85 dark:bg-white/[0.06] p-1 border border-slate-200/80 dark:border-white/[0.10]'
+      }`}
     />
   );
 }
@@ -198,6 +214,19 @@ export function FootballPredictionsArena({
     return map;
   }, [predictions]);
 
+  const matchByEventId = useMemo(() => {
+    const map = new Map<string, FootballMatchItem>();
+    for (const m of matches) {
+      map.set(m.id, m);
+    }
+    return map;
+  }, [matches]);
+
+  const partitionedPredictions = useMemo(
+    () => partitionUserPredictions(predictions),
+    [predictions]
+  );
+
   const leagueBySlug = useMemo(() => {
     const map = new Map<string, FootballLeagueItem>();
     for (const l of leagues) {
@@ -219,8 +248,6 @@ export function FootballPredictionsArena({
   const scoreboardReqIdRef = useRef(0);
   const standingsReqIdRef = useRef(0);
   const leaderboardReqIdRef = useRef(0);
-  const autoSyncInFlightRef = useRef(false);
-  const lastAutoSyncAtRef = useRef(0);
 
   useEffect(() => {
     leaguesRef.current = leagues;
@@ -364,64 +391,7 @@ export function FootballPredictionsArena({
     }
   }, [activeTab, effectiveStandingsSlug, loadStandings, loadLeaderboardAndLedger]);
 
-  // Automatic periodic background sync (zero admin approval required; silent to prevent UI flicker)
-  const periodicSyncIntervalMs = useMemo(
-    () =>
-      activeTab === 'matches'
-        ? resolvePeriodicFootballSyncIntervalMs(matches)
-        : FOOTBALL_PERIODIC_SYNC_SECONDARY_TAB_MS,
-    [activeTab, matches]
-  );
-
-  useEffect(() => {
-    const runSilentAutoSync = async (forceRefresh: boolean) => {
-      if (document.visibilityState !== 'visible') return;
-      if (autoSyncInFlightRef.current) return;
-      autoSyncInFlightRef.current = true;
-      lastAutoSyncAtRef.current = Date.now();
-      try {
-        if (activeTab === 'matches' && selectedSlug) {
-          await loadScoreboard(selectedSlug, forceRefresh, undefined, { silent: true });
-        } else if (activeTab === 'standings' && effectiveStandingsSlug) {
-          await loadStandings(effectiveStandingsSlug, forceRefresh, { silent: true });
-        } else if (activeTab === 'leaderboard') {
-          await loadLeaderboardAndLedger(forceRefresh, { silent: true });
-        }
-        onRefreshUserPoints?.();
-      } finally {
-        autoSyncInFlightRef.current = false;
-      }
-    };
-
-    const timer = window.setInterval(() => {
-      void runSilentAutoSync(true);
-    }, periodicSyncIntervalMs);
-
-    const onAutoResumeOrReconnect = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (Date.now() - lastAutoSyncAtRef.current < 15_000) return;
-      void runSilentAutoSync(true);
-    };
-
-    window.addEventListener('nitro:app-resume', onAutoResumeOrReconnect);
-    window.addEventListener('online', onAutoResumeOrReconnect);
-    document.addEventListener('visibilitychange', onAutoResumeOrReconnect);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('nitro:app-resume', onAutoResumeOrReconnect);
-      window.removeEventListener('online', onAutoResumeOrReconnect);
-      document.removeEventListener('visibilitychange', onAutoResumeOrReconnect);
-    };
-  }, [
-    activeTab,
-    selectedSlug,
-    effectiveStandingsSlug,
-    periodicSyncIntervalMs,
-    loadScoreboard,
-    loadStandings,
-    loadLeaderboardAndLedger,
-    onRefreshUserPoints,
-  ]);
+  // Matches and standings are refreshed automatically every 15 minutes via GitHub Actions -> jsDelivr CDN (no client live polling).
 
   // Seed draft scores from saved predictions
   useEffect(() => {
@@ -610,7 +580,7 @@ export function FootballPredictionsArena({
   function handleForceRefreshAll() {
     AndroidBridge.haptic('light');
     onRefreshUserPoints?.();
-    if (activeTab === 'matches') {
+    if (activeTab === 'matches' || activeTab === 'my-predictions') {
       void loadScoreboard(selectedSlug, true);
     } else if (activeTab === 'standings') {
       void loadStandings(selectedSlug, true);
@@ -721,7 +691,7 @@ export function FootballPredictionsArena({
               data-testid="predictions-aden-time"
               className="text-[10px] font-semibold text-slate-300/90 tabular-nums"
             >
-              {formatAdenLastUpdated(activeUpdatedAt)} · مزامنة تلقائية دورية
+              {formatAdenLastUpdated(activeUpdatedAt)} · تحديث تلقائي كل 15 دقيقة
             </p>
           </div>
 
@@ -841,11 +811,11 @@ export function FootballPredictionsArena({
             </div>
           )}
 
-          {/* 3. Three Internal Tabs (Compact) */}
+          {/* 3. Four Internal Tabs (Compact) */}
           <div
             role="tablist"
             aria-label="تبويبات توقعات المباريات"
-            className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15"
           >
             <button
               type="button"
@@ -864,6 +834,28 @@ export function FootballPredictionsArena({
             >
               <Trophy className="w-3 h-3 text-emerald-300 shrink-0" />
               <span className="truncate">المباريات والتوقعات</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'my-predictions'}
+              data-testid="predictions-tab-my-predictions"
+              onClick={() => {
+                AndroidBridge.haptic('light');
+                setActiveTab('my-predictions');
+                onRefreshUserPoints?.();
+              }}
+              className={`min-h-[38px] rounded-lg px-1.5 flex items-center justify-center gap-1 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'my-predictions'
+                  ? 'bg-white/15 text-white shadow-sm border border-emerald-400/55'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <BookmarkCheck className="w-3 h-3 text-emerald-300 shrink-0" />
+              <span className="truncate">
+                توقعاتي{predictions.length > 0 ? ` (${predictions.length})` : ''}
+              </span>
             </button>
 
             <button
@@ -1093,9 +1085,9 @@ export function FootballPredictionsArena({
           </div>
 
           {matchesLoading ? (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-5 sm:gap-y-6">
               {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="hud-skeleton h-52 rounded-[22px]" />
+                <div key={i} className="hud-skeleton h-48 rounded-[20px]" />
               ))}
             </div>
           ) : matchesError ? (
@@ -1131,7 +1123,10 @@ export function FootballPredictionsArena({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <div
+              data-testid="matches-club-grid"
+              className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-5 sm:gap-y-6"
+            >
               {filteredMatches.map((match) => {
                 const isOpen = isMatchOpenForPrediction(match, nowMillis);
                 const isLive = !match.completed && match.state === 'in';
@@ -1145,13 +1140,13 @@ export function FootballPredictionsArena({
                   <article
                     key={match.id}
                     data-testid={`match-card-${match.id}`}
-                    className="cyber-card rounded-[22px] p-4 space-y-3.5 flex flex-col justify-between"
+                    className="bg-black/10 rounded-[18px] border-0 shadow-none p-2.5 sm:p-3.5 space-y-2.5 flex flex-col justify-between min-w-0"
                   >
-                    {/* Header: League Badge (in All mode) + Live Clock / Status + Prediction Status Badge */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-[#94A3B8] truncate tabular-nums min-w-0">
+                    {/* Header: League Name (in All mode) + Status & Prediction Badge */}
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <div className="flex items-center gap-1 text-[9.5px] sm:text-[11px] font-bold text-slate-600 dark:text-[#94A3B8] truncate tabular-nums min-w-0">
                         {selectedSlug === ALL_LEAGUES_SLUG && match.leagueSlug && (
-                          <span className="px-2 py-0.5 rounded-md bg-sky-500/12 dark:bg-[#00E5FF]/12 border border-sky-500/25 dark:border-[#00E5FF]/30 text-[10px] font-extrabold text-sky-800 dark:text-[#00E5FF] shrink-0">
+                          <span className="text-[9.5px] sm:text-[10.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] truncate">
                             {getArabicLeagueName(
                               leagueBySlug.get(match.leagueSlug) || {
                                 slug: match.leagueSlug,
@@ -1160,220 +1155,214 @@ export function FootballPredictionsArena({
                             )}
                           </span>
                         )}
-                        <span className="truncate">
-                          {isLive ? (
-                            <span className="text-rose-600 dark:text-rose-400 font-extrabold">
-                              مباشر {match.clock || ''}
-                            </span>
-                          ) : match.completed ? (
-                            <span className="text-slate-700 dark:text-slate-200 font-extrabold">
-                              {translateMatchStatusToArabic(match.statusDetail)}
-                            </span>
-                          ) : (
-                            <span>بدء المباراة: {schedule.kickoffShortAr}</span>
-                          )}
-                        </span>
+                        {isLive ? (
+                          <span className="text-rose-600 dark:text-rose-400 font-extrabold truncate">
+                            مباشر {match.clock || ''}
+                          </span>
+                        ) : match.completed ? (
+                          <span className="text-slate-700 dark:text-slate-200 font-extrabold truncate">
+                            {translateMatchStatusToArabic(match.statusDetail)}
+                          </span>
+                        ) : selectedSlug !== ALL_LEAGUES_SLUG ? (
+                          <span className="truncate">{schedule.kickoffShortAr}</span>
+                        ) : null}
                       </div>
 
                       <span
                         data-testid={`match-status-badge-${match.id}`}
-                        className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums ${statusBadge.className}`}
+                        className={`px-1.5 sm:px-2 py-0.5 rounded-md border text-[9px] sm:text-[10.5px] font-extrabold whitespace-nowrap shrink-0 tabular-nums ${statusBadge.className}`}
                       >
                         {statusBadge.label}
                       </span>
                     </div>
 
                     {/* Teams & Scoreboard */}
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                      <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 sm:gap-2">
+                      <div className="flex flex-col items-center text-center gap-1 min-w-0">
                         <TeamCrest
                           logo={match.homeTeam.logo}
                           name={match.homeTeam.name}
                           abbreviation={match.homeTeam.abbreviation}
+                          borderless
                         />
-                        <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-tight line-clamp-2">
+                        <span className="text-[10.5px] sm:text-xs font-extrabold text-slate-900 dark:text-white leading-tight line-clamp-2">
                           {match.homeTeam.name}
                         </span>
                       </div>
 
-                      <div className="px-2 text-center space-y-1">
+                      <div className="px-0.5 sm:px-1.5 text-center">
                         {isLive || match.completed ? (
-                          <div className="text-2xl font-black tabular-nums text-slate-900 dark:text-white tracking-wider">
+                          <div className="text-sm sm:text-xl font-black tabular-nums text-slate-900 dark:text-white tracking-wide whitespace-nowrap">
                             {match.homeScore ?? 0} - {match.awayScore ?? 0}
                           </div>
                         ) : (
-                          <div className="text-xs font-black text-slate-500 dark:text-slate-400">
+                          <div className="text-[10px] sm:text-xs font-black text-slate-500 dark:text-slate-400">
                             ضد
                           </div>
                         )}
                       </div>
 
-                      <div className="flex flex-col items-center text-center gap-1.5 min-w-0">
+                      <div className="flex flex-col items-center text-center gap-1 min-w-0">
                         <TeamCrest
                           logo={match.awayTeam.logo}
                           name={match.awayTeam.name}
                           abbreviation={match.awayTeam.abbreviation}
+                          borderless
                         />
-                        <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-tight line-clamp-2">
+                        <span className="text-[10.5px] sm:text-xs font-extrabold text-slate-900 dark:text-white leading-tight line-clamp-2">
                           {match.awayTeam.name}
                         </span>
                       </div>
                     </div>
 
-                    {/* Match & Prediction Schedule Times + Live Close Countdown */}
+                    {/* Compact Borderless Match & Prediction Schedule Times + Countdown */}
                     <div
                       data-testid={`match-schedule-strip-${match.id}`}
-                      className="rounded-2xl p-2.5 bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/75 dark:border-white/[0.07] space-y-2 text-[11px]"
+                      className="bg-transparent border-0 p-0 space-y-1 text-[9.5px] sm:text-[10.5px] tabular-nums"
                     >
-                      <div className="grid grid-cols-3 gap-1.5 text-center">
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="text-[10px] font-bold text-slate-500 dark:text-[#94A3B8]">
-                            بدء المباراة
-                          </div>
-                          <div className="font-extrabold text-slate-800 dark:text-slate-100 tabular-nums truncate">
-                            {schedule.kickoffShortAr}
-                          </div>
-                        </div>
-                        <div className="space-y-0.5 min-w-0 border-x border-slate-200/80 dark:border-white/[0.08] px-1">
-                          <div className="text-[10px] font-bold text-slate-500 dark:text-[#94A3B8]">
-                            بدء التخمين
-                          </div>
-                          <div className="font-extrabold text-emerald-700 dark:text-emerald-300 tabular-nums truncate">
-                            {schedule.predictionStartAr}
-                          </div>
-                        </div>
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="text-[10px] font-bold text-slate-500 dark:text-[#94A3B8]">
-                            انتهاء التخمين
-                          </div>
-                          <div className="font-extrabold text-amber-700 dark:text-amber-300 tabular-nums truncate">
-                            {schedule.predictionEndAr}
-                          </div>
-                        </div>
+                      <div className="flex items-center justify-between gap-1 text-slate-600 dark:text-[#94A3B8]">
+                        <span className="font-bold shrink-0">بدء المباراة</span>
+                        <span className="font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                          {schedule.kickoffShortAr}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1 text-slate-600 dark:text-[#94A3B8]">
+                        <span className="font-bold shrink-0">بدء التخمين</span>
+                        <span className="font-extrabold text-emerald-700 dark:text-emerald-300 truncate">
+                          {schedule.predictionStartAr}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1 text-slate-600 dark:text-[#94A3B8]">
+                        <span className="font-bold shrink-0">انتهاء التخمين</span>
+                        <span className="font-extrabold text-amber-700 dark:text-amber-300 truncate">
+                          {schedule.predictionEndAr}
+                        </span>
                       </div>
 
                       <div
                         data-testid={`match-countdown-${match.id}`}
-                        className={`pt-1.5 border-t border-slate-200/70 dark:border-white/[0.07] flex items-center justify-between gap-2 tabular-nums ${
+                        className={`pt-0.5 flex items-center justify-between gap-1 tabular-nums ${
                           schedule.countdown.expired
                             ? 'text-slate-500 dark:text-[#94A3B8]'
                             : 'text-emerald-700 dark:text-emerald-300'
                         }`}
                       >
-                        <span className="inline-flex items-center gap-1 font-bold">
-                          <Timer className="w-3.5 h-3.5 shrink-0" />
-                          <span>عداد انتهاء التخمين:</span>
+                        <span className="inline-flex items-center gap-1 font-bold truncate">
+                          <Timer className="w-3 h-3 shrink-0" />
+                          <span className="truncate">عداد انتهاء التخمين:</span>
                         </span>
-                        <span className="font-black font-mono">
+                        <span className="font-black font-mono shrink-0">
                           {schedule.countdown.compactAr}
                         </span>
                       </div>
                     </div>
 
                     {/* Prediction Controls + Match Details Trigger */}
-                    <div className="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] space-y-2.5">
+                    <div className="pt-1 space-y-2">
                       {isOpen ? (
                         <>
-                          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                            <div className="flex items-center justify-center gap-1.5">
+                          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+                            <div className="flex items-center justify-center gap-0.5 sm:gap-1.5">
                               <button
                                 type="button"
                                 aria-label={`تقليل أهداف ${match.homeTeam.name}`}
                                 onClick={() => stepDraftScore(match.id, 'home', -1)}
-                                className="w-11 h-11 rounded-xl glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer"
+                                className="w-6 h-6 sm:w-9 sm:h-9 rounded-lg glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer shrink-0"
                               >
-                                <Minus className="w-4 h-4" />
+                                <Minus className="w-3 h-3 sm:w-4 sm:h-4" />
                               </button>
-                              <span className="w-9 text-center text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                              <span className="w-5 sm:w-7 text-center text-xs sm:text-base font-black tabular-nums text-slate-900 dark:text-white">
                                 {draft.home}
                               </span>
                               <button
                                 type="button"
                                 aria-label={`زيادة أهداف ${match.homeTeam.name}`}
                                 onClick={() => stepDraftScore(match.id, 'home', 1)}
-                                className="w-11 h-11 rounded-xl glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer"
+                                className="w-6 h-6 sm:w-9 sm:h-9 rounded-lg glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer shrink-0"
                               >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-3 h-3 sm:w-4 sm:h-4" />
                               </button>
                             </div>
 
-                            <span className="text-xs font-bold text-slate-400 dark:text-slate-500">
+                            <span className="text-[10px] sm:text-xs font-bold text-slate-400 dark:text-slate-500">
                               :
                             </span>
 
-                            <div className="flex items-center justify-center gap-1.5">
+                            <div className="flex items-center justify-center gap-0.5 sm:gap-1.5">
                               <button
                                 type="button"
                                 aria-label={`تقليل أهداف ${match.awayTeam.name}`}
                                 onClick={() => stepDraftScore(match.id, 'away', -1)}
-                                className="w-11 h-11 rounded-xl glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer"
+                                className="w-6 h-6 sm:w-9 sm:h-9 rounded-lg glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer shrink-0"
                               >
-                                <Minus className="w-4 h-4" />
+                                <Minus className="w-3 h-3 sm:w-4 sm:h-4" />
                               </button>
-                              <span className="w-9 text-center text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                              <span className="w-5 sm:w-7 text-center text-xs sm:text-base font-black tabular-nums text-slate-900 dark:text-white">
                                 {draft.away}
                               </span>
                               <button
                                 type="button"
                                 aria-label={`زيادة أهداف ${match.awayTeam.name}`}
                                 onClick={() => stepDraftScore(match.id, 'away', 1)}
-                                className="w-11 h-11 rounded-xl glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer"
+                                className="w-6 h-6 sm:w-9 sm:h-9 rounded-lg glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer shrink-0"
                               >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-3 h-3 sm:w-4 sm:h-4" />
                               </button>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               disabled={isSaving}
                               data-testid={`save-prediction-btn-${match.id}`}
                               onClick={() => void handleSavePrediction(match)}
-                              className="flex-1 min-h-[44px] rounded-xl arch-cta text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                              className="flex-1 min-h-[36px] sm:min-h-[42px] px-2 rounded-xl arch-cta text-[10.5px] sm:text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60 whitespace-nowrap"
                             >
                               <span>
                                 {isSaving
                                   ? 'جاري الحفظ...'
                                   : savedPred
-                                  ? 'تعديل وحفظ التوقع'
+                                  ? 'تعديل التوقع'
                                   : 'حفظ التوقع'}
                               </span>
                             </button>
 
                             <button
                               type="button"
+                              aria-label={`تفاصيل مباراة ${match.homeTeam.name} ضد ${match.awayTeam.name}`}
                               data-testid={`open-match-details-btn-${match.id}`}
                               onClick={() => {
                                 AndroidBridge.haptic('light');
                                 setSelectedMatchForModal(match);
                               }}
-                              className="min-h-[44px] px-3 rounded-xl glass-pill text-xs font-extrabold text-slate-700 dark:text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                              className="min-h-[36px] sm:min-h-[42px] px-2 sm:px-3 rounded-xl glass-pill text-[10.5px] sm:text-xs font-extrabold text-slate-700 dark:text-[#CBD5E1] inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              <span>التفاصيل</span>
+                              <span className="hidden sm:inline">التفاصيل</span>
                             </button>
                           </div>
                         </>
                       ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="text-xs font-bold text-slate-600 dark:text-[#B4C0DC] tabular-nums truncate">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="text-[10px] sm:text-xs font-bold text-slate-600 dark:text-[#B4C0DC] tabular-nums truncate">
                             {savedPred
                               ? `توقعك: ${savedPred.predictedHome} - ${savedPred.predictedAway}`
-                              : 'لم تسجّل توقعاً قبل بداية المباراة'}
+                              : 'لم تسجّل توقعاً'}
                           </div>
 
                           <button
                             type="button"
+                            aria-label={`تفاصيل مباراة ${match.homeTeam.name} ضد ${match.awayTeam.name}`}
                             data-testid={`open-match-details-btn-${match.id}`}
                             onClick={() => {
                               AndroidBridge.haptic('light');
                               setSelectedMatchForModal(match);
                             }}
-                            className="min-h-[40px] px-3 rounded-xl glass-pill text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            className="min-h-[34px] sm:min-h-[38px] px-2 sm:px-3 rounded-xl glass-pill text-[10px] sm:text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>تفاصيل المباراة</span>
+                            <span>التفاصيل</span>
                           </button>
                         </div>
                       )}
@@ -1383,6 +1372,310 @@ export function FootballPredictionsArena({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ==================== TAB 2: MY PREDICTIONS (SELECTED + WON & LOST) ==================== */}
+      {activeTab === 'my-predictions' && (
+        <div
+          data-testid="my-predictions-panel"
+          className="space-y-4"
+        >
+          {/* Compact Summary Strip */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="cyber-card rounded-2xl p-3 text-center space-y-0.5">
+              <div className="text-[10.5px] sm:text-xs font-bold text-slate-500 dark:text-[#94A3B8]">
+                المختارة حالياً
+              </div>
+              <div className="text-lg sm:text-xl font-black text-sky-700 dark:text-[#00E5FF] tabular-nums">
+                {partitionedPredictions.selectedPending.length}
+              </div>
+            </div>
+            <div className="cyber-card rounded-2xl p-3 text-center space-y-0.5">
+              <div className="text-[10.5px] sm:text-xs font-bold text-slate-500 dark:text-[#94A3B8]">
+                توقعات ناجحة
+              </div>
+              <div className="text-lg sm:text-xl font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
+                {partitionedPredictions.won.length}
+              </div>
+            </div>
+            <div className="cyber-card rounded-2xl p-3 text-center space-y-0.5">
+              <div className="text-[10.5px] sm:text-xs font-bold text-slate-500 dark:text-[#94A3B8]">
+                توقعات خاسرة
+              </div>
+              <div className="text-lg sm:text-xl font-black text-rose-700 dark:text-rose-300 tabular-nums">
+                {partitionedPredictions.lost.length}
+              </div>
+            </div>
+          </div>
+
+          {/* Top Section: Selected / Active Predictions Chosen by the Customer */}
+          <section
+            data-testid="my-predictions-selected-section"
+            className="cyber-card rounded-[24px] p-4 sm:p-5 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <BookmarkCheck className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+                <span>التوقعات التي اخترتها</span>
+              </h3>
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8] tabular-nums">
+                {partitionedPredictions.selectedPending.length} قيد الانتظار
+              </span>
+            </div>
+
+            {partitionedPredictions.selectedPending.length === 0 ? (
+              <div className="py-8 text-center space-y-3">
+                <CalendarClock className="w-9 h-9 mx-auto text-slate-400 dark:text-slate-600" />
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  لا توجد توقعات مختارة قيد الانتظار حالياً
+                </p>
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                  اختر أي مباراة مفتوحة من تبويب المباريات والتوقعات وسجل توقعك ليظهر هنا.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    AndroidBridge.haptic('light');
+                    setActiveTab('matches');
+                  }}
+                  className="min-h-[40px] px-4 rounded-xl arch-cta text-xs font-extrabold cursor-pointer"
+                >
+                  تصفح المباريات للتوقع
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {partitionedPredictions.selectedPending.map((pred) => {
+                  const linkedMatch = matchByEventId.get(pred.eventId);
+                  const isLive = Boolean(linkedMatch && !linkedMatch.completed && linkedMatch.state === 'in');
+                  const leagueLabel = pred.leagueSlug
+                    ? getArabicLeagueName(
+                        leagueBySlug.get(pred.leagueSlug) || {
+                          slug: pred.leagueSlug,
+                          name: pred.leagueSlug,
+                        }
+                      )
+                    : '';
+                  return (
+                    <article
+                      key={pred.id}
+                      data-testid={`my-selected-prediction-${pred.eventId}`}
+                      className="rounded-2xl p-3.5 bg-slate-100/75 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold">
+                        <span className="text-sky-700 dark:text-[#00E5FF] truncate">
+                          {leagueLabel || 'مباراة مختارة'}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md border tabular-nums shrink-0 ${
+                            isLive
+                              ? 'bg-rose-500/15 border-rose-500/35 text-rose-700 dark:text-rose-300'
+                              : 'bg-sky-500/12 border-sky-500/30 text-sky-700 dark:text-[#00E5FF]'
+                          }`}
+                        >
+                          {isLive
+                            ? `مباشر ${linkedMatch?.homeScore ?? 0} - ${linkedMatch?.awayScore ?? 0}`
+                            : 'قيد الانتظار'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <div className="flex flex-col items-center text-center gap-1 min-w-0">
+                          {linkedMatch?.homeTeam.logo && (
+                            <TeamCrest
+                              logo={linkedMatch.homeTeam.logo}
+                              name={pred.homeTeamName || linkedMatch.homeTeam.name}
+                              abbreviation={linkedMatch.homeTeam.abbreviation}
+                              size="sm"
+                              borderless
+                            />
+                          )}
+                          <span className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-2">
+                            {pred.homeTeamName || linkedMatch?.homeTeam.name || 'المضيف'}
+                          </span>
+                        </div>
+
+                        <div className="px-2.5 py-1 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/30 dark:border-[#00E5FF]/35 text-center shrink-0">
+                          <span className="text-[9.5px] font-bold text-slate-500 dark:text-[#94A3B8] block">
+                            توقعك
+                          </span>
+                          <span className="text-sm sm:text-base font-black text-sky-800 dark:text-[#00E5FF] tabular-nums whitespace-nowrap">
+                            {pred.predictedHome} - {pred.predictedAway}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col items-center text-center gap-1 min-w-0">
+                          {linkedMatch?.awayTeam.logo && (
+                            <TeamCrest
+                              logo={linkedMatch.awayTeam.logo}
+                              name={pred.awayTeamName || linkedMatch.awayTeam.name}
+                              abbreviation={linkedMatch.awayTeam.abbreviation}
+                              size="sm"
+                              borderless
+                            />
+                          )}
+                          <span className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-2">
+                            {pred.awayTeamName || linkedMatch?.awayTeam.name || 'الضيف'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
+                        <span className="truncate">
+                          {pred.lockAt ? `موعد المباراة: ${formatAdenKickoffTime(pred.lockAt)}` : 'بانتظار النتيجة النهائية'}
+                        </span>
+                        {linkedMatch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              AndroidBridge.haptic('light');
+                              setSelectedMatchForModal(linkedMatch);
+                            }}
+                            className="inline-flex items-center gap-1 font-extrabold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer shrink-0"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>التفاصيل</span>
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Bottom Section: Settled Won & Lost Predictions */}
+          <div
+            data-testid="my-predictions-results-section"
+            className="grid grid-cols-1 lg:grid-cols-2 gap-4"
+          >
+            {/* Won Predictions */}
+            <section
+              data-testid="my-predictions-won-section"
+              className="cyber-card rounded-[24px] p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm sm:text-base font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>التوقعات الناجحة</span>
+                </h3>
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/30 text-[11px] font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  {partitionedPredictions.won.length}
+                </span>
+              </div>
+
+              {partitionedPredictions.won.length === 0 ? (
+                <div className="py-8 text-center space-y-1.5">
+                  <CheckCircle2 className="w-8 h-8 mx-auto text-slate-400 dark:text-slate-600" />
+                  <p className="text-xs font-bold text-slate-600 dark:text-[#94A3B8]">
+                    لا توجد توقعات ناجحة محسومة بعد
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
+                  {partitionedPredictions.won.map((pred) => {
+                    const meta = formatScoringCategoryAr(pred.scoringType);
+                    return (
+                      <article
+                        key={pred.id}
+                        data-testid={`my-won-prediction-${pred.eventId}`}
+                        className="py-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                            {pred.homeTeamName || 'المضيف'} × {pred.awayTeamName || 'الضيف'}
+                          </p>
+                          <p className="text-[11px] text-slate-600 dark:text-[#94A3B8] tabular-nums">
+                            توقعك: <strong className="text-slate-900 dark:text-white">{pred.predictedHome} - {pred.predictedAway}</strong>
+                            {pred.actualHome !== null && pred.actualAway !== null ? (
+                              <>
+                                {' · '}النتيجة الفعلية:{' '}
+                                <strong className="text-emerald-700 dark:text-emerald-300">
+                                  {pred.actualHome} - {pred.actualAway}
+                                </strong>
+                              </>
+                            ) : null}
+                          </p>
+                          <span className="inline-block text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                            {meta.label}
+                          </span>
+                        </div>
+
+                        <div className="text-left shrink-0 tabular-nums">
+                          <span className="px-2.5 py-1 rounded-xl bg-emerald-500/14 border border-emerald-500/35 text-xs font-black text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                            +{pred.awardedPoints} نقطة
+                          </span>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Lost Predictions */}
+            <section
+              data-testid="my-predictions-lost-section"
+              className="cyber-card rounded-[24px] p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm sm:text-base font-black text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                  <XCircle className="w-4 h-4 shrink-0" />
+                  <span>التوقعات الخاسرة</span>
+                </h3>
+                <span className="px-2 py-0.5 rounded-lg bg-rose-500/12 border border-rose-500/30 text-[11px] font-black text-rose-700 dark:text-rose-300 tabular-nums">
+                  {partitionedPredictions.lost.length}
+                </span>
+              </div>
+
+              {partitionedPredictions.lost.length === 0 ? (
+                <div className="py-8 text-center space-y-1.5">
+                  <XCircle className="w-8 h-8 mx-auto text-slate-400 dark:text-slate-600" />
+                  <p className="text-xs font-bold text-slate-600 dark:text-[#94A3B8]">
+                    لا توجد توقعات خاسرة محسومة بعد
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
+                  {partitionedPredictions.lost.map((pred) => (
+                    <article
+                      key={pred.id}
+                      data-testid={`my-lost-prediction-${pred.eventId}`}
+                      className="py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                          {pred.homeTeamName || 'المضيف'} × {pred.awayTeamName || 'الضيف'}
+                        </p>
+                        <p className="text-[11px] text-slate-600 dark:text-[#94A3B8] tabular-nums">
+                          توقعك: <strong className="text-slate-900 dark:text-white">{pred.predictedHome} - {pred.predictedAway}</strong>
+                          {pred.actualHome !== null && pred.actualAway !== null ? (
+                            <>
+                              {' · '}النتيجة الفعلية:{' '}
+                              <strong className="text-rose-700 dark:text-rose-300">
+                                {pred.actualHome} - {pred.actualAway}
+                              </strong>
+                            </>
+                          ) : null}
+                        </p>
+                        <span className="inline-block text-[10px] font-bold text-rose-600 dark:text-rose-300">
+                          لم يصب التوقع
+                        </span>
+                      </div>
+
+                      <div className="text-left shrink-0 tabular-nums">
+                        <span className="px-2.5 py-1 rounded-xl bg-rose-500/12 border border-rose-500/30 text-xs font-black text-rose-700 dark:text-rose-300 whitespace-nowrap">
+                          0 نقطة
+                        </span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       )}
 

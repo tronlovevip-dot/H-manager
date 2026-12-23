@@ -474,11 +474,11 @@ test('Brand logo replacement: Nitro Scratch Cards section renders the clean tran
     'utf8'
   );
 
-  assert.ok(logoSrc.includes('assets/nitro-cards-logo.png'));
+  assert.ok(logoSrc.includes('assets/nitro-cards-logo.webp'));
   assert.ok(logoSrc.includes('object-contain'));
   assert.ok(!logoSrc.includes('drop-shadow'));
   assert.ok(
-    fs.existsSync(path.join(srcRoot, 'assets/nitro-cards-logo.png')),
+    fs.existsSync(path.join(srcRoot, 'assets/nitro-cards-logo.webp')),
     'Cleaned transparent NITRO logo asset must exist in src/assets/'
   );
 

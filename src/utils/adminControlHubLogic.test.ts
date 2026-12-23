@@ -18,10 +18,10 @@ import type {
   PrizeVoucherRecord,
 } from '../types/nitroFeatures';
 
-test('ADMIN_CONTROL_CENTER_SECTIONS covers all 12 Admin sections without duplicates or Home', () => {
+test('ADMIN_CONTROL_CENTER_SECTIONS covers all 11 Admin sections without duplicates or Home', () => {
   const ids = ADMIN_CONTROL_CENTER_SECTIONS.map((s) => s.id);
-  assert.equal(ids.length, 12);
-  assert.equal(new Set(ids).size, 12);
+  assert.equal(ids.length, 11);
+  assert.equal(new Set(ids).size, 11);
   for (const expected of [
     'notifications',
     'customers',
@@ -34,7 +34,6 @@ test('ADMIN_CONTROL_CENTER_SECTIONS covers all 12 Admin sections without duplica
     'ads-control',
     'dropdown-content',
     'database-control',
-    'ota-updates',
   ] as const) {
     assert.ok(ids.includes(expected), `Missing ${expected} in Control Hub`);
   }
@@ -83,8 +82,6 @@ test('computeAdminControlHubMetrics and getControlSectionMetricLabel return accu
     adsCount: 4,
     dropdownItemsCount: 27,
     pendingSyncCount: 2,
-    pendingOtaUpdatesCount: 1,
-    activeOtaDeploymentVersion: 5,
   });
 
   assert.equal(getControlSectionMetricLabel('notifications', metrics), '2 تنبيه جديد');
@@ -113,15 +110,6 @@ test('computeAdminControlHubMetrics and getControlSectionMetricLabel return accu
   assert.equal(getControlSectionMetricLabel('ads-control', metrics), '4 حملة');
   assert.equal(getControlSectionMetricLabel('dropdown-content', metrics), '27 عنصر');
   assert.equal(getControlSectionMetricLabel('database-control', metrics), '2 معلق');
-  assert.equal(getControlSectionMetricLabel('ota-updates', metrics), '1 بانتظار الموافقة');
-  assert.equal(
-    getControlSectionMetricLabel('ota-updates', {
-      ...metrics,
-      pendingOtaUpdatesCount: 0,
-      activeOtaDeploymentVersion: 5,
-    }),
-    'النشر النشط #5'
-  );
 });
 
 test('resolveAdminBackStep unwinds chat -> hub -> home cleanly and route permissions stay restricted', () => {

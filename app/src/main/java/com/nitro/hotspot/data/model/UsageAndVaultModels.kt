@@ -1,7 +1,5 @@
 package com.nitro.hotspot.data.model
 
-import androidx.compose.ui.graphics.ImageBitmap
-
 enum class UsagePeriodFilter(val label: String, val daysCount: Int) {
     DAILY("يومي", 1),
     WEEKLY("أسبوعي", 7),
@@ -174,7 +172,6 @@ data class AppWifiUsageItem(
     val txBytes: Long,
     val totalBytes: Long = (rxBytes + txBytes).coerceAtLeast(0L),
     val percentOfTotal: Float = 0f,
-    val icon: ImageBitmap? = null,
     val wifiRxBytes: Long = rxBytes,
     val wifiTxBytes: Long = txBytes,
     val mobileRxBytes: Long = 0L,

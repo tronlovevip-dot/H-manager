@@ -16,10 +16,8 @@ import {
   X,
 } from 'lucide-react';
 import {
-  FOOTBALL_PERIODIC_SYNC_LIVE_MS,
   getMatchDetailsSummary,
   getMatchPredictionsSummary,
-  hasLiveOrImminentKickoffMatch,
   type FootballMatchItem,
   type MatchDetailsSummary,
   type MatchPredictionsSummaryPayload,
@@ -195,24 +193,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
     void loadMatchPredictions(false);
   }, [loadDetails, loadMatchPredictions]);
 
-  // Automatic silent periodic sync while match details modal is open for live/imminent matches
-  const shouldAutoSyncModal = hasLiveOrImminentKickoffMatch([match]);
-  useEffect(() => {
-    if (!shouldAutoSyncModal) return;
-    const syncSilently = () => {
-      if (document.visibilityState !== 'visible') return;
-      void loadDetails(true, { silent: true });
-      void loadMatchPredictions(true, { silent: true });
-    };
-    const timer = window.setInterval(syncSilently, FOOTBALL_PERIODIC_SYNC_LIVE_MS);
-    window.addEventListener('online', syncSilently);
-    document.addEventListener('visibilitychange', syncSilently);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('online', syncSilently);
-      document.removeEventListener('visibilitychange', syncSilently);
-    };
-  }, [shouldAutoSyncModal, loadDetails, loadMatchPredictions]);
+  // Static matches.json updates every 15 minutes via GitHub Actions CDN (manual refresh available in modal header).
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

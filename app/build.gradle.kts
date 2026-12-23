@@ -4,7 +4,6 @@ import java.util.Base64
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services)
     alias(libs.plugins.ksp)
 }
@@ -31,6 +30,7 @@ android {
         versionName = dynamicVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resourceConfigurations += listOf("ar", "en")
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -50,8 +50,15 @@ android {
             ?: System.getenv("NITRO_PUBLIC_APP_URL")?.trim()
                 ?.takeIf { it.isNotEmpty() && !it.contains(".run.app", ignoreCase = true) }
             ?: rawApiBaseUrl
+        val rawGithubRepo = (project.findProperty("NITRO_GITHUB_REPO") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && it.contains("/") }
+            ?: System.getenv("NITRO_GITHUB_REPO")?.trim()?.takeIf { it.isNotEmpty() && it.contains("/") }
+            ?: System.getenv("GITHUB_REPOSITORY")?.trim()?.takeIf { it.isNotEmpty() && it.contains("/") }
+            ?: "H-manager/H-manager"
         buildConfigField("String", "NITRO_API_BASE_URL", "\"$rawApiBaseUrl\"")
         buildConfigField("String", "NITRO_PUBLIC_APP_URL", "\"$rawPublicAppUrl\"")
+        buildConfigField("String", "NITRO_GITHUB_REPO", "\"$rawGithubRepo\"")
     }
 
     signingConfigs {
@@ -125,7 +132,6 @@ android {
     }
 
     buildFeatures {
-        compose = true
         buildConfig = true
     }
 
@@ -142,19 +148,7 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.activity.compose)
-
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
-    implementation(libs.androidx.compose.foundation)
-    implementation(libs.androidx.compose.animation)
-    implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
-    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.activity.ktx)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth.ktx)
@@ -170,12 +164,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.okhttp)
 
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.view)
-    implementation(libs.guava)
-    implementation(libs.mlkit.barcode.scanning)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.browser)
@@ -186,7 +174,4 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.org.json)
-
-    debugImplementation(libs.androidx.compose.ui.tooling)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -64,9 +64,11 @@ import com.nitro.hotspot.di.AppContainer
 import com.nitro.hotspot.firewall.NitroAppFirewallVpnService
 import com.nitro.hotspot.network.NetworkGuardEvaluation
 import com.nitro.hotspot.network.NetworkGuardStatus
+import com.nitro.hotspot.ota.NitroOtaManager
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import com.nitro.hotspot.web.NitroWebAssetHandler
 import com.nitro.hotspot.web.NitroWebBridge
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -290,6 +292,9 @@ class MainActivity : ComponentActivity() {
         appContainer.captivePortalManager.addStateListener(captivePortalStateListener)
         handleCaptivePortalIntent(intent)
         val assetLoader = NitroWebAssetHandler.createAssetLoader(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            NitroOtaManager.checkAndUpdateSilently(applicationContext)
+        }
 
         rootContainer = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(

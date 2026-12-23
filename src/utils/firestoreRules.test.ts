@@ -157,6 +157,35 @@ test('firestore.rules guards every users/{userId} atomic update helper with affe
     );
     assert.ok(rulesContent.includes(item.fn), `Expected ${item.fn} to remain enforced`);
   }
+
+  // Ensure nitro_card_records allow create uses one-way eligibility check instead of circular getAfter(users)
+  const recStart = rulesContent.indexOf('match /nitro_card_records/{cardId}');
+  const recEnd = rulesContent.indexOf('allow update:', recStart);
+  const recCreateSection = rulesContent.slice(recStart, recEnd);
+  assert.ok(recStart !== -1 && recEnd > recStart, 'Expected nitro_card_records rules block');
+  assert.ok(
+    recCreateSection.includes('isEligibleNitroCardRevealActor(request.auth.uid, incoming().round_id)'),
+    'Expected nitro_card_records allow create to verify active user attempts and active round'
+  );
+  assert.equal(
+    recCreateSection.includes('getAfter(/databases/$(database)/documents/users/'),
+    false,
+    'nitro_card_records allow create must not form a circular getAfter(users) cycle with users allow update'
+  );
+
+  const revealHelperStart = rulesContent.indexOf('function isValidNitroCardRevealUserUpdate(userId)');
+  const revealHelperEnd = rulesContent.indexOf('function isValidUniquenessIndex', revealHelperStart);
+  const revealHelperBody = rulesContent.slice(revealHelperStart, revealHelperEnd);
+  assert.ok(revealHelperStart !== -1 && revealHelperEnd > revealHelperStart);
+  assert.ok(
+    revealHelperBody.includes('incoming().remaining_game_attempts == prevAttempts - 1'),
+    'isValidNitroCardRevealUserUpdate must enforce strict -1 attempt decrement'
+  );
+  assert.equal(
+    revealHelperBody.includes('getAfter(/databases/$(database)/documents/nitro_card_records/'),
+    false,
+    'isValidNitroCardRevealUserUpdate must not require getAfter(nitro_card_records) during batched REST commits'
+  );
 });
 
 test('firestore.rules enforces atomic prediction prize redemption from game_prize_pool with system message delivery', () => {
@@ -187,6 +216,47 @@ test('firestore.rules allows OTA admin to toggle mandatory flag, edit/clear apkU
   );
   assert.ok(rulesContent.includes('allow delete: if isOtaAdminClaim();'));
   assert.ok(rulesContent.includes('match /media_chunks/{chunkId}'));
+});
+
+test('firestore.rules avoids circular getAfter cycles across ad_reward_daily_caps, app_updates, and football_profiles', () => {
+  const capStart = rulesContent.indexOf('match /ad_reward_daily_caps/{capId}');
+  const capEnd = rulesContent.indexOf('allow delete: if false;', capStart);
+  assert.ok(capStart !== -1 && capEnd > capStart, 'Expected ad_reward_daily_caps rules block');
+  const capSection = rulesContent.slice(capStart, capEnd);
+  assert.equal(
+    capSection.includes('getAfter(/databases/$(database)/documents/ad_reward_claims/'),
+    false,
+    'ad_reward_daily_caps must not form a circular getAfter(ad_reward_claims) cycle'
+  );
+  assert.ok(
+    capSection.includes('incoming().last_claim_id != existing().last_claim_id'),
+    'ad_reward_daily_caps update must still require a fresh last_claim_id'
+  );
+
+  const updatesStart = rulesContent.indexOf('match /app_updates/{updateId}');
+  const updatesEnd = rulesContent.indexOf('allow delete: if isOtaAdminClaim();', updatesStart);
+  assert.ok(updatesStart !== -1 && updatesEnd > updatesStart, 'Expected app_updates rules block');
+  const updatesSection = rulesContent.slice(updatesStart, updatesEnd);
+  assert.equal(
+    updatesSection.includes('getAfter(/databases/$(database)/documents/config/active_update)'),
+    false,
+    'app_updates must not form a circular getAfter(config/active_update) cycle'
+  );
+
+  const fpStart = rulesContent.indexOf('match /football_profiles/{userId}');
+  const fpEnd = rulesContent.indexOf('allow delete: if isValidId(userId) && isAdmin();', fpStart);
+  assert.ok(fpStart !== -1 && fpEnd > fpStart, 'Expected football_profiles rules block');
+  const fpSection = rulesContent.slice(fpStart, fpEnd);
+  assert.equal(
+    fpSection.includes('existsAfter(/databases/$(database)/documents/points_ledger/'),
+    false,
+    'football_profiles must not form a circular existsAfter(points_ledger) cycle'
+  );
+  assert.equal(
+    fpSection.includes('getAfter(/databases/$(database)/documents/game_prize_pool/'),
+    false,
+    'football_profiles must not form a circular getAfter(game_prize_pool) cycle'
+  );
 });
 
 test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRESTORE_EMULATOR_HOST is configured', async (t) => {

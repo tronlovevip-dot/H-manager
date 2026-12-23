@@ -174,12 +174,11 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   );
   assert.ok(portalPreview.includes('<FloatingSupportButton'));
 
-  // 1 & 7: LiveSessionTelemetry removes Local Break card & Speed Test tool
+  // 1 & 7: LiveSessionTelemetry removes Local Break card & legacy status action icons
   const statusView = fs.readFileSync(
     path.join(srcRoot, 'components/portal/LiveSessionTelemetry.tsx'),
     'utf8'
   );
-  assert.ok(!statusView.includes('RealSpeedTestPanel'));
   assert.ok(!statusView.includes('status-action-icons'));
   assert.ok(!statusView.includes('الاستراحة المحلية'));
   assert.ok(statusView.includes('showDailyUsage = false'));

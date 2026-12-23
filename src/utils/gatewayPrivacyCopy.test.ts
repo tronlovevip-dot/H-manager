@@ -17,7 +17,6 @@ test('user-facing portal, subscriber, admin UI, and metadata never expose gatewa
     'index.html',
     'metadata.json',
     'src/components/PortalPreview.tsx',
-    'src/components/NitroNetworkGuardGate.tsx',
     'src/components/ErrorBoundary.tsx',
     'src/components/portal/LiveSessionTelemetry.tsx',
     'src/components/portal/UtilitySideDrawer.tsx',
@@ -39,7 +38,6 @@ test('user-facing portal, subscriber, admin UI, and metadata never expose gatewa
     'src/utils/rejectedVoucherAnalysisLogic.ts',
     'src/utils/wheelControlLogic.ts',
     'src/utils/dropdownContentLogic.ts',
-    'src/utils/speedTestEngine.ts',
     'src/utils/adminManagementLogic.ts',
     'src/utils/adminControlHubLogic.ts',
   ];

@@ -1,5 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { isDynamicImportError } from '../utils/lazyWithRetry';
+
+const CHUNK_RELOAD_GUARD_KEY = 'nitro_chunk_error_reload_at';
+const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -11,6 +15,8 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  isChunkError: boolean;
+  retryCount: number;
 }
 
 export class ErrorBoundary extends Component<
@@ -19,12 +25,13 @@ export class ErrorBoundary extends Component<
 > {
   constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, isChunkError: false, retryCount: 0 };
   }
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return {
       hasError: true,
+      isChunkError: isDynamicImportError(error),
     };
   }
 
@@ -34,7 +41,7 @@ export class ErrorBoundary extends Component<
       prevProps.resetKey !== undefined &&
       prevProps.resetKey !== this.props.resetKey
     ) {
-      this.setState({ hasError: false });
+      this.setState({ hasError: false, isChunkError: false, retryCount: 0 });
     }
   }
 
@@ -46,8 +53,33 @@ export class ErrorBoundary extends Component<
     );
   }
 
+  private tryGuardedPageReload(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      const now = Date.now();
+      const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
+      if (Number.isFinite(last) && now - last < CHUNK_RELOAD_COOLDOWN_MS) {
+        return false;
+      }
+      window.sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(now));
+      window.location.reload();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private handleRetry = () => {
-    this.setState({ hasError: false });
+    if (this.state.isChunkError && this.state.retryCount >= 1) {
+      if (this.tryGuardedPageReload()) {
+        return;
+      }
+    }
+    this.setState((prev) => ({
+      hasError: false,
+      isChunkError: false,
+      retryCount: prev.retryCount + 1,
+    }));
     this.props.onReset?.();
   };
 
@@ -66,7 +98,9 @@ export class ErrorBoundary extends Component<
             <AlertTriangle className="w-10 h-10 text-violet-700 dark:text-[#C4B5FD] mx-auto" />
             <h2 className="text-base sm:text-lg font-black">{heading}</h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              واجه هذا الجزء عطلاً مؤقتاً. بقية أقسام نظام نيترو ما زالت تعمل بشكل طبيعي — يمكنك إعادة المحاولة الآن.
+              {this.state.isChunkError
+                ? 'تعذر جلب ملفات هذا القسم مؤقتاً بسبب انقطاع الاتصال أو تحديث التطبيق — اضغط إعادة المحاولة لتحميله مجدداً.'
+                : 'واجه هذا الجزء عطلاً مؤقتاً. بقية أقسام نظام نيترو ما زالت تعمل بشكل طبيعي — يمكنك إعادة المحاولة الآن.'}
             </p>
             <button
               type="button"

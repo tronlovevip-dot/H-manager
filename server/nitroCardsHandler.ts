@@ -309,6 +309,10 @@ async function hydrateInternalRoundFromFirestore(params: {
   roundUpdateTime?: string;
   roundDocId: string;
   revealedCardIds: string[];
+  revealedCount: number;
+  roundCreatedAtPresent: boolean;
+  roundDocData: Record<string, unknown>;
+  roundRawFieldTypes?: Record<string, string>;
 } | null> {
   const roundDocId = `${params.uid}_${params.roundId}`;
   const roundDoc = await getDocRest('nitro_card_rounds', roundDocId, params.idToken);
@@ -329,6 +333,11 @@ async function hydrateInternalRoundFromFirestore(params: {
   });
 
   const revealedCardIds = parseJsonStringArray(roundDoc.data.revealed_card_ids_json);
+  const revealedCount =
+    typeof roundDoc.data.revealed_count === 'number' &&
+    Number.isFinite(roundDoc.data.revealed_count)
+      ? Math.max(0, Math.floor(roundDoc.data.revealed_count))
+      : revealedCardIds.length;
   const revealedByCardId: Record<string, NitroScratchCardRecord> = {};
 
   await Promise.all(
@@ -341,17 +350,27 @@ async function hydrateInternalRoundFromFirestore(params: {
     })
   );
 
-  const createdAtMillis = Number(roundDoc.data.created_at_millis ?? Date.now());
+  const rawCreatedAtMillis = Number(roundDoc.data.created_at_millis ?? Date.now());
+  const createdAtMillis =
+    Number.isFinite(rawCreatedAtMillis) && rawCreatedAtMillis > 0
+      ? Math.floor(rawCreatedAtMillis)
+      : Math.floor(Date.now());
   const completedAtMillis =
     typeof roundDoc.data.completed_at_millis === 'number'
       ? roundDoc.data.completed_at_millis
       : null;
-  const allRevealed = Object.keys(revealedByCardId).length >= NITRO_CARDS_PER_ROUND;
+  const allRevealed =
+    Object.keys(revealedByCardId).length >= NITRO_CARDS_PER_ROUND ||
+    revealedCount >= NITRO_CARDS_PER_ROUND;
 
   return {
     roundDocId,
     roundUpdateTime: roundDoc.updateTime,
     revealedCardIds,
+    revealedCount,
+    roundCreatedAtPresent: 'created_at' in roundDoc.data,
+    roundDocData: roundDoc.data,
+    roundRawFieldTypes: roundDoc.rawFieldTypes,
     round: {
       roundId: params.roundId,
       uid: params.uid,
@@ -361,6 +380,211 @@ async function hydrateInternalRoundFromFirestore(params: {
       sealedCards,
       revealedByCardId,
     },
+  };
+}
+
+const ALLOWED_USER_PROFILE_KEYS = new Set([
+  'uid',
+  'full_name',
+  'email',
+  'phone',
+  'role',
+  'is_deleted',
+  'remaining_game_attempts',
+  'last_reward_claim_id',
+  'last_wheel_spin_id',
+  'last_card_grant_id',
+  'active_nitro_round_id',
+  'last_nitro_card_id',
+  'avatar_data',
+  'device_hash',
+  'created_at',
+  'updated_at',
+]);
+
+const REQUIRED_USER_PROFILE_KEYS = [
+  'uid',
+  'full_name',
+  'email',
+  'phone',
+  'role',
+  'is_deleted',
+  'created_at',
+  'updated_at',
+];
+
+const ROUND_DOC_KEYS = [
+  'round_id',
+  'uid',
+  'status',
+  'total_cards',
+  'revealed_count',
+  'card_ids_json',
+  'revealed_card_ids_json',
+  'sealed_outcomes_cipher',
+  'created_at_millis',
+  'completed_at_millis',
+  'created_at',
+  'updated_at',
+];
+
+const RULE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const RULE_VOUCHER_HEX_RE = /^[0-9a-f]{16}$/;
+const RULE_SHA256_RE = /^[0-9a-f]{64}$/;
+const RULE_PHONE_RE = /^77[0-9]{7}$/;
+const RULE_CIPHER_RE = /^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const RULE_AVATAR_RE = /^nitro-avatar:\{.+\}$|^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+function checkOptRuleId(data: Record<string, unknown>, key: string): boolean {
+  if (!(key in data)) return true;
+  const v = data[key];
+  return typeof v === 'string' && v.length >= 4 && RULE_ID_RE.test(v);
+}
+
+function buildReveal403Diag(params: {
+  uid: string;
+  roundId: string;
+  roundDocId: string;
+  cardId: string;
+  requestId: string;
+  isWinner: boolean;
+  writeCount: number;
+  userData: Record<string, unknown>;
+  userRawFieldTypes?: Record<string, string>;
+  roundData: Record<string, unknown>;
+  roundRawFieldTypes?: Record<string, string>;
+  currentAttempts: number;
+  nextRemainingAttempts: number;
+  prevRevealedCount: number;
+  revealedIdsCount: number;
+  nextRevealedCount: number;
+  nextRevealedIdsJson: string;
+  cardCreatedAtMillis: number;
+  cardIndex: number;
+  prizeProfile: string | null;
+  statusMessageAr: string;
+  isAdminCaller: boolean;
+}): string {
+  const u = params.userData;
+  const r = params.roundData;
+  const avatarVal = u.avatar_data;
+  const deviceVal = u.device_hash;
+  const uAvatarOk =
+    !('avatar_data' in u) ||
+    avatarVal === null ||
+    (typeof avatarVal === 'string' &&
+      avatarVal.length <= 12000 &&
+      (avatarVal === '' || RULE_AVATAR_RE.test(avatarVal)));
+  const uDeviceOk =
+    !('device_hash' in u) ||
+    deviceVal === null ||
+    (typeof deviceVal === 'string' && (deviceVal === '' || RULE_SHA256_RE.test(deviceVal)));
+  const rCompleted = r.completed_at_millis;
+  const rCipher = typeof r.sealed_outcomes_cipher === 'string' ? r.sealed_outcomes_cipher : '';
+  const rIdsJson = typeof r.card_ids_json === 'string' ? r.card_ids_json : '';
+  const uGrant = u.last_card_grant_id;
+  const uAttempts = u.remaining_game_attempts;
+  const uCreated = u.created_at;
+  const uUpdated = u.updated_at;
+  const rCreated = r.created_at;
+  const rUpdated = r.updated_at;
+
+  const diag = {
+    w: params.writeCount,
+    win: params.isWinner,
+    adm: params.isAdminCaller,
+    uMiss: REQUIRED_USER_PROFILE_KEYS.filter((k) => !(k in u)),
+    uExtra: Object.keys(u).filter((k) => !ALLOWED_USER_PROFILE_KEYS.has(k)),
+    uUidOk: typeof u.uid === 'string' && u.uid === params.uid && RULE_ID_RE.test(u.uid),
+    uNameLen: typeof u.full_name === 'string' ? u.full_name.length : -1,
+    uEmailLen: typeof u.email === 'string' ? u.email.length : -1,
+    uPhoneOk: typeof u.phone === 'string' && RULE_PHONE_RE.test(u.phone),
+    uRole: typeof u.role === 'string' ? u.role : typeof u.role,
+    uDel: u.is_deleted,
+    uAtt: uAttempts,
+    uAttInt:
+      !('remaining_game_attempts' in u) ||
+      (typeof uAttempts === 'number' && Number.isInteger(uAttempts) && uAttempts >= 0 && uAttempts <= 1000000),
+    uNextAtt: params.nextRemainingAttempts,
+    uCurAtt: params.currentAttempts,
+    uCrOk: typeof uCreated === 'string' && uCreated.length > 0,
+    uUpOk: typeof uUpdated === 'string' && uUpdated.length > 0,
+    uAvOk: uAvatarOk,
+    uDevOk: uDeviceOk,
+    uClmOk: checkOptRuleId(u, 'last_reward_claim_id'),
+    uSpnOk: checkOptRuleId(u, 'last_wheel_spin_id'),
+    uGrtOk: !('last_card_grant_id' in u) || (typeof uGrant === 'string' && RULE_VOUCHER_HEX_RE.test(uGrant)),
+    uActROk: checkOptRuleId(u, 'active_nitro_round_id'),
+    uLstCOk: checkOptRuleId(u, 'last_nitro_card_id'),
+    uCardChg: u.last_nitro_card_id !== params.cardId,
+    rMiss: ROUND_DOC_KEYS.filter((k) => !(k in r)),
+    rExtra: Object.keys(r).filter((k) => !ROUND_DOC_KEYS.includes(k)),
+    rIdOk: params.roundDocId === `${r.uid}_${r.round_id}` && RULE_ID_RE.test(params.roundDocId),
+    rUidOk: r.uid === params.uid,
+    rSt: r.status,
+    rTot: r.total_cards,
+    rPrev: r.revealed_count,
+    rIdsN: params.revealedIdsCount,
+    rNext: params.nextRevealedCount,
+    rIdsLen: rIdsJson.length,
+    rRevLen: params.nextRevealedIdsJson.length,
+    rCipOk: rCipher.length >= 32 && rCipher.length <= 8192 && RULE_CIPHER_RE.test(rCipher),
+    rCrMsOk: typeof r.created_at_millis === 'number' && Number.isInteger(r.created_at_millis) && r.created_at_millis > 0,
+    rCmpOk: rCompleted === null || (typeof rCompleted === 'number' && Number.isInteger(rCompleted) && rCompleted > 0),
+    rCrOk: typeof rCreated === 'string' && rCreated.length > 0,
+    rUpOk: typeof rUpdated === 'string' && rUpdated.length > 0,
+    cIdOk: RULE_ID_RE.test(params.cardId),
+    cIdx: params.cardIndex,
+    cReqOk: RULE_ID_RE.test(params.requestId),
+    cCrMsOk: Number.isInteger(params.cardCreatedAtMillis) && params.cardCreatedAtMillis > 0,
+    cPrzLen: params.prizeProfile ? params.prizeProfile.length : 0,
+    cMsgLen: params.statusMessageAr.length,
+    uWT: params.userRawFieldTypes ?? {},
+    rWT: params.roundRawFieldTypes ?? {},
+    lens: {
+      uid: params.uid.length,
+      rid: params.roundId.length,
+      rdoc: params.roundDocId.length,
+      cid: params.cardId.length,
+      req: params.requestId.length,
+    },
+  };
+  return JSON.stringify(diag);
+}
+
+export function computeNextRevealProgress(params: {
+  existingRevealedCount: number;
+  existingRevealedIds: ReadonlyArray<string>;
+  cardId: string;
+}): {
+  canReveal: boolean;
+  nextRevealedCount: number;
+  nextRevealedIds: string[];
+  isNowCompleted: boolean;
+} {
+  const safeExistingCount =
+    Number.isFinite(params.existingRevealedCount) && params.existingRevealedCount >= 0
+      ? Math.floor(params.existingRevealedCount)
+      : params.existingRevealedIds.length;
+  if (safeExistingCount >= NITRO_CARDS_PER_ROUND) {
+    return {
+      canReveal: false,
+      nextRevealedCount: safeExistingCount,
+      nextRevealedIds: [...params.existingRevealedIds],
+      isNowCompleted: true,
+    };
+  }
+  const nextRevealedIds = params.existingRevealedIds.includes(params.cardId)
+    ? [...params.existingRevealedIds]
+    : [...params.existingRevealedIds, params.cardId];
+  const nextRevealedCount = safeExistingCount + 1;
+  return {
+    canReveal: true,
+    nextRevealedCount,
+    nextRevealedIds,
+    isNowCompleted:
+      nextRevealedCount >= NITRO_CARDS_PER_ROUND ||
+      nextRevealedIds.length >= NITRO_CARDS_PER_ROUND,
   };
 }
 
@@ -659,17 +883,16 @@ export function buildRevealCardWrites(params: {
         ? { updateTime: params.roundUpdateTime }
         : { exists: true },
     },
-    // 3. Atomic single-attempt deduction (guarded by updateTime + paired with last_nitro_card_id)
+    // 3. Atomic single-attempt deduction (guarded by updateTime; matches proven predictions update path)
     {
       update: {
         name: getFirestoreDocPath('users', params.uid),
         fields: toFirestoreFields({
           remaining_game_attempts: params.nextRemainingAttempts,
-          last_nitro_card_id: params.cardId,
         }),
       },
       updateMask: {
-        fieldPaths: ['remaining_game_attempts', 'last_nitro_card_id'],
+        fieldPaths: ['remaining_game_attempts'],
       },
       updateTransforms: [
         { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
@@ -1031,7 +1254,7 @@ async function handleRevealCard(
   req: IncomingMessage,
   res: ServerResponse
 ): Promise<void> {
-  const { uid, idToken } = await authenticateCaller(req);
+  const { uid, email, idToken, isAdminClaim } = await authenticateCaller(req);
   const body = await readJsonBody(req);
 
   const roundId = typeof body.roundId === 'string' ? body.roundId.trim() : '';
@@ -1213,11 +1436,35 @@ async function handleRevealCard(
       return;
     }
 
-    const nowMillis = Date.now();
+    const progress = computeNextRevealProgress({
+      existingRevealedCount: hydrated.revealedCount,
+      existingRevealedIds: hydrated.revealedCardIds,
+      cardId,
+    });
+    if (!progress.canReveal) {
+      sendJson(res, 409, {
+        ok: false,
+        errorCode: 'ROUND_ALREADY_COMPLETED',
+        attemptDeducted: false,
+        remainingAttempts: currentAttempts,
+        round: buildPublicRoundState({
+          round: { ...hydrated.round, status: 'COMPLETED' },
+          remainingAttempts: currentAttempts,
+        }),
+        messageAr: 'تم كشف جميع بطاقات هذه الجولة مسبقاً.',
+      });
+      return;
+    }
+
+    const nowMillis = Math.floor(Date.now());
+    const cardCreatedAtMillis =
+      Number.isFinite(sealedCard.createdAtMillis) && sealedCard.createdAtMillis > 0
+        ? Math.floor(sealedCard.createdAtMillis)
+        : Math.max(1, Math.floor(hydrated.round.createdAtMillis || nowMillis));
     const nextRemainingAttempts = currentAttempts - 1;
-    const nextRevealedIds = [...hydrated.revealedCardIds, cardId];
-    const nextRevealedCount = nextRevealedIds.length;
-    const isNowCompleted = nextRevealedCount >= NITRO_CARDS_PER_ROUND;
+    const nextRevealedIds = progress.nextRevealedIds;
+    const nextRevealedCount = progress.nextRevealedCount;
+    const isNowCompleted = progress.isNowCompleted;
 
     const userName = (
       String(userDoc.data.full_name ?? 'مشترك نيترو').trim() || 'مشترك نيترو'
@@ -1244,7 +1491,7 @@ async function handleRevealCard(
       cardIndex: sealedCard.cardIndex,
       roundId,
       uid,
-      createdAtMillis: sealedCard.createdAtMillis,
+      createdAtMillis: cardCreatedAtMillis,
       revealedAtMillis: nowMillis,
       outcome,
       isWinner,
@@ -1284,7 +1531,7 @@ async function handleRevealCard(
       userUpdateTime: userDoc.updateTime,
       cardId,
       cardIndex: sealedCard.cardIndex,
-      createdAtMillis: sealedCard.createdAtMillis,
+      createdAtMillis: cardCreatedAtMillis,
       nowMillis,
       outcome,
       isWinner,
@@ -1305,11 +1552,38 @@ async function handleRevealCard(
         status: commitRes.status,
         operation: 'reveal-card',
       });
-      console.error(
-        '[NITRO] reveal-card commit failed:',
-        commitRes.status,
-        (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 500)
-      );
+      const errCompact = (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+      const diagLine =
+        commitRes.status === 403
+          ? ' diag=' +
+            buildReveal403Diag({
+              uid,
+              roundId,
+              roundDocId: hydrated.roundDocId,
+              cardId,
+              requestId,
+              isWinner,
+              writeCount: writes.length,
+              userData: userDoc.data,
+              userRawFieldTypes: userDoc.rawFieldTypes,
+              roundData: hydrated.roundDocData,
+              roundRawFieldTypes: hydrated.roundRawFieldTypes,
+              currentAttempts,
+              nextRemainingAttempts,
+              prevRevealedCount: hydrated.revealedCount,
+              revealedIdsCount: hydrated.revealedCardIds.length,
+              nextRevealedCount,
+              nextRevealedIdsJson: JSON.stringify(nextRevealedIds),
+              cardCreatedAtMillis,
+              cardIndex: sealedCard.cardIndex,
+              prizeProfile,
+              statusMessageAr,
+              isAdminCaller: Boolean(
+                isAdminClaim || email.toLowerCase() === 'strangerperson621@gmail.com'
+              ),
+            })
+          : '';
+      console.error(`[NITRO] reveal-card commit failed: ${commitRes.status} ${errCompact}${diagLine}`);
       sendJson(res, failure.httpStatus, {
         ok: false,
         errorCode: failure.errorCode,
@@ -1639,13 +1913,12 @@ async function handleClaimCardAttempts(
         update: {
           name: getFirestoreDocPath('users', uid),
           fields: toFirestoreFields({
-            ...userDoc.data,
             remaining_game_attempts: nextAttempts,
             last_card_grant_id: voucherHash,
           }),
         },
         updateMask: {
-          fieldPaths: ['remaining_game_attempts', 'last_card_grant_id', 'updated_at'],
+          fieldPaths: ['remaining_game_attempts', 'last_card_grant_id'],
         },
         updateTransforms: [
           {
@@ -1671,7 +1944,12 @@ async function handleClaimCardAttempts(
         });
         return;
       }
-      sendJson(res, 409, {
+      console.error(
+        '[NITRO] claim-card-attempts commit failed:',
+        committed.status,
+        (committed.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 400)
+      );
+      sendJson(res, committed.status === 403 ? 403 : 409, {
         ok: false,
         alreadyGranted: false,
         grantedAttempts: 0,

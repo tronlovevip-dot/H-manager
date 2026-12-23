@@ -5,9 +5,7 @@ import {
   CheckCircle2,
   Edit3,
   Gift,
-  KeyRound,
   Lock,
-  LogIn,
   LogOut,
   Mail,
   MailCheck,
@@ -17,7 +15,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   User,
-  UserPlus,
   WifiOff,
 } from 'lucide-react';
 import type {
@@ -497,23 +494,30 @@ export function ProfileAuthView({
   return (
     <div className="space-y-4" data-testid="profile-auth-view">
       {authState !== 'verified' && onBackToVoucherEntry && (
-        <button
-          type="button"
-          data-testid="guest-back-to-voucher-btn"
-          onClick={() => {
-            AndroidBridge.haptic('light');
-            onBackToVoucherEntry();
-          }}
-          className="w-full min-h-[44px] px-4 rounded-2xl hud-action-tile flex items-center justify-center gap-2 text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] cursor-pointer"
+        <div
+          className={
+            authState === 'unauthenticated' ? 'w-full max-w-[400px] mx-auto' : undefined
+          }
         >
-          <ArrowRight className="w-4 h-4 shrink-0" />
-          <span>العودة إلى صفحة إدخال الكرت</span>
-        </button>
+          <button
+            type="button"
+            data-testid="guest-back-to-voucher-btn"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              onBackToVoucherEntry();
+            }}
+            className="w-full min-h-[44px] px-4 rounded-2xl hud-action-tile flex items-center justify-center gap-2 text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] cursor-pointer"
+          >
+            <ArrowRight className="w-4 h-4 shrink-0" />
+            <span>العودة إلى صفحة إدخال الكرت</span>
+          </button>
+        </div>
       )}
 
       {/* ================================================================= */}
       {/* TOP: ACCOUNT CARD + AVATAR + EDIT PROFILE & PASSWORD FORMS         */}
       {/* ================================================================= */}
+      {authState !== 'unauthenticated' && (
       <section className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-3.5 overflow-hidden">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -525,10 +529,7 @@ export function ProfileAuthView({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
-                  {resolvedOwnerName ||
-                    (authState === 'unauthenticated'
-                      ? 'حساب المشترك'
-                      : 'مشترك نيترو')}
+                  {resolvedOwnerName || 'مشترك نيترو'}
                 </h2>
                 {isAdmin && (
                   <span
@@ -573,7 +574,7 @@ export function ProfileAuthView({
         </div>
 
         {/* Account Actions: Edit Profile + Avatar Studio & Change Password */}
-        {authState !== 'unauthenticated' && authState !== 'loading' && (
+        {authState !== 'loading' && (
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -614,7 +615,7 @@ export function ProfileAuthView({
         )}
 
         {/* Expandable Edit Name / Phone / Hybrid Avatar Studio */}
-        {editPanelOpen && authState !== 'unauthenticated' && (
+        {editPanelOpen && (
           <form
             onSubmit={handleSaveProfileForm}
             className="rounded-2xl hud-subpanel border-sky-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-3"
@@ -733,7 +734,7 @@ export function ProfileAuthView({
         )}
 
         {/* Expandable Change Password Form */}
-        {passwordPanelOpen && authState !== 'unauthenticated' && (
+        {passwordPanelOpen && (
           <form
             onSubmit={handleSavePasswordForm}
             className="rounded-2xl hud-subpanel border-violet-500/35 dark:border-[#C084FC]/40 p-3.5 space-y-2.5"
@@ -897,7 +898,7 @@ export function ProfileAuthView({
           </div>
         )}
 
-        {authState !== 'unauthenticated' && authState !== 'loading' && (
+        {authState !== 'loading' && (
           <button
             type="button"
             disabled={busy}
@@ -909,202 +910,189 @@ export function ProfileAuthView({
           </button>
         )}
       </section>
+      )}
 
       {/* Sign In / Sign Up Forms when unauthenticated */}
       {authState === 'unauthenticated' && (
-        <section className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4 overflow-hidden">
-          <div
-            role="tablist"
-            aria-label="خيارات الحساب"
-            className="flex items-stretch gap-1.5"
-          >
-            {(
-              [
-                { id: 'login', label: 'تسجيل الدخول', Icon: LogIn },
-                { id: 'register', label: 'حساب جديد', Icon: UserPlus },
-                { id: 'forgot', label: 'نسيت كلمة السر', Icon: KeyRound },
-              ] as const
-            ).map(({ id, label, Icon }) => {
-              const active = mode === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setMode(id);
-                    setFeedback(null);
-                  }}
-                  className={`flex-auto min-h-[42px] px-2 sm:px-3 rounded-xl text-[10.5px] sm:text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-all ${
-                    active ? 'hud-tab-active' : 'hud-action-tile text-slate-600 dark:text-[#9CA8C7]'
-                  }`}
-                >
-                  <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
+        <section
+          data-testid="auth-login-card"
+          className="w-full max-w-[400px] mx-auto rounded-[36px] hud-glass-panel px-6 py-8 sm:px-8 sm:py-9 space-y-6 overflow-hidden"
+        >
+          <h2 className="text-[28px] sm:text-[32px] font-black tracking-tight text-center leading-tight bg-gradient-to-l from-violet-700 via-indigo-600 to-sky-600 dark:from-[#00E5FF] dark:via-[#C4B5FD] dark:to-[#A78BFA] bg-clip-text text-transparent">
+            {mode === 'login'
+              ? 'تسجيل الدخول'
+              : mode === 'register'
+              ? 'إنشاء حساب'
+              : 'استعادة كلمة المرور'}
+          </h2>
 
           {mode === 'login' && (
-            <form onSubmit={handleLoginSubmit} className="space-y-3" noValidate>
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <Mail className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
-                <input
-                  type="email"
-                  dir="ltr"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="البريد الإلكتروني"
-                  aria-label="البريد الإلكتروني"
-                  className="w-full min-h-[46px] bg-transparent px-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
-                />
-              </div>
+            <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
+              <div className="space-y-3.5">
+                <div className="rounded-[20px] hud-input-chassis flex items-center">
+                  <input
+                    type="email"
+                    dir="ltr"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="البريد الإلكتروني"
+                    aria-label="البريد الإلكتروني"
+                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                  />
+                </div>
 
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <Lock className="w-4 h-4 text-blue-600 dark:text-[#93C5FD] shrink-0" />
-                <input
-                  type="password"
-                  dir="ltr"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="كلمة المرور"
-                  aria-label="كلمة المرور"
-                  className="w-full min-h-[46px] bg-transparent px-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
-                />
+                <div className="space-y-2">
+                  <div className="rounded-[20px] hud-input-chassis flex items-center">
+                    <input
+                      type="password"
+                      dir="ltr"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="كلمة المرور"
+                      aria-label="كلمة المرور"
+                      className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                    />
+                  </div>
+
+                  <div className="px-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('forgot');
+                        setFeedback(null);
+                      }}
+                      className="text-xs font-bold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer"
+                    >
+                      نسيت كلمة المرور؟
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[48px] rounded-xl hud-cta-primary text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[54px] rounded-[20px] hud-cta-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
               >
-                <LogIn className="w-4 h-4" />
-                <span>{busy ? 'جاري الدخول...' : 'دخول إلى الحساب'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleGoogleClick()}
-                className="w-full min-h-[44px] rounded-xl hud-action-tile hud-action-tile-blue text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>الدخول السريع بحساب Google</span>
+                <span>{busy ? 'جاري الدخول...' : 'تسجيل الدخول'}</span>
               </button>
             </form>
           )}
 
           {mode === 'register' && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-3" noValidate>
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <User className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="الاسم الكامل"
-                  aria-label="الاسم الكامل"
-                  className="w-full min-h-[46px] bg-transparent px-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                  <Phone className="w-4 h-4 text-blue-600 dark:text-[#93C5FD] shrink-0" />
+            <form onSubmit={handleRegisterSubmit} className="space-y-4" noValidate>
+              <div className="space-y-3.5">
+                <div className="rounded-[20px] hud-input-chassis flex items-center">
                   <input
-                    type="tel"
-                    dir="ltr"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="رقم يمن موبايل (77xxxxxxx)"
-                    aria-label="رقم يمن موبايل"
-                    className="w-full min-h-[46px] bg-transparent px-2.5 text-sm font-mono font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                    type="text"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="الاسم الكامل"
+                    aria-label="الاسم الكامل"
+                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
                   />
                 </div>
-                {phoneCheck && (
-                  <p
-                    className={`text-[11px] font-bold flex items-center gap-1 ${
-                      phoneCheck.valid ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
-                    }`}
-                  >
-                    {phoneCheck.valid ? (
-                      <>
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>صيغة صحيحة: {phonePreview}</span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                        <span>{phoneCheck.error}</span>
-                      </>
-                    )}
-                  </p>
-                )}
-              </div>
 
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <Mail className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
-                <input
-                  type="email"
-                  dir="ltr"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="البريد الإلكتروني"
-                  aria-label="البريد الإلكتروني للتسجيل"
-                  className="w-full min-h-[46px] bg-transparent px-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
-                />
-              </div>
+                <div className="space-y-1.5">
+                  <div className="rounded-[20px] hud-input-chassis flex items-center">
+                    <input
+                      type="tel"
+                      dir="ltr"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="رقم يمن موبايل (77xxxxxxx)"
+                      aria-label="رقم يمن موبايل"
+                      className="w-full min-h-[52px] bg-transparent px-5 text-sm font-mono font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                    />
+                  </div>
+                  {phoneCheck && (
+                    <p
+                      className={`px-2 text-[11px] font-bold flex items-center gap-1 ${
+                        phoneCheck.valid
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-rose-600 dark:text-rose-300'
+                      }`}
+                    >
+                      {phoneCheck.valid ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>صيغة صحيحة: {phonePreview}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                          <span>{phoneCheck.error}</span>
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
 
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <Lock className="w-4 h-4 text-blue-600 dark:text-[#93C5FD] shrink-0" />
-                <input
-                  type="password"
-                  dir="ltr"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="كلمة المرور (6 أحرف فأكثر)"
-                  aria-label="كلمة المرور للتسجيل"
-                  className="w-full min-h-[46px] bg-transparent px-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
-                />
+                <div className="rounded-[20px] hud-input-chassis flex items-center">
+                  <input
+                    type="email"
+                    dir="ltr"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="البريد الإلكتروني"
+                    aria-label="البريد الإلكتروني للتسجيل"
+                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                  />
+                </div>
+
+                <div className="rounded-[20px] hud-input-chassis flex items-center">
+                  <input
+                    type="password"
+                    dir="ltr"
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="كلمة المرور (6 أحرف فأكثر)"
+                    aria-label="كلمة المرور للتسجيل"
+                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                  />
+                </div>
               </div>
 
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[48px] rounded-xl hud-cta-primary text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[54px] rounded-[20px] hud-cta-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
               >
-                <UserPlus className="w-4 h-4" />
                 <span>{busy ? 'جاري التحقق والإنشاء...' : 'إنشاء حساب والتحقق'}</span>
               </button>
             </form>
           )}
 
           {mode === 'forgot' && (
-            <form onSubmit={handleForgotSubmit} className="space-y-3" noValidate>
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <Mail className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
+            <form onSubmit={handleForgotSubmit} className="space-y-4" noValidate>
+              <div className="rounded-[20px] hud-input-chassis flex items-center">
                 <input
                   type="email"
                   dir="ltr"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="أدخل بريدك المسجل"
                   aria-label="البريد الإلكتروني للاستعادة"
-                  className="w-full min-h-[46px] bg-transparent px-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                  className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[48px] rounded-xl hud-cta-primary text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[54px] rounded-[20px] hud-cta-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
               >
-                <KeyRound className="w-4 h-4" />
                 <span>{busy ? 'جاري الإرسال...' : 'إرسال رابط استعادة كلمة المرور'}</span>
               </button>
 
-              <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+              <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed text-center px-1">
                 سيتم إرسال رابط إعادة التعيين مباشرة إلى بريدك الإلكتروني عبر Firebase؛ تأكد من فحص مجلد الرسائل غير المرغوب فيها (Spam / Junk) إذا لم يظهر في صندوق الوارد. إذا سجّلت مسبقاً عبر حساب Google يمكنك الدخول مباشرة بزر Google دون الحاجة لكلمة مرور.
               </p>
             </form>
@@ -1113,7 +1101,7 @@ export function ProfileAuthView({
           {feedback && (
             <div
               role="alert"
-              className={`rounded-xl p-3 text-xs font-bold border ${
+              className={`rounded-2xl p-3 text-xs font-bold border text-center ${
                 feedback.type === 'error'
                   ? 'bg-rose-500/12 border-rose-500/40 text-rose-700 dark:text-rose-300'
                   : 'bg-emerald-500/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
@@ -1122,6 +1110,62 @@ export function ProfileAuthView({
               {feedback.text}
             </div>
           )}
+
+          {(mode === 'login' || mode === 'register') && (
+            <div className="space-y-3.5 pt-1">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-[#9CA8C7] text-center">
+                أو سجل الدخول بواسطة
+              </p>
+              <div className="flex items-center justify-center">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleGoogleClick()}
+                  aria-label="الدخول السريع بحساب Google"
+                  title="الدخول السريع بحساب Google"
+                  className="w-12 h-12 rounded-full hud-action-tile hud-action-tile-blue flex items-center justify-center text-slate-900 dark:text-white ring-[3px] ring-white/85 dark:ring-white/15 cursor-pointer disabled:opacity-55"
+                >
+                  <svg
+                    className="w-5 h-5"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M21.805 10.023h-9.57v3.955h5.504c-.237 1.275-.96 2.356-2.043 3.08v2.56h3.307c1.936-1.782 3.052-4.407 3.052-7.526 0-.707-.063-1.39-.25-2.069z" />
+                    <path d="M12.235 22c2.765 0 5.084-.917 6.778-2.482l-3.307-2.56c-.917.614-2.09.978-3.471.978-2.668 0-4.927-1.802-5.734-4.225H3.086v2.642C4.772 19.701 8.234 22 12.235 22z" />
+                    <path d="M6.501 13.711a6.03 6.03 0 0 1 0-3.422V7.647H3.086a10.01 10.01 0 0 0 0 8.706l3.415-2.642z" />
+                    <path d="M12.235 6.064c1.503 0 2.852.517 3.913 1.53l2.936-2.936C17.314 3.005 14.996 2 12.235 2 8.234 2 4.772 4.299 3.086 7.647l3.415 2.642c.807-2.423 3.066-4.225 5.734-4.225z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="pt-1 text-center">
+            {mode === 'login' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setFeedback(null);
+                }}
+                className="text-xs font-bold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer"
+              >
+                ليس لديك حساب؟ إنشاء حساب جديد
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setFeedback(null);
+                }}
+                className="text-xs font-bold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer"
+              >
+                لديك حساب بالفعل؟ تسجيل الدخول
+              </button>
+            )}
+          </div>
         </section>
       )}
 

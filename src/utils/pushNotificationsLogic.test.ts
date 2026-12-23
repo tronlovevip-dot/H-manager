@@ -91,12 +91,12 @@ test('broadcast expiration and Arabic countdown helpers auto-expire alerts clean
 
 test('resolvePushActionDestination routes taps safely and blocks non-admins from admin sections', () => {
   assert.deepEqual(
-    resolvePushActionDestination({ type: 'ota_pending' }, true),
-    { route: 'admin', adminSection: 'ota-updates' }
+    resolvePushActionDestination({ route: 'admin', adminSection: 'notifications' }, true),
+    { route: 'admin', adminSection: 'notifications' }
   );
   assert.deepEqual(
-    resolvePushActionDestination({ type: 'ota_pending' }, false),
-    { route: 'home' }
+    resolvePushActionDestination({ route: 'admin', adminSection: 'unknown-section' }, true),
+    { route: 'admin', adminSection: 'notifications' }
   );
   assert.deepEqual(
     resolvePushActionDestination({ route: 'admin', adminSection: 'inbox' }, false),

@@ -1,6 +1,6 @@
 export const SPLASH_TOTAL_DURATION_MS = 8000;
 export const SPLASH_EXIT_TRANSITION_MS = 480;
-export const SPLASH_LOGO_SRC = './assets/aistudio/1797223381496_2fd1303b.png';
+export const SPLASH_LOGO_SRC = './assets/aistudio/1797223381496_2fd1303b.webp';
 
 export interface SplashFeatureHighlight {
   readonly id: string;

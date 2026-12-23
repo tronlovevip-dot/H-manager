@@ -3,7 +3,6 @@ import { motion } from 'motion/react';
 import {
   ArrowRight,
   BellRing,
-  CloudDownload,
   Crown,
   Database,
   KeyRound,
@@ -82,13 +81,8 @@ import { AdminPrizeInventorySection } from './admin/AdminPrizeInventorySection';
 import { AdminTopConsumersSection } from './admin/AdminTopConsumersSection';
 import { AdminWheelControlSection } from './admin/AdminWheelControlSection';
 import { AdminWheelWinnersSection } from './admin/AdminWheelWinnersSection';
-import { AdminUpdatesPanel } from '../AdminUpdatesPanel';
 import { AdminNotificationsPanel } from '../AdminNotificationsPanel';
 import { FootballAdminMiniPanel } from '../football/FootballAdminMiniPanel';
-import {
-  subscribeActiveUpdate,
-  subscribeAppUpdates,
-} from '../../services/updatesRepository';
 
 interface AdminDashboardViewProps {
   activeSection: AdminTabSection;
@@ -289,10 +283,6 @@ const ADMIN_SECTION_META: Record<
     label: ADMIN_SECTION_TITLE_MAP['database-control'],
     Icon: Database,
   },
-  'ota-updates': {
-    label: ADMIN_SECTION_TITLE_MAP['ota-updates'],
-    Icon: CloudDownload,
-  },
 };
 
 export function AdminDashboardView({
@@ -414,9 +404,6 @@ export function AdminDashboardView({
     [notificationLog]
   );
 
-  const [pendingOtaUpdatesCount, setPendingOtaUpdatesCount] = useState(0);
-  const [activeOtaDeploymentVersion, setActiveOtaDeploymentVersion] = useState(0);
-  const [otaSubscriptionTick, setOtaSubscriptionTick] = useState(0);
   const [wifiDevicesSummary, setWifiDevicesSummary] = useState<{
     totalDevices: number;
     mappedDevices: number;
@@ -425,50 +412,6 @@ export function AdminDashboardView({
     uid: string;
     token: number;
   } | null>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleOtaDemoChange = () => {
-      setOtaSubscriptionTick((prev) => prev + 1);
-    };
-    window.addEventListener('nitro-ota-demo-changed', handleOtaDemoChange);
-    return () => {
-      window.removeEventListener('nitro-ota-demo-changed', handleOtaDemoChange);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isCloudAdmin) {
-      setPendingOtaUpdatesCount(0);
-      setActiveOtaDeploymentVersion(0);
-      return;
-    }
-
-    const unsubUpdates = subscribeAppUpdates(
-      (items) => {
-        setPendingOtaUpdatesCount(
-          items.filter((item) => item.status === 'pending').length
-        );
-      },
-      () => {
-        // Silently ignore transient listener errors on hub badge summary
-      }
-    );
-
-    const unsubActive = subscribeActiveUpdate(
-      (active) => {
-        setActiveOtaDeploymentVersion(active?.deploymentVersion ?? 0);
-      },
-      () => {
-        // Silently ignore transient listener errors on hub badge summary
-      }
-    );
-
-    return () => {
-      unsubUpdates();
-      unsubActive();
-    };
-  }, [isCloudAdmin, otaSubscriptionTick]);
 
   const hubMetrics = useMemo(
     () =>
@@ -487,8 +430,6 @@ export function AdminDashboardView({
         adsCount: ads.length,
         dropdownItemsCount: countTotalDropdownItems(effectivePortalConfig),
         pendingSyncCount,
-        pendingOtaUpdatesCount,
-        activeOtaDeploymentVersion,
       }),
     [
       unreadNotificationsCount,
@@ -505,8 +446,6 @@ export function AdminDashboardView({
       ads.length,
       effectivePortalConfig,
       pendingSyncCount,
-      pendingOtaUpdatesCount,
-      activeOtaDeploymentVersion,
     ]
   );
 
@@ -879,8 +818,6 @@ export function AdminDashboardView({
               onRefreshAdAnalytics={onRefreshAdAnalytics}
             />
           )}
-
-          {activeSection === 'ota-updates' && <AdminUpdatesPanel />}
         </motion.div>
       )}
     </div>

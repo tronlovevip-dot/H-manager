@@ -93,13 +93,11 @@ test('Phase 2 UI contract: BottomNavBar adds هدايا نيترو, RewardsHub r
   assert.ok(historyView.includes('rewards-back-btn'));
   assert.ok(historyView.includes('سجل النقاط والمتصدرين'));
 
-  // Zero direct ESPN calls in frontend service
+  // Zero direct ESPN calls in frontend football service
   const clientService = fs.readFileSync(
-    path.join(srcRoot, 'services/footballPredictionsService.ts'),
+    path.join(srcRoot, 'services/footballFirestoreService.ts'),
     'utf8'
   );
   assert.ok(!clientService.includes('espn.com'));
-  assert.ok(clientService.includes('/api/football/leagues'));
-  assert.ok(clientService.includes('/api/football/scoreboard/'));
-  assert.ok(clientService.includes('/api/predictions'));
+  assert.ok(clientService.includes('/api/football/'));
 });

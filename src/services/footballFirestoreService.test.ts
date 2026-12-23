@@ -28,6 +28,8 @@ import {
   formatAdenKickoffTime,
   formatAdenLastUpdated,
   getArabicLeagueName,
+  isWinningUserPrediction,
+  partitionUserPredictions,
   resolveMatchPredictionStatusBadge,
   translateMatchEventToArabic,
   translateMatchStatLabelToArabic,
@@ -351,7 +353,7 @@ test('Phase 3 architectural contract: getDoc only (no onSnapshot), no direct ESP
     'utf8'
   );
   assert.ok(adminPanelSrc.includes('if (!isAdmin) return null;'));
-  assert.ok(adminPanelSrc.includes('مزامنة المباريات من ESPN'));
+  assert.ok(adminPanelSrc.includes('تحديث كاش المباريات من matches.json'));
   assert.ok(adminPanelSrc.includes('تسوية المباريات المنتهية وتوزيع النقاط'));
   assert.ok(adminPanelSrc.includes('اعتماد نتيجة مباراة أو بطل دوري يدوياً'));
 });
@@ -405,20 +407,152 @@ test('Automatic periodic match sync adapts interval for live/imminent matches an
     FOOTBALL_PERIODIC_SYNC_LIVE_MS
   );
 
-  // Verify client Arena + Modal + Server all wire automatic periodic sync without admin gating
+  // Verify static matches.json CDN architecture: no live polling loops and no runtime espn.com calls
   const rootDir = process.cwd();
   const arenaSrc = fs.readFileSync(
     path.join(rootDir, 'src/components/football/FootballPredictionsArena.tsx'),
     'utf8'
   );
-  assert.ok(arenaSrc.includes('resolvePeriodicFootballSyncIntervalMs'));
-  assert.ok(arenaSrc.includes('{ silent: true }'));
-  assert.ok(arenaSrc.includes("window.addEventListener('online'"));
-  assert.ok(arenaSrc.includes('مزامنة تلقائية دورية'));
+  assert.ok(!arenaSrc.includes('resolvePeriodicFootballSyncIntervalMs'));
+  assert.ok(arenaSrc.includes('تحديث تلقائي كل 15 دقيقة'));
+
+  const modalSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/football/MatchDetailsModal.tsx'),
+    'utf8'
+  );
+  assert.ok(!modalSrc.includes('FOOTBALL_PERIODIC_SYNC_LIVE_MS'));
+
+  const cdnServiceSrc = fs.readFileSync(
+    path.join(rootDir, 'src/services/matchesCdnService.ts'),
+    'utf8'
+  );
+  assert.ok(cdnServiceSrc.includes('cdn.jsdelivr.net/gh/'));
+  assert.ok(cdnServiceSrc.includes('./data/matches.json'));
+  assert.ok(!cdnServiceSrc.includes('espn.com'));
 
   const serverSrc = fs.readFileSync(path.join(rootDir, 'server.ts'), 'utf8');
-  assert.ok(serverSrc.includes('startPeriodicFootballSync()'));
+  assert.ok(!serverSrc.includes('startPeriodicFootballSync'));
 
   const viteSrc = fs.readFileSync(path.join(rootDir, 'vite.config.ts'), 'utf8');
-  assert.ok(viteSrc.includes('startPeriodicFootballSync()'));
+  assert.ok(!viteSrc.includes('startPeriodicFootballSync'));
+
+  assert.ok(fs.existsSync(path.join(rootDir, 'public/data/matches.json')));
+  assert.ok(fs.existsSync(path.join(rootDir, '.github/workflows/update-matches.yml')));
 });
+
+test('Club match forms are borderless/colorless in a 2-column grid and My Predictions tab partitions selected, won, and lost predictions', () => {
+  const samplePredictions: UserMatchPrediction[] = [
+    {
+      id: 'p-pending-late',
+      eventId: 'ev-late',
+      leagueSlug: 'eng.1',
+      predictionKind: 'match',
+      predictedHome: 2,
+      predictedAway: 1,
+      homeTeamName: 'آرسنال',
+      awayTeamName: 'تشيلسي',
+      lockAt: '2026-12-25T18:00:00Z',
+      lockAtMillis: Date.UTC(2026, 11, 25, 18, 0, 0),
+      settled: false,
+      awardedPoints: 0,
+      scoringType: 'pending',
+      actualHome: null,
+      actualAway: null,
+    },
+    {
+      id: 'p-pending-soon',
+      eventId: 'ev-soon',
+      leagueSlug: 'esp.1',
+      predictionKind: 'match',
+      predictedHome: 1,
+      predictedAway: 0,
+      homeTeamName: 'ريال مدريد',
+      awayTeamName: 'برشلونة',
+      lockAt: '2026-12-23T18:00:00Z',
+      lockAtMillis: Date.UTC(2026, 11, 23, 18, 0, 0),
+      settled: false,
+      awardedPoints: 0,
+      scoringType: 'pending',
+      actualHome: null,
+      actualAway: null,
+    },
+    {
+      id: 'p-won',
+      eventId: 'ev-won',
+      leagueSlug: 'ksa.1',
+      predictionKind: 'match',
+      predictedHome: 2,
+      predictedAway: 0,
+      homeTeamName: 'الهلال',
+      awayTeamName: 'النصر',
+      lockAt: '2026-12-20T18:00:00Z',
+      lockAtMillis: Date.UTC(2026, 11, 20, 18, 0, 0),
+      settled: true,
+      awardedPoints: 3,
+      scoringType: 'exactScore',
+      actualHome: 2,
+      actualAway: 0,
+      settledAt: '2026-12-20T20:15:00Z',
+    },
+    {
+      id: 'p-lost',
+      eventId: 'ev-lost',
+      leagueSlug: 'ita.1',
+      predictionKind: 'match',
+      predictedHome: 3,
+      predictedAway: 1,
+      homeTeamName: 'إنتر',
+      awayTeamName: 'ميلان',
+      lockAt: '2026-12-19T18:00:00Z',
+      lockAtMillis: Date.UTC(2026, 11, 19, 18, 0, 0),
+      settled: true,
+      awardedPoints: 0,
+      scoringType: 'wrong',
+      actualHome: 0,
+      actualAway: 1,
+      settledAt: '2026-12-19T20:15:00Z',
+    },
+  ];
+
+  assert.equal(isWinningUserPrediction(samplePredictions[2]), true);
+  assert.equal(isWinningUserPrediction(samplePredictions[3]), false);
+  assert.equal(isWinningUserPrediction(samplePredictions[0]), false);
+
+  const grouped = partitionUserPredictions(samplePredictions);
+  assert.deepEqual(
+    grouped.selectedPending.map((p) => p.eventId),
+    ['ev-soon', 'ev-late']
+  );
+  assert.deepEqual(
+    grouped.won.map((p) => p.eventId),
+    ['ev-won']
+  );
+  assert.deepEqual(
+    grouped.lost.map((p) => p.eventId),
+    ['ev-lost']
+  );
+
+  const arenaSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/football/FootballPredictionsArena.tsx'),
+    'utf8'
+  );
+  // 1. Borderless 10% black translucent club cards, 2 per row
+  assert.ok(arenaSrc.includes('data-testid="matches-club-grid"'));
+  assert.ok(arenaSrc.includes('grid grid-cols-2'));
+  assert.ok(arenaSrc.includes('bg-black/10 rounded-[18px] border-0 shadow-none'));
+
+  // 2. My Predictions tab with selected above won & lost
+  assert.ok(arenaSrc.includes('data-testid="predictions-tab-my-predictions"'));
+  assert.ok(arenaSrc.includes('توقعاتي'));
+  assert.ok(arenaSrc.includes('data-testid="my-predictions-selected-section"'));
+  assert.ok(arenaSrc.includes('data-testid="my-predictions-won-section"'));
+  assert.ok(arenaSrc.includes('data-testid="my-predictions-lost-section"'));
+  assert.ok(
+    arenaSrc.indexOf('my-predictions-selected-section') <
+      arenaSrc.indexOf('my-predictions-won-section') &&
+      arenaSrc.indexOf('my-predictions-won-section') <
+        arenaSrc.indexOf('my-predictions-lost-section'),
+    'Selected predictions must appear above won and lost predictions'
+  );
+});
+

@@ -112,13 +112,6 @@ export const ADMIN_CONTROL_CENTER_SECTIONS: ReadonlyArray<AdminControlSectionDes
       subtitle: 'مراقبة التخزين المحلي، المزامنة الهجينة، النسخ الاحتياطي، والتنظيف',
       tone: 'indigo',
     },
-    {
-      id: 'ota-updates',
-      title: 'التحديثات',
-      shortTitle: 'التحديثات',
-      subtitle: 'اعتماد ونشر تحديثات OTA الإجبارية القادمة من GitHub والتراجع الآمن',
-      tone: 'emerald',
-    },
   ];
 
 const VALID_ADMIN_SECTION_SET = new Set<AdminTabSection>(
@@ -148,7 +141,6 @@ export const ADMIN_SECTION_TITLE_MAP: Record<AdminTabSection, string> = {
   'ads-control': 'التحكم بالإعلانات',
   'dropdown-content': 'القائمة المنسدلة',
   'database-control': 'إدارة القاعدة والمزامنة',
-  'ota-updates': 'التحديثات الهوائية (OTA)',
 };
 
 export function sanitizePinnedSections(
@@ -224,8 +216,6 @@ export interface AdminControlHubSummaryMetrics {
   totalAdsCount: number;
   dropdownItemsCount: number;
   pendingSyncCount: number;
-  pendingOtaUpdatesCount?: number;
-  activeOtaDeploymentVersion?: number;
 }
 
 export function computeAdminControlHubMetrics(params: {
@@ -243,8 +233,6 @@ export function computeAdminControlHubMetrics(params: {
   adsCount: number;
   dropdownItemsCount?: number;
   pendingSyncCount: number;
-  pendingOtaUpdatesCount?: number;
-  activeOtaDeploymentVersion?: number;
 }): AdminControlHubSummaryMetrics {
   return {
     unreadNotificationsCount: Math.max(0, params.unreadNotificationsCount ?? 0),
@@ -265,8 +253,6 @@ export function computeAdminControlHubMetrics(params: {
     totalAdsCount: params.adsCount,
     dropdownItemsCount: Math.max(0, params.dropdownItemsCount ?? 0),
     pendingSyncCount: Math.max(0, params.pendingSyncCount),
-    pendingOtaUpdatesCount: Math.max(0, params.pendingOtaUpdatesCount ?? 0),
-    activeOtaDeploymentVersion: Math.max(0, params.activeOtaDeploymentVersion ?? 0),
   };
 }
 
@@ -316,12 +302,6 @@ export function getControlSectionMetricLabel(
       return metrics.pendingSyncCount > 0
         ? `${metrics.pendingSyncCount} معلق`
         : 'متصل ومتزامن';
-    case 'ota-updates': {
-      const pendingOta = Math.max(0, metrics.pendingOtaUpdatesCount ?? 0);
-      if (pendingOta > 0) return `${pendingOta} بانتظار الموافقة`;
-      const activeVer = Math.max(0, metrics.activeOtaDeploymentVersion ?? 0);
-      return activeVer > 0 ? `النشر النشط #${activeVer}` : 'إدارة الإصدارات';
-    }
   }
 }
 

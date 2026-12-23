@@ -26,7 +26,7 @@ import {
   type SettlePredictionsOptions,
   type UpsertPredictionInput,
 } from './services/footballFirestoreService';
-import { getMatchSummary } from './services/liveFootballService.js';
+import { findStaticMatchById } from './services/staticMatchesReader';
 
 async function requireAdminCaller(req: IncomingMessage): Promise<AuthenticatedCaller> {
   const caller = await authenticateCaller(req);
@@ -148,8 +148,8 @@ export async function handleFootballApiRequest(
         sendJson(res, 400, { ok: false, error: 'معرف المباراة غير صالح.' });
         return true;
       }
-      const summary = await getMatchSummary(slug, eventId);
-      if (!summary) {
+      const found = await findStaticMatchById(slug, eventId);
+      if (!found) {
         sendJson(res, 404, {
           ok: false,
           error: 'تفاصيل هذه المباراة غير متوفرة حالياً.',
@@ -158,14 +158,16 @@ export async function handleFootballApiRequest(
       }
       sendJson(res, 200, {
         ok: true,
-        leagueSlug: slug,
+        leagueSlug: found.match.leagueSlug || slug,
         eventId,
         summary: {
-          keyEvents: Array.isArray(summary.keyEvents) ? summary.keyEvents : [],
-          commentary: Array.isArray(summary.commentary) ? summary.commentary : [],
-          boxscore: summary.boxscore || { teams: [] },
-          gameInfo: summary.gameInfo || {},
-          updatedAt: summary.meta?.lastSyncedAt || new Date().toISOString(),
+          keyEvents: [],
+          commentary: [],
+          boxscore: { teams: [] },
+          gameInfo: found.match.venueName
+            ? { venue: { fullName: found.match.venueName } }
+            : {},
+          updatedAt: found.updatedAt || new Date().toISOString(),
         },
       });
       return true;

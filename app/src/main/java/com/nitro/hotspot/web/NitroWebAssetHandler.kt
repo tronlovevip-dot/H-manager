@@ -4,7 +4,11 @@ import android.content.Context
 import android.webkit.MimeTypeMap
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
+import com.nitro.hotspot.ota.NitroOtaManager
+import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.Locale
 
 /**
@@ -55,26 +59,48 @@ object NitroWebAssetHandler {
         }
 
         private fun openWebAsset(relativePath: String): WebResourceResponse? {
-            return try {
-                val inputStream = context.assets.open(relativePath)
-                val mimeType = resolveMimeType(relativePath)
-                val encoding = if (isTextMime(mimeType)) "UTF-8" else null
-                val headers = hashMapOf(
-                    "Access-Control-Allow-Origin" to "https://$ASSET_HOST",
-                    "Cache-Control" to if (relativePath.startsWith("assets/")) {
-                        "public, max-age=31536000, immutable"
-                    } else {
-                        "no-cache"
+            val inputStream = openFromOtaOrBundledAssets(relativePath) ?: return null
+            val mimeType = resolveMimeType(relativePath)
+            val encoding = if (isTextMime(mimeType)) "UTF-8" else null
+            val headers = hashMapOf(
+                "Access-Control-Allow-Origin" to "https://$ASSET_HOST",
+                "Cache-Control" to if (relativePath.startsWith("assets/")) {
+                    "public, max-age=31536000, immutable"
+                } else {
+                    "no-cache"
+                }
+            )
+            return WebResourceResponse(
+                mimeType,
+                encoding,
+                200,
+                "OK",
+                headers,
+                inputStream
+            )
+        }
+
+        private fun openFromOtaOrBundledAssets(relativePath: String): InputStream? {
+            val otaDir = NitroOtaManager.resolveActiveWebDir(context)
+            if (otaDir != null) {
+                val otaStream = runCatching {
+                    val baseCanonical = otaDir.canonicalPath.let {
+                        if (it.endsWith(File.separator)) it else it + File.separator
                     }
-                )
-                WebResourceResponse(
-                    mimeType,
-                    encoding,
-                    200,
-                    "OK",
-                    headers,
-                    inputStream
-                )
+                    val targetFile = File(otaDir, relativePath)
+                    if (targetFile.isFile && targetFile.canonicalPath.startsWith(baseCanonical)) {
+                        FileInputStream(targetFile)
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+                if (otaStream != null) {
+                    return otaStream
+                }
+            }
+
+            return try {
+                context.assets.open(relativePath)
             } catch (_: IOException) {
                 null
             }

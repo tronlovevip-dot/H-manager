@@ -135,13 +135,11 @@ test('NeonParticleField uses cached offscreen glow sprites with screen blending,
 
 test('All forms, cards, modals, drawers, gates, and banners adopt unified frosted glassmorphism without nested blur overdraw', () => {
   const glassPanelFiles = [
-    'src/components/RealSpeedTestPanel.tsx',
     'src/components/portal/LiveSessionTelemetry.tsx',
     'src/components/portal/ConsumingAppsChart.tsx',
     'src/components/portal/BroadcastTickerBar.tsx',
     'src/components/portal/WeeklyWinnerHomeBanner.tsx',
     'src/components/portal/UtilitySideDrawer.tsx',
-    'src/components/MandatoryUpdateGate.tsx',
     'src/components/portal/DisableNotificationsGuideModal.tsx',
     'src/components/portal/FirstLaunchPermissionsModal.tsx',
     'src/components/portal/OnboardingGuideModal.tsx',
@@ -164,12 +162,6 @@ test('All forms, cards, modals, drawers, gates, and banners adopt unified froste
   assert.ok(
     speedSelector.includes('hud-glass-chip'),
     'Expected SpeedSelectorGrid buttons to use hud-glass-chip'
-  );
-
-  const speedTest = readProjectFile('src/components/RealSpeedTestPanel.tsx');
-  assert.ok(
-    !speedTest.includes('backdrop-blur-md'),
-    'RealSpeedTestPanel must not stack nested backdrop-blur-md passes inside its frosted glass card'
   );
 
   const sideDrawer = readProjectFile('src/components/portal/UtilitySideDrawer.tsx');

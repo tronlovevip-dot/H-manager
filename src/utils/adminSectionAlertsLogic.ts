@@ -68,7 +68,6 @@ export function createEmptyUnseenCounts(): AdminSectionUnseenCounts {
     'ads-control': 0,
     'dropdown-content': 0,
     'database-control': 0,
-    'ota-updates': 0,
   };
 }
 
@@ -127,7 +126,6 @@ const VALID_LOG_SECTION_IDS = new Set<AdminTabSection>([
   'ads-control',
   'dropdown-content',
   'database-control',
-  'ota-updates',
 ]);
 
 export function sanitizeNotificationLog(

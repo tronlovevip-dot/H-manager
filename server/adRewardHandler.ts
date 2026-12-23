@@ -540,15 +540,26 @@ async function handleVerifyReward(
 
   const commitRes = await commitRest(writes, idToken);
   if (!commitRes.ok) {
-    sendJson(res, commitRes.status === 409 ? 409 : 403, {
+    const isContention =
+      commitRes.status === 409 ||
+      commitRes.status === 412 ||
+      (commitRes.status === 400 &&
+        /FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED/i.test(commitRes.errorText || ''));
+    if (!isContention) {
+      console.error(
+        '[NITRO ads] verify-reward commit failed:',
+        commitRes.status,
+        (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 400)
+      );
+    }
+    sendJson(res, isContention ? 409 : 403, {
       claimed: false,
       alreadyClaimed: false,
       grantedAttempts: 0,
       nextRemainingAttempts: currentAttempts,
-      messageAr:
-        commitRes.status === 409
-          ? 'تمت معالجة هذه الجلسة أو الحد اليومي بالفعل.'
-          : 'تعذر التحقق من مكافأة الإعلان على الخادم.',
+      messageAr: isContention
+        ? 'تمت معالجة هذه الجلسة أو الحد اليومي بالفعل.'
+        : 'تعذر التحقق من مكافأة الإعلان على الخادم.',
     });
     return;
   }

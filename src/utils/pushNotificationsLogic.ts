@@ -3,7 +3,7 @@ import type { AdminTabSection, PortalSubRoute } from '../types/nitroFeatures';
 export const PUSH_HIGH_IMPORTANCE_CHANNEL_ID = 'high_importance_channel';
 export const PUSH_HIGH_IMPORTANCE_CHANNEL_NAME = 'إشعارات نيترو الهامة';
 export const PUSH_HIGH_IMPORTANCE_CHANNEL_DESC =
-  'التحديثات الإجبارية وإشعارات الإدارة الفورية';
+  'إشعارات الإدارة والتنبيهات الفورية';
 
 export const DEVICE_TOKENS_COLLECTION = 'device_tokens';
 export const NOTIFICATIONS_COLLECTION = 'notifications';
@@ -127,7 +127,6 @@ const ALLOWED_ADMIN_SECTIONS = new Set<AdminTabSection>([
   'ads-control',
   'dropdown-content',
   'database-control',
-  'ota-updates',
 ]);
 
 const INVALID_FCM_ERROR_CODES = new Set<string>([
@@ -342,17 +341,6 @@ export function resolvePushActionDestination(
   const rawRoute = typeof data.route === 'string' ? data.route.trim() : '';
   const rawAdminSection =
     typeof data.adminSection === 'string' ? data.adminSection.trim() : '';
-
-  if (type === 'ota_pending') {
-    if (isAdmin) {
-      return { route: 'admin', adminSection: 'ota-updates' };
-    }
-    return { route: 'home' };
-  }
-
-  if (type === 'ota_update') {
-    return { route: 'home' };
-  }
 
   if (type === 'support_reply') {
     return isAdmin

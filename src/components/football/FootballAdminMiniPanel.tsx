@@ -92,7 +92,7 @@ export function FootballAdminMiniPanel({
     } else {
       setStatusMessage({
         type: 'error',
-        text: res.error || 'تعذر تنفيذ المزامنة من ESPN حالياً.',
+        text: res.error || 'تعذر تحديث الكاش من ملف matches.json حالياً.',
       });
     }
   }
@@ -215,7 +215,7 @@ export function FootballAdminMiniPanel({
               إدارة مباريات كرة القدم والتوقعات
             </h3>
             <p className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
-              المزامنة التلقائية الدورية مفعّلة لجميع المشتركين بدون موافقة الإدارة — أدوات اختيارية للتحديث الفوري والتسوية والاعتماد اليدوي
+              يتم تحديث ملف المباريات matches.json تلقائياً كل 15 دقيقة عبر GitHub Actions و jsDelivr — أدوات اختيارية للتحديث الفوري والتسوية والاعتماد اليدوي
             </p>
           </div>
         </div>
@@ -241,7 +241,7 @@ export function FootballAdminMiniPanel({
           className="min-h-[44px] px-3.5 rounded-xl bg-gradient-to-l from-sky-600 to-indigo-600 dark:from-[#00E5FF] dark:to-[#38BDF8] text-white dark:text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-transform active:scale-[0.985]"
         >
           <RefreshCw className={`w-4 h-4 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
-          <span>{syncing ? 'جاري المزامنة من ESPN...' : 'مزامنة المباريات من ESPN'}</span>
+          <span>{syncing ? 'جاري التحديث من matches.json...' : 'تحديث كاش المباريات من matches.json'}</span>
         </button>
 
         <button

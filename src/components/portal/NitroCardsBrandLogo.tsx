@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import nitroCardsLogoImg from '../../assets/nitro-cards-logo.png';
+import nitroCardsLogoImg from '../../assets/nitro-cards-logo.webp';
 
 export const NITRO_CARDS_LOGO_SRC = nitroCardsLogoImg;
 

@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   BellRing,
   ChevronLeft,
-  CloudDownload,
   Crown,
   Database,
   KeyRound,
@@ -52,7 +51,6 @@ export const ADMIN_CONTROL_ICON_MAP: Record<AdminTabSection, typeof Users> = {
   'ads-control': Megaphone,
   'dropdown-content': Layers,
   'database-control': Database,
-  'ota-updates': CloudDownload,
 };
 
 const TONE_STYLES: Record<
@@ -237,11 +235,6 @@ export function AdminControlHub({
               ? Math.max(
                   metrics.unreadNotificationsCount ?? 0,
                   effectiveUnseen.notifications || 0
-                )
-              : section.id === 'ota-updates'
-              ? Math.max(
-                  metrics.pendingOtaUpdatesCount ?? 0,
-                  effectiveUnseen['ota-updates'] || 0
                 )
               : Math.max(0, effectiveUnseen[section.id] || 0);
 

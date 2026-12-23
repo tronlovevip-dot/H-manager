@@ -1,0 +1,43 @@
+name: Update Football Matches JSON
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-football-matches
+  cancel-in-progress: true
+
+jobs:
+  update-matches:
+    name: Fetch & Commit public/data/matches.json
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch latest football matches and standings
+        env:
+          FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
+        run: node scripts/fetch-matches.mjs
+
+      - name: Commit and push matches.json if changed
+        run: |
+          if [ -z "$(git status --porcelain public/data/matches.json)" ]; then
+            echo "No changes in public/data/matches.json — skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/matches.json
+          git commit -m "chore(football): update matches.json [skip ci]"
+          git push

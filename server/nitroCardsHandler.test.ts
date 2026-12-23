@@ -10,6 +10,7 @@ import {
   buildFulfillBackorderWrites,
   buildRevealCardWrites,
   classifyNitroCommitFailure,
+  computeNextRevealProgress,
   runWithUserMutex,
   sealCardOutcomesPayload,
   unsealCardOutcomesPayload,
@@ -221,7 +222,6 @@ test('buildRevealCardWrites uses REQUEST_TIME transforms for users, rounds, reco
   assert.equal('updated_at' in userWrite.update.fields, false);
   assert.deepEqual(userWrite.updateMask.fieldPaths, [
     'remaining_game_attempts',
-    'last_nitro_card_id',
   ]);
   assert.deepEqual(userWrite.updateTransforms, [
     { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
@@ -426,5 +426,34 @@ test('Server sealing key fallback stays strictly in memory (no tmpdir file write
   assert.ok(serverSrc.includes('res.status(404).json('), '/api handler must return HTTP 404 JSON');
 });
 
+test('computeNextRevealProgress always increments existing revealed_count by 1 and blocks rounds at 6', () => {
+  // Even if revealed_card_ids_json drifted behind revealed_count, increment revealed_count by +1
+  // so firestore.rules `incoming().revealed_count == existing().revealed_count + 1` passes.
+  const drifted = computeNextRevealProgress({
+    existingRevealedCount: 3,
+    existingRevealedIds: ['c0', 'c1'],
+    cardId: 'c3',
+  });
+  assert.equal(drifted.canReveal, true);
+  assert.equal(drifted.nextRevealedCount, 4);
+  assert.deepEqual(drifted.nextRevealedIds, ['c0', 'c1', 'c3']);
+  assert.equal(drifted.isNowCompleted, false);
 
+  const finalCard = computeNextRevealProgress({
+    existingRevealedCount: 5,
+    existingRevealedIds: ['c0', 'c1', 'c2', 'c3', 'c4'],
+    cardId: 'c5',
+  });
+  assert.equal(finalCard.canReveal, true);
+  assert.equal(finalCard.nextRevealedCount, 6);
+  assert.equal(finalCard.isNowCompleted, true);
 
+  const alreadyFull = computeNextRevealProgress({
+    existingRevealedCount: 6,
+    existingRevealedIds: ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'],
+    cardId: 'c_extra',
+  });
+  assert.equal(alreadyFull.canReveal, false);
+  assert.equal(alreadyFull.nextRevealedCount, 6);
+  assert.equal(alreadyFull.isNowCompleted, true);
+});

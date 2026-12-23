@@ -5,11 +5,17 @@ import { handleAdApiRequest } from './server/adRewardHandler';
 import { applyNitroApiCors } from './server/firestoreRestCore';
 import { handleFootballApiRequest } from './server/footballHandler';
 import { handleNitroCardsApiRequest } from './server/nitroCardsHandler';
-import { startPeriodicFootballSync } from './server/services/liveFootballService.js';
 
 const app = express();
+app.disable('x-powered-by');
 const port = Number(process.env.PORT) || 3000;
 const distDir = resolve(process.cwd(), 'dist');
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 app.use(async (req, res, next) => {
   try {
@@ -49,6 +55,5 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
 });
 
 app.listen(port, '0.0.0.0', () => {
-  startPeriodicFootballSync();
   console.log(`NITRO server listening on port ${port}`);
 });

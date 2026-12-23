@@ -25,6 +25,7 @@ export interface RestDocResult {
   exists: boolean;
   updateTime?: string;
   data: Record<string, unknown>;
+  rawFieldTypes?: Record<string, string>;
 }
 
 export interface RestQueryDocResult {
@@ -157,6 +158,33 @@ export function fromFirestoreFields(
   return out;
 }
 
+const FIRESTORE_REST_TIMEOUT_MS = 15_000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = FIRESTORE_REST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw Object.assign(
+        new Error('انتهت مهلة الاتصال بقاعدة البيانات السحابية. يرجى المحاولة مجدداً.'),
+        { status: 504 }
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function getDocRest(
   collectionPath: string,
   docId: string,
@@ -165,7 +193,7 @@ export async function getDocRest(
 ): Promise<RestDocResult> {
   const txQuery = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
   const url = `${getFirestoreBaseUrl()}/${collectionPath}/${encodeURIComponent(docId)}${txQuery}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${idToken}`,
@@ -182,16 +210,26 @@ export async function getDocRest(
     updateTime?: string;
     fields?: Record<string, Record<string, unknown>>;
   };
+  const rawFieldTypes: Record<string, string> = {};
+  if (json.fields) {
+    for (const [k, v] of Object.entries(json.fields)) {
+      if (v && typeof v === 'object') {
+        const typeKey = Object.keys(v)[0];
+        if (typeKey) rawFieldTypes[k] = typeKey;
+      }
+    }
+  }
   return {
     exists: true,
     updateTime: json.updateTime,
     data: fromFirestoreFields(json.fields),
+    rawFieldTypes,
   };
 }
 
 export async function beginTransactionRest(idToken: string): Promise<string> {
   const url = `${getFirestoreBaseUrl()}:beginTransaction`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${idToken}`,
@@ -218,14 +256,18 @@ export async function rollbackTransactionRest(
 ): Promise<void> {
   try {
     const url = `${getFirestoreBaseUrl()}:rollback`;
-    await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-        'Content-Type': 'application/json',
+    await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ transaction }),
       },
-      body: JSON.stringify({ transaction }),
-    });
+      5_000
+    );
   } catch {
     // Best-effort rollback cleanup
   }
@@ -238,7 +280,7 @@ export async function commitRest(
 ): Promise<{ ok: boolean; status: number; errorText?: string }> {
   const url = `${getFirestoreBaseUrl()}:commit`;
   const payload: Record<string, unknown> = transaction ? { writes, transaction } : { writes };
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${idToken}`,
@@ -261,7 +303,7 @@ export async function runQueryRest(
   idToken: string
 ): Promise<RestQueryDocResult[]> {
   const url = `${getFirestoreBaseUrl()}:runQuery`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${idToken}`,

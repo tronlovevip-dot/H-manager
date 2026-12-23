@@ -1078,6 +1078,14 @@ export function SubscriberSettingsView({
         </div>
         </fieldset>
       </section>
+
+      <div
+        data-testid="settings-ota-version-row"
+        className="px-2 pt-1 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-[#9CA8C7]"
+      >
+        <span>إصدار واجهة نيترو</span>
+        <span dir="ltr">{AndroidBridge.getOtaVersion()}</span>
+      </div>
     </div>
   );
 }

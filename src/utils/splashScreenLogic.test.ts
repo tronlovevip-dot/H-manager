@@ -64,7 +64,7 @@ test('Splash screen asset, component wiring, and CSS motion keyframes exist clea
     'SPLASH_LOGO_SRC must use relative ./assets/aistudio/ path for base: ./ and Android WebView'
   );
   const logoFsPath = path.join(rootDir, 'public', SPLASH_LOGO_SRC.replace(/^\.?\//, ''));
-  assert.ok(fs.existsSync(logoFsPath), 'Splash screen logo PNG must exist in public/assets/aistudio');
+  assert.ok(fs.existsSync(logoFsPath), 'Splash screen logo WebP must exist in public/assets/aistudio');
 
   const appSrc = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8');
   const splashSrc = fs.readFileSync(
@@ -82,5 +82,5 @@ test('Splash screen asset, component wiring, and CSS motion keyframes exist clea
   assert.ok(cssSrc.includes('@keyframes nitro-splash-logo-reveal'));
   assert.ok(cssSrc.includes('@keyframes nitro-splash-progress-fill'));
   assert.ok(cssSrc.includes('@keyframes nitro-splash-sheen-sweep'));
-  assert.ok(htmlSrc.includes('1797223381496_2fd1303b.png'));
+  assert.ok(htmlSrc.includes('1797223381496_2fd1303b.webp'));
 });

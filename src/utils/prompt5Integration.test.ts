@@ -647,8 +647,8 @@ test('Admin bottom bar keeps ONLY الرئيسية + لوحة التحكم while
     'Legacy app/src/main/assets/web directory must not remain alongside root assets'
   );
   const bundledAssetFiles = fs.readdirSync(path.join(bundledAssetsRoot, 'assets'));
-  const cssFileName = bundledAssetFiles.find((f) => f.endsWith('.css'));
-  assert.ok(cssFileName, 'Bundled CSS stylesheet must exist in app/src/main/assets/assets/');
+  const cssFileName = bundledAssetFiles.find((f) => f.startsWith('index-') && f.endsWith('.css'));
+  assert.ok(cssFileName, 'Bundled main index CSS stylesheet must exist in app/src/main/assets/assets/');
   const bundledCss = fs.readFileSync(
     path.join(bundledAssetsRoot, 'assets', cssFileName!),
     'utf8'
@@ -707,16 +707,27 @@ test('Strict Web & Android structural parity: zero viewport-hidden elements, uni
     assert.ok(src.includes('AndroidBridge.openExternalUrl(app.apkFile)'), `${rel} must route cloudApps downloads via AndroidBridge.openExternalUrl`);
   }
 
-  const otaUpdater = fs.readFileSync(path.join(srcRoot, 'services/otaUpdater.ts'), 'utf8');
-  assert.ok(otaUpdater.includes('window.AndroidBridge?.getNativeAppInfoJson'), 'otaUpdater must read native versionCode from AndroidBridge.getNativeAppInfoJson');
+  const otaManagerKt = fs.readFileSync(
+    path.join(process.cwd(), 'app/src/main/java/com/nitro/hotspot/ota/NitroOtaManager.kt'),
+    'utf8'
+  );
+  assert.ok(otaManagerKt.includes('ZipInputStream'), 'NitroOtaManager must use java.util.zip.ZipInputStream');
+  assert.ok(otaManagerKt.includes('web_ota_current'), 'NitroOtaManager must extract into filesDir/web_ota_current');
+  const assetHandlerKt = fs.readFileSync(
+    path.join(process.cwd(), 'app/src/main/java/com/nitro/hotspot/web/NitroWebAssetHandler.kt'),
+    'utf8'
+  );
+  assert.ok(assetHandlerKt.includes('NitroOtaManager.resolveActiveWebDir'), 'NitroWebAssetHandler must read active OTA web dir with fallback to assets');
+  const bridgeTs = fs.readFileSync(path.join(srcRoot, 'utils/androidBridge.ts'), 'utf8');
+  assert.ok(bridgeTs.includes('getOtaVersion'), 'AndroidBridge must expose read-only getOtaVersion()');
 });
 
 test('Deep visual and CSS parity: extended -webkit- prefixes, vh fallbacks, inline WebKit styles, and unified #050712 root theme', () => {
   const root = process.cwd();
   const bundledCssName = fs
     .readdirSync(path.join(root, 'app/src/main/assets/assets'))
-    .find((f) => f.endsWith('.css'));
-  assert.ok(bundledCssName, 'Compiled Android bundle CSS must exist');
+    .find((f) => f.startsWith('index-') && f.endsWith('.css'));
+  assert.ok(bundledCssName, 'Compiled Android main index bundle CSS must exist');
   const bundledCss = fs.readFileSync(
     path.join(root, 'app/src/main/assets/assets', bundledCssName!),
     'utf8'
@@ -736,7 +747,7 @@ test('Deep visual and CSS parity: extended -webkit- prefixes, vh fallbacks, inli
   const indexHtml = fs.readFileSync(path.join(root, 'app/src/main/assets/index.html'), 'utf8');
   assert.ok(indexHtml.includes('AndroidBridge.setSystemBarTheme'), 'index.html pre-paint script must sync AndroidBridge system bar theme immediately');
   assert.ok(indexHtml.includes('<title>𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ</title>'), 'Bundled index.html title must be 𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ');
-  assert.ok(indexHtml.includes('./assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png'), 'Bundled index.html must reference new NITRO icon');
+  assert.ok(indexHtml.includes('./assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.webp'), 'Bundled index.html must reference new NITRO icon');
 
   const manifest = JSON.parse(
     fs.readFileSync(path.join(root, 'app/src/main/assets/manifest.webmanifest'), 'utf8')
@@ -745,10 +756,10 @@ test('Deep visual and CSS parity: extended -webkit- prefixes, vh fallbacks, inli
   assert.equal(manifest.short_name, '𝗡𝗜𝗧𝗥𝗢ⁿᵉᵗ');
   assert.equal(manifest.background_color, '#050712');
   assert.equal(manifest.theme_color, '#050712');
-  assert.equal(manifest.icons[0]?.src, './assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png');
+  assert.equal(manifest.icons[0]?.src, './assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.webp');
 
   assert.ok(
-    fs.existsSync(path.join(root, 'app/src/main/assets/assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png')),
+    fs.existsSync(path.join(root, 'app/src/main/assets/assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.webp')),
     'New app icon must be synced into app/src/main/assets/assets/aistudio/'
   );
   const stringsXml = fs.readFileSync(path.join(root, 'app/src/main/res/values/strings.xml'), 'utf8');

@@ -672,3 +672,73 @@ function translateFootballPhraseAr(input: string): string {
   }
   return out.replace(/\s{2,}/g, ' ').trim();
 }
+
+export interface UserPredictionPartition<T> {
+  selectedPending: T[];
+  won: T[];
+  lost: T[];
+}
+
+const WINNING_SCORING_TYPES = new Set([
+  'exactScore',
+  'correctWinner',
+  'correctDraw',
+  'goalDiff',
+  'outcome',
+  'championHit',
+]);
+
+export function isWinningUserPrediction(
+  prediction: Pick<UserMatchPrediction, 'settled' | 'awardedPoints' | 'scoringType'>
+): boolean {
+  if (!prediction.settled) return false;
+  if (typeof prediction.awardedPoints === 'number' && prediction.awardedPoints > 0) {
+    return true;
+  }
+  return WINNING_SCORING_TYPES.has(prediction.scoringType);
+}
+
+function resolvePredictionSortTimestamp(
+  prediction: Pick<UserMatchPrediction, 'settledAt' | 'updatedAt' | 'lockAtMillis'>
+): number {
+  const iso = prediction.settledAt || prediction.updatedAt;
+  if (iso) {
+    const parsed = Date.parse(iso);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return Number.isFinite(prediction.lockAtMillis) ? prediction.lockAtMillis : 0;
+}
+
+export function partitionUserPredictions<
+  T extends Pick<
+    UserMatchPrediction,
+    'settled' | 'awardedPoints' | 'scoringType' | 'lockAtMillis' | 'settledAt' | 'updatedAt'
+  >,
+>(predictions: ReadonlyArray<T>): UserPredictionPartition<T> {
+  const selectedPending: T[] = [];
+  const won: T[] = [];
+  const lost: T[] = [];
+
+  for (const pred of predictions) {
+    if (!pred.settled) {
+      selectedPending.push(pred);
+    } else if (isWinningUserPrediction(pred)) {
+      won.push(pred);
+    } else {
+      lost.push(pred);
+    }
+  }
+
+  // Pending predictions: upcoming/nearest kickoff first; settled: most recent first
+  selectedPending.sort((a, b) => {
+    const ta = Number.isFinite(a.lockAtMillis) && a.lockAtMillis > 0 ? a.lockAtMillis : Number.MAX_SAFE_INTEGER;
+    const tb = Number.isFinite(b.lockAtMillis) && b.lockAtMillis > 0 ? b.lockAtMillis : Number.MAX_SAFE_INTEGER;
+    return ta - tb;
+  });
+
+  won.sort((a, b) => resolvePredictionSortTimestamp(b) - resolvePredictionSortTimestamp(a));
+  lost.sort((a, b) => resolvePredictionSortTimestamp(b) - resolvePredictionSortTimestamp(a));
+
+  return { selectedPending, won, lost };
+}
+

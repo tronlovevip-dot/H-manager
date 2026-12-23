@@ -865,6 +865,11 @@ export async function revealNitroCardDirect(params: {
     const existingRevealedIds = parseJsonStringArray(
       roundData.revealed_card_ids_json
     );
+    const existingRevealedCount =
+      typeof roundData.revealed_count === 'number' &&
+      Number.isFinite(roundData.revealed_count)
+        ? Math.max(0, Math.floor(roundData.revealed_count))
+        : existingRevealedIds.length;
     if (existingRevealedIds.includes(cardId)) {
       return {
         kind: 'ERROR',
@@ -873,12 +878,26 @@ export async function revealNitroCardDirect(params: {
         messageAr: 'تم كشف هذه البطاقة مسبقاً.',
       };
     }
+    if (existingRevealedCount >= NITRO_CARDS_PER_ROUND) {
+      return {
+        kind: 'ERROR',
+        errorCode: 'ROUND_ALREADY_COMPLETED',
+        remainingAttempts: currentAttempts,
+        messageAr: 'تم كشف جميع بطاقات هذه الجولة مسبقاً.',
+      };
+    }
 
-    const nowMillis = Date.now();
+    const nowMillis = Math.floor(Date.now());
+    const cardCreatedAtMillis =
+      Number.isFinite(sealedCard.createdAtMillis) && sealedCard.createdAtMillis > 0
+        ? Math.floor(sealedCard.createdAtMillis)
+        : Math.max(1, Math.floor(Number(roundData.created_at_millis) || nowMillis));
     const nextRemainingAttempts = currentAttempts - 1;
     const nextRevealedIds = [...existingRevealedIds, cardId];
-    const nextRevealedCount = nextRevealedIds.length;
-    const isNowCompleted = nextRevealedCount >= NITRO_CARDS_PER_ROUND;
+    const nextRevealedCount = existingRevealedCount + 1;
+    const isNowCompleted =
+      nextRevealedCount >= NITRO_CARDS_PER_ROUND ||
+      nextRevealedIds.length >= NITRO_CARDS_PER_ROUND;
 
     const userName = (
       String(userData.full_name ?? 'مشترك نيترو').trim() || 'مشترك نيترو'
@@ -901,7 +920,7 @@ export async function revealNitroCardDirect(params: {
       cardIndex: sealedCard.cardIndex,
       roundId,
       uid: user.uid,
-      createdAtMillis: sealedCard.createdAtMillis,
+      createdAtMillis: cardCreatedAtMillis,
       revealedAtMillis: nowMillis,
       outcome,
       isWinner,
@@ -919,7 +938,7 @@ export async function revealNitroCardDirect(params: {
       card_index: sealedCard.cardIndex,
       round_id: roundId,
       uid: user.uid,
-      created_at_millis: sealedCard.createdAtMillis,
+      created_at_millis: cardCreatedAtMillis,
       revealed_at_millis: nowMillis,
       outcome,
       is_winner: isWinner,

@@ -1,5 +1,4 @@
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -83,7 +82,6 @@ import {
   resendCurrentVerificationEmail,
   sendPasswordReset,
   syncAdminCustomerCloudUpdates,
-  syncUserRemainingAttemptsInFirestore,
   updateUserProfileDetails,
 } from '../services/nitroFirebaseService';
 import {
@@ -232,67 +230,69 @@ import {
   normalizeSnoozeUntilMillis,
 } from '../utils/notificationSnoozeLogic';
 
-// Lazy-loaded Route & On-Demand Modal Chunks (keeps initial First Paint lightweight)
-const AdminDashboardView = lazy(() =>
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+// Lazy-loaded Route & On-Demand Modal Chunks (auto-retried on transient chunk/network failures)
+const AdminDashboardView = lazyWithRetry(() =>
   import('./portal/AdminDashboardView').then((m) => ({
     default: m.AdminDashboardView,
   }))
 );
-const AdminSectionNotificationBanner = lazy(() =>
+const AdminSectionNotificationBanner = lazyWithRetry(() =>
   import('./portal/admin/AdminSectionNotificationBanner').then((m) => ({
     default: m.AdminSectionNotificationBanner,
   }))
 );
 import type { ConsumptionHubSubTab } from './portal/ConsumptionHubView';
 
-const ConsumptionHubView = lazy(() =>
+const ConsumptionHubView = lazyWithRetry(() =>
   import('./portal/ConsumptionHubView').then((m) => ({
     default: m.ConsumptionHubView,
   }))
 );
-const LuckGamesView = lazy(() =>
+const LuckGamesView = lazyWithRetry(() =>
   import('./portal/LuckGamesView').then((m) => ({ default: m.LuckGamesView }))
 );
-const RewardsHubView = lazy(() =>
+const RewardsHubView = lazyWithRetry(() =>
   import('./portal/RewardsHubView').then((m) => ({ default: m.RewardsHubView }))
 );
-const SupportChatView = lazy(() =>
+const SupportChatView = lazyWithRetry(() =>
   import('./portal/SupportChatView').then((m) => ({
     default: m.SupportChatView,
   }))
 );
-const SubscriberMoreView = lazy(() =>
+const SubscriberMoreView = lazyWithRetry(() =>
   import('./portal/SubscriberMoreAndSettings').then((m) => ({
     default: m.SubscriberMoreView,
   }))
 );
-const SubscriberSettingsView = lazy(() =>
+const SubscriberSettingsView = lazyWithRetry(() =>
   import('./portal/SubscriberMoreAndSettings').then((m) => ({
     default: m.SubscriberSettingsView,
   }))
 );
-const ProfileAuthView = lazy(() =>
+const ProfileAuthView = lazyWithRetry(() =>
   import('./portal/ProfileAuthView').then((m) => ({
     default: m.ProfileAuthView,
   }))
 );
-const QRScannerModal = lazy(() =>
+const QRScannerModal = lazyWithRetry(() =>
   import('./portal/QRScannerModal').then((m) => ({ default: m.QRScannerModal }))
 );
-const InfoBottomSheets = lazy(() =>
+const InfoBottomSheets = lazyWithRetry(() =>
   import('./portal/InfoBottomSheets').then((m) => ({
     default: m.InfoBottomSheets,
   }))
 );
-const GiftBoxModal = lazy(() =>
+const GiftBoxModal = lazyWithRetry(() =>
   import('./portal/GiftBoxModal').then((m) => ({ default: m.GiftBoxModal }))
 );
-const AdDisplayOverlay = lazy(() =>
+const AdDisplayOverlay = lazyWithRetry(() =>
   import('./portal/AdDisplayOverlay').then((m) => ({
     default: m.AdDisplayOverlay,
   }))
 );
-const OnboardingGuideModal = lazy(() =>
+const OnboardingGuideModal = lazyWithRetry(() =>
   import('./portal/OnboardingGuideModal').then((m) => ({
     default: m.OnboardingGuideModal,
   }))
@@ -1383,19 +1383,12 @@ export function PortalPreview({
 
   async function handleCurrentUserAttemptsChange(nextAttempts: number) {
     const clamped = Math.max(0, Math.min(1_000_000, Math.floor(nextAttempts)));
-    const prevAttempts =
-      userProfile?.remainingGameAttempts ??
-      adminCustomers.find((c) => c.uid === localActorUid)?.remainingAttempts ??
-      0;
+    // Authoritative balance changes (predictions, scratch cards, wheel, ad rewards) are already
+    // persisted atomically in Firestore by their respective transactions; only sync local UI/cache state here.
     setUserProfile((prev) => {
       if (!prev || prev.remainingGameAttempts === clamped) return prev;
       return { ...prev, remainingGameAttempts: clamped };
     });
-    if (isVerifiedSession && firebaseUser && clamped < prevAttempts) {
-      void syncUserRemainingAttemptsInFirestore(firebaseUser.uid, clamped).catch(
-        () => undefined
-      );
-    }
     const existing = adminCustomers.find((c) => c.uid === localActorUid);
     if (
       existing &&

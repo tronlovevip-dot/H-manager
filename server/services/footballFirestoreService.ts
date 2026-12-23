@@ -1,24 +1,23 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
-  beginTransactionRest,
   commitRest,
   getDocRest,
   getFirestoreDocPath,
-  rollbackTransactionRest,
   runQueryRest,
   toFirestoreFields,
   type AuthenticatedCaller,
 } from '../firestoreRestCore';
 import {
-  extractCanonicalMatchInfo,
   findCatalogEntry,
-  getLeagues,
-  getMatchSummary,
-  getScoreboard,
-  getStandings,
+  findStaticMatchById,
+  getStaticLeagues,
+  getStaticScoreboard,
+  getStaticStandings,
   HIGHLIGHT_SLUGS,
   LEAGUE_CATALOG,
-} from './liveFootballService.js';
+  type StaticFootballMatch,
+  type StaticFootballStandingGroup,
+} from './staticMatchesReader';
 import {
   buildPredictionDocId,
   calculatePredictionPoints,
@@ -130,84 +129,40 @@ export function buildChampionEventId(leagueSlug: string): string {
   return `champion_${leagueSlug.replace(/[^a-zA-Z0-9]/g, '_')}`;
 }
 
-function toCompactScoreboardMatch(rawEvent: Record<string, unknown>, leagueSlug: string): CompactScoreboardMatch {
-  const info = extractCanonicalMatchInfo(rawEvent, leagueSlug);
-  const venue = rawEvent.venue as { displayName?: string; fullName?: string } | null | undefined;
+function toCompactScoreboardMatch(
+  match: StaticFootballMatch,
+  leagueSlug: string
+): CompactScoreboardMatch {
   return {
-    id: info.eventId,
-    leagueSlug,
-    name: info.name,
-    shortName: info.shortName,
-    date: info.kickoffIso,
-    lockAt: info.kickoffIso,
-    lockAtMillis: info.lockAtMillis,
-    state: info.state,
-    completed: info.completed,
-    statusDetail: info.statusDetail,
-    clock: info.clock,
-    homeTeam: info.homeTeam,
-    awayTeam: info.awayTeam,
-    homeScore: info.homeScore,
-    awayScore: info.awayScore,
-    venueName: typeof venue?.displayName === 'string'
-      ? venue.displayName
-      : typeof venue?.fullName === 'string'
-        ? venue.fullName
-        : '',
+    id: String(match.id),
+    leagueSlug: match.leagueSlug || leagueSlug,
+    name: match.name || '',
+    shortName: match.shortName || '',
+    date: match.date || null,
+    lockAt: match.lockAt || match.date || null,
+    lockAtMillis: typeof match.lockAtMillis === 'number' ? match.lockAtMillis : null,
+    state: match.state || 'pre',
+    completed: match.completed === true,
+    statusDetail: match.statusDetail || '',
+    clock: match.clock || '',
+    homeTeam: match.homeTeam,
+    awayTeam: match.awayTeam,
+    homeScore: typeof match.homeScore === 'number' ? match.homeScore : null,
+    awayScore: typeof match.awayScore === 'number' ? match.awayScore : null,
+    venueName: match.venueName || '',
   };
 }
 
 function toCompactStandingsPayload(
-  rawStandings: Awaited<ReturnType<typeof getStandings>>,
+  rawStandings: {
+    name: string;
+    abbreviation: string;
+    season: number;
+    groups: StaticFootballStandingGroup[];
+  },
   leagueSlug: string
 ): Record<string, unknown> {
-  const children = Array.isArray(rawStandings?.children) ? rawStandings.children : [];
-  const groups = children.map((group) => {
-    const entries = Array.isArray(group?.standings?.entries)
-      ? group.standings.entries.map((entry: Record<string, unknown>) => {
-          const statsList = Array.isArray(entry.stats)
-            ? (entry.stats as Array<{ name?: string; displayValue?: string }>)
-            : [];
-          const findStat = (names: string[]): string => {
-            for (const n of names) {
-              const found = statsList.find((s) => s.name === n);
-              if (found && found.displayValue != null) return String(found.displayValue);
-            }
-            return '0';
-          };
-          const team = (entry.team || {}) as Record<string, unknown>;
-          const noteObj = entry.note as { description?: string } | null | undefined;
-          return {
-            rank: Number(entry.rank) || 0,
-            team: {
-              id: String(team.id || ''),
-              name: String(team.name || team.displayName || 'Team'),
-              displayName: String(team.displayName || team.name || 'Team'),
-              abbreviation: String(team.abbreviation || ''),
-              logo: String(team.logo || ''),
-            },
-            played: findStat(['gamesPlayed']),
-            wins: findStat(['wins']),
-            draws: findStat(['ties', 'draws']),
-            losses: findStat(['losses']),
-            goalsFor: findStat(['pointsFor', 'goalsFor']),
-            goalsAgainst: findStat(['pointsAgainst', 'goalsAgainst']),
-            goalDiff: findStat(['pointDifferential', 'goalDifference']),
-            points: findStat(['points']),
-            note: typeof noteObj?.description === 'string' ? noteObj.description : null,
-          };
-        })
-      : [];
-
-    return {
-      id: String(group.id || 'overall'),
-      name: String(group.name || 'Standings'),
-      abbreviation: String(group.abbreviation || 'Table'),
-      season: Number(group?.standings?.season) || new Date().getUTCFullYear(),
-      entries,
-    };
-  });
-
+  const groups = Array.isArray(rawStandings?.groups) ? rawStandings.groups : [];
   return {
     docType: 'standings',
     leagueSlug,
@@ -235,7 +190,7 @@ function buildFootballCacheWrite(docId: string, fields: Record<string, unknown>)
 export async function readLeaguesCachedOrLive(
   caller: AuthenticatedCaller | null,
   options: { kind?: string; availableOnly?: boolean; forceLive?: boolean } = {}
-): Promise<{ source: 'firestore_cache' | 'espn_live'; data: Record<string, unknown> }> {
+): Promise<{ source: 'firestore_cache' | 'static_json'; data: Record<string, unknown> }> {
   const kind = typeof options.kind === 'string' && options.kind.trim() ? options.kind.trim() : 'all';
   const availableOnly = Boolean(options.availableOnly);
 
@@ -252,12 +207,6 @@ export async function readLeaguesCachedOrLive(
         if (kind !== 'all') {
           leagues = leagues.filter((item) => item.kind === kind);
         }
-        if (availableOnly) {
-          leagues = leagues.filter((item) => {
-            const cov = item.coverage as { hasData?: boolean } | undefined;
-            return cov?.hasData !== false;
-          });
-        }
         return {
           source: 'firestore_cache',
           data: {
@@ -272,14 +221,18 @@ export async function readLeaguesCachedOrLive(
         };
       }
     } catch {
-      // Fall back cleanly to live server-cached ESPN feed
+      // Fall back cleanly to static matches.json
     }
   }
 
-  const live = await getLeagues({ kind, availableOnly });
+  const staticData = await getStaticLeagues({
+    kind,
+    availableOnly,
+    forceRefresh: options.forceLive,
+  });
   return {
-    source: 'espn_live',
-    data: live as unknown as Record<string, unknown>,
+    source: 'static_json',
+    data: staticData as unknown as Record<string, unknown>,
   };
 }
 
@@ -288,7 +241,7 @@ export async function readScoreboardCachedOrLive(
   rawSlug: string,
   dateKey = '',
   options: { forceLive?: boolean } = {}
-): Promise<{ source: 'firestore_cache' | 'espn_live'; data: Record<string, unknown> }> {
+): Promise<{ source: 'firestore_cache' | 'static_json'; data: Record<string, unknown> }> {
   const slug = assertValidLeagueSlug(rawSlug);
   const cleanDateKey = /^\d{8}$/.test(dateKey) ? dateKey : '';
 
@@ -297,56 +250,40 @@ export async function readScoreboardCachedOrLive(
       const docId = `scoreboard_${slug}`;
       const cachedDoc = await getDocRest(FOOTBALL_CACHE_COLLECTION, docId, caller.idToken);
       const updatedAtMillis = Number(cachedDoc.data.updatedAtMillis || 0);
-      if (cachedDoc.exists && Array.isArray(cachedDoc.data.events)) {
-        const now = Date.now();
-        const cachedEvents = cachedDoc.data.events as Array<{
-          state?: string;
-          completed?: boolean;
-          lockAtMillis?: number | null;
-        }>;
-        const hasLiveOrImminent = cachedEvents.some((ev) => {
-          if (!ev || ev.completed) return false;
-          if (ev.state === 'in') return true;
-          if (typeof ev.lockAtMillis === 'number' && Number.isFinite(ev.lockAtMillis) && ev.lockAtMillis > 0) {
-            const delta = ev.lockAtMillis - now;
-            if (delta <= 5 * 60 * 1000 && delta >= -15 * 60 * 1000) return true;
-          }
-          return false;
-        });
-        const effectiveTtlMs = hasLiveOrImminent ? 45 * 1000 : CACHE_TTL_SCOREBOARD_MS;
-        if (now - updatedAtMillis < effectiveTtlMs) {
-          return {
-            source: 'firestore_cache',
-            data: {
-              leagueSlug: slug,
-              league: cachedDoc.data.league || null,
-              eventsCount: Number(cachedDoc.data.eventsCount || cachedDoc.data.events.length),
-              events: cachedDoc.data.events,
-              updatedAt: cachedDoc.data.updatedAt || new Date(updatedAtMillis).toISOString(),
-            },
-          };
-        }
+      if (
+        cachedDoc.exists &&
+        Array.isArray(cachedDoc.data.events) &&
+        Date.now() - updatedAtMillis < CACHE_TTL_SCOREBOARD_MS
+      ) {
+        return {
+          source: 'firestore_cache',
+          data: {
+            leagueSlug: slug,
+            league: cachedDoc.data.league || null,
+            eventsCount: Number(cachedDoc.data.eventsCount || cachedDoc.data.events.length),
+            events: cachedDoc.data.events,
+            updatedAt: cachedDoc.data.updatedAt || new Date(updatedAtMillis).toISOString(),
+          },
+        };
       }
     } catch {
-      // Fall back to live ESPN service
+      // Fall back cleanly to static matches.json
     }
   }
 
-  const live = await getScoreboard(slug, cleanDateKey);
-  if (!live) {
+  const staticBoard = await getStaticScoreboard(slug, { forceRefresh: options.forceLive });
+  if (!staticBoard) {
     throw Object.assign(new Error('تعذر جلب بيانات مباريات البطولة المطلوبة.'), { status: 404 });
   }
-  const compactEvents = (live.events || []).map((ev: Record<string, unknown>) =>
-    toCompactScoreboardMatch(ev, slug)
-  );
+  const compactEvents = staticBoard.events.map((ev) => toCompactScoreboardMatch(ev, slug));
   return {
-    source: 'espn_live',
+    source: 'static_json',
     data: {
       leagueSlug: slug,
-      league: live.leagues?.[0] || null,
+      league: staticBoard.league || null,
       eventsCount: compactEvents.length,
       events: compactEvents,
-      updatedAt: new Date().toISOString(),
+      updatedAt: staticBoard.updatedAt || new Date().toISOString(),
     },
   };
 }
@@ -356,7 +293,7 @@ export async function readStandingsCachedOrLive(
   rawSlug: string,
   season: string | null = null,
   options: { forceLive?: boolean } = {}
-): Promise<{ source: 'firestore_cache' | 'espn_live'; data: Record<string, unknown> }> {
+): Promise<{ source: 'firestore_cache' | 'static_json'; data: Record<string, unknown> }> {
   const slug = assertValidLeagueSlug(rawSlug);
   const cleanSeason = season && /^\d{4}$/.test(season) ? season : null;
 
@@ -383,24 +320,24 @@ export async function readStandingsCachedOrLive(
         };
       }
     } catch {
-      // Fall back to live ESPN service
+      // Fall back cleanly to static matches.json
     }
   }
 
-  const live = await getStandings(slug, cleanSeason);
-  if (!live) {
+  const staticStandings = await getStaticStandings(slug, { forceRefresh: options.forceLive });
+  if (!staticStandings) {
     throw Object.assign(new Error('تعذر جلب جدول الترتيب للبطولة المطلوبة.'), { status: 404 });
   }
-  const compact = toCompactStandingsPayload(live, slug);
+  const compact = toCompactStandingsPayload(staticStandings, slug);
   return {
-    source: 'espn_live',
+    source: 'static_json',
     data: {
       leagueSlug: slug,
       name: compact.name,
       abbreviation: compact.abbreviation,
       season: compact.season,
       groups: compact.groups,
-      updatedAt: new Date().toISOString(),
+      updatedAt: staticStandings.updatedAt || new Date().toISOString(),
     },
   };
 }
@@ -423,7 +360,7 @@ export async function readLeaderboardTop50(
   };
 }
 
-// ====================== ADMIN SYNC: ESPN -> FIRESTORE CACHE ======================
+// ====================== ADMIN SYNC: STATIC MATCHES.JSON -> FIRESTORE CACHE ======================
 
 export async function syncFootballCacheToFirestore(
   adminCaller: AuthenticatedCaller,
@@ -448,7 +385,11 @@ export async function syncFootballCacheToFirestore(
     targetSlugs = [...HIGHLIGHT_SLUGS];
   }
 
-  const leaguesPayload = await getLeagues({ kind: 'all', availableOnly: false });
+  const leaguesPayload = await getStaticLeagues({
+    kind: 'all',
+    availableOnly: false,
+    forceRefresh: true,
+  });
   const compactLeagues = (leaguesPayload.leagues || []).map((l) => ({
     id: String(l.id || l.slug),
     slug: l.slug,
@@ -458,8 +399,6 @@ export async function syncFootballCacheToFirestore(
     kind: l.kind,
     sort_order: l.sort_order ?? 99,
     logo: l.logo || '',
-    season: l.season || null,
-    coverage: l.coverage || null,
   }));
 
   const writes: Array<Record<string, unknown>> = [
@@ -475,60 +414,50 @@ export async function syncFootballCacheToFirestore(
   const syncedStandings: string[] = [];
   const errors: Array<{ slug: string; stage: string; message: string }> = [];
 
-  // Process leagues in small batches of 4 to avoid flooding upstream ESPN
-  const BATCH_SIZE = 4;
-  for (let i = 0; i < targetSlugs.length; i += BATCH_SIZE) {
-    const batch = targetSlugs.slice(i, i + BATCH_SIZE);
-    await Promise.all(
-      batch.map(async (slug) => {
-        try {
-          const sb = await getScoreboard(slug, '');
-          if (sb) {
-            const compactEvents = (sb.events || []).map((ev: Record<string, unknown>) =>
-              toCompactScoreboardMatch(ev, slug)
-            );
-            writes.push(
-              buildFootballCacheWrite(`scoreboard_${slug}`, {
-                docType: 'scoreboard',
-                leagueSlug: slug,
-                league: sb.leagues?.[0] || null,
-                eventsCount: compactEvents.length,
-                events: compactEvents,
-                updatedAtMillis: Date.now(),
-              })
-            );
-            syncedScoreboards.push(slug);
-          }
-        } catch (err) {
-          errors.push({
-            slug,
-            stage: 'scoreboard',
-            message: err instanceof Error ? err.message : 'Scoreboard sync failed',
-          });
-        }
+  for (const slug of targetSlugs) {
+    try {
+      const sb = await getStaticScoreboard(slug);
+      if (sb) {
+        const compactEvents = sb.events.map((ev) => toCompactScoreboardMatch(ev, slug));
+        writes.push(
+          buildFootballCacheWrite(`scoreboard_${slug}`, {
+            docType: 'scoreboard',
+            leagueSlug: slug,
+            league: sb.league || null,
+            eventsCount: compactEvents.length,
+            events: compactEvents,
+            updatedAtMillis: Date.now(),
+          })
+        );
+        syncedScoreboards.push(slug);
+      }
+    } catch (err) {
+      errors.push({
+        slug,
+        stage: 'scoreboard',
+        message: err instanceof Error ? err.message : 'Scoreboard sync failed',
+      });
+    }
 
-        if (includeStandings && !slug.includes('fa') && !slug.includes('copa')) {
-          try {
-            const st = await getStandings(slug, null);
-            if (st) {
-              writes.push(
-                buildFootballCacheWrite(`standings_${slug}`, toCompactStandingsPayload(st, slug))
-              );
-              syncedStandings.push(slug);
-            }
-          } catch (err) {
-            errors.push({
-              slug,
-              stage: 'standings',
-              message: err instanceof Error ? err.message : 'Standings sync failed',
-            });
-          }
+    if (includeStandings && !slug.includes('fa') && !slug.includes('copa')) {
+      try {
+        const st = await getStaticStandings(slug);
+        if (st) {
+          writes.push(
+            buildFootballCacheWrite(`standings_${slug}`, toCompactStandingsPayload(st, slug))
+          );
+          syncedStandings.push(slug);
         }
-      })
-    );
+      } catch (err) {
+        errors.push({
+          slug,
+          stage: 'standings',
+          message: err instanceof Error ? err.message : 'Standings sync failed',
+        });
+      }
+    }
   }
 
-  // Commit in chunks of 10 writes to keep REST payloads small and atomic
   const WRITE_CHUNK_SIZE = 10;
   for (let i = 0; i < writes.length; i += WRITE_CHUNK_SIZE) {
     const chunk = writes.slice(i, i + WRITE_CHUNK_SIZE);
@@ -559,7 +488,7 @@ async function resolveAuthoritativeMatchForPrediction(
   leagueSlug: string,
   eventId: string
 ): Promise<CompactScoreboardMatch> {
-  // 1. Check Firestore cache first to minimize ESPN traffic
+  // 1. Check Firestore cache first
   try {
     const cached = await getDocRest(
       FOOTBALL_CACHE_COLLECTION,
@@ -575,33 +504,18 @@ async function resolveAuthoritativeMatchForPrediction(
       }
     }
   } catch {
-    // Proceed to live ESPN lookup
+    // Proceed to static matches.json lookup
   }
 
-  // 2. Check live ESPN scoreboard
-  const liveScoreboard = await getScoreboard(leagueSlug, '');
-  if (liveScoreboard?.events?.length) {
-    const foundEvent = liveScoreboard.events.find(
-      (ev: Record<string, unknown>) => String(ev.id) === eventId
-    );
-    if (foundEvent) {
-      return toCompactScoreboardMatch(foundEvent as Record<string, unknown>, leagueSlug);
-    }
+  // 2. Check static matches.json (local / jsDelivr CDN)
+  const staticFound = await findStaticMatchById(leagueSlug, eventId);
+  if (staticFound) {
+    return toCompactScoreboardMatch(staticFound.match, leagueSlug);
   }
 
-  // 3. Fallback to ESPN match summary by eventId
-  const summary = await getMatchSummary(leagueSlug, eventId);
-  if (summary?.header) {
-    const headerComp = summary.header.competitions?.[0] || {};
-    const syntheticEvent = {
-      id: eventId,
-      date: headerComp.date || summary.header.date || null,
-      name: summary.header.name || '',
-      shortName: summary.header.shortName || '',
-      status: headerComp.status || summary.header.status || {},
-      competitions: [headerComp],
-    };
-    return toCompactScoreboardMatch(syntheticEvent, leagueSlug);
+  const refreshedFound = await findStaticMatchById(leagueSlug, eventId, { forceRefresh: true });
+  if (refreshedFound) {
+    return toCompactScoreboardMatch(refreshedFound.match, leagueSlug);
   }
 
   throw Object.assign(new Error('المباراة المطلوبة غير موجودة في جدول البطولة.'), { status: 404 });
@@ -761,17 +675,21 @@ export async function upsertUserPrediction(
   const callerEntryKey = buildMatchPredictionEntryKey(eventId, caller.uid);
   const MAX_RETRIES = 3;
 
+  const isContentionCommitFailure = (commit: { status: number; errorText?: string }): boolean =>
+    commit.status === 409 ||
+    commit.status === 412 ||
+    (commit.status === 400 &&
+      /FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED/i.test(commit.errorText || ''));
+
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    const tx = await beginTransactionRest(caller.idToken);
     try {
       const [existing, userDoc, matchCacheDoc] = await Promise.all([
-        getDocRest(PREDICTIONS_COLLECTION, docId, caller.idToken, tx),
-        getDocRest('users', caller.uid, caller.idToken, tx),
-        getDocRest(FOOTBALL_CACHE_COLLECTION, matchCacheDocId, caller.idToken, tx),
+        getDocRest(PREDICTIONS_COLLECTION, docId, caller.idToken),
+        getDocRest('users', caller.uid, caller.idToken),
+        getDocRest(FOOTBALL_CACHE_COLLECTION, matchCacheDocId, caller.idToken),
       ]);
 
       if (existing.exists && existing.data.settled === true) {
-        await rollbackTransactionRest(tx, caller.idToken);
         throw Object.assign(new Error('تمت تسوية توقع هذه المباراة مسبقاً ولا يمكن تعديله.'), {
           status: 409,
         });
@@ -819,7 +737,7 @@ export async function upsertUserPrediction(
           writes.push(cacheWriteOp);
         }
 
-        const commit = await commitRest(writes, caller.idToken, tx);
+        const commit = await commitRest(writes, caller.idToken);
         if (commit.ok) {
           return {
             ok: true,
@@ -840,9 +758,14 @@ export async function upsertUserPrediction(
           };
         }
 
-        if ((commit.status === 409 || commit.status === 412) && attempt < MAX_RETRIES) {
+        if (isContentionCommitFailure(commit) && attempt < MAX_RETRIES) {
           continue;
         }
+        console.warn(
+          '[NITRO predictions] update commit failed:',
+          commit.status,
+          (commit.errorText || '').replace(/\s+/g, ' ').slice(0, 300)
+        );
         throw Object.assign(
           new Error('تعذر تحديث التوقع. تأكد من أن المباراة لم تبدأ بعد وحاول مجدداً.'),
           { status: commit.status === 403 ? 403 : 409 }
@@ -852,7 +775,6 @@ export async function upsertUserPrediction(
       // NEW match prediction: atomically verify & deduct fixed 1 نقطة نيترو entry fee
       // (refunded back if prediction wins; stays deducted if prediction fails).
       if (!userDoc.exists) {
-        await rollbackTransactionRest(tx, caller.idToken);
         throw Object.assign(new Error('حساب المشترك غير مسجل بعد.'), { status: 404 });
       }
 
@@ -862,7 +784,6 @@ export async function upsertUserPrediction(
           : 3;
 
       if (currentNitroPoints < PREDICTION_ENTRY_FEE) {
-        await rollbackTransactionRest(tx, caller.idToken);
         throw Object.assign(
           new Error(
             `رصيدك من نقاط نيترو غير كافٍ. تحتاج إلى ${PREDICTION_ENTRY_FEE} نقطة نيترو للدخول في التوقع.`
@@ -924,7 +845,7 @@ export async function upsertUserPrediction(
         writes.push(cacheWriteOp);
       }
 
-      const commit = await commitRest(writes, caller.idToken, tx);
+      const commit = await commitRest(writes, caller.idToken);
       if (commit.ok) {
         return {
           ok: true,
@@ -946,16 +867,31 @@ export async function upsertUserPrediction(
         };
       }
 
-      if ((commit.status === 409 || commit.status === 412) && attempt < MAX_RETRIES) {
+      if (isContentionCommitFailure(commit) && attempt < MAX_RETRIES) {
         continue;
       }
 
+      console.warn(
+        '[NITRO predictions] create commit failed:',
+        commit.status,
+        (commit.errorText || '').replace(/\s+/g, ' ').slice(0, 300),
+        JSON.stringify({
+          writes: writes.length,
+          eventId,
+          leagueSlug,
+          lockAheadSec: Math.floor((matchInfo.lockAtMillis - Date.now()) / 1000),
+          curPts: currentNitroPoints,
+          nextPts: nextNitroPoints,
+          uKeys: Object.keys(userDoc.data).sort(),
+          cacheExists: matchCacheDoc.exists,
+          cacheSettled: matchCacheDoc.data.settled ?? null,
+        })
+      );
       throw Object.assign(
         new Error('تعذر حفظ التوقع. تأكد من أن المباراة لم تبدأ بعد وحاول مجدداً.'),
         { status: commit.status === 403 ? 403 : 409 }
       );
     } catch (err) {
-      await rollbackTransactionRest(tx, caller.idToken);
       if ((err as { status?: number })?.status && (err as { status?: number }).status !== 409) {
         throw err;
       }
@@ -1071,32 +1007,27 @@ async function settleMatchPredictionInTransaction(params: {
   eventId: string;
   actualHome: number;
   actualAway: number;
-  source: 'espn_auto' | 'admin_manual_result';
+  source: 'matches_json_auto' | 'admin_manual_result';
 }): Promise<{ status: 'settled' | 'already_settled' | 'skipped'; pointsAwarded: number; userId?: string }> {
   const MAX_RETRIES = 3;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    const tx = await beginTransactionRest(params.adminCaller.idToken);
     try {
       const predDoc = await getDocRest(
         PREDICTIONS_COLLECTION,
         params.predictionDocId,
-        params.adminCaller.idToken,
-        tx
+        params.adminCaller.idToken
       );
       if (!predDoc.exists) {
-        await rollbackTransactionRest(tx, params.adminCaller.idToken);
         return { status: 'skipped', pointsAwarded: 0 };
       }
 
       if (predDoc.data.settled === true) {
-        await rollbackTransactionRest(tx, params.adminCaller.idToken);
         return { status: 'already_settled', pointsAwarded: 0 };
       }
 
       const userId = String(predDoc.data.userId || '');
       if (!userId) {
-        await rollbackTransactionRest(tx, params.adminCaller.idToken);
         return { status: 'skipped', pointsAwarded: 0 };
       }
 
@@ -1109,18 +1040,10 @@ async function settleMatchPredictionInTransaction(params: {
         params.actualAway
       );
 
-      const profileDoc = await getDocRest(
-        FOOTBALL_PROFILES_COLLECTION,
-        userId,
-        params.adminCaller.idToken,
-        tx
-      );
-      const userDoc = await getDocRest(
-        'users',
-        userId,
-        params.adminCaller.idToken,
-        tx
-      );
+      const [profileDoc, userDoc] = await Promise.all([
+        getDocRest(FOOTBALL_PROFILES_COLLECTION, userId, params.adminCaller.idToken),
+        getDocRest('users', userId, params.adminCaller.idToken),
+      ]);
 
       const previousTotalPoints = Number(profileDoc.data.totalPoints || 0);
       const newTotalPoints = previousTotalPoints + scoreResult.points;
@@ -1267,18 +1190,17 @@ async function settleMatchPredictionInTransaction(params: {
         });
       }
 
-      const commit = await commitRest(writes, params.adminCaller.idToken, tx);
+      const commit = await commitRest(writes, params.adminCaller.idToken);
       if (commit.ok) {
         return { status: 'settled', pointsAwarded: scoreResult.points, userId };
       }
 
-      if ((commit.status === 409 || commit.status === 400) && attempt < MAX_RETRIES) {
+      if ((commit.status === 409 || commit.status === 412 || commit.status === 400) && attempt < MAX_RETRIES) {
         continue;
       }
 
       throw new Error(`Transaction commit failed (${commit.status}): ${commit.errorText || ''}`);
     } catch (err) {
-      await rollbackTransactionRest(tx, params.adminCaller.idToken);
       if (attempt >= MAX_RETRIES) throw err;
     }
   }
@@ -1297,26 +1219,21 @@ async function settleChampionPredictionInTransaction(params: {
   const MAX_RETRIES = 3;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    const tx = await beginTransactionRest(params.adminCaller.idToken);
     try {
       const predDoc = await getDocRest(
         PREDICTIONS_COLLECTION,
         params.predictionDocId,
-        params.adminCaller.idToken,
-        tx
+        params.adminCaller.idToken
       );
       if (!predDoc.exists) {
-        await rollbackTransactionRest(tx, params.adminCaller.idToken);
         return { status: 'skipped', pointsAwarded: 0 };
       }
       if (predDoc.data.settled === true) {
-        await rollbackTransactionRest(tx, params.adminCaller.idToken);
         return { status: 'already_settled', pointsAwarded: 0 };
       }
 
       const userId = String(predDoc.data.userId || '');
       if (!userId) {
-        await rollbackTransactionRest(tx, params.adminCaller.idToken);
         return { status: 'skipped', pointsAwarded: 0 };
       }
 
@@ -1324,18 +1241,10 @@ async function settleChampionPredictionInTransaction(params: {
       const points = isHit ? params.bonusPoints : 0;
       const scoringType = isHit ? 'championHit' : 'championMiss';
 
-      const profileDoc = await getDocRest(
-        FOOTBALL_PROFILES_COLLECTION,
-        userId,
-        params.adminCaller.idToken,
-        tx
-      );
-      const userDoc = await getDocRest(
-        'users',
-        userId,
-        params.adminCaller.idToken,
-        tx
-      );
+      const [profileDoc, userDoc] = await Promise.all([
+        getDocRest(FOOTBALL_PROFILES_COLLECTION, userId, params.adminCaller.idToken),
+        getDocRest('users', userId, params.adminCaller.idToken),
+      ]);
       const previousTotalPoints = Number(profileDoc.data.totalPoints || 0);
       const newTotalPoints = previousTotalPoints + points;
       const previousPredictionPoints =
@@ -1438,16 +1347,15 @@ async function settleChampionPredictionInTransaction(params: {
         },
       ];
 
-      const commit = await commitRest(writes, params.adminCaller.idToken, tx);
+      const commit = await commitRest(writes, params.adminCaller.idToken);
       if (commit.ok) {
         return { status: 'settled', pointsAwarded: points, userId };
       }
-      if ((commit.status === 409 || commit.status === 400) && attempt < MAX_RETRIES) {
+      if ((commit.status === 409 || commit.status === 412 || commit.status === 400) && attempt < MAX_RETRIES) {
         continue;
       }
       throw new Error(`Champion transaction commit failed (${commit.status}): ${commit.errorText || ''}`);
     } catch (err) {
-      await rollbackTransactionRest(tx, params.adminCaller.idToken);
       if (attempt >= MAX_RETRIES) throw err;
     }
   }
@@ -1668,18 +1576,17 @@ export async function settlePredictions(
     };
   }
 
-  // Mode C: Automatic ESPN settlement for officially completed matches (`completed === true`)
+  // Mode C: Automatic settlement from static matches.json for officially completed matches (`completed === true`)
   const targetSlugs =
     Array.isArray(options.leagueSlugs) && options.leagueSlugs.length > 0
       ? [...new Set(options.leagueSlugs.map((s) => assertValidLeagueSlug(s)))]
       : [...HIGHLIGHT_SLUGS];
 
   for (const slug of targetSlugs) {
-    const sb = await getScoreboard(slug, '');
+    const sb = await getStaticScoreboard(slug, { forceRefresh: true });
     if (!sb?.events?.length) continue;
 
-    for (const rawEv of sb.events) {
-      const info = extractCanonicalMatchInfo(rawEv, slug);
+    for (const info of sb.events) {
       // Only settle officially completed matches with valid integer scores
       if (
         !info.completed ||
@@ -1698,7 +1605,7 @@ export async function settlePredictions(
             fieldFilter: {
               field: { fieldPath: 'eventId' },
               op: 'EQUAL',
-              value: { stringValue: info.eventId },
+              value: { stringValue: String(info.id) },
             },
           },
           limit: 500,
@@ -1718,10 +1625,10 @@ export async function settlePredictions(
           adminCaller,
           predictionDocId: row.docId,
           leagueSlug: slug,
-          eventId: info.eventId,
+          eventId: String(info.id),
           actualHome: info.homeScore,
           actualAway: info.awayScore,
-          source: 'espn_auto',
+          source: 'matches_json_auto',
         });
         if (res.status === 'settled') {
           settledPredictionsCount += 1;
@@ -1733,7 +1640,7 @@ export async function settlePredictions(
       }
 
       await rebuildMatchPredictionsCache(adminCaller, {
-        eventId: info.eventId,
+        eventId: String(info.id),
         leagueSlug: slug,
         actualHome: info.homeScore,
         actualAway: info.awayScore,
@@ -1742,11 +1649,11 @@ export async function settlePredictions(
 
       processedEvents.push({
         leagueSlug: slug,
-        eventId: info.eventId,
+        eventId: String(info.id),
         actualHome: info.homeScore,
         actualAway: info.awayScore,
         settledCount: eventSettled,
-        source: 'espn_auto',
+        source: 'matches_json_auto',
       });
     }
   }
@@ -1755,7 +1662,7 @@ export async function settlePredictions(
 
   return {
     ok: true,
-    mode: 'espn_auto',
+    mode: 'matches_json_auto',
     scannedLeagues: targetSlugs,
     processedEvents,
     settledPredictionsCount,
@@ -2358,13 +2265,12 @@ export async function redeemPredictionPrize(
   );
 
   for (const candidate of candidates) {
-    const tx = await beginTransactionRest(caller.idToken);
     try {
       const [profileDoc, prizeDoc, userDoc, chatDoc] = await Promise.all([
-        getDocRest(FOOTBALL_PROFILES_COLLECTION, caller.uid, caller.idToken, tx),
-        getDocRest(GAME_PRIZE_POOL_COLLECTION, candidate.docId, caller.idToken, tx),
-        getDocRest('users', caller.uid, caller.idToken, tx),
-        getDocRest('chats', caller.uid, caller.idToken, tx),
+        getDocRest(FOOTBALL_PROFILES_COLLECTION, caller.uid, caller.idToken),
+        getDocRest(GAME_PRIZE_POOL_COLLECTION, candidate.docId, caller.idToken),
+        getDocRest('users', caller.uid, caller.idToken),
+        getDocRest('chats', caller.uid, caller.idToken),
       ]);
 
       const prevPredictionPoints =
@@ -2377,7 +2283,6 @@ export async function redeemPredictionPrize(
           : 0;
 
       if (!profileDoc.exists || prevPredictionPoints < PREDICTION_REDEEM_THRESHOLD) {
-        await rollbackTransactionRest(tx, caller.idToken);
         throw Object.assign(
           new Error(
             `تحتاج إلى ${PREDICTION_REDEEM_THRESHOLD} نقاط توقعات على الأقل لاستبدال كرت من الجوائز.`
@@ -2387,13 +2292,11 @@ export async function redeemPredictionPrize(
       }
 
       if (!prizeDoc.exists || String(prizeDoc.data.status || '') !== 'AVAILABLE') {
-        await rollbackTransactionRest(tx, caller.idToken);
         continue;
       }
 
       const prizeCode = String(prizeDoc.data.code || '').trim();
       if (prizeCode.length < 4 || prizeCode.length > 64) {
-        await rollbackTransactionRest(tx, caller.idToken);
         continue;
       }
 
@@ -2573,7 +2476,7 @@ export async function redeemPredictionPrize(
         },
       ];
 
-      const commit = await commitRest(writes, caller.idToken, tx);
+      const commit = await commitRest(writes, caller.idToken);
       if (commit.ok) {
         return {
           ok: true,
@@ -2591,7 +2494,12 @@ export async function redeemPredictionPrize(
         };
       }
 
-      if (commit.status === 409 || commit.status === 412) {
+      if (
+        commit.status === 409 ||
+        commit.status === 412 ||
+        (commit.status === 400 &&
+          /FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED/i.test(commit.errorText || ''))
+      ) {
         // Contention on this prize doc — try next available candidate
         continue;
       }
@@ -2606,7 +2514,6 @@ export async function redeemPredictionPrize(
         { status: commit.status === 403 ? 403 : 500 }
       );
     } catch (err) {
-      await rollbackTransactionRest(tx, caller.idToken);
       if ((err as { status?: number })?.status === 400) {
         throw err;
       }

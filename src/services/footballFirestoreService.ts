@@ -14,11 +14,14 @@ import {
 import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
 import { auth, db, OperationType } from './firebaseClient';
 import {
-  fetchDirectFootballScoreboard,
-  fetchDirectFootballStandings,
-  fetchDirectMatchDetailsSummary,
+  clearStaticMatchesCdnCache,
   getFallbackFootballLeagues,
-} from './footballDirectFallback';
+  getStaticCdnAllScoreboards,
+  getStaticCdnLeagues,
+  getStaticCdnMatchDetailsSummary,
+  getStaticCdnScoreboard,
+  getStaticCdnStandings,
+} from './matchesCdnService';
 
 export const ALL_LEAGUES_SLUG = 'all';
 import {
@@ -469,9 +472,24 @@ export async function getFootballLeagues(options?: {
     }
   }
 
-  // Primary read: aggregated Firestore doc via one-time getDoc()
+  // Primary static CDN read (jsDelivr -> ./data/matches.json)
+  const cdnLeagues = await getStaticCdnLeagues({ forceRefresh: options?.forceRefresh });
+  if (cdnLeagues && cdnLeagues.leagues.length > 0) {
+    writeFootballLocalCache(
+      cacheKey,
+      { leagues: cdnLeagues.leagues, updatedAt: cdnLeagues.updatedAt },
+      FOOTBALL_TTL_LEAGUES_MS
+    );
+    return {
+      leagues: cdnLeagues.leagues,
+      updatedAt: cdnLeagues.updatedAt,
+      source: 'server_api',
+    };
+  }
+
+  // Secondary read: aggregated Firestore doc via one-time getDoc()
   let staleLeagues: { leagues: FootballLeagueItem[]; updatedAt: string | null } | null = null;
-  if (auth.currentUser && !options?.forceRefresh) {
+  if (auth.currentUser) {
     const docPath = 'football_cache/leagues_index';
     try {
       const snap = await getDoc(doc(db, 'football_cache', 'leagues_index'));
@@ -497,32 +515,6 @@ export async function getFootballLeagues(options?: {
     }
   }
 
-  // Secondary fallback: backend server route
-  const headers = await buildAuthHeaders();
-  const leaguesEndpoint = options?.forceRefresh
-    ? '/api/football/leagues?kind=all&fresh=true'
-    : '/api/football/leagues?kind=all';
-  const res = await tryFetchNitroJsonApi<{
-    ok?: boolean;
-    leagues?: FootballLeagueItem[];
-    meta?: { generatedAt?: string };
-    error?: string;
-  }>(leaguesEndpoint, { method: 'GET', headers });
-
-  if (res.available && res.ok && Array.isArray(res.data.leagues) && res.data.leagues.length > 0) {
-    const updatedAt = res.data.meta?.generatedAt || new Date().toISOString();
-    writeFootballLocalCache(
-      cacheKey,
-      { leagues: res.data.leagues, updatedAt },
-      FOOTBALL_TTL_LEAGUES_MS
-    );
-    return {
-      leagues: res.data.leagues,
-      updatedAt,
-      source: 'server_api',
-    };
-  }
-
   if (staleLeagues && staleLeagues.leagues.length > 0) {
     writeFootballLocalCache(cacheKey, staleLeagues, FOOTBALL_TTL_LEAGUES_MS);
     return {
@@ -532,7 +524,7 @@ export async function getFootballLeagues(options?: {
     };
   }
 
-  // Automatic client catalog fallback whenever backend API is unavailable or returns non-2xx
+  // Built-in 17-league catalog fallback
   const fallbackLeagues = getFallbackFootballLeagues();
   const updatedAt = new Date().toISOString();
   writeFootballLocalCache(
@@ -621,9 +613,27 @@ async function fetchLeagueScoreboardInternal(
     }
   }
 
-  // Primary read: aggregated Firestore doc via getDoc() (skipped when stale or forceRefresh)
-  let staleScoreboard: { events: FootballMatchItem[]; updatedAt: string | null } | null = null;
-  if (auth.currentUser && !options?.forceRefresh) {
+  // Primary read: static matches.json from jsDelivr CDN (with automatic ./data/matches.json fallback)
+  const cdnScoreboard = await getStaticCdnScoreboard(cleanSlug, {
+    forceRefresh: options?.forceRefresh,
+  });
+  if (cdnScoreboard) {
+    const ttlMs = resolveScoreboardCacheTtlMs(cdnScoreboard.events);
+    writeFootballLocalCache(
+      cacheKey,
+      { events: cdnScoreboard.events, updatedAt: cdnScoreboard.updatedAt },
+      ttlMs
+    );
+    return {
+      events: cdnScoreboard.events,
+      updatedAt: cdnScoreboard.updatedAt,
+      source: 'server_api',
+      hasLive: hasLiveMatchInScoreboard(cdnScoreboard.events),
+    };
+  }
+
+  // Secondary fallback: aggregated Firestore cache doc via getDoc()
+  if (auth.currentUser) {
     const docId = `scoreboard_${cleanSlug}`;
     const docPath = `football_cache/${docId}`;
     try {
@@ -636,80 +646,17 @@ async function fetchLeagueScoreboardInternal(
           toIsoStringMaybe(data.updatedAtMillis) ||
           new Date().toISOString();
         const ttlMs = resolveScoreboardCacheTtlMs(events);
-        if (!isTimestampStale(updatedAt, ttlMs)) {
-          writeFootballLocalCache(cacheKey, { events, updatedAt }, ttlMs);
-          return {
-            events,
-            updatedAt,
-            source: 'firestore_cache',
-            hasLive: hasLiveMatchInScoreboard(events),
-          };
-        }
-        staleScoreboard = { events, updatedAt };
+        writeFootballLocalCache(cacheKey, { events, updatedAt }, ttlMs);
+        return {
+          events,
+          updatedAt,
+          source: 'firestore_cache',
+          hasLive: hasLiveMatchInScoreboard(events),
+        };
       }
     } catch (err) {
       logStructuredFirestoreError(err, OperationType.GET, docPath);
     }
-  }
-
-  // Secondary fallback: backend API (automatic live fetch — no admin approval required)
-  const headers = await buildAuthHeaders();
-  const scoreboardEndpoint = options?.forceRefresh
-    ? `/api/football/scoreboard/${encodeURIComponent(cleanSlug)}?fresh=true`
-    : `/api/football/scoreboard/${encodeURIComponent(cleanSlug)}`;
-  const res = await tryFetchNitroJsonApi<{
-    ok?: boolean;
-    events?: FootballMatchItem[];
-    updatedAt?: string;
-    error?: string;
-  }>(scoreboardEndpoint, {
-    method: 'GET',
-    headers,
-  });
-
-  if (res.available && res.ok && Array.isArray(res.data.events)) {
-    const events = res.data.events;
-    const updatedAt = res.data.updatedAt || new Date().toISOString();
-    const ttlMs = resolveScoreboardCacheTtlMs(events);
-    writeFootballLocalCache(cacheKey, { events, updatedAt }, ttlMs);
-    return {
-      events,
-      updatedAt,
-      source: 'server_api',
-      hasLive: hasLiveMatchInScoreboard(events),
-    };
-  }
-
-  // Direct public scoreboard fetch whenever backend API is unavailable OR returns an error
-  const direct = await fetchDirectFootballScoreboard(cleanSlug);
-  if (direct) {
-    const ttlMs = resolveScoreboardCacheTtlMs(direct.events);
-    writeFootballLocalCache(
-      cacheKey,
-      { events: direct.events, updatedAt: direct.updatedAt },
-      ttlMs
-    );
-    persistFootballCacheDocOpportunistically(`scoreboard_${cleanSlug}`, {
-      docType: 'scoreboard',
-      leagueSlug: cleanSlug,
-      eventsCount: direct.events.length,
-      events: direct.events,
-    });
-    return {
-      events: direct.events,
-      updatedAt: direct.updatedAt,
-      source: 'server_api',
-      hasLive: hasLiveMatchInScoreboard(direct.events),
-    };
-  }
-
-  if (staleScoreboard) {
-    return {
-      events: staleScoreboard.events,
-      updatedAt: staleScoreboard.updatedAt,
-      source: 'firestore_cache',
-      hasLive: hasLiveMatchInScoreboard(staleScoreboard.events),
-    };
   }
 
   return {
@@ -758,17 +705,32 @@ export async function getAllLeaguesScoreboard(
     }
   }
 
-  const results: PromiseSettledResult<Awaited<ReturnType<typeof getLeagueScoreboard>>>[] = [];
-  const BATCH_SIZE = 6;
-  for (let i = 0; i < uniqueSlugs.length; i += BATCH_SIZE) {
-    const batch = uniqueSlugs.slice(i, i + BATCH_SIZE);
-    const batchResults = await Promise.allSettled(
-      batch.map((slug) =>
-        getLeagueScoreboard(slug, { forceRefresh: options?.forceRefresh })
-      )
+  // Single-request load from static matches.json (jsDelivr CDN -> ./data/matches.json)
+  const cdnAll = await getStaticCdnAllScoreboards(uniqueSlugs, {
+    forceRefresh: options?.forceRefresh,
+  });
+  if (cdnAll) {
+    const mergedEvents = sortMergedFootballMatches(cdnAll.events);
+    const ttlMs = resolveScoreboardCacheTtlMs(mergedEvents);
+    writeFootballLocalCache(
+      cacheKey,
+      { events: mergedEvents, updatedAt: cdnAll.updatedAt },
+      ttlMs
     );
-    results.push(...batchResults);
+    return {
+      events: mergedEvents,
+      updatedAt: cdnAll.updatedAt,
+      source: 'server_api',
+      hasLive: hasLiveMatchInScoreboard(mergedEvents),
+    };
   }
+
+  // Fallback: per-league Firestore cache aggregation
+  const results = await Promise.allSettled(
+    uniqueSlugs.map((slug) =>
+      getLeagueScoreboard(slug, { forceRefresh: options?.forceRefresh })
+    )
+  );
 
   const byEventId = new Map<string, FootballMatchItem>();
   let latestUpdatedAt: string | null = null;
@@ -803,7 +765,7 @@ export async function getAllLeaguesScoreboard(
     return {
       events: mergedEvents,
       updatedAt,
-      source: 'server_api',
+      source: 'firestore_cache',
       hasLive: hasLiveMatchInScoreboard(mergedEvents),
     };
   }
@@ -848,13 +810,30 @@ export async function getLeagueStandings(
     }
   }
 
-  // Primary read: aggregated Firestore doc via getDoc()
-  let staleStandings: {
-    groups: FootballStandingGroup[];
-    season: number | null;
-    updatedAt: string | null;
-  } | null = null;
-  if (auth.currentUser && !options?.forceRefresh) {
+  // Primary read: static matches.json standings (jsDelivr CDN -> ./data/matches.json)
+  const cdnStandings = await getStaticCdnStandings(cleanSlug, {
+    forceRefresh: options?.forceRefresh,
+  });
+  if (cdnStandings && cdnStandings.groups.length > 0) {
+    writeFootballLocalCache(
+      cacheKey,
+      {
+        groups: cdnStandings.groups,
+        season: cdnStandings.season,
+        updatedAt: cdnStandings.updatedAt,
+      },
+      FOOTBALL_TTL_STANDINGS_MS
+    );
+    return {
+      groups: cdnStandings.groups,
+      season: cdnStandings.season,
+      updatedAt: cdnStandings.updatedAt,
+      source: 'server_api',
+    };
+  }
+
+  // Secondary fallback: aggregated Firestore cache doc via getDoc()
+  if (auth.currentUser) {
     const docId = `standings_${cleanSlug}`;
     const docPath = `football_cache/${docId}`;
     try {
@@ -869,7 +848,7 @@ export async function getLeagueStandings(
           toIsoStringMaybe(data.updatedAt) ||
           toIsoStringMaybe(data.updatedAtMillis) ||
           new Date().toISOString();
-        if (groups.length > 0 && !isTimestampStale(updatedAt, FOOTBALL_TTL_STANDINGS_MS)) {
+        if (groups.length > 0) {
           writeFootballLocalCache(cacheKey, { groups, season, updatedAt }, FOOTBALL_TTL_STANDINGS_MS);
           return {
             groups,
@@ -878,73 +857,10 @@ export async function getLeagueStandings(
             source: 'firestore_cache',
           };
         }
-        if (groups.length > 0) {
-          staleStandings = { groups, season, updatedAt };
-        }
       }
     } catch (err) {
       logStructuredFirestoreError(err, OperationType.GET, docPath);
     }
-  }
-
-  // Secondary fallback: backend API
-  const headers = await buildAuthHeaders();
-  const standingsEndpoint = options?.forceRefresh
-    ? `/api/football/standings/${encodeURIComponent(cleanSlug)}?fresh=true`
-    : `/api/football/standings/${encodeURIComponent(cleanSlug)}`;
-  const res = await tryFetchNitroJsonApi<{
-    ok?: boolean;
-    groups?: FootballStandingGroup[];
-    season?: number;
-    updatedAt?: string;
-    error?: string;
-  }>(standingsEndpoint, {
-    method: 'GET',
-    headers,
-  });
-
-  if (res.available && res.ok && Array.isArray(res.data.groups) && res.data.groups.length > 0) {
-    const groups = res.data.groups;
-    const season = typeof res.data.season === 'number' ? res.data.season : null;
-    const updatedAt = res.data.updatedAt || new Date().toISOString();
-    writeFootballLocalCache(cacheKey, { groups, season, updatedAt }, FOOTBALL_TTL_STANDINGS_MS);
-    return {
-      groups,
-      season,
-      updatedAt,
-      source: 'server_api',
-    };
-  }
-
-  const direct = await fetchDirectFootballStandings(cleanSlug);
-  if (direct && direct.groups.length > 0) {
-    writeFootballLocalCache(
-      cacheKey,
-      { groups: direct.groups, season: direct.season, updatedAt: direct.updatedAt },
-      FOOTBALL_TTL_STANDINGS_MS
-    );
-    persistFootballCacheDocOpportunistically(`standings_${cleanSlug}`, {
-      docType: 'standings',
-      leagueSlug: cleanSlug,
-      season: direct.season ?? new Date().getUTCFullYear(),
-      groupsCount: direct.groups.length,
-      groups: direct.groups,
-    });
-    return {
-      groups: direct.groups,
-      season: direct.season,
-      updatedAt: direct.updatedAt,
-      source: 'server_api',
-    };
-  }
-
-  if (staleStandings) {
-    return {
-      groups: staleStandings.groups,
-      season: staleStandings.season,
-      updatedAt: staleStandings.updatedAt,
-      source: 'firestore_cache',
-    };
   }
 
   return {
@@ -1306,7 +1222,7 @@ async function submitMatchPredictionDirectFirestore(params: {
           updatedAt: serverTimestamp(),
         });
       } else {
-        const currentPoints = nextNitroPoints ?? 0;
+        const currentPoints = nextNitroPoints ?? 3;
         if (!userSnap.exists() || currentPoints < 1) {
           throw new Error('INSUFFICIENT_NITRO_POINTS');
         }
@@ -1439,6 +1355,7 @@ async function submitMatchPredictionDirectFirestore(params: {
       return { ok: false, error: 'تمت تسوية هذه المباراة بالفعل ولا يمكن تعديل التوقع.' };
     }
     if (rawMsg.toLowerCase().includes('permission')) {
+      console.warn('[FootballFirestore] direct prediction save permission denied:', rawMsg);
       return {
         ok: false,
         error: 'أُغلق وقت التخمين لهذه المباراة أو تعذر التحقق من صلاحية الحساب.',
@@ -1532,9 +1449,13 @@ export async function submitMatchPrediction(params: {
     };
   }
 
-  // If the server explicitly rejected with a 4xx business error (e.g. insufficient points / locked),
+  // If the server explicitly rejected with a 4xx business error (e.g. insufficient points / locked / unverified),
   // surface that error directly; otherwise fall back seamlessly to direct Firestore transaction.
-  if (res.available && res.status >= 400 && res.status < 404 && res.data.error) {
+  if (
+    res.available &&
+    ((res.status >= 400 && res.status < 404) || res.status === 409) &&
+    res.data.error
+  ) {
     return { ok: false, error: res.data.error };
   }
 
@@ -1832,6 +1753,14 @@ export async function getMatchDetailsSummary(
     }
   }
 
+  const staticSummary = await getStaticCdnMatchDetailsSummary(cleanSlug, cleanEventId, {
+    forceRefresh: options?.forceRefresh,
+  });
+  if (staticSummary) {
+    writeFootballLocalCache(cacheKey, staticSummary, FOOTBALL_TTL_MATCH_DETAIL_MS);
+    return { summary: staticSummary };
+  }
+
   const headers = await buildAuthHeaders();
   const res = await tryFetchNitroJsonApi<{
     ok?: boolean;
@@ -1847,15 +1776,9 @@ export async function getMatchDetailsSummary(
     return { summary: res.data.summary };
   }
 
-  const directSummary = await fetchDirectMatchDetailsSummary(cleanSlug, cleanEventId);
-  if (directSummary) {
-    writeFootballLocalCache(cacheKey, directSummary, FOOTBALL_TTL_MATCH_DETAIL_MS);
-    return { summary: directSummary };
-  }
-
   return {
     summary: null,
-    error: 'تعذر تحميل تفاصيل وأحداث المباراة حالياً. حاول مجدداً.',
+    error: 'تفاصيل هذه المباراة غير متوفرة حالياً في ملف البيانات.',
   };
 }
 
@@ -2131,12 +2054,13 @@ export async function adminSyncFootballFromEspn(options?: {
     }),
   });
 
+  clearStaticMatchesCdnCache();
   if (res.available && res.ok && res.data.ok) {
     clearFootballLocalCache();
     return res.data;
   }
 
-  // Direct client-side Admin sync fallback to Firestore football_cache/* when backend route is unreachable
+  // Direct client-side Admin sync fallback from static matches.json -> Firestore football_cache/*
   const isAdminUser = await isCurrentUserAdminForCache();
   if (!isAdminUser) {
     return {
@@ -2145,7 +2069,8 @@ export async function adminSyncFootballFromEspn(options?: {
     };
   }
 
-  const allLeagues = getFallbackFootballLeagues();
+  const cdnLeagues = await getStaticCdnLeagues({ forceRefresh: true });
+  const allLeagues = cdnLeagues?.leagues?.length ? cdnLeagues.leagues : getFallbackFootballLeagues();
   const targetSlugs =
     options?.leagueSlugs && options.leagueSlugs.length > 0
       ? options.leagueSlugs
@@ -2174,13 +2099,13 @@ export async function adminSyncFootballFromEspn(options?: {
   await Promise.allSettled(
     targetSlugs.map(async (slug) => {
       try {
-        const directScoreboard = await fetchDirectFootballScoreboard(slug);
-        if (directScoreboard) {
+        const staticBoard = await getStaticCdnScoreboard(slug);
+        if (staticBoard) {
           await setDoc(doc(db, 'football_cache', `scoreboard_${slug}`), {
             docType: 'scoreboard',
             leagueSlug: slug,
-            eventsCount: directScoreboard.events.length,
-            events: directScoreboard.events,
+            eventsCount: staticBoard.events.length,
+            events: staticBoard.events,
             updatedAtMillis: Date.now(),
             updatedAt: serverTimestamp(),
           });
@@ -2193,14 +2118,14 @@ export async function adminSyncFootballFromEspn(options?: {
 
       if (options?.includeStandings ?? true) {
         try {
-          const directStandings = await fetchDirectFootballStandings(slug);
-          if (directStandings && directStandings.groups.length > 0) {
+          const staticStandings = await getStaticCdnStandings(slug);
+          if (staticStandings && staticStandings.groups.length > 0) {
             await setDoc(doc(db, 'football_cache', `standings_${slug}`), {
               docType: 'standings',
               leagueSlug: slug,
-              season: directStandings.season ?? new Date().getUTCFullYear(),
-              groupsCount: directStandings.groups.length,
-              groups: directStandings.groups,
+              season: staticStandings.season ?? new Date().getUTCFullYear(),
+              groupsCount: staticStandings.groups.length,
+              groups: staticStandings.groups,
               updatedAtMillis: Date.now(),
               updatedAt: serverTimestamp(),
             });

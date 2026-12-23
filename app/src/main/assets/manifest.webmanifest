@@ -7,9 +7,9 @@
   "theme_color": "#050712",
   "icons": [
     {
-      "src": "./assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.png",
+      "src": "./assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.webp",
       "sizes": "any",
-      "type": "image/png",
+      "type": "image/webp",
       "purpose": "any"
     }
   ]

@@ -8,9 +8,6 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Process
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import com.nitro.hotspot.data.local.BlockedAppDao
 import com.nitro.hotspot.data.local.UsageSessionDao
 import com.nitro.hotspot.data.model.AppUsagePeriod
@@ -19,7 +16,6 @@ import com.nitro.hotspot.data.model.CustomDateRange
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import com.nitro.hotspot.utils.AppIntelligenceMath
 import java.util.Calendar
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -58,8 +54,6 @@ class AppDataUsageRepository(
     private val packageManager = appContext.packageManager
     private val networkStatsManager =
         appContext.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
-
-    private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
 
     fun hasUsageAccess(): Boolean {
         return AndroidSystemBridge.hasUsageStatsPermission(appContext)
@@ -127,7 +121,6 @@ class AppDataUsageRepository(
                 txBytes = traffic.totalTx,
                 totalBytes = total,
                 percentOfTotal = 0f,
-                icon = resolved.icon,
                 wifiRxBytes = traffic.wifiRx,
                 wifiTxBytes = traffic.wifiTx,
                 mobileRxBytes = traffic.mobileRx,
@@ -273,7 +266,6 @@ class AppDataUsageRepository(
     private data class ResolvedAppInfo(
         val packageName: String,
         val displayName: String,
-        val icon: ImageBitmap?,
         val isSystemApp: Boolean
     )
 
@@ -285,7 +277,6 @@ class AppDataUsageRepository(
             return ResolvedAppInfo(
                 packageName = "android.tethering",
                 displayName = "نقطة الاتصال (Hotspot)",
-                icon = null,
                 isSystemApp = true
             )
         }
@@ -293,7 +284,6 @@ class AppDataUsageRepository(
             return ResolvedAppInfo(
                 packageName = "android.removed",
                 displayName = "تطبيقات محذوفة",
-                icon = null,
                 isSystemApp = true
             )
         }
@@ -301,7 +291,6 @@ class AppDataUsageRepository(
             return ResolvedAppInfo(
                 packageName = "android",
                 displayName = "نظام أندرويد والخدمات",
-                icon = loadAppIcon("android", candidates.firstOrNull()),
                 isSystemApp = true
             )
         }
@@ -318,7 +307,6 @@ class AppDataUsageRepository(
             return ResolvedAppInfo(
                 packageName = preferred.packageName,
                 displayName = label,
-                icon = loadAppIcon(preferred.packageName, preferred),
                 isSystemApp = isSys
             )
         }
@@ -328,19 +316,7 @@ class AppDataUsageRepository(
         return ResolvedAppInfo(
             packageName = fallbackPkg,
             displayName = if (packagesForUid?.isNotEmpty() == true) fallbackPkg else "خدمات النظام ($uid)",
-            icon = null,
             isSystemApp = true
         )
-    }
-
-    private fun loadAppIcon(packageName: String, info: ApplicationInfo?): ImageBitmap? {
-        iconCache[packageName]?.let { return it }
-        if (info == null) return null
-        return runCatching {
-            val drawable = packageManager.getApplicationIcon(info)
-            drawable.toBitmap(width = 96, height = 96).asImageBitmap().also {
-                iconCache[packageName] = it
-            }
-        }.getOrNull()
     }
 }
