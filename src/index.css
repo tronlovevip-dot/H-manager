@@ -974,6 +974,8 @@ a.glass-pill:hover,
 }
 
 .nitro-card-shell-interactive {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, border-color 200ms ease;
 }
 
@@ -1030,7 +1032,9 @@ a.glass-pill:hover,
 
 /* 3D Airborne Card Stage & Spin/Flip Choreography */
 .nitro-airborne-scene {
+  -webkit-perspective: 1350px;
   perspective: 1350px;
+  -webkit-perspective-origin: 50% 50%;
   perspective-origin: 50% 50%;
 }
 
@@ -1048,15 +1052,18 @@ a.glass-pill:hover,
 }
 
 .nitro-airborne-face-back {
+  -webkit-transform: rotateY(0deg) translateZ(2px);
   transform: rotateY(0deg) translateZ(2px);
 }
 
 .nitro-airborne-face-result {
+  -webkit-transform: rotateY(180deg) translateZ(2px);
   transform: rotateY(180deg) translateZ(2px);
 }
 
 .nitro-airborne-face-direct {
-  transform: translateZ(2px);
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
 }
 
 /* Continuous airborne levitation + crisp 3D Y-axis spin while card awaits/builds suspense */
@@ -1103,16 +1110,25 @@ a.glass-pill:hover,
 }
 
 .nitro-airborne-state-revealed {
-  transform: translate3d(0, 0, 0) rotateY(180deg);
+  -webkit-transform: none;
+  transform: none;
+  -webkit-transform-style: flat;
+  transform-style: flat;
 }
 
 .nitro-airborne-state-direct {
-  transform: translate3d(0, 0, 0);
+  -webkit-transform: none;
+  transform: none;
+  -webkit-transform-style: flat;
+  transform-style: flat;
 }
 
 .nitro-airborne-state-error {
-  transform: translate3d(0, 0, 0) rotateY(180deg);
-  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-transform: none;
+  transform: none;
+  -webkit-transform-style: flat;
+  transform-style: flat;
+  transition: opacity 220ms ease;
 }
 
 /* Reactive floating ground shadow under the spinning card */

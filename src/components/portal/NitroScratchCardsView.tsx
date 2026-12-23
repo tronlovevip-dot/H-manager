@@ -32,11 +32,14 @@ import {
   revealNitroCard,
   softDeleteCustomerGift,
 } from '../../services/nitroCardsService';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../../services/firebaseClient';
 import {
   loadLatestLocalNitroCardRoundForUser,
   loadLocalNitroCardRoundsForUser,
   saveLocalUserMyPrize,
 } from '../../services/localNitroDb';
+import { resolveNitroOnlineStatus } from '../../utils/nitroApiTransport';
 import { getLatestTenWinners } from '../../utils/adminManagementLogic';
 import { gameTypeArabicLabel } from '../../utils/nitroFeaturesLogic';
 import { filterVisibleCustomerGifts } from '../../utils/nitroGiftBoxLogic';
@@ -150,7 +153,13 @@ export function NitroScratchCardsView({
     readPrefersReducedMotion
   );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine !== false
+    resolveNitroOnlineStatus()
+  );
+  const [authReadyUid, setAuthReadyUid] = useState<string>(
+    () => auth.currentUser?.uid ?? ''
+  );
+  const [authEmailVerified, setAuthEmailVerified] = useState<boolean>(
+    () => Boolean(auth.currentUser?.emailVerified)
   );
 
   const [remainingAttempts, setRemainingAttempts] = useState<number>(() =>
@@ -293,8 +302,21 @@ export function NitroScratchCardsView({
   const autoCreateAttemptKeyRef = useRef<string | null>(null);
   const handleLoadMoreBatchRef = useRef<(() => Promise<void>) | null>(null);
 
+  // Re-sync cleanly once Firebase Auth finishes hydrating inside Android WebView
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setAuthReadyUid(user?.uid ?? '');
+      setAuthEmailVerified(Boolean(user?.emailVerified));
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const effectiveUid =
+    authReadyUid ||
+    (userUid && userUid !== 'local-device-subscriber' ? userUid : '');
+
   // Initial load: pre-hydrate cached round immediately, then fetch active 6-card round from server/Firestore
-  // Strictly keyed by (userUid, gameEnabled) so unstable parent callback identities NEVER re-run bootstrap.
+  // Strictly keyed by (effectiveUid, authReadyUid, authEmailVerified, gameEnabled) so unstable parent callbacks never re-run bootstrap.
   useEffect(() => {
     let cancelled = false;
     autoCreateAttemptKeyRef.current = null;
@@ -311,9 +333,13 @@ export function NitroScratchCardsView({
     };
 
     async function bootstrap() {
-      if (!activeRoundRef.current && userUid) {
+      if (!effectiveUid) {
+        setIsLoadingRound(false);
+        return;
+      }
+      if (!activeRoundRef.current && effectiveUid) {
         try {
-          const localCached = await loadLatestLocalNitroCardRoundForUser(userUid);
+          const localCached = await loadLatestLocalNitroCardRoundForUser(effectiveUid);
           if (!cancelled && localCached) {
             applyRoundState(localCached);
             setIsLoadingRound(false);
@@ -395,7 +421,7 @@ export function NitroScratchCardsView({
     return () => {
       cancelled = true;
     };
-  }, [userUid, gameEnabled, notifyRemainingAttempts]);
+  }, [effectiveUid, authReadyUid, authEmailVerified, gameEnabled, notifyRemainingAttempts]);
 
   // Offline / online network listeners + automatic safe reconciliation on reconnect
   useEffect(() => {
@@ -431,12 +457,38 @@ export function NitroScratchCardsView({
       }
     };
 
+    const handleNativeNetworkChange = (event: Event) => {
+      if (cancelled) return;
+      const detailOnline = (event as CustomEvent<{ online?: boolean }>)?.detail
+        ?.online;
+      const connected =
+        typeof detailOnline === 'boolean'
+          ? detailOnline
+          : resolveNitroOnlineStatus();
+      if (!connected) {
+        handleOffline();
+      } else {
+        autoCreateAttemptKeyRef.current = null;
+        void handleOnline();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      const connected = resolveNitroOnlineStatus();
+      setIsOnline(connected);
+    };
+
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
+    window.addEventListener('nitro:network-change', handleNativeNetworkChange);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       cancelled = true;
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('nitro:network-change', handleNativeNetworkChange);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [notifyRemainingAttempts]);
 
@@ -548,9 +600,21 @@ export function NitroScratchCardsView({
       if (!res.ok && res.errorCode === 'ROUND_EXPIRED_RELOAD') {
         setStatusNotice(res.messageAr);
         const refreshed = await fetchActiveNitroCardRound();
-        if (refreshed.ok) {
+        if (refreshed.ok && refreshed.round) {
           setActiveRound(refreshed.round);
           notifyRemainingAttempts(refreshed.remainingAttempts);
+        } else if (refreshed.ok && refreshed.canCreateNewRound && refreshed.remainingAttempts > 0) {
+          const recreated = await createNitroCardRound();
+          if (recreated.ok && recreated.round) {
+            setActiveRound(recreated.round);
+            setDisintegratedCardIds({});
+            setStatusNotice('تم تحديث مجموعة بطائق نيترو تلقائياً — يمكنك الآن اختيار بطاقة.');
+            if (typeof recreated.remainingAttempts === 'number') {
+              notifyRemainingAttempts(recreated.remainingAttempts);
+            }
+          } else {
+            setActiveRound(null);
+          }
         } else {
           setActiveRound(null);
         }
@@ -562,11 +626,11 @@ export function NitroScratchCardsView({
           if (
             res.cardRecord.outcome === 'WIN' &&
             res.cardRecord.prizeCode &&
-            userUid
+            effectiveUid
           ) {
             const delivery: UserMyPrizeRecord = {
-              prizeDeliveryId: `del_${res.cardRecord.cardId}`,
-              uid: userUid,
+              prizeDeliveryId: res.cardRecord.cardId,
+              uid: effectiveUid,
               cardId: res.cardRecord.cardId,
               roundId: currentRound.roundId,
               prizeId: res.cardRecord.prizeId ?? '',
@@ -595,7 +659,7 @@ export function NitroScratchCardsView({
         messageAr: res.messageAr,
       };
     },
-    [notifyRemainingAttempts, userUid]
+    [effectiveUid, notifyRemainingAttempts]
   );
 
   const handleCloseScratchModal = useCallback(
@@ -690,7 +754,7 @@ export function NitroScratchCardsView({
   // Auto-create a 6-card batch if attempts become available after mount (e.g. profile hydration or ad reward)
   useEffect(() => {
     if (
-      !userUid ||
+      !effectiveUid ||
       activeRound ||
       isLoadingRound ||
       isCreatingRound ||
@@ -700,14 +764,14 @@ export function NitroScratchCardsView({
     ) {
       return;
     }
-    const attemptKey = `${userUid}:${remainingAttempts}`;
+    const attemptKey = `${effectiveUid}:${remainingAttempts}`;
     if (autoCreateAttemptKeyRef.current === attemptKey) {
       return;
     }
     autoCreateAttemptKeyRef.current = attemptKey;
     void handleLoadMoreBatchRef.current?.();
   }, [
-    userUid,
+    effectiveUid,
     activeRound,
     isLoadingRound,
     isCreatingRound,

@@ -500,12 +500,10 @@ export function NitroScratchModal({
             style={rotorTimingVars}
             className={`nitro-airborne-rotor aspect-[4/5] min-h-[368px] ${rotorStateClass}`}
           >
-            {/* FACE A (rotateY 0deg): Luxury NITRO Collector Card Back (omitted during direct inspection of already-won card) */}
-            {!isDirectInspection && (
+            {/* FACE A (rotateY 0deg): Luxury NITRO Collector Card Back (unmounted during direct inspection or once result landed/errored for Android WebView compositor safety) */}
+            {!isDirectInspection && !isResultLanded && phase !== 'ERROR' && (
             <div
-              className={`nitro-airborne-face nitro-airborne-face-back nitro-card-shell absolute inset-0 rounded-[28px] p-4 flex flex-col justify-between overflow-hidden ${
-                isResultLanded || phase === 'ERROR' ? 'opacity-0 pointer-events-none' : ''
-              }`}
+              className="nitro-airborne-face nitro-airborne-face-back nitro-card-shell absolute inset-0 z-10 rounded-[28px] p-4 flex flex-col justify-between overflow-hidden"
             >
               <span
                 aria-hidden="true"
@@ -600,7 +598,9 @@ export function NitroScratchModal({
             {/* FACE B (rotateY 180deg, or direct front-facing when inspecting already-won card): Authoritative Server Result Face */}
             <div
               className={`nitro-airborne-face ${
-                isDirectInspection ? 'nitro-airborne-face-direct' : 'nitro-airborne-face-result'
+                isDirectInspection || isResultLanded || phase === 'ERROR'
+                  ? 'nitro-airborne-face-direct z-20 opacity-100 pointer-events-auto'
+                  : 'nitro-airborne-face-result z-10'
               } nitro-card-shell absolute inset-0 rounded-[28px] p-4 flex flex-col justify-between overflow-hidden`}
             >
               <span

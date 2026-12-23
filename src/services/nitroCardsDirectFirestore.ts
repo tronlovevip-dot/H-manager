@@ -88,6 +88,35 @@ export function isFirestoreConnectivityError(err: unknown): boolean {
   );
 }
 
+function isCipherMismatchError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    msg.includes('التحقق التشفيري') ||
+    msg.includes('توقيع حزمة') ||
+    msg.includes('غير صالحة أو تالفة') ||
+    msg.includes('عدد البطاقات المختومة')
+  );
+}
+
+async function retryWithFreshTokenOnPermissionDenied<T>(
+  op: () => Promise<T>
+): Promise<T> {
+  try {
+    return await op();
+  } catch (err) {
+    if (getFirestoreErrorCode(err) !== 'permission-denied' || !auth.currentUser) {
+      throw err;
+    }
+    try {
+      await auth.currentUser.reload().catch(() => undefined);
+      await auth.currentUser.getIdToken(true);
+    } catch {
+      throw err;
+    }
+    return op();
+  }
+}
+
 function mapDirectFirestoreErrorAr(err: unknown, fallbackAr: string): string {
   const code = getFirestoreErrorCode(err);
   if (code === 'permission-denied') {
@@ -306,10 +335,13 @@ export async function fetchActiveNitroCardRoundDirect(): Promise<{
     };
   }
 
-  const [userSnap, governance] = await Promise.all([
-    getDoc(doc(db, 'users', user.uid)),
-    loadDirectGovernance(),
-  ]);
+  const [userSnap, governance] = await retryWithFreshTokenOnPermissionDenied(
+    () =>
+      Promise.all([
+        getDoc(doc(db, 'users', user.uid)),
+        loadDirectGovernance(),
+      ])
+  );
 
   if (!userSnap.exists()) {
     return {
@@ -467,7 +499,8 @@ export async function createNitroCardRoundDirect(): Promise<{
       };
 
   try {
-    const txRes = await runTransaction<TxResult>(db, async (tx) => {
+    const txRes = await retryWithFreshTokenOnPermissionDenied(() =>
+      runTransaction<TxResult>(db, async (tx) => {
       const userRef = doc(db, 'users', user.uid);
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) {
@@ -594,7 +627,8 @@ export async function createNitroCardRoundDirect(): Promise<{
         batch,
         remainingAttempts,
       };
-    });
+    })
+    );
 
     if (txRes.kind === 'ERROR') {
       return {
@@ -764,7 +798,8 @@ export async function revealNitroCardDirect(params: {
         remainingAttempts: number;
       };
 
-  const txRes = await runTransaction<RevealTxResult>(db, async (tx) => {
+  const txRes = await retryWithFreshTokenOnPermissionDenied(() =>
+    runTransaction<RevealTxResult>(db, async (tx) => {
     const recRef = doc(db, 'nitro_card_records', cardId);
     const userRef = doc(db, 'users', user.uid);
     const roundDocId = `${user.uid}_${roundId}`;
@@ -819,7 +854,8 @@ export async function revealNitroCardDirect(params: {
     if (!roundSnap.exists()) {
       return {
         kind: 'ERROR',
-        messageAr: 'الجولة المطلوبة غير موجودة.',
+        errorCode: 'ROUND_EXPIRED_RELOAD',
+        messageAr: 'الجولة المطلوبة لم تعد موجودة — جاري تحديث البطاقات.',
       };
     }
 
@@ -846,20 +882,34 @@ export async function revealNitroCardDirect(params: {
       };
     }
 
-    const sealedCards = await unsealCardOutcomesWebCrypto({
-      uid: user.uid,
-      roundId,
-      projectId: firebaseConfig.projectId,
-      sealedCipher: String(roundData.sealed_outcomes_cipher ?? ''),
-    });
+    let sealedCards: NitroSealedCardOutcome[];
+    try {
+      sealedCards = await unsealCardOutcomesWebCrypto({
+        uid: user.uid,
+        roundId,
+        projectId: firebaseConfig.projectId,
+        sealedCipher: String(roundData.sealed_outcomes_cipher ?? ''),
+      });
+    } catch (cipherErr) {
+      if (isCipherMismatchError(cipherErr)) {
+        return {
+          kind: 'ERROR',
+          errorCode: 'ROUND_EXPIRED_RELOAD',
+          remainingAttempts: currentAttempts,
+          messageAr:
+            'تم تحديث بيانات هذه المجموعة — جاري تحميل مجموعة جديدة لك دون خسارة أي محاولة.',
+        };
+      }
+      throw cipherErr;
+    }
 
     const sealedCard = sealedCards.find((c) => c.cardId === cardId);
     if (!sealedCard) {
       return {
         kind: 'ERROR',
-        errorCode: 'CARD_NOT_FOUND',
+        errorCode: 'ROUND_EXPIRED_RELOAD',
         remainingAttempts: currentAttempts,
-        messageAr: 'البطاقة غير موجودة داخل هذه الجولة.',
+        messageAr: 'البطاقة غير موجودة داخل هذه الجولة — جاري تحديث البطاقات.',
       };
     }
 
@@ -879,7 +929,10 @@ export async function revealNitroCardDirect(params: {
         messageAr: 'تم كشف هذه البطاقة مسبقاً.',
       };
     }
-    if (existingRevealedCount >= NITRO_CARDS_PER_ROUND) {
+    if (
+      roundData.status === 'COMPLETED' ||
+      existingRevealedCount >= NITRO_CARDS_PER_ROUND
+    ) {
       return {
         kind: 'ERROR',
         errorCode: 'ROUND_ALREADY_COMPLETED',
@@ -1034,7 +1087,8 @@ export async function revealNitroCardDirect(params: {
       revealedCardIds: nextRevealedIds,
       remainingAttempts: nextRemainingAttempts,
     };
-  });
+  })
+  );
 
   if (txRes.kind === 'ERROR') {
     let publicState: NitroScratchRoundPublicState | null = null;

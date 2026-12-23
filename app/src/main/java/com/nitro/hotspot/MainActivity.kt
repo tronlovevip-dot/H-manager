@@ -16,6 +16,7 @@ import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -407,6 +408,36 @@ class MainActivity : ComponentActivity() {
                 dispatchNotificationSnoozeStateToWeb()
                 dispatchLiveNotificationStateToWeb()
                 fetchAndDispatchFcmToken()
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: android.webkit.WebResourceError
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame) {
+                    Log.w(
+                        "NitroMainActivity",
+                        "WebView main-frame load error (${error.errorCode}): ${error.description}"
+                    )
+                }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: android.webkit.RenderProcessGoneDetail
+            ): Boolean {
+                Log.e(
+                    "NitroMainActivity",
+                    "WebView render process gone (didCrash=${detail.didCrash()}), recreating activity."
+                )
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        recreate()
+                    }
+                }
+                return true
             }
         }
 

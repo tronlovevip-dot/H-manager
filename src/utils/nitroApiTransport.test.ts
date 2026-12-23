@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   isNitroApiOriginMarkedStaticSpa,
+  isNitroApiOriginTemporarilyUnreachable,
   resetNitroApiTransportCache,
+  resolveNitroOnlineStatus,
   tryFetchNitroJsonApi,
 } from './nitroApiTransport';
 
@@ -90,6 +92,71 @@ test('tryFetchNitroJsonApi handles network/CORS rejection gracefully without thr
   }
 });
 
+test('tryFetchNitroJsonApi temporarily memoizes cross-origin CORS/network failures inside Android WebView', async () => {
+  resetNitroApiTransportCache();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  try {
+    (globalThis as { window?: unknown }).window = {
+      location: {
+        hostname: 'appassets.androidplatform.net',
+        protocol: 'https:',
+        origin: 'https://appassets.androidplatform.net',
+      },
+      AndroidBridge: {
+        getApiBaseUrl: () => 'https://nitronet.tronlovevip.workers.dev',
+      },
+    };
+
+    let fetchCalls = 0;
+    const failingFetch: typeof fetch = async () => {
+      fetchCalls += 1;
+      throw new TypeError('CORS blocked');
+    };
+
+    const first = await tryFetchNitroJsonApi('/api/nitro-cards/active-round', { method: 'GET' }, failingFetch);
+    assert.equal(first.available, false);
+    assert.equal(fetchCalls, 1);
+    assert.equal(isNitroApiOriginTemporarilyUnreachable('/api/nitro-cards/reveal-card'), true);
+
+    // Subsequent reveal call skips the unreachable cross-origin host immediately (0 extra fetches)
+    const second = await tryFetchNitroJsonApi('/api/nitro-cards/reveal-card', { method: 'POST' }, failingFetch);
+    assert.equal(second.available, false);
+    assert.equal(fetchCalls, 1);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    resetNitroApiTransportCache();
+  }
+});
+
+test('resolveNitroOnlineStatus prefers AndroidBridge ConnectivityManager over stale navigator.onLine', () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  try {
+    (globalThis as { window?: unknown }).window = {
+      AndroidBridge: {
+        getNetworkStatusJson: () => JSON.stringify({ connected: true }),
+      },
+    };
+    assert.equal(resolveNitroOnlineStatus(), true);
+
+    (globalThis as { window?: unknown }).window = {
+      AndroidBridge: {
+        getNetworkStatusJson: () => JSON.stringify({ connected: false }),
+      },
+    };
+    assert.equal(resolveNitroOnlineStatus(), false);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
 test('nitroCardsService and wheelControlService wire direct Firestore fallback for Cloudflare & Android WebView', () => {
   const root = process.cwd();
   const cardsSvc = fs.readFileSync(
@@ -102,10 +169,52 @@ test('nitroCardsService and wheelControlService wire direct Firestore fallback f
   );
 
   assert.ok(cardsSvc.includes('tryFetchNitroJsonApi'));
+  assert.ok(cardsSvc.includes('resolveNitroOnlineStatus'));
   assert.ok(cardsSvc.includes('fetchActiveNitroCardRoundDirect'));
   assert.ok(cardsSvc.includes('createNitroCardRoundDirect'));
   assert.ok(cardsSvc.includes('revealNitroCardDirect'));
   assert.ok(cardsSvc.includes('adminPublishFulfilledPrizeToCloudDirect'));
+  assert.ok(cardsSvc.includes('ROUND_EXPIRED_RELOAD'));
   assert.ok(wheelSvc.includes('tryFetchNitroJsonApi'));
   assert.ok(wheelSvc.includes('claimFirstLoginCardAttemptsDirect'));
+});
+
+test('Android Nitro Cards end-to-end fixes stay intact across WebView and native Kotlin layers', () => {
+  const root = process.cwd();
+  const viewTsx = fs.readFileSync(
+    path.join(root, 'src/components/portal/NitroScratchCardsView.tsx'),
+    'utf8'
+  );
+  const modalTsx = fs.readFileSync(
+    path.join(root, 'src/components/portal/NitroScratchModal.tsx'),
+    'utf8'
+  );
+  const directTs = fs.readFileSync(
+    path.join(root, 'src/services/nitroCardsDirectFirestore.ts'),
+    'utf8'
+  );
+  const luckRepoKt = fs.readFileSync(
+    path.join(root, 'app/src/main/java/com/nitro/hotspot/data/repository/LuckGameRepository.kt'),
+    'utf8'
+  );
+  const mainActivityKt = fs.readFileSync(
+    path.join(root, 'app/src/main/java/com/nitro/hotspot/MainActivity.kt'),
+    'utf8'
+  );
+
+  assert.ok(viewTsx.includes('onAuthStateChanged'));
+  assert.ok(viewTsx.includes('nitro:network-change'));
+  assert.ok(viewTsx.includes('resolveNitroOnlineStatus'));
+  assert.ok(viewTsx.includes('prizeDeliveryId: res.cardRecord.cardId'));
+  assert.ok(modalTsx.includes('!isResultLanded && phase !== \'ERROR\''));
+  assert.ok(directTs.includes('retryWithFreshTokenOnPermissionDenied'));
+  assert.ok(directTs.includes('isCipherMismatchError'));
+  assert.ok(directTs.includes("errorCode: 'ROUND_EXPIRED_RELOAD'"));
+  assert.ok(luckRepoKt.includes('sealCardOutcomesAesGcm'));
+  assert.ok(luckRepoKt.includes('NITRO_CARD_ROUNDS_COLLECTION'));
+  assert.ok(luckRepoKt.includes('NITRO_PRIZE_BACKORDERS_COLLECTION'));
+  assert.ok(luckRepoKt.includes('ADMIN_ALERTS_COLLECTION'));
+  assert.ok(luckRepoKt.includes('"active_nitro_round_id"'));
+  assert.ok(mainActivityKt.includes('import android.util.Log'));
+  assert.ok(mainActivityKt.includes('onRenderProcessGone'));
 });

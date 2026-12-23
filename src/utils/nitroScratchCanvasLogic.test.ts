@@ -389,7 +389,7 @@ test('Anti-flicker regression lock: NitroScratchCardsView bootstrap effect never
   );
 
   assert.ok(
-    scratchViewSrc.includes('}, [userUid, gameEnabled, notifyRemainingAttempts]);'),
+    scratchViewSrc.includes('}, [effectiveUid, authReadyUid, authEmailVerified, gameEnabled, notifyRemainingAttempts]);'),
     'bootstrap useEffect must stay decoupled from unstable parent callbacks'
   );
   assert.ok(
@@ -451,7 +451,7 @@ test('Infinite-spin regression lock: NitroScratchModal reveal lifecycle isolates
 
   // Parent handler must read activeRoundRef.current so setActiveRound never mutates callback identity mid-flight
   assert.ok(scratchViewSrc.includes('const currentRound = activeRoundRef.current;'));
-  assert.ok(scratchViewSrc.includes('[notifyRemainingAttempts, userUid]'));
+  assert.ok(scratchViewSrc.includes('[effectiveUid, notifyRemainingAttempts]'));
 });
 
 test('Brand logo replacement: Nitro Scratch Cards section renders the clean transparent NITRO logo in unified header form and places utility controls above info logs', () => {

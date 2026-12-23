@@ -26,13 +26,19 @@ import com.nitro.hotspot.utils.HybridSyncMath
 import com.nitro.hotspot.utils.LuckGameLogic
 import com.nitro.hotspot.utils.WheelControlMath
 import com.nitro.hotspot.utils.WheelGovernanceConfig
+import android.util.Base64
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -240,12 +246,13 @@ class LuckGameRepository(
             }
 
             val now = System.currentTimeMillis()
-            val roundId = "rnd_${now}_${UUID.randomUUID().toString().take(6)}"
+            val roundId = "rnd_${java.lang.Long.toString(now, 36)}_${randomHexBytes(4)}"
             val cards = mutableListOf<NitroScratchCardSlot>()
             val sealedArray = JSONArray()
+            val cardIdsArray = JSONArray()
 
             for (idx in 0 until LuckGameLogic.NITRO_CARDS_COUNT) {
-                val cardId = "crd_${now}_${idx}_${UUID.randomUUID().toString().take(6)}"
+                val cardId = "nc_${roundId}_${idx}_${randomHexBytes(4)}"
                 val rolled = WheelControlMath.rollOutcome(governance.prizeOddsRules)
                 cards.add(
                     NitroScratchCardSlot(
@@ -255,22 +262,106 @@ class LuckGameRepository(
                         outcome = NitroCardOutcome.UNREVEALED
                     )
                 )
+                cardIdsArray.put(cardId)
                 sealedArray.put(
                     JSONObject().apply {
                         put("cardId", cardId)
                         put("cardIndex", idx)
+                        put("roundId", roundId)
+                        put("uid", scopeUid)
+                        put("createdAtMillis", now + idx)
                         put("isWinner", rolled.isWinner)
-                        put("wonPrizeProfile", rolled.wonPrizeProfile.orEmpty())
-                        put("rollBps", rolled.rollBps)
+                        put("prizeRuleId", if (rolled.isWinner) "kotlin_rule_$idx" else JSONObject.NULL)
+                        put(
+                            "prizeProfile",
+                            if (rolled.isWinner && !rolled.wonPrizeProfile.isNullOrBlank()) {
+                                rolled.wonPrizeProfile
+                            } else {
+                                JSONObject.NULL
+                            }
+                        )
+                        put("rollBasisPoints", rolled.rollBps)
                     }
                 )
+            }
+
+            val sealedJson = sealedArray.toString()
+            val user = firebaseAuth.currentUser
+            if (user != null && user.isEmailVerified && user.uid == scopeUid) {
+                val projectId = runCatching {
+                    FirebaseApp.getInstance().options.projectId.orEmpty()
+                }.getOrDefault("").ifBlank { "speedy-surf-98spf" }
+                val sealedCipher = runCatching {
+                    sealCardOutcomesAesGcm(
+                        uid = scopeUid,
+                        roundId = roundId,
+                        projectId = projectId,
+                        sealedJson = sealedJson
+                    )
+                }.getOrElse { err ->
+                    Log.e(TAG, "Failed to seal round cipher: ${err.message}", err)
+                    return@withLock Result.failure(
+                        IllegalStateException("تعذر تشفير مجموعة البطاقات الجديدة")
+                    )
+                }
+
+                val userRef = firestore.collection("users").document(scopeUid)
+                val roundDocId = "${scopeUid}_${roundId}"
+                val roundRef = firestore.collection(NITRO_CARD_ROUNDS_COLLECTION).document(roundDocId)
+
+                val syncRes = runCatching {
+                    firestore.runTransaction { tx ->
+                        val userSnap = tx.get(userRef)
+                        if (!userSnap.exists() || userSnap.getBoolean("is_deleted") == true) {
+                            throw IllegalStateException("حساب المشترك غير متاح حالياً")
+                        }
+                        val remainingAttempts = (userSnap.getLong("remaining_game_attempts")?.toInt() ?: 3)
+                            .coerceAtLeast(0)
+                        if (remainingAttempts < 1) {
+                            throw IllegalStateException("نفذت محاولاتك حالياً. يمكنك الحصول على محاولات إضافية لمتابعة اللعب في بطائق نيترو.")
+                        }
+                        tx.set(
+                            roundRef,
+                            mapOf(
+                                "round_id" to roundId,
+                                "uid" to scopeUid,
+                                "status" to "ACTIVE",
+                                "total_cards" to LuckGameLogic.NITRO_CARDS_COUNT,
+                                "revealed_count" to 0,
+                                "card_ids_json" to cardIdsArray.toString(),
+                                "revealed_card_ids_json" to "[]",
+                                "sealed_outcomes_cipher" to sealedCipher,
+                                "created_at_millis" to now,
+                                "completed_at_millis" to null,
+                                "created_at" to FieldValue.serverTimestamp(),
+                                "updated_at" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        tx.update(
+                            userRef,
+                            mapOf(
+                                "active_nitro_round_id" to roundId,
+                                "updated_at" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }.await()
+                }
+                if (syncRes.isFailure) {
+                    val cause = syncRes.exceptionOrNull()
+                    val msg = if (cause is IllegalStateException && !cause.message.isNullOrBlank()) {
+                        cause.message!!
+                    } else {
+                        "تعذر إنشاء مجموعة بطائق جديدة على الخادم، تحقق من الاتصال وحاول مجدداً"
+                    }
+                    return@withLock Result.failure(IllegalStateException(msg))
+                }
             }
 
             val newRound = NitroScratchRoundState(
                 roundId = roundId,
                 uid = scopeUid,
                 cards = cards,
-                sealedOutcomesJson = sealedArray.toString(),
+                sealedOutcomesJson = sealedJson,
                 revealedCount = 0,
                 createdAtMillis = now,
                 completedAtMillis = null
@@ -416,6 +507,8 @@ class LuckGameRepository(
             val nowMillis = System.currentTimeMillis()
             if (isVerifiedUser && uid != null) {
                 val userRef = firestore.collection("users").document(uid)
+                val roundDocId = "${uid}_${roundId}"
+                val roundRef = firestore.collection(NITRO_CARD_ROUNDS_COLLECTION).document(roundDocId)
                 val cardRecordRef = firestore.collection(NITRO_CARD_RECORDS_COLLECTION).document(cardId)
 
                 val txResult = runCatching {
@@ -424,16 +517,39 @@ class LuckGameRepository(
                         if (!userSnap.exists() || userSnap.getBoolean("is_deleted") == true) {
                             throw IllegalStateException("حساب العميل غير متاح أو تم إغلاقه")
                         }
+                        val roundSnap = tx.get(roundRef)
+                        if (!roundSnap.exists() || roundSnap.getString("uid") != uid) {
+                            throw IllegalStateException("الجولة المطلوبة غير موجودة على الخادم — أعد تحميل البطاقات")
+                        }
+                        if (roundSnap.getString("status") == "COMPLETED") {
+                            throw IllegalStateException("تم كشف جميع بطاقات هذه الجولة مسبقاً")
+                        }
                         val existingCardSnap = tx.get(cardRecordRef)
                         if (existingCardSnap.exists()) {
                             throw IllegalStateException("تم كشف هذه البطاقة مسبقاً")
                         }
-                        val currentAttempts = (userSnap.getLong("remaining_game_attempts")?.toInt() ?: 0)
+                        val currentAttempts = (userSnap.getLong("remaining_game_attempts")?.toInt() ?: 3)
                             .coerceAtLeast(0)
                         if (currentAttempts <= 0) {
                             throw IllegalStateException("لا توجد محاولات متاحة حالياً — شاهد إعلاناً للحصول على محاولات إضافية")
                         }
+                        val prevRevealedRaw = roundSnap.getString("revealed_card_ids_json").orEmpty()
+                        val revealedIds = parseJsonStringList(prevRevealedRaw)
+                        if (revealedIds.contains(cardId)) {
+                            throw IllegalStateException("تم كشف هذه البطاقة مسبقاً")
+                        }
+                        val prevRevealedCount = (roundSnap.getLong("revealed_count")?.toInt() ?: revealedIds.size)
+                            .coerceAtLeast(0)
+                        if (prevRevealedCount >= LuckGameLogic.NITRO_CARDS_COUNT) {
+                            throw IllegalStateException("تم كشف جميع بطاقات هذه الجولة مسبقاً")
+                        }
+                        val nextRevealedIds = revealedIds + cardId
+                        val nextRevealedCount = prevRevealedCount + 1
+                        val isNowCompleted = nextRevealedCount >= LuckGameLogic.NITRO_CARDS_COUNT
+                        val nextRevealedJson = JSONArray(nextRevealedIds).toString()
+
                         val updatedRemaining = (currentAttempts - 1).coerceAtLeast(0)
+                        val recordCreatedAtMillis = currentRound.createdAtMillis.takeIf { it > 0L } ?: nowMillis
                         tx.set(
                             cardRecordRef,
                             mapOf(
@@ -441,7 +557,7 @@ class LuckGameRepository(
                                 "card_index" to cardIndex.coerceIn(0, 5),
                                 "round_id" to roundId,
                                 "uid" to uid,
-                                "created_at_millis" to currentRound.createdAtMillis,
+                                "created_at_millis" to recordCreatedAtMillis,
                                 "revealed_at_millis" to nowMillis,
                                 "outcome" to predictedOutcome,
                                 "is_winner" to isWinner,
@@ -456,6 +572,16 @@ class LuckGameRepository(
                             )
                         )
                         tx.update(
+                            roundRef,
+                            mapOf(
+                                "status" to if (isNowCompleted) "COMPLETED" else "ACTIVE",
+                                "revealed_count" to nextRevealedCount,
+                                "revealed_card_ids_json" to nextRevealedJson,
+                                "completed_at_millis" to if (isNowCompleted) nowMillis else null,
+                                "updated_at" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        tx.update(
                             userRef,
                             mapOf(
                                 "remaining_game_attempts" to updatedRemaining,
@@ -463,6 +589,53 @@ class LuckGameRepository(
                                 "updated_at" to FieldValue.serverTimestamp()
                             )
                         )
+                        if (isWinner) {
+                            val userName = userSnap.getString("full_name")?.trim()
+                                ?.takeIf { it.isNotEmpty() }?.take(120)
+                                ?: "مشترك نيترو"
+                            val userPhone = userSnap.getString("phone")?.trim().orEmpty().take(32)
+                            val prizeProfileSafe = resolvedDefaultPrize.take(120)
+                            val backorderRef = firestore.collection(NITRO_PRIZE_BACKORDERS_COLLECTION).document(cardId)
+                            tx.set(
+                                backorderRef,
+                                mapOf(
+                                    "backorder_id" to cardId,
+                                    "card_id" to cardId,
+                                    "round_id" to roundId,
+                                    "uid" to uid,
+                                    "user_name" to userName,
+                                    "user_phone" to userPhone,
+                                    "prize_profile" to prizeProfileSafe,
+                                    "status" to "PENDING_STOCK",
+                                    "created_at_millis" to nowMillis,
+                                    "fulfilled_at_millis" to null,
+                                    "fulfilled_prize_id" to null,
+                                    "fulfilled_masked_code" to null,
+                                    "customer_notified_at_millis" to null,
+                                    "created_at" to FieldValue.serverTimestamp()
+                                )
+                            )
+                            val alertId = "stockout_$cardId"
+                            val alertRef = firestore.collection(ADMIN_ALERTS_COLLECTION).document(alertId)
+                            val alertMsg = "تنبيه نفاد مخزون الجوائز: ربح العميل ($userName) جائزة ($prizeProfileSafe) في بطائق نيترو ولا توجد أكواد متاحة حالياً. عدد الجوائز المعلقة بانتظار التزويد: 1."
+                            tx.set(
+                                alertRef,
+                                mapOf(
+                                    "alert_id" to alertId,
+                                    "type" to "PRIZE_STOCK_DEPLETED",
+                                    "severity" to "HIGH",
+                                    "triggered_by_uid" to uid,
+                                    "triggered_by_card_id" to cardId,
+                                    "triggered_by_round_id" to roundId,
+                                    "pending_backorders_count" to 1,
+                                    "message_ar" to alertMsg.take(400),
+                                    "created_at_millis" to nowMillis,
+                                    "resolved_at_millis" to null,
+                                    "resolved" to false,
+                                    "created_at" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
                         updatedRemaining
                     }.await()
                 }
@@ -928,14 +1101,73 @@ class LuckGameRepository(
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 if (obj.optString("cardId") == cardId) {
+                    val rawProfile = if (obj.isNull("prizeProfile")) {
+                        obj.optString("wonPrizeProfile", "")
+                    } else {
+                        obj.optString("prizeProfile", obj.optString("wonPrizeProfile", ""))
+                    }
                     return@runCatching SealedCardOutcome(
                         isWinner = obj.optBoolean("isWinner", false),
-                        prizeProfile = obj.optString("wonPrizeProfile", "")
+                        prizeProfile = rawProfile
                     )
                 }
             }
             null
         }.getOrNull()
+    }
+
+    private fun parseJsonStringList(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "").trim()
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun randomHexBytes(byteLen: Int): String {
+        val bytes = ByteArray(byteLen)
+        SecureRandom().nextBytes(bytes)
+        val sb = StringBuilder(byteLen * 2)
+        for (b in bytes) {
+            sb.append(String.format("%02x", b))
+        }
+        return sb.toString()
+    }
+
+    private fun sealCardOutcomesAesGcm(
+        uid: String,
+        roundId: String,
+        projectId: String,
+        sealedJson: String
+    ): String {
+        val iv = ByteArray(12)
+        SecureRandom().nextBytes(iv)
+        val keySeed = "$projectId:$uid:$roundId:nitro_cards_direct_v1"
+            .toByteArray(StandardCharsets.UTF_8)
+        val keyBytes = MessageDigest.getInstance("SHA-256").digest(keySeed)
+        val secretKey = SecretKeySpec(keyBytes, "AES")
+        val aad = "$uid:$roundId:nitro_cards_v1".toByteArray(StandardCharsets.UTF_8)
+        val plaintext = sealedJson.toByteArray(StandardCharsets.UTF_8)
+
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
+        cipher.updateAAD(aad)
+        val combined = cipher.doFinal(plaintext)
+        val ciphertext = combined.copyOfRange(0, combined.size - 16)
+        val authTag = combined.copyOfRange(combined.size - 16, combined.size)
+
+        val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        return listOf(
+            "v1",
+            Base64.encodeToString(iv, flags),
+            Base64.encodeToString(authTag, flags),
+            Base64.encodeToString(ciphertext, flags)
+        ).joinToString(".")
     }
 
     private fun serializeRoundState(round: NitroScratchRoundState): String {
@@ -1090,7 +1322,10 @@ class LuckGameRepository(
         private const val KEY_ACTIVE_NITRO_ROUND_PREFIX = "nitro_cards_active_round_"
         private const val APP_SETTINGS_COLLECTION = "app_settings"
         private const val WHEEL_GOVERNANCE_DOC_ID = "wheel_governance"
+        private const val NITRO_CARD_ROUNDS_COLLECTION = "nitro_card_rounds"
         private const val NITRO_CARD_RECORDS_COLLECTION = "nitro_card_records"
+        private const val NITRO_PRIZE_BACKORDERS_COLLECTION = "nitro_prize_backorders"
+        private const val ADMIN_ALERTS_COLLECTION = "admin_alerts"
         private const val USER_MY_PRIZES_COLLECTION = "user_my_prizes"
         private const val CARD_GRANTS_COLLECTION = "card_first_login_grants"
         private const val MAX_REDIRECTS = 6
