@@ -2002,6 +2002,101 @@ a.glass-pill:hover,
   animation-duration: 4.4s;
 }
 
+/* ---- Inline Interactive Animated Emblem Icon Slots (Form Icons) ---- */
+.nitro-icon-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  pointer-events: none;
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1), opacity 280ms ease;
+}
+
+.nitro-icon-balance {
+  width: 58px;
+  height: 58px;
+}
+
+.nitro-icon-cards {
+  width: 68px;
+  height: 56px;
+}
+
+.nitro-icon-matches {
+  width: 72px;
+  height: 56px;
+}
+
+.nitro-icon-slot.nitro-motif-active {
+  transform: scale(1.08);
+}
+
+.nitro-icon-cards.nitro-motif-active {
+  transform: translate3d(0, -2px, 0) scale(1.06);
+}
+
+.nitro-icon-cards.nitro-motif-active .nitro-vault-card-back {
+  animation: none;
+  transform: translate3d(-15px, 0px, 0) rotate(-22deg);
+}
+
+.nitro-icon-cards.nitro-motif-active .nitro-vault-card-mid {
+  animation: none;
+  transform: translate3d(0px, -5px, 0) rotate(-2deg) scale(1.05);
+}
+
+.nitro-icon-cards.nitro-motif-active .nitro-vault-card-front {
+  animation: none;
+  transform: translate3d(15px, 0px, 0) rotate(18deg);
+}
+
+.nitro-vault-deck-icon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 42px;
+  margin-left: -15px;
+  margin-top: -21px;
+}
+
+.nitro-vault-deck-icon .nitro-vault-card {
+  width: 30px;
+  height: 42px;
+  border-radius: 6px;
+}
+
+.nitro-vault-deck-icon .nitro-vault-card-back {
+  transform: translate3d(-10px, 2px, 0) rotate(-14deg);
+  animation: nitro-vault-icon-float-back 6.4s ease-in-out infinite;
+}
+
+.nitro-vault-deck-icon .nitro-vault-card-mid {
+  transform: translate3d(0px, -2px, 0) rotate(-2deg);
+  animation: nitro-vault-icon-float-mid 5.8s ease-in-out infinite;
+}
+
+.nitro-vault-deck-icon .nitro-vault-card-front {
+  transform: translate3d(10px, 2px, 0) rotate(11deg);
+  animation: nitro-vault-icon-float-front 5.2s ease-in-out infinite;
+}
+
+@keyframes nitro-vault-icon-float-back {
+  0%, 100% { transform: translate3d(-10px, 2px, 0) rotate(-14deg); }
+  50% { transform: translate3d(-12px, -1px, 0) rotate(-17deg); }
+}
+
+@keyframes nitro-vault-icon-float-mid {
+  0%, 100% { transform: translate3d(0px, -2px, 0) rotate(-2deg); }
+  50% { transform: translate3d(0px, -5px, 0) rotate(-1deg); }
+}
+
+@keyframes nitro-vault-icon-float-front {
+  0%, 100% { transform: translate3d(10px, 2px, 0) rotate(11deg); }
+  50% { transform: translate3d(12px, -1px, 0) rotate(14deg); }
+}
+
 .nitro-opt-ping-a {
   transform-box: fill-box;
   transform-origin: 50% 50%;

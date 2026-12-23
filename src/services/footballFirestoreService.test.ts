@@ -305,7 +305,7 @@ test('Phase 3 architectural contract: getDoc only (no onSnapshot), no direct ESP
   assert.ok(arenaSrc.includes('المباريات والتوقعات'));
   assert.ok(arenaSrc.includes('جدول الترتيب'));
   assert.ok(arenaSrc.includes('المتصدرون وسجل نقاطي'));
-  assert.ok(arenaSrc.includes('حفظ التوقع'));
+  assert.ok(arenaSrc.includes("'تسجيل'"));
   assert.ok(arenaSrc.includes('إعادة المحاولة'));
   assert.ok(arenaSrc.includes('بدء المباراة'));
   assert.ok(arenaSrc.includes('بدء التخمين'));
@@ -553,6 +553,32 @@ test('Club match forms are borderless/colorless in a 2-column grid and My Predic
       arenaSrc.indexOf('my-predictions-won-section') <
         arenaSrc.indexOf('my-predictions-lost-section'),
     'Selected predictions must appear above won and lost predictions'
+  );
+
+  // 3. Matches tab shows 'تسجيل', hides predicted matches, and edits happen only inside My Predictions tab
+  assert.ok(arenaSrc.includes('const unpredictedFilteredMatches = useMemo'));
+  assert.ok(arenaSrc.includes('unpredictedFilteredMatches.map'));
+  assert.ok(arenaSrc.includes("data-testid=\"matches-all-predicted-empty\""));
+  assert.ok(arenaSrc.includes('data-testid={`edit-my-prediction-btn-${pred.eventId}`}'));
+  assert.ok(arenaSrc.includes('data-testid={`edit-prediction-form-${pred.eventId}`}'));
+  assert.ok(arenaSrc.includes('data-testid={`save-edited-prediction-btn-${pred.eventId}`}'));
+  assert.ok(arenaSrc.includes('data-testid={`cancel-edit-prediction-btn-${pred.eventId}`}'));
+  const matchesTabStart = arenaSrc.indexOf("activeTab === 'matches' &&");
+  const myPredsTabStart = arenaSrc.indexOf("activeTab === 'my-predictions' &&");
+  assert.ok(matchesTabStart !== -1 && myPredsTabStart > matchesTabStart);
+  const matchesTabCode = arenaSrc.slice(matchesTabStart, myPredsTabStart);
+  assert.equal(
+    matchesTabCode.includes('تعديل التوقع'),
+    false,
+    'Matches tab must not show تعديل التوقع before predicting; editing belongs inside My Predictions tab'
+  );
+  const myPredsTabCode = arenaSrc.slice(
+    myPredsTabStart,
+    arenaSrc.indexOf("activeTab === 'standings' &&", myPredsTabStart)
+  );
+  assert.ok(
+    myPredsTabCode.includes('تعديل التوقع'),
+    'My Predictions tab must allow editing pending predictions'
   );
 });
 

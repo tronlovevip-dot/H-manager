@@ -7,21 +7,38 @@ import type { OpticalSceneContext } from '../NitroLivingLayer';
  * faceted diamond core, and a serene orbital node seated in the left open space.
  * Pure vector geometry, GPU-only transform/opacity, zero text or heavy blur filters.
  */
+export interface BalanceOrbitalSceneProps extends OpticalSceneContext {
+  variant?: 'scene' | 'icon';
+}
+
 export function BalanceOrbitalScene({
   isHovered,
   isPressed,
   isPulsing,
-}: OpticalSceneContext) {
+  isPaused,
+  prefersReducedMotion,
+  variant = 'scene',
+}: BalanceOrbitalSceneProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const active = isHovered || isPressed || isPulsing;
+  const isIcon = variant === 'icon';
 
   const ticks = Array.from({ length: 12 }, (_, i) => i * 30);
 
   return (
     <div
-      className={`nitro-motif-anchor nitro-motif-balance ${
-        active ? 'nitro-motif-active' : ''
-      }`}
+      data-testid={isIcon ? 'interactive-icon-balance' : undefined}
+      className={
+        isIcon
+          ? `nitro-icon-slot nitro-optical-balance nitro-icon-balance ${
+              active ? 'nitro-motif-active' : ''
+            } ${isPaused ? 'nitro-optical-paused' : ''} ${
+              prefersReducedMotion ? 'nitro-optical-reduced' : ''
+            }`
+          : `nitro-motif-anchor nitro-motif-balance ${
+              active ? 'nitro-motif-active' : ''
+            }`
+      }
     >
       <svg
         viewBox="0 0 180 180"

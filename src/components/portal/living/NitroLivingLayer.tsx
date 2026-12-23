@@ -91,7 +91,7 @@ export interface NitroLivingLayerProps {
   accent: OpticalAccent;
   interaction: LivingInteractionState;
   sceneTestId?: string;
-  children: (ctx: OpticalSceneContext) => ReactNode;
+  children?: (ctx: OpticalSceneContext) => ReactNode;
 }
 
 /**
@@ -140,8 +140,8 @@ export function NitroLivingLayer({
         />
       )}
 
-      {/* Card-specific precision geometric emblem */}
-      {children({
+      {/* Optional card-specific precision geometric emblem */}
+      {children?.({
         isPaused,
         prefersReducedMotion,
         isHovered: interaction.isHovered,

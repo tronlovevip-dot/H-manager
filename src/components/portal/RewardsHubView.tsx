@@ -5,7 +5,6 @@ import {
   ArrowRight,
   CheckSquare,
   Crown,
-  Gift,
   PlayCircle,
   Sparkles,
   Trophy,
@@ -36,6 +35,7 @@ import {
   NitroLivingLayer,
   useLivingCardInteraction,
 } from './living/NitroLivingLayer';
+import { useInViewPause } from './living/useInViewPause';
 import { BalanceOrbitalScene } from './living/scenes/BalanceOrbitalScene';
 import { CardsVaultDeckScene } from './living/scenes/CardsVaultDeckScene';
 import { MatchRadarPitchScene } from './living/scenes/MatchRadarPitchScene';
@@ -104,10 +104,19 @@ function RewardsSectionCard({
 }) {
   const cardRef = useRef<HTMLButtonElement | null>(null);
   const interaction = useLivingCardInteraction();
+  const motionState = useInViewPause(cardRef);
   const accent = getCardAccentClasses(section.accent);
   const isDisabled = !section.enabled || !section.targetView;
   const isNitroCards = section.id === 'nitro-cards';
   const isMatchPredictions = section.id === 'match-predictions';
+  const emblemCtx = {
+    isPaused: motionState.isPaused,
+    prefersReducedMotion: motionState.prefersReducedMotion,
+    isHovered: interaction.isHovered,
+    isPressed: interaction.isPressed,
+    tapPulseKey: interaction.tapPulseKey,
+    isPulsing: interaction.isPulsing,
+  };
 
   return (
     <button
@@ -121,7 +130,7 @@ function RewardsSectionCard({
         AndroidBridge.haptic('light');
         onOpen(section.targetView);
       }}
-      className="group relative text-right rounded-[24px] p-5 cyber-card overflow-hidden flex flex-col justify-between gap-4 min-h-[196px] transition-all duration-200 hover:-translate-y-1 active:scale-[0.985] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+      className="group relative text-right rounded-[22px] sm:rounded-[24px] p-3.5 sm:p-5 cyber-card overflow-hidden flex flex-col justify-between gap-3 sm:gap-4 min-h-[184px] sm:min-h-[196px] min-w-0 transition-all duration-200 hover:-translate-y-1 active:scale-[0.985] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
     >
       {/* Subtle 3D glass depth glow */}
       <span
@@ -136,9 +145,7 @@ function RewardsSectionCard({
           accent="cards"
           interaction={interaction}
           sceneTestId="living-scene-nitro-cards"
-        >
-          {(ctx) => <CardsVaultDeckScene {...ctx} />}
-        </NitroLivingLayer>
+        />
       )}
       {isMatchPredictions && (
         <NitroLivingLayer
@@ -146,23 +153,22 @@ function RewardsSectionCard({
           accent="matches"
           interaction={interaction}
           sceneTestId="living-scene-match-predictions"
-        >
-          {(ctx) => <MatchRadarPitchScene {...ctx} />}
-        </NitroLivingLayer>
+        />
       )}
 
-      <div className="relative z-10 space-y-3.5">
-        <div className="flex items-start justify-between gap-3">
-          {/* Keep the Trophy icon box in "توقعات المباريات" strictly static with zero motion or anchor */}
-          <div
-            className={`w-13 h-13 rounded-2xl border flex items-center justify-center shadow-sm ${
-              isMatchPredictions
-                ? ''
-                : 'transition-transform duration-200 group-hover:scale-105'
-            } ${accent.emblemBg}`}
-          >
-            {renderSectionIcon(section.iconKey)}
-          </div>
+      <div className="relative z-10 space-y-2.5 sm:space-y-3.5 min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          {isNitroCards ? (
+            <CardsVaultDeckScene {...emblemCtx} variant="icon" />
+          ) : isMatchPredictions ? (
+            <MatchRadarPitchScene {...emblemCtx} variant="icon" />
+          ) : (
+            <div
+              className={`w-13 h-13 rounded-2xl border flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:scale-105 ${accent.emblemBg}`}
+            >
+              {renderSectionIcon(section.iconKey)}
+            </div>
+          )}
           {section.comingSoonLabel && (
             <span className="text-[11px] font-bold text-slate-500 dark:text-[#94A3B8]">
               {section.comingSoonLabel}
@@ -170,25 +176,25 @@ function RewardsSectionCard({
           )}
         </div>
 
-        <div className="space-y-1.5">
-          <h3 className="text-lg font-black text-slate-900 dark:text-white leading-snug">
+        <div className="space-y-1 sm:space-y-1.5 min-w-0">
+          <h3 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white leading-snug">
             {section.title}
           </h3>
-          <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-[#B4C0DC] leading-relaxed">
+          <p className="text-[11px] sm:text-sm font-medium text-slate-600 dark:text-[#B4C0DC] leading-relaxed">
             {section.subtitle}
           </p>
         </div>
       </div>
 
-      <div className="relative z-10 pt-3 border-t border-slate-200/70 dark:border-white/[0.08] space-y-2">
-        <p className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8] tabular-nums">
+      <div className="relative z-10 pt-2.5 sm:pt-3 border-t border-slate-200/70 dark:border-white/[0.08] space-y-1.5 sm:space-y-2 min-w-0">
+        <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8] tabular-nums leading-snug">
           {dynamicMeta}
         </p>
         <div
-          className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-black ${accent.ctaText}`}
+          className={`inline-flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-sm font-black ${accent.ctaText}`}
         >
           <span>{section.ctaLabel}</span>
-          <ArrowLeft className="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-1" />
+          <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-200 group-hover:-translate-x-1 shrink-0" />
         </div>
       </div>
     </button>
@@ -213,6 +219,15 @@ export function RewardsHubView({
   const [loadingPoints, setLoadingPoints] = useState<boolean>(true);
   const balanceHeaderRef = useRef<HTMLElement | null>(null);
   const balanceInteraction = useLivingCardInteraction();
+  const balanceMotionState = useInViewPause(balanceHeaderRef);
+  const balanceEmblemCtx = {
+    isPaused: balanceMotionState.isPaused,
+    prefersReducedMotion: balanceMotionState.prefersReducedMotion,
+    isHovered: balanceInteraction.isHovered,
+    isPressed: balanceInteraction.isPressed,
+    tapPulseKey: balanceInteraction.tapPulseKey,
+    isPulsing: balanceInteraction.isPulsing,
+  };
 
   const unifiedNitroPoints = Math.max(0, remainingAttempts ?? syncedNitroPoints ?? 0);
 
@@ -375,36 +390,13 @@ export function RewardsHubView({
           accent="balance"
           interaction={balanceInteraction}
           sceneTestId="living-scene-balance"
-        >
-          {(ctx) => <BalanceOrbitalScene {...ctx} />}
-        </NitroLivingLayer>
+        />
 
-        <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-sky-700 dark:text-[#00E5FF]">
-              <Gift className="w-4 h-4 shrink-0" />
-              <span>هدايا نيترو · ربح النقاط</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight">
-              رصيد نقاط نيترو
-            </h1>
-          </div>
-
-          <button
-            type="button"
-            data-testid="rewards-open-history-btn"
-            onPointerDown={() => balanceInteraction.triggerPulse()}
-            onClick={() => {
-              AndroidBridge.haptic('light');
-              setActiveSubView('points-history');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="min-h-[44px] px-3.5 rounded-2xl glass-pill inline-flex items-center gap-1.5 text-xs font-extrabold text-violet-700 dark:text-[#C4B5FD] hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC]"
-          >
-            <Trophy className="w-3.5 h-3.5 shrink-0" />
-            <span>سجل النقاط والمتصدرين</span>
-            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-          </button>
+        <div className="relative z-10 flex items-center gap-3 min-w-0">
+          <BalanceOrbitalScene {...balanceEmblemCtx} variant="icon" />
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight min-w-0">
+            رصيد نقاط نيترو
+          </h1>
         </div>
 
         <div className="relative z-10 flex flex-wrap items-end justify-between gap-4 pt-1">
@@ -510,7 +502,7 @@ export function RewardsHubView({
 
         <div
           data-testid="rewards-hub-grid"
-          className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+          className="grid grid-cols-2 gap-2.5 sm:gap-4"
         >
           {sections.map((section) => {
             const dynamicMeta =

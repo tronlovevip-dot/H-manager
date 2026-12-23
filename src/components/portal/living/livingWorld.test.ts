@@ -60,14 +60,15 @@ test('Unified optical scenes enforce strict invariants: zero SVG <text>, zero fe
     assert.equal(src.includes('predictionPoints'), false, `${relPath} must not couple animations to predictionPoints`);
   }
 
-  // Verify RewardsHubView wires all 3 unified optical scenes and keeps the trophy icon static
+  // Verify RewardsHubView replaces all 3 form icons with their interactive animated optical emblems
   const hubSrc = readFileSync(
     resolve(process.cwd(), 'src/components/portal/RewardsHubView.tsx'),
     'utf8'
   );
-  assert.ok(hubSrc.includes('BalanceOrbitalScene'));
-  assert.ok(hubSrc.includes('CardsVaultDeckScene'));
-  assert.ok(hubSrc.includes('MatchRadarPitchScene'));
+  assert.ok(hubSrc.includes('<BalanceOrbitalScene {...balanceEmblemCtx} variant="icon" />'));
+  assert.ok(hubSrc.includes('<CardsVaultDeckScene {...emblemCtx} variant="icon" />'));
+  assert.ok(hubSrc.includes('<MatchRadarPitchScene {...emblemCtx} variant="icon" />'));
+  assert.equal(hubSrc.includes('<Gift '), false, 'Static Gift icon in balance header should be replaced by BalanceOrbitalScene');
   assert.equal(hubSrc.includes('NitroSprite'), false);
   assert.equal(hubSrc.includes('BalanceEngineersScene'), false);
   assert.equal(hubSrc.includes('CardsGuardiansScene'), false);

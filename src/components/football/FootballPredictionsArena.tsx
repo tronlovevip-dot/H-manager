@@ -176,8 +176,9 @@ export function FootballPredictionsArena({
   const [leaderboardLoading, setLeaderboardLoading] = useState<boolean>(false);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
 
-  // Per-match draft score state
+  // Per-match draft score state & active editor inside "توقعاتي"
   const [draftScores, setDraftScores] = useState<Record<string, { home: number; away: number }>>({});
+  const [editingPredictionEventId, setEditingPredictionEventId] = useState<string | null>(null);
   const [savingEventId, setSavingEventId] = useState<string | null>(null);
   const [redeemingPrize, setRedeemingPrize] = useState<boolean>(false);
   const [redeemedPrize, setRedeemedPrize] = useState<RedeemPredictionPrizeResult | null>(null);
@@ -190,16 +191,25 @@ export function FootballPredictionsArena({
   // Match details modal target
   const [selectedMatchForModal, setSelectedMatchForModal] = useState<FootballMatchItem | null>(null);
 
-  // Live 1-second clock for match prediction countdowns
+  // Live 1-second clock for match prediction countdowns & edit lock checks
   const [nowMillis, setNowMillis] = useState<number>(() => Date.now());
 
   const hasOpenMatches = useMemo(
-    () => matches.some((m) => isMatchOpenForPrediction(m, nowMillis)),
-    [matches, nowMillis]
+    () =>
+      matches.some((m) => isMatchOpenForPrediction(m, nowMillis)) ||
+      predictions.some(
+        (p) =>
+          !p.settled &&
+          isMatchOpenForPrediction(
+            { completed: false, state: 'pre', lockAtMillis: p.lockAtMillis },
+            nowMillis
+          )
+      ),
+    [matches, predictions, nowMillis]
   );
 
   useEffect(() => {
-    if (activeTab !== 'matches' || !hasOpenMatches) return;
+    if ((activeTab !== 'matches' && activeTab !== 'my-predictions') || !hasOpenMatches) return;
     const timer = window.setInterval(() => {
       setNowMillis(Date.now());
     }, 1000);
@@ -411,6 +421,12 @@ export function FootballPredictionsArena({
     [matches, matchFilter]
   );
 
+  // Hide match forms from the Matches tab once the user has registered a prediction for them
+  const unpredictedFilteredMatches = useMemo(
+    () => filteredMatches.filter((m) => !predictionByEventId.has(m.id)),
+    [filteredMatches, predictionByEventId]
+  );
+
   const INITIAL_VISIBLE_LEAGUES = 3;
   const visibleLeagues = useMemo(() => {
     if (!showAllLeagues) {
@@ -454,35 +470,72 @@ export function FootballPredictionsArena({
     });
   }
 
-  async function handleSavePrediction(match: FootballMatchItem) {
-    if (savingEventId === match.id) return;
-    if (!isMatchOpenForPrediction(match)) {
+  function startEditingPrediction(pred: UserMatchPrediction) {
+    AndroidBridge.haptic('light');
+    setFeedbackBanner(null);
+    setDraftScores((prev) => ({
+      ...prev,
+      [pred.eventId]: { home: pred.predictedHome, away: pred.predictedAway },
+    }));
+    setEditingPredictionEventId(pred.eventId);
+  }
+
+  function cancelEditingPrediction() {
+    AndroidBridge.haptic('light');
+    setEditingPredictionEventId(null);
+  }
+
+  async function submitPredictionForTarget(target: {
+    eventId: string;
+    leagueSlug?: string;
+    homeTeamName: string;
+    awayTeamName: string;
+    lockAtMillis: number | null | undefined;
+    kickoffIso?: string | null;
+    completed?: boolean;
+    state?: string;
+    isEdit: boolean;
+  }) {
+    if (savingEventId === target.eventId) return;
+    if (
+      !isMatchOpenForPrediction(
+        {
+          completed: target.completed,
+          state: target.state,
+          lockAtMillis: target.lockAtMillis,
+        },
+        Date.now()
+      )
+    ) {
       setFeedbackBanner({
         type: 'error',
         message: 'أُغلق التخمين لهذه المباراة لأنها بدأت أو انتهت.',
       });
+      if (target.isEdit) {
+        setEditingPredictionEventId(null);
+      }
       return;
     }
 
-    const draft = getDraftForMatch(match.id);
-    setSavingEventId(match.id);
+    const draft = getDraftForMatch(target.eventId);
+    setSavingEventId(target.eventId);
     setFeedbackBanner(null);
     AndroidBridge.haptic('light');
 
     const resolvedSlug =
-      match.leagueSlug ||
+      target.leagueSlug ||
       (selectedSlug !== ALL_LEAGUES_SLUG ? selectedSlug : effectiveStandingsSlug);
 
     try {
       const res = await submitMatchPrediction({
         leagueSlug: resolvedSlug,
-        eventId: match.id,
+        eventId: target.eventId,
         predictedHome: draft.home,
         predictedAway: draft.away,
-        homeTeamName: match.homeTeam.name,
-        awayTeamName: match.awayTeam.name,
-        lockAtMillis: match.lockAtMillis,
-        kickoffIso: match.lockAt || match.date,
+        homeTeamName: target.homeTeamName,
+        awayTeamName: target.awayTeamName,
+        lockAtMillis: target.lockAtMillis,
+        kickoffIso: target.kickoffIso,
       });
 
       if (!mountedRef.current) return;
@@ -493,17 +546,25 @@ export function FootballPredictionsArena({
         }
         onPredictionSaved({
           ...res.prediction,
-          homeTeamName: res.prediction.homeTeamName || match.homeTeam.name,
-          awayTeamName: res.prediction.awayTeamName || match.awayTeam.name,
+          homeTeamName: res.prediction.homeTeamName || target.homeTeamName,
+          awayTeamName: res.prediction.awayTeamName || target.awayTeamName,
         });
-        const feeNote =
-          res.entryFeeCharged && res.entryFeeCharged > 0
-            ? ' (تم خصم 1 نقطة نيترو كرسم دخول وتُسترد عند الفوز)'
-            : '';
-        setFeedbackBanner({
-          type: 'success',
-          message: `تم حفظ توقعك (${match.homeTeam.name} ${draft.home} - ${draft.away} ${match.awayTeam.name}) بنجاح.${feeNote}`,
-        });
+        if (target.isEdit) {
+          setEditingPredictionEventId(null);
+          setFeedbackBanner({
+            type: 'success',
+            message: `تم تعديل توقعك (${target.homeTeamName} ${draft.home} - ${draft.away} ${target.awayTeamName}) بنجاح.`,
+          });
+        } else {
+          const feeNote =
+            res.entryFeeCharged && res.entryFeeCharged > 0
+              ? ' (تم خصم 1 نقطة نيترو كرسم دخول وتُسترد عند الفوز)'
+              : '';
+          setFeedbackBanner({
+            type: 'success',
+            message: `تم تسجيل توقعك (${target.homeTeamName} ${draft.home} - ${draft.away} ${target.awayTeamName}) بنجاح. يمكنك تعديله من تبويب توقعاتي.${feeNote}`,
+          });
+        }
       } else {
         setFeedbackBanner({
           type: 'error',
@@ -521,6 +582,37 @@ export function FootballPredictionsArena({
         setSavingEventId(null);
       }
     }
+  }
+
+  async function handleSavePrediction(match: FootballMatchItem) {
+    await submitPredictionForTarget({
+      eventId: match.id,
+      leagueSlug: match.leagueSlug,
+      homeTeamName: match.homeTeam.name,
+      awayTeamName: match.awayTeam.name,
+      lockAtMillis: match.lockAtMillis,
+      kickoffIso: match.lockAt || match.date,
+      completed: match.completed,
+      state: match.state,
+      isEdit: false,
+    });
+  }
+
+  async function handleSaveEditedPrediction(
+    pred: UserMatchPrediction,
+    linkedMatch?: FootballMatchItem
+  ) {
+    await submitPredictionForTarget({
+      eventId: pred.eventId,
+      leagueSlug: pred.leagueSlug || linkedMatch?.leagueSlug,
+      homeTeamName: pred.homeTeamName || linkedMatch?.homeTeam.name || 'المضيف',
+      awayTeamName: pred.awayTeamName || linkedMatch?.awayTeam.name || 'الضيف',
+      lockAtMillis: linkedMatch?.lockAtMillis ?? pred.lockAtMillis,
+      kickoffIso: linkedMatch?.lockAt || linkedMatch?.date || pred.lockAt,
+      completed: linkedMatch?.completed ?? false,
+      state: linkedMatch?.state ?? 'pre',
+      isEdit: true,
+    });
   }
 
   async function handleRedeemPredictionPrize() {
@@ -1104,36 +1196,61 @@ export function FootballPredictionsArena({
                 إعادة المحاولة
               </button>
             </div>
-          ) : filteredMatches.length === 0 ? (
-            <div className="cyber-card rounded-[22px] p-8 text-center space-y-3">
-              <CalendarClock className="w-10 h-10 mx-auto text-slate-400 dark:text-slate-600" />
-              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                لا توجد مباريات في هذه البطولة اليوم ضمن هذا التصنيف
-              </p>
-              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                يمكنك اختيار بطولة أخرى من الأعلى أو إعادة المحاولة لتحديث الجدول.
-              </p>
-              <button
-                type="button"
-                data-testid="matches-empty-retry-btn"
-                onClick={() => void loadScoreboard(selectedSlug, true)}
-                className="min-h-[44px] px-5 rounded-xl glass-pill text-xs font-extrabold text-slate-800 dark:text-white cursor-pointer"
+          ) : unpredictedFilteredMatches.length === 0 ? (
+            filteredMatches.length > 0 ? (
+              <div
+                data-testid="matches-all-predicted-empty"
+                className="cyber-card rounded-[22px] p-8 text-center space-y-3"
               >
-                إعادة المحاولة
-              </button>
-            </div>
+                <BookmarkCheck className="w-10 h-10 mx-auto text-emerald-500 dark:text-emerald-300" />
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  لقد سجّلت توقعك لجميع المباريات المعروضة هنا
+                </p>
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                  تم نقل توقعاتك إلى تبويب توقعاتي حيث يمكنك متابعتها أو تعديلها قبل بداية المباراة.
+                </p>
+                <button
+                  type="button"
+                  data-testid="go-to-my-predictions-btn"
+                  onClick={() => {
+                    AndroidBridge.haptic('light');
+                    setActiveTab('my-predictions');
+                  }}
+                  className="min-h-[44px] px-5 rounded-xl arch-cta text-xs font-extrabold cursor-pointer"
+                >
+                  الانتقال إلى توقعاتي
+                </button>
+              </div>
+            ) : (
+              <div className="cyber-card rounded-[22px] p-8 text-center space-y-3">
+                <CalendarClock className="w-10 h-10 mx-auto text-slate-400 dark:text-slate-600" />
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  لا توجد مباريات في هذه البطولة اليوم ضمن هذا التصنيف
+                </p>
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                  يمكنك اختيار بطولة أخرى من الأعلى أو إعادة المحاولة لتحديث الجدول.
+                </p>
+                <button
+                  type="button"
+                  data-testid="matches-empty-retry-btn"
+                  onClick={() => void loadScoreboard(selectedSlug, true)}
+                  className="min-h-[44px] px-5 rounded-xl glass-pill text-xs font-extrabold text-slate-800 dark:text-white cursor-pointer"
+                >
+                  إعادة المحاولة
+                </button>
+              </div>
+            )
           ) : (
             <div
               data-testid="matches-club-grid"
               className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-5 sm:gap-y-6"
             >
-              {filteredMatches.map((match) => {
+              {unpredictedFilteredMatches.map((match) => {
                 const isOpen = isMatchOpenForPrediction(match, nowMillis);
                 const isLive = !match.completed && match.state === 'in';
-                const savedPred = predictionByEventId.get(match.id);
                 const draft = getDraftForMatch(match.id);
                 const isSaving = savingEventId === match.id;
-                const statusBadge = resolveMatchPredictionStatusBadge(match, savedPred, nowMillis);
+                const statusBadge = resolveMatchPredictionStatusBadge(match, undefined, nowMillis);
                 const schedule = buildMatchTimingSchedule(match, nowMillis);
 
                 return (
@@ -1319,13 +1436,7 @@ export function FootballPredictionsArena({
                               onClick={() => void handleSavePrediction(match)}
                               className="flex-1 min-h-[36px] sm:min-h-[42px] px-2 rounded-xl arch-cta text-[10.5px] sm:text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60 whitespace-nowrap"
                             >
-                              <span>
-                                {isSaving
-                                  ? 'جاري الحفظ...'
-                                  : savedPred
-                                  ? 'تعديل التوقع'
-                                  : 'حفظ التوقع'}
-                              </span>
+                              <span>{isSaving ? 'جاري التسجيل...' : 'تسجيل'}</span>
                             </button>
 
                             <button
@@ -1346,9 +1457,7 @@ export function FootballPredictionsArena({
                       ) : (
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="text-[10px] sm:text-xs font-bold text-slate-600 dark:text-[#B4C0DC] tabular-nums truncate">
-                            {savedPred
-                              ? `توقعك: ${savedPred.predictedHome} - ${savedPred.predictedAway}`
-                              : 'لم تسجّل توقعاً'}
+                            لم تسجّل توقعاً
                           </div>
 
                           <button
@@ -1449,6 +1558,19 @@ export function FootballPredictionsArena({
                 {partitionedPredictions.selectedPending.map((pred) => {
                   const linkedMatch = matchByEventId.get(pred.eventId);
                   const isLive = Boolean(linkedMatch && !linkedMatch.completed && linkedMatch.state === 'in');
+                  const canEdit = isMatchOpenForPrediction(
+                    linkedMatch ?? {
+                      completed: false,
+                      state: 'pre',
+                      lockAtMillis: pred.lockAtMillis,
+                    },
+                    nowMillis
+                  );
+                  const isEditing = canEdit && editingPredictionEventId === pred.eventId;
+                  const isSaving = savingEventId === pred.eventId;
+                  const editDraft = getDraftForMatch(pred.eventId);
+                  const homeName = pred.homeTeamName || linkedMatch?.homeTeam.name || 'المضيف';
+                  const awayName = pred.awayTeamName || linkedMatch?.awayTeam.name || 'الضيف';
                   const leagueLabel = pred.leagueSlug
                     ? getArabicLeagueName(
                         leagueBySlug.get(pred.leagueSlug) || {
@@ -1485,14 +1607,14 @@ export function FootballPredictionsArena({
                           {linkedMatch?.homeTeam.logo && (
                             <TeamCrest
                               logo={linkedMatch.homeTeam.logo}
-                              name={pred.homeTeamName || linkedMatch.homeTeam.name}
+                              name={homeName}
                               abbreviation={linkedMatch.homeTeam.abbreviation}
                               size="sm"
                               borderless
                             />
                           )}
                           <span className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-2">
-                            {pred.homeTeamName || linkedMatch?.homeTeam.name || 'المضيف'}
+                            {homeName}
                           </span>
                         </div>
 
@@ -1509,35 +1631,125 @@ export function FootballPredictionsArena({
                           {linkedMatch?.awayTeam.logo && (
                             <TeamCrest
                               logo={linkedMatch.awayTeam.logo}
-                              name={pred.awayTeamName || linkedMatch.awayTeam.name}
+                              name={awayName}
                               abbreviation={linkedMatch.awayTeam.abbreviation}
                               size="sm"
                               borderless
                             />
                           )}
                           <span className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-2">
-                            {pred.awayTeamName || linkedMatch?.awayTeam.name || 'الضيف'}
+                            {awayName}
                           </span>
                         </div>
                       </div>
+
+                      {isEditing && (
+                        <div
+                          data-testid={`edit-prediction-form-${pred.eventId}`}
+                          className="pt-2 border-t border-slate-200/70 dark:border-white/[0.08] space-y-2.5"
+                        >
+                          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                aria-label={`تقليل أهداف ${homeName}`}
+                                onClick={() => stepDraftScore(pred.eventId, 'home', -1)}
+                                className="w-8 h-8 rounded-lg glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer shrink-0"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="w-7 text-center text-base font-black tabular-nums text-slate-900 dark:text-white">
+                                {editDraft.home}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`زيادة أهداف ${homeName}`}
+                                onClick={() => stepDraftScore(pred.eventId, 'home', 1)}
+                                className="w-8 h-8 rounded-lg glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer shrink-0"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            <span className="text-xs font-bold text-slate-400 dark:text-slate-500">
+                              :
+                            </span>
+
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                aria-label={`تقليل أهداف ${awayName}`}
+                                onClick={() => stepDraftScore(pred.eventId, 'away', -1)}
+                                className="w-8 h-8 rounded-lg glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer shrink-0"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="w-7 text-center text-base font-black tabular-nums text-slate-900 dark:text-white">
+                                {editDraft.away}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`زيادة أهداف ${awayName}`}
+                                onClick={() => stepDraftScore(pred.eventId, 'away', 1)}
+                                className="w-8 h-8 rounded-lg glass-pill flex items-center justify-center text-slate-700 dark:text-white cursor-pointer shrink-0"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              data-testid={`save-edited-prediction-btn-${pred.eventId}`}
+                              onClick={() => void handleSaveEditedPrediction(pred, linkedMatch)}
+                              className="flex-1 min-h-[38px] px-3 rounded-xl arch-cta text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60"
+                            >
+                              <span>{isSaving ? 'جاري الحفظ...' : 'حفظ التعديل'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              data-testid={`cancel-edit-prediction-btn-${pred.eventId}`}
+                              onClick={cancelEditingPrediction}
+                              className="min-h-[38px] px-3.5 rounded-xl glass-pill text-xs font-extrabold text-slate-700 dark:text-[#CBD5E1] cursor-pointer disabled:opacity-60"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
                         <span className="truncate">
                           {pred.lockAt ? `موعد المباراة: ${formatAdenKickoffTime(pred.lockAt)}` : 'بانتظار النتيجة النهائية'}
                         </span>
-                        {linkedMatch && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              AndroidBridge.haptic('light');
-                              setSelectedMatchForModal(linkedMatch);
-                            }}
-                            className="inline-flex items-center gap-1 font-extrabold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer shrink-0"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>التفاصيل</span>
-                          </button>
-                        )}
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          {canEdit && !isEditing && (
+                            <button
+                              type="button"
+                              data-testid={`edit-my-prediction-btn-${pred.eventId}`}
+                              onClick={() => startEditingPrediction(pred)}
+                              className="min-h-[32px] px-2.5 rounded-lg bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/30 dark:border-[#00E5FF]/35 text-[10.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] cursor-pointer whitespace-nowrap"
+                            >
+                              تعديل التوقع
+                            </button>
+                          )}
+                          {linkedMatch && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                AndroidBridge.haptic('light');
+                                setSelectedMatchForModal(linkedMatch);
+                              }}
+                              className="inline-flex items-center gap-1 font-extrabold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer shrink-0"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>التفاصيل</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </article>
                   );

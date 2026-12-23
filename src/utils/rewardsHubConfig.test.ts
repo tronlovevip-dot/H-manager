@@ -73,7 +73,9 @@ test('Phase 2 UI contract: BottomNavBar adds هدايا نيترو, RewardsHub r
     'utf8'
   );
   assert.ok(rewardsHub.includes('rewards-total-points-value'));
-  assert.ok(rewardsHub.includes('سجل النقاط والمتصدرين'));
+  assert.equal(rewardsHub.includes('هدايا نيترو · ربح النقاط'), false);
+  assert.equal(rewardsHub.includes('rewards-open-history-btn'), false);
+  assert.ok(rewardsHub.includes('grid grid-cols-2 gap-2.5 sm:gap-4'));
   assert.ok(rewardsHub.includes('rewards-back-btn'));
   assert.ok(rewardsHub.includes('REWARDS_HUB_SECTIONS'));
   assert.ok(rewardsHub.includes('LuckGamesView'));

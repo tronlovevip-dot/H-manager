@@ -7,19 +7,36 @@ import type { OpticalSceneContext } from '../NitroLivingLayer';
  * with delicate holographic foil sweep and smooth wallet fan-out on hover/press.
  * Zero static text/numbers, zero cartoons, zero collision with right-aligned Arabic content.
  */
+export interface CardsVaultDeckSceneProps extends OpticalSceneContext {
+  variant?: 'scene' | 'icon';
+}
+
 export function CardsVaultDeckScene({
   isHovered,
   isPressed,
   isPulsing,
-}: OpticalSceneContext) {
+  isPaused,
+  prefersReducedMotion,
+  variant = 'scene',
+}: CardsVaultDeckSceneProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const active = isHovered || isPressed || isPulsing;
+  const isIcon = variant === 'icon';
 
   return (
     <div
-      className={`nitro-motif-anchor nitro-motif-cards ${
-        active ? 'nitro-motif-active' : ''
-      }`}
+      data-testid={isIcon ? 'interactive-icon-nitro-cards' : undefined}
+      className={
+        isIcon
+          ? `nitro-icon-slot nitro-optical-cards nitro-icon-cards ${
+              active ? 'nitro-motif-active' : ''
+            } ${isPaused ? 'nitro-optical-paused' : ''} ${
+              prefersReducedMotion ? 'nitro-optical-reduced' : ''
+            }`
+          : `nitro-motif-anchor nitro-motif-cards ${
+              active ? 'nitro-motif-active' : ''
+            }`
+      }
     >
       {/* Subtle circular halo behind the titanium deck */}
       <svg
@@ -30,26 +47,26 @@ export function CardsVaultDeckScene({
       >
         <defs>
           <radialGradient id={`cards-halo-${uid}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="var(--opt-primary)" stopOpacity="0.24" />
-            <stop offset="65%" stopColor="var(--opt-secondary)" stopOpacity="0.08" />
+            <stop offset="0%" stopColor="var(--opt-primary)" stopOpacity="0.28" />
+            <stop offset="65%" stopColor="var(--opt-secondary)" stopOpacity="0.10" />
             <stop offset="100%" stopColor="var(--opt-primary)" stopOpacity="0" />
           </radialGradient>
         </defs>
-        <circle cx="66" cy="58" r="56" fill={`url(#cards-halo-${uid})`} />
+        <circle cx={isIcon ? '70' : '66'} cy={isIcon ? '60' : '58'} r={isIcon ? '54' : '56'} fill={`url(#cards-halo-${uid})`} />
         <circle
-          cx="66"
-          cy="58"
-          r="48"
+          cx={isIcon ? '70' : '66'}
+          cy={isIcon ? '60' : '58'}
+          r={isIcon ? '48' : '48'}
           stroke="var(--opt-primary)"
-          strokeOpacity="0.14"
-          strokeWidth="0.85"
+          strokeOpacity={isIcon ? '0.24' : '0.14'}
+          strokeWidth="1"
           strokeDasharray="4 6"
           className="nitro-opt-spin-slow"
         />
       </svg>
 
       {/* Precision 3-card metallic fan deck */}
-      <div className="nitro-vault-deck">
+      <div className={isIcon ? 'nitro-vault-deck nitro-vault-deck-icon' : 'nitro-vault-deck'}>
         {/* Back Card — Structural Violet Titanium */}
         <div className="nitro-vault-card nitro-vault-card-back">
           <svg viewBox="0 0 64 90" fill="none" className="w-full h-full">
