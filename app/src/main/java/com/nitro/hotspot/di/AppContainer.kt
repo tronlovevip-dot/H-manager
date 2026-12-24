@@ -49,24 +49,28 @@ class AppContainer(context: Context) {
         database.nitroLocalSyncDao()
     )
 
-    val hybridSyncRepository: HybridSyncRepository = HybridSyncRepository(
-        appContext,
-        database.nitroLocalSyncDao(),
-        database.dailyUsageDao(),
-        authRepository,
-        networkMonitorRepository,
-        voucherVaultRepository
-    )
+    val hybridSyncRepository: HybridSyncRepository by lazy {
+        HybridSyncRepository(
+            appContext,
+            database.nitroLocalSyncDao(),
+            database.dailyUsageDao(),
+            authRepository,
+            networkMonitorRepository,
+            voucherVaultRepository
+        )
+    }
 
-    val databaseControlRepository: DatabaseControlRepository = DatabaseControlRepository(
-        appContext,
-        database,
-        hybridSyncRepository
-    )
+    val databaseControlRepository: DatabaseControlRepository by lazy {
+        DatabaseControlRepository(
+            appContext,
+            database,
+            hybridSyncRepository
+        )
+    }
 
     init {
-        authRepository.attachHybridSync(hybridSyncRepository)
-        mikrotikUsageRepository.attachHybridSync(hybridSyncRepository)
+        authRepository.attachHybridSyncLazy { hybridSyncRepository }
+        mikrotikUsageRepository.attachHybridSyncLazy { hybridSyncRepository }
     }
 
     val firewallRepository: FirewallRepository = FirewallRepository(
@@ -85,36 +89,51 @@ class AppContainer(context: Context) {
         appDataUsageRepository
     )
 
-    val adminRepository: AdminRepository = AdminRepository(
-        appContext,
-        database.nitroLocalSyncDao(),
-        authRepository,
-        hybridSyncRepository
-    )
+    val adminRepository: AdminRepository by lazy {
+        AdminRepository(
+            appContext,
+            database.nitroLocalSyncDao(),
+            authRepository,
+            hybridSyncRepository
+        )
+    }
 
-    val hotspotRepository: HotspotRepository = HotspotRepository(appContext)
-    val speedTestRepository: SpeedTestRepository = SpeedTestRepository()
+    val hotspotRepository: HotspotRepository by lazy {
+        HotspotRepository(appContext)
+    }
 
-    val luckGameRepository: LuckGameRepository = LuckGameRepository(
-        appContext,
-        voucherVaultRepository,
-        authRepository,
-        database.nitroLocalSyncDao(),
-        hybridSyncRepository,
-        hotspotRepository
-    )
+    val speedTestRepository: SpeedTestRepository by lazy {
+        SpeedTestRepository()
+    }
 
-    val supportChatRepository: SupportChatRepository = SupportChatRepository(
-        appContext,
-        database.nitroLocalSyncDao(),
-        authRepository,
-        hybridSyncRepository
-    )
+    val luckGameRepository: LuckGameRepository by lazy {
+        LuckGameRepository(
+            appContext,
+            voucherVaultRepository,
+            authRepository,
+            database.nitroLocalSyncDao(),
+            hybridSyncRepository,
+            hotspotRepository
+        )
+    }
 
-    val adMediaCacheManager: AdMediaCacheManager = AdMediaCacheManager(appContext)
+    val supportChatRepository: SupportChatRepository by lazy {
+        SupportChatRepository(
+            appContext,
+            database.nitroLocalSyncDao(),
+            authRepository,
+            hybridSyncRepository
+        )
+    }
 
-    val adRepository: AdRepository = AdRepository(
-        appContext,
-        database.nitroLocalSyncDao()
-    )
+    val adMediaCacheManager: AdMediaCacheManager by lazy {
+        AdMediaCacheManager(appContext)
+    }
+
+    val adRepository: AdRepository by lazy {
+        AdRepository(
+            appContext,
+            database.nitroLocalSyncDao()
+        )
+    }
 }

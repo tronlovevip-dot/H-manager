@@ -618,8 +618,9 @@ test('Admin bottom bar keeps ONLY الرئيسية + لوحة التحكم while
   assert.ok(androidMainActivity.includes('View.LAYER_TYPE_HARDWARE'));
   assert.ok(androidMainActivity.includes('settings.javaScriptEnabled = true'));
   assert.ok(androidMainActivity.includes('settings.domStorageEnabled = true'));
-  assert.ok(androidMainActivity.includes('settings.allowFileAccess = true'));
-  assert.ok(androidMainActivity.includes('settings.allowFileAccessFromFileURLs = true'));
+  assert.ok(androidMainActivity.includes('settings.allowFileAccess = false'));
+  assert.ok(androidMainActivity.includes('settings.allowFileAccessFromFileURLs = false'));
+  assert.ok(androidMainActivity.includes('settings.allowUniversalAccessFromFileURLs = false'));
   assert.ok(androidMainActivity.includes('MIXED_CONTENT_ALWAYS_ALLOW'));
   assert.ok(androidMainActivity.includes('setAlgorithmicDarkeningAllowed(settings, false)'));
   assert.ok(androidMainActivity.includes('FORCE_DARK_OFF'));

@@ -85,7 +85,10 @@ class AuthRepository(
     @Volatile
     private var handlingAdminDeletion = false
     @Volatile
-    private var hybridSyncRepository: HybridSyncRepository? = null
+    private var hybridSyncProvider: (() -> HybridSyncRepository)? = null
+
+    private val hybridSyncRepository: HybridSyncRepository?
+        get() = hybridSyncProvider?.invoke()
 
     private val _sessionState = MutableStateFlow(AuthSessionState.LOADING)
     val sessionState: StateFlow<AuthSessionState> = _sessionState.asStateFlow()
@@ -118,7 +121,11 @@ class AuthRepository(
     }
 
     fun attachHybridSync(repo: HybridSyncRepository) {
-        hybridSyncRepository = repo
+        hybridSyncProvider = { repo }
+    }
+
+    fun attachHybridSyncLazy(provider: () -> HybridSyncRepository) {
+        hybridSyncProvider = provider
     }
 
     fun clearAdminDeletionNotice() {

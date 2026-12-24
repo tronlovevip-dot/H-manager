@@ -393,6 +393,55 @@ export async function fetchAllFootballData({ now = new Date() } = {}) {
   });
 }
 
+async function triggerOptionalAutoSettlement(snapshot) {
+  const endpoint = (process.env.NITRO_SETTLE_ENDPOINT || '').trim();
+  const adminToken = (process.env.NITRO_SETTLE_ADMIN_TOKEN || '').trim();
+  if (!endpoint || !adminToken) {
+    return;
+  }
+
+  const finishedLeagueSlugs = Object.entries(snapshot.matchesByLeague || {})
+    .filter(([, list]) => Array.isArray(list) && list.some((m) => m && m.completed === true))
+    .map(([slug]) => slug);
+
+  if (finishedLeagueSlugs.length === 0) {
+    console.log('[fetch-matches] No completed matches in snapshot — skipping settlement webhook.');
+    return;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ leagueSlugs: finishedLeagueSlugs }),
+      signal: controller.signal,
+    });
+    const text = await response.text().catch(() => '');
+    if (response.ok) {
+      console.log(
+        `[fetch-matches] Auto-settlement webhook succeeded (${response.status}) for ${finishedLeagueSlugs.length} leagues.`
+      );
+    } else {
+      console.warn(
+        `[fetch-matches] Auto-settlement webhook returned HTTP ${response.status}: ${text.slice(0, 200)}`
+      );
+    }
+  } catch (err) {
+    console.warn(
+      '[fetch-matches] Optional auto-settlement webhook failed (non-fatal):',
+      err instanceof Error ? err.message : String(err)
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function main() {
   const outPath = path.resolve(process.cwd(), 'public/data/matches.json');
   const snapshot = await fetchAllFootballData();
@@ -409,6 +458,8 @@ async function main() {
   console.log(
     `[fetch-matches] Wrote ${outPath} (${snapshot.leagues.length} leagues, ${totalMatches} matches, ${totalStandings} standings tables) at ${snapshot.generatedAt}`
   );
+
+  await triggerOptionalAutoSettlement(snapshot);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

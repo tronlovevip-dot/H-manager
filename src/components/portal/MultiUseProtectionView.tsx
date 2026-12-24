@@ -67,6 +67,11 @@ export function MultiUseProtectionView({
 }: MultiUseProtectionViewProps) {
   const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
 
+  const otherConnectedSessions = activeConnectedSessions.filter((sess) => {
+    const guard = ownedGuards.find((g) => g.voucherHash === sess.voucherHash);
+    return !guard || sess.actorUid !== guard.ownerUid;
+  });
+
   return (
     <section
       data-testid="multi-use-protection-section"
@@ -93,30 +98,28 @@ export function MultiUseProtectionView({
         </div>
       </div>
 
-      {/* 1. Active Connected Sessions */}
+      {/* 1. Active Connected Sessions (Other Users Only) */}
       <div className="space-y-2.5 pt-2 editorial-divider">
         <div className="flex items-center justify-between gap-2 text-xs font-black text-slate-900 dark:text-white">
           <span className="inline-flex items-center gap-1.5">
             <Users className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
-            <span>الجلسات النشطة على بطاقاتك</span>
+            <span>جلسات المستخدمين الآخرين على بطاقاتك</span>
           </span>
           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-            {activeConnectedSessions.length} جلسة
+            {otherConnectedSessions.length} جلسة
           </span>
         </div>
 
-        {activeConnectedSessions.length === 0 ? (
+        {otherConnectedSessions.length === 0 ? (
           <div className="rounded-2xl hud-subpanel p-3.5 text-xs text-slate-600 dark:text-[#9CA8C7]">
-            لا توجد جلسات نشطة مسجلة حالياً على بطاقاتك المحمية.
+            لا توجد جلسات نشطة من مستخدمين آخرين حالياً على بطاقاتك المحمية.
           </div>
         ) : (
           <div className="space-y-2">
-            {activeConnectedSessions.map((sess) => {
+            {otherConnectedSessions.map((sess) => {
               const guard = ownedGuards.find(
                 (g) => g.voucherHash === sess.voucherHash
               );
-              const isOwnerSession =
-                guard && sess.actorUid === guard.ownerUid;
               return (
                 <div
                   key={sess.sessionId}
@@ -126,7 +129,7 @@ export function MultiUseProtectionView({
                     <div className="text-xs font-black text-slate-900 dark:text-white truncate">
                       {sess.actorName}{' '}
                       <span className="font-bold text-slate-500 dark:text-slate-400">
-                        {isOwnerSession ? '· المالك' : '· مستخدم آخر'}
+                        · مستخدم آخر
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">

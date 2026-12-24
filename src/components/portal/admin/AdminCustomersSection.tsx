@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { CustomerWifiDevicesModal } from './CustomerWifiDevicesModal';
 import { CustomerAppUsageModal } from './CustomerAppUsageModal';
+import { NitroPointIcon } from '../PointIcons';
 import type {
   AdminCustomerFilter,
   AdminCustomerRecord,
@@ -857,8 +858,11 @@ export function AdminCustomersSection({
                         </div>
                       </div>
                       <div className="rounded-xl hud-subpanel p-2.5">
-                        <div className="text-slate-600 dark:text-[#9CA8C7]">نقاط نيترو</div>
-                        <div className="font-mono font-black text-violet-700 dark:text-[#E9D5FF] tabular-nums">
+                        <div className="inline-flex items-center gap-1 text-slate-600 dark:text-[#9CA8C7]">
+                          <NitroPointIcon size="xs" alt="" />
+                          <span>نقاط نيترو</span>
+                        </div>
+                        <div className="font-mono font-bold text-violet-700 dark:text-cyan-200 tabular-nums mt-0.5">
                           {cust.remainingAttempts}
                         </div>
                       </div>

@@ -4,6 +4,7 @@ import {
   authenticateCallerOptional,
   enforceApiRateLimit,
   extractClientIpKey,
+  isVerifiedAdminCaller,
   readJsonBody,
   sanitizeArabicServerError,
   sendJson,
@@ -16,10 +17,79 @@ import {
   readScoreboardCachedOrLive,
   readStandingsCachedOrLive,
   redeemPredictionPrize,
+  settlePredictions,
+  syncFootballCacheToFirestore,
   upsertUserPrediction,
+  type SettlePredictionsOptions,
   type UpsertPredictionInput,
 } from './services/footballFirestoreService';
 import { findStaticMatchById } from './services/staticMatchesReader';
+import {
+  buildEspnMatchSummaryUrl,
+  normalizeEspnMatchSummaryPayload,
+} from '../src/utils/espnMatchSummaryNormalizer';
+import type { MatchDetailsSummary } from '../src/services/footballFirestoreService';
+
+interface CachedMatchSummaryEntry {
+  expiresAt: number;
+  leagueSlug: string;
+  source: 'espn_live' | 'static_fallback';
+  summary: MatchDetailsSummary;
+}
+
+const MATCH_SUMMARY_CACHE_MAX_ENTRIES = 150;
+const MATCH_SUMMARY_TTL_LIVE_MS = 60_000;
+const MATCH_SUMMARY_TTL_COMPLETED_MS = 10 * 60_000;
+const MATCH_SUMMARY_TTL_DEFAULT_MS = 3 * 60_000;
+const ESPN_SUMMARY_TIMEOUT_MS = 8_000;
+
+const matchSummaryCache = new Map<string, CachedMatchSummaryEntry>();
+
+function pruneMatchSummaryCache(now: number): void {
+  for (const [key, entry] of matchSummaryCache.entries()) {
+    if (entry.expiresAt <= now) {
+      matchSummaryCache.delete(key);
+    }
+  }
+  while (matchSummaryCache.size >= MATCH_SUMMARY_CACHE_MAX_ENTRIES) {
+    const oldestKey = matchSummaryCache.keys().next().value;
+    if (!oldestKey) break;
+    matchSummaryCache.delete(oldestKey);
+  }
+}
+
+async function fetchEspnMatchSummaryFromServer(
+  slug: string,
+  eventId: string,
+  fallbackVenue?: string | null
+): Promise<MatchDetailsSummary | null> {
+  const url = buildEspnMatchSummaryUrl(slug, eventId);
+  if (!url) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ESPN_SUMMARY_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'NitroHotspotPortal/1.0',
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const raw = (await response.json()) as unknown;
+    return normalizeEspnMatchSummaryPayload(raw, {
+      venueName: fallbackVenue,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.warn('[NITRO football] ESPN match summary fetch failed:', err instanceof Error ? err.message : err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function parseUrlParts(req: IncomingMessage): { pathname: string; searchParams: URLSearchParams } {
   const rawUrl = req.url || '/';
@@ -111,7 +181,7 @@ export async function handleFootballApiRequest(
       return true;
     }
 
-    // 3b. GET /api/football/match/:slug/:eventId (Match details, timeline & stats via server)
+    // 3b. GET /api/football/match/:slug/:eventId (Match details, timeline & stats via ESPN + TTL cache)
     const matchDetailMatch = pathname.match(/^\/api\/football\/match\/([^/]+)\/([^/]+)$/);
     if (method === 'GET' && matchDetailMatch) {
       enforceApiRateLimit({
@@ -132,7 +202,55 @@ export async function handleFootballApiRequest(
         sendJson(res, 400, { ok: false, error: 'معرف المباراة غير صالح.' });
         return true;
       }
+
+      const forceFresh = searchParams.get('fresh') === 'true';
+      const cacheKey = `${slug}:${eventId}`;
+      const now = Date.now();
+      if (!forceFresh) {
+        const cached = matchSummaryCache.get(cacheKey);
+        if (cached && cached.expiresAt > now) {
+          sendJson(res, 200, {
+            ok: true,
+            source: cached.source,
+            leagueSlug: cached.leagueSlug,
+            eventId,
+            summary: cached.summary,
+          });
+          return true;
+        }
+      }
+
       const found = await findStaticMatchById(slug, eventId);
+      const resolvedSlug = found?.match.leagueSlug || slug;
+      const liveSummary = await fetchEspnMatchSummaryFromServer(
+        resolvedSlug,
+        eventId,
+        found?.match.venueName
+      );
+
+      if (liveSummary) {
+        const ttlMs = found?.match.completed
+          ? MATCH_SUMMARY_TTL_COMPLETED_MS
+          : found?.match.state === 'in'
+          ? MATCH_SUMMARY_TTL_LIVE_MS
+          : MATCH_SUMMARY_TTL_DEFAULT_MS;
+        pruneMatchSummaryCache(now);
+        matchSummaryCache.set(cacheKey, {
+          expiresAt: now + ttlMs,
+          leagueSlug: resolvedSlug,
+          source: 'espn_live',
+          summary: liveSummary,
+        });
+        sendJson(res, 200, {
+          ok: true,
+          source: 'espn_live',
+          leagueSlug: resolvedSlug,
+          eventId,
+          summary: liveSummary,
+        });
+        return true;
+      }
+
       if (!found) {
         sendJson(res, 404, {
           ok: false,
@@ -140,19 +258,24 @@ export async function handleFootballApiRequest(
         });
         return true;
       }
+
+      const fallbackSummary: MatchDetailsSummary = {
+        keyEvents: [],
+        commentary: [],
+        boxscore: { teams: [] },
+        gameInfo: found.match.venueName
+          ? { venue: { fullName: found.match.venueName } }
+          : {},
+        updatedAt: found.updatedAt || new Date().toISOString(),
+        unavailableReason:
+          'تعذر جلب أحداث وإحصائيات المباراة من المصدر حالياً. يرجى المحاولة لاحقاً.',
+      };
       sendJson(res, 200, {
         ok: true,
-        leagueSlug: found.match.leagueSlug || slug,
+        source: 'static_fallback',
+        leagueSlug: resolvedSlug,
         eventId,
-        summary: {
-          keyEvents: [],
-          commentary: [],
-          boxscore: { teams: [] },
-          gameInfo: found.match.venueName
-            ? { venue: { fullName: found.match.venueName } }
-            : {},
-          updatedAt: found.updatedAt || new Date().toISOString(),
-        },
+        summary: fallbackSummary,
       });
       return true;
     }
@@ -251,6 +374,89 @@ export async function handleFootballApiRequest(
         windowMs: 60_000,
       });
       const result = await redeemPredictionPrize(caller);
+      sendJson(res, 200, result);
+      return true;
+    }
+
+    // 10. POST /api/football/sync (Admin-protected — sync football cache to Firestore)
+    if (method === 'POST' && pathname === '/api/football/sync') {
+      const caller = await authenticateCaller(req);
+      const isAdmin = await isVerifiedAdminCaller(caller);
+      if (!isAdmin) {
+        sendJson(res, 403, {
+          ok: false,
+          error: 'صلاحية الإدارة العليا مطلوبة لمزامنة بيانات المباريات.',
+        });
+        return true;
+      }
+      enforceApiRateLimit({
+        bucket: 'football_admin_sync',
+        identityKey: `${caller.uid}:${ipKey}`,
+        limit: 12,
+        windowMs: 60_000,
+      });
+      const body = await readJsonBody(req, 32 * 1024);
+      const leagueSlugs = Array.isArray(body.leagueSlugs)
+        ? body.leagueSlugs.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        : undefined;
+      const result = await syncFootballCacheToFirestore(caller, {
+        leagueSlugs,
+        includeStandings: body.includeStandings !== false,
+        includeAllLeagues: body.includeAllLeagues === true,
+      });
+      sendJson(res, 200, result);
+      return true;
+    }
+
+    // 11. POST /api/football/settle (Admin-protected — settle finished match/champion predictions)
+    if (method === 'POST' && pathname === '/api/football/settle') {
+      const caller = await authenticateCaller(req);
+      const isAdmin = await isVerifiedAdminCaller(caller);
+      if (!isAdmin) {
+        sendJson(res, 403, {
+          ok: false,
+          error: 'صلاحية الإدارة العليا مطلوبة لتسوية توقعات المباريات.',
+        });
+        return true;
+      }
+      enforceApiRateLimit({
+        bucket: 'football_admin_settle',
+        identityKey: `${caller.uid}:${ipKey}`,
+        limit: 12,
+        windowMs: 60_000,
+      });
+      const body = await readJsonBody(req, 32 * 1024);
+      const options: SettlePredictionsOptions = {};
+      if (Array.isArray(body.leagueSlugs)) {
+        const cleaned = body.leagueSlugs.filter(
+          (s): s is string => typeof s === 'string' && s.trim().length > 0
+        );
+        if (cleaned.length > 0) {
+          options.leagueSlugs = cleaned;
+        }
+      }
+      if (body.manualResult && typeof body.manualResult === 'object') {
+        const mr = body.manualResult as Record<string, unknown>;
+        options.manualResult = {
+          leagueSlug: typeof mr.leagueSlug === 'string' ? mr.leagueSlug : '',
+          eventId: typeof mr.eventId === 'string' ? mr.eventId : '',
+          homeScore: Number(mr.homeScore),
+          awayScore: Number(mr.awayScore),
+        };
+      }
+      if (body.manualChampion && typeof body.manualChampion === 'object') {
+        const mc = body.manualChampion as Record<string, unknown>;
+        options.manualChampion = {
+          leagueSlug: typeof mc.leagueSlug === 'string' ? mc.leagueSlug : '',
+          championTeamId: typeof mc.championTeamId === 'string' ? mc.championTeamId : '',
+          championTeamName: typeof mc.championTeamName === 'string' ? mc.championTeamName : '',
+          bonusPoints:
+            typeof mc.bonusPoints === 'number' && Number.isFinite(mc.bonusPoints)
+              ? mc.bonusPoints
+              : undefined,
+        };
+      }
+      const result = await settlePredictions(caller, options);
       sendJson(res, 200, result);
       return true;
     }

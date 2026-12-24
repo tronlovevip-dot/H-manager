@@ -60,6 +60,7 @@ export interface NativeAndroidBridge {
   hapticFeedback?: (style: HapticStyle) => void;
   setDataSaverEnabled?: (enabled: boolean) => void;
   setLocalVpnDataSaver?: (enabled: boolean) => void;
+  isDataSaverVpnEnforced?: () => boolean;
   onLoginSuccess?: (username: string, speedValue: string) => void;
   onLogout?: () => void;
   hotspotHttpGet?: (url: string, callbackId: string) => void;
@@ -81,8 +82,17 @@ export interface NativeAndroidBridge {
   cancelCaptivePortalSession?: (ignoreNetwork: boolean) => boolean;
   readClipboardText?: () => string;
   openExternalUrl?: (url: string) => void;
-  openQrScanner?: () => void;
+  saveAndShareTextFile?: (
+    fileName: string,
+    content: string,
+    mimeType: string
+  ) => boolean;
   getAppIntelligenceJson?: (
+    period: string,
+    customStartMillis: number,
+    customEndMillis: number
+  ) => string;
+  getAppIntelligenceJsonNoIcons?: (
     period: string,
     customStartMillis: number,
     customEndMillis: number
@@ -133,6 +143,16 @@ export interface NativeAndroidBridge {
   startGoogleSignIn?: (state: string, authBaseUrl: string) => boolean;
   syncGoogleCredential?: (idToken: string, accessToken: string) => void;
   signOutNativeAccount?: () => void;
+  getLocalVoucherBlocksJson?: () => string;
+  clearExpiredLocalVoucherBlocks?: () => number;
+}
+
+export interface NativeLocalVoucherBlock {
+  voucherHash: string;
+  blockedByName: string;
+  blockedUid: string;
+  blockedDeviceHash: string;
+  blockedAtMillis: number;
 }
 
 export interface NativePermissionsStatus {
@@ -1549,6 +1569,20 @@ export const AndroidBridge = {
     return false;
   },
 
+  isDataSaverVpnEnforced(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.AndroidBridge?.isDataSaverVpnEnforced !== 'function'
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.isDataSaverVpnEnforced());
+    } catch {
+      return false;
+    }
+  },
+
   notifyLoginSuccess(username: string, speedValue: string): void {
     if (typeof window === 'undefined') return;
     try {
@@ -1779,6 +1813,27 @@ export const AndroidBridge = {
     }
   },
 
+  saveAndShareTextFile(
+    fileName: string,
+    content: string,
+    mimeType = 'application/octet-stream'
+  ): boolean {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.AndroidBridge?.saveAndShareTextFile !== 'function'
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(
+        window.AndroidBridge.saveAndShareTextFile(fileName, content, mimeType)
+      );
+    } catch (err) {
+      console.warn('[AndroidBridge] saveAndShareTextFile failed:', err);
+      return false;
+    }
+  },
+
   startGoogleSignIn(state: string, authBaseUrl = ''): boolean {
     if (typeof window === 'undefined' || !window.AndroidBridge?.startGoogleSignIn) {
       return false;
@@ -1809,6 +1864,45 @@ export const AndroidBridge = {
       window.AndroidBridge.signOutNativeAccount();
     } catch {
       return;
+    }
+  },
+
+  getLocalVoucherBlocks(): NativeLocalVoucherBlock[] {
+    if (typeof window === 'undefined' || !window.AndroidBridge?.getLocalVoucherBlocksJson) {
+      return [];
+    }
+    try {
+      const raw = window.AndroidBridge.getLocalVoucherBlocksJson();
+      if (!raw || typeof raw !== 'string') return [];
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map((item) => ({
+          voucherHash: String(item.voucherHash ?? '').trim().toLowerCase(),
+          blockedByName: String(item.blockedByName ?? 'صاحب البطاقة').trim() || 'صاحب البطاقة',
+          blockedUid: String(item.blockedUid ?? '').trim(),
+          blockedDeviceHash: String(item.blockedDeviceHash ?? '').trim().toLowerCase(),
+          blockedAtMillis: Number(item.blockedAtMillis ?? 0) || 0,
+        }))
+        .filter((item) => /^[a-f0-9]{16}([a-f0-9]{48})?$/.test(item.voucherHash));
+    } catch {
+      return [];
+    }
+  },
+
+  clearExpiredLocalVoucherBlocks(): number {
+    if (
+      typeof window === 'undefined' ||
+      !window.AndroidBridge?.clearExpiredLocalVoucherBlocks
+    ) {
+      return 0;
+    }
+    try {
+      const removed = Number(window.AndroidBridge.clearExpiredLocalVoucherBlocks());
+      return Number.isFinite(removed) && removed > 0 ? Math.floor(removed) : 0;
+    } catch {
+      return 0;
     }
   },
 };

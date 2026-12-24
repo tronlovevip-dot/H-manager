@@ -66,12 +66,6 @@ interface AdminInboxSectionProps {
   }) => Promise<void> | void;
 }
 
-const ADMIN_QUICK_REPLIES = [
-  'أهلاً بك، تم فحص حسابك والباقة تعمل بنجاح.',
-  'تمت إضافة نقطة نيترو مجانية في حسابك، جرب حظك في بطائق نيترو الآن!',
-  'تم تجهيز كرت الهدية المخصص لحسابك ويمكنك نسخه واستخدامه.',
-];
-
 const THREAD_FILTERS: Array<{ id: ThreadStatusFilter; label: string }> = [
   { id: 'ALL', label: 'الكل' },
   { id: 'UNREAD', label: 'غير مقروء' },
@@ -631,21 +625,6 @@ export function AdminInboxSection({
                 </div>
               ))
             )}
-          </div>
-
-          {/* Quick Replies */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            {ADMIN_QUICK_REPLIES.map((quick) => (
-              <button
-                key={quick}
-                type="button"
-                disabled={sending}
-                onClick={() => void submitReply(quick, false)}
-                className="min-h-[34px] px-2.5 py-1 rounded-xl hud-action-tile text-[10.5px] font-bold text-violet-700 dark:text-[#C4B5FD] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-              >
-                {quick}
-              </button>
-            ))}
           </div>
 
           {/* Reply Composer with Image & Voice Recording */}

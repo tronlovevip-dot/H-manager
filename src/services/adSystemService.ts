@@ -50,7 +50,7 @@ import {
   MAX_FIRESTORE_CHUNKED_VIDEO_BYTES,
   resolveAdMediaMimeType,
 } from '../utils/adSystemLogic';
-import { resolveNitroApiUrl } from '../utils/apiBaseUrl';
+import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
 import { auth, db, handleFirestoreError, OperationType, storage } from './firebaseClient';
 
 const AD_MEDIA_CACHE_NAME = 'nitro-ad-media-v1';
@@ -1278,37 +1278,41 @@ export async function startServerAdWatchSession(params: {
     throw new Error('يجب تسجيل الدخول لحسابك أولاً لمشاهدة الإعلان.');
   }
 
+  let idToken = '';
   try {
-    const idToken = await currentUser.getIdToken();
-    const res = await fetch(resolveNitroApiUrl('/api/ads/start-session'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({
-        adId: params.ad.id,
-        sessionId: params.sessionId,
-        placement: params.placement,
-        voucherCode: params.voucherCode || '',
-      }),
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      const payload = (await res.json()) as AdWatchSessionStartResponse;
-      if (res.ok || payload.dailyLimitReached) {
-        return payload;
+    idToken = await currentUser.getIdToken();
+  } catch (tokenErr) {
+    console.warn('[adSystemService] Failed to obtain ID token for start-session:', tokenErr);
+  }
+
+  if (idToken) {
+    const apiRes = await tryFetchNitroJsonApi<AdWatchSessionStartResponse>(
+      '/api/ads/start-session',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          adId: params.ad.id,
+          sessionId: params.sessionId,
+          placement: params.placement,
+          voucherCode: params.voucherCode || '',
+        }),
       }
-      // If backend returned a 400/404 validation response specifically for ad state, surface it
-      if (res.status === 400 || res.status === 404) {
+    );
+
+    if (apiRes.available) {
+      if (apiRes.ok || apiRes.data.dailyLimitReached) {
+        return apiRes.data;
+      }
+      if (apiRes.status === 400 || apiRes.status === 404) {
         throw new Error(
-          payload.messageAr || 'تعذر بدء جلسة التحقق من الإعلان على الخادم.'
+          apiRes.data.messageAr || 'تعذر بدء جلسة التحقق من الإعلان على الخادم.'
         );
       }
     }
-  } catch (serverErr) {
-    // Fall through to direct Firestore session start when Express backend is unreachable or returned transient 403/5xx
-    void serverErr;
   }
 
   return startDirectFirestoreAdWatchSession(params);
@@ -1348,39 +1352,44 @@ export async function verifyAndClaimServerAdReward(params: {
     };
   }
 
+  let idToken = '';
   try {
-    const idToken = await currentUser.getIdToken();
-    const res = await fetch(resolveNitroApiUrl('/api/ads/verify-reward'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({
-        adId: params.ad.id,
-        sessionId: params.sessionId,
-        placement: params.placement,
-        voucherCode: params.voucherCode || '',
-        watchedSeconds: Math.max(0, Math.round(params.watchedSeconds)),
-        requiredSeconds: Math.max(0, Math.round(params.requiredSeconds)),
-        videoDurationSeconds: Math.max(
-          0,
-          Math.round(params.videoDurationSeconds || 0)
-        ),
-        mediaCompleted: params.mediaCompleted,
-        playbackSpeedValid: params.playbackSpeedValid,
-      }),
-    });
+    idToken = await currentUser.getIdToken();
+  } catch (tokenErr) {
+    console.warn('[adSystemService] Failed to obtain ID token for verify-reward:', tokenErr);
+  }
 
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      const payload = (await res.json()) as AdRewardClaimResult;
-      if (res.ok || payload.dailyLimitReached || payload.alreadyClaimed) {
-        return payload;
+  if (idToken) {
+    const apiRes = await tryFetchNitroJsonApi<AdRewardClaimResult>(
+      '/api/ads/verify-reward',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          adId: params.ad.id,
+          sessionId: params.sessionId,
+          placement: params.placement,
+          voucherCode: params.voucherCode || '',
+          watchedSeconds: Math.max(0, Math.round(params.watchedSeconds)),
+          requiredSeconds: Math.max(0, Math.round(params.requiredSeconds)),
+          videoDurationSeconds: Math.max(
+            0,
+            Math.round(params.videoDurationSeconds || 0)
+          ),
+          mediaCompleted: params.mediaCompleted,
+          playbackSpeedValid: params.playbackSpeedValid,
+        }),
+      }
+    );
+
+    if (apiRes.available) {
+      if (apiRes.ok || apiRes.data.dailyLimitReached || apiRes.data.alreadyClaimed) {
+        return apiRes.data;
       }
     }
-  } catch {
-    // Fall through to direct Firestore transaction validated by firestore.rules
   }
 
   return verifyAndClaimDirectFirestoreAdReward(params);

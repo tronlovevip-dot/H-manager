@@ -91,6 +91,7 @@ export interface RevealCardApiResponse {
   gameEnabled?: boolean;
   revealThresholdPercent?: number;
   errorCode?: string;
+  diagCode?: string;
   messageAr: string;
 }
 
@@ -344,8 +345,37 @@ export async function revealNitroCard(params: {
       if (data.round) {
         await saveLocalNitroCardRound(data.round);
       }
-      // Notify MT Admin via hybrid sync relay when a card wins so Admin allocates a real encrypted code
-      // immediately if stock is available, or retains the PENDING_STOCK backorder until restock!
+      // Cache immediately delivered prize into local "جوائزي" store so customer sees it right away
+      const rec = data.cardRecord;
+      const deliveredPrizeId = rec?.prizeId;
+      const deliveredPrizeCode = rec?.prizeCode;
+      if (
+        data.ok &&
+        rec &&
+        rec.outcome === 'WIN' &&
+        typeof deliveredPrizeId === 'string' &&
+        deliveredPrizeId.length > 0 &&
+        typeof deliveredPrizeCode === 'string' &&
+        deliveredPrizeCode.length > 0
+      ) {
+        await saveLocalUserMyPrize({
+          prizeDeliveryId: rec.cardId,
+          uid: rec.uid,
+          cardId: rec.cardId,
+          roundId: rec.roundId,
+          prizeId: deliveredPrizeId,
+          prizeProfile: rec.prizeProfile || 'جائزة نيترو',
+          prizeCode: deliveredPrizeCode,
+          maskedCode: rec.maskedPrizeCode || '••••',
+          sourceGame: 'NITRO_CARDS',
+          status: 'DELIVERED',
+          awardedAtMillis: rec.revealedAtMillis || Date.now(),
+          deliveredAtMillis: rec.revealedAtMillis || Date.now(),
+          acknowledgedAtMillis: null,
+          fulfilledFromBackorder: false,
+        });
+      }
+      // Notify MT Admin via hybrid sync relay when a card wins without stock so Admin fulfills backorder
       if (data.ok && data.cardRecord?.isWinner && data.backorderCreated) {
         await enqueueSyncEvent('NITRO_CARD_WIN', data.backorderCreated);
       }

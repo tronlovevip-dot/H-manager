@@ -59,6 +59,18 @@ export function isPersistentSigningSecretConfigured(): boolean {
   return Boolean(process.env.NITRO_GAME_SIGNING_SECRET?.trim());
 }
 
+export function warnIfMissingPersistentSigningSecret(): void {
+  if (isPersistentSigningSecretConfigured()) return;
+  if (warnedEphemeralSecret || process.env.NODE_ENV === 'test') return;
+  warnedEphemeralSecret = true;
+  const isProd = process.env.NODE_ENV === 'production';
+  console.warn(
+    isProd
+      ? '[NITRO][SECURITY WARNING] NITRO_GAME_SIGNING_SECRET is not set in production! Using an ephemeral in-memory sealing key; active Nitro Cards rounds will expire after server restart. Configure NITRO_GAME_SIGNING_SECRET in server environment variables.'
+      : '[NITRO] NITRO_GAME_SIGNING_SECRET is not set; using an ephemeral in-memory sealing key for this process.'
+  );
+}
+
 function resolveEphemeralInMemoryKey(): Buffer {
   if (!ephemeralInMemorySealingKey) {
     ephemeralInMemorySealingKey = randomBytes(32);
@@ -75,15 +87,7 @@ function resolveSealingKey(overrideSecret?: string): Buffer {
   if (configured) {
     return createHash('sha256').update(configured, 'utf8').digest();
   }
-  if (!warnedEphemeralSecret && process.env.NODE_ENV !== 'test') {
-    warnedEphemeralSecret = true;
-    const isProd = process.env.NODE_ENV === 'production';
-    console.warn(
-      isProd
-        ? '[NITRO][SECURITY WARNING] NITRO_GAME_SIGNING_SECRET is not set in production! Using an ephemeral in-memory sealing key; active Nitro Cards rounds will expire after server restart. Configure NITRO_GAME_SIGNING_SECRET in server environment variables.'
-        : '[NITRO] NITRO_GAME_SIGNING_SECRET is not set; using an ephemeral in-memory sealing key for this process.'
-    );
-  }
+  warnIfMissingPersistentSigningSecret();
   return resolveEphemeralInMemoryKey();
 }
 
@@ -436,6 +440,26 @@ const RULE_PHONE_RE = /^77[0-9]{7}$/;
 const RULE_CIPHER_RE = /^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const RULE_AVATAR_RE = /^nitro-avatar:\{.+\}$|^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
+const SHORT_FIRESTORE_TYPE: Record<string, string> = {
+  stringValue: 's',
+  integerValue: 'i',
+  doubleValue: 'd',
+  booleanValue: 'b',
+  timestampValue: 't',
+  nullValue: 'n',
+  arrayValue: 'a',
+  mapValue: 'm',
+};
+
+function compactRawFieldTypes(raw?: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    out[k] = SHORT_FIRESTORE_TYPE[v] ?? v;
+  }
+  return out;
+}
+
 function checkOptRuleId(data: Record<string, unknown>, key: string): boolean {
   if (!(key in data)) return true;
   const v = data[key];
@@ -450,6 +474,8 @@ function buildReveal403Diag(params: {
   requestId: string;
   isWinner: boolean;
   writeCount: number;
+  existingCardExists: boolean;
+  existingCardSameUid: boolean;
   userData: Record<string, unknown>;
   userRawFieldTypes?: Record<string, string>;
   roundData: Record<string, unknown>;
@@ -465,6 +491,7 @@ function buildReveal403Diag(params: {
   prizeProfile: string | null;
   statusMessageAr: string;
   isAdminCaller: boolean;
+  probe?: { round: number; user: number };
 }): string {
   const u = params.userData;
   const r = params.roundData;
@@ -483,6 +510,8 @@ function buildReveal403Diag(params: {
   const rCompleted = r.completed_at_millis;
   const rCipher = typeof r.sealed_outcomes_cipher === 'string' ? r.sealed_outcomes_cipher : '';
   const rIdsJson = typeof r.card_ids_json === 'string' ? r.card_ids_json : '';
+  const rPrevRevJson =
+    typeof r.revealed_card_ids_json === 'string' ? r.revealed_card_ids_json : '';
   const uGrant = u.last_card_grant_id;
   const uAttempts = u.remaining_game_attempts;
   const uCreated = u.created_at;
@@ -490,67 +519,197 @@ function buildReveal403Diag(params: {
   const rCreated = r.created_at;
   const rUpdated = r.updated_at;
 
+  const failFlags: string[] = [];
+  if (params.existingCardExists) failFlags.push('cEx');
+  if (!(typeof u.uid === 'string' && u.uid === params.uid && RULE_ID_RE.test(u.uid))) {
+    failFlags.push('uUid');
+  }
+  if (!(typeof u.full_name === 'string' && u.full_name.length >= 2 && u.full_name.length <= 120)) {
+    failFlags.push('uName');
+  }
+  if (!(typeof u.email === 'string' && u.email.length >= 5 && u.email.length <= 200)) {
+    failFlags.push('uEmail');
+  }
+  if (!(typeof u.phone === 'string' && RULE_PHONE_RE.test(u.phone))) failFlags.push('uPhone');
+  if (u.role !== 'user' && u.role !== 'admin') failFlags.push('uRole');
+  if (u.is_deleted === true) failFlags.push('uDel');
+  if (
+    'remaining_game_attempts' in u &&
+    !(typeof uAttempts === 'number' && Number.isInteger(uAttempts) && uAttempts >= 0 && uAttempts <= 1000000)
+  ) {
+    failFlags.push('uAttInt');
+  }
+  if (!(typeof uCreated === 'string' && uCreated.length > 0)) failFlags.push('uCr');
+  if (!(typeof uUpdated === 'string' && uUpdated.length > 0)) failFlags.push('uUp');
+  if (!uAvatarOk) failFlags.push('uAv');
+  if (!uDeviceOk) failFlags.push('uDev');
+  if (!checkOptRuleId(u, 'last_reward_claim_id')) failFlags.push('uClm');
+  if (!checkOptRuleId(u, 'last_wheel_spin_id')) failFlags.push('uSpn');
+  if ('last_card_grant_id' in u && !(typeof uGrant === 'string' && RULE_VOUCHER_HEX_RE.test(uGrant))) {
+    failFlags.push('uGrt');
+  }
+  if (!checkOptRuleId(u, 'active_nitro_round_id')) failFlags.push('uActR');
+  if (!checkOptRuleId(u, 'last_nitro_card_id')) failFlags.push('uLstC');
+  if (params.roundDocId !== `${r.uid}_${r.round_id}` || !RULE_ID_RE.test(params.roundDocId)) {
+    failFlags.push('rId');
+  }
+  if (typeof r.round_id !== 'string' || !RULE_ID_RE.test(r.round_id)) failFlags.push('rRid');
+  if (r.uid !== params.uid || typeof r.uid !== 'string' || !RULE_ID_RE.test(r.uid)) {
+    failFlags.push('rUid');
+  }
+  if (r.status !== 'ACTIVE') failFlags.push('rSt');
+  if (r.total_cards !== 6) failFlags.push('rTot');
+  if (rIdsJson.length < 2 || rIdsJson.length > 2048) failFlags.push('rIds');
+  if (rPrevRevJson.length < 2 || rPrevRevJson.length > 2048) failFlags.push('rPrevRev');
+  if (params.nextRevealedIdsJson.length < 2 || params.nextRevealedIdsJson.length > 2048) {
+    failFlags.push('rNextRev');
+  }
+  if (!(rCipher.length >= 32 && rCipher.length <= 8192 && RULE_CIPHER_RE.test(rCipher))) {
+    failFlags.push('rCip');
+  }
+  if (!(typeof r.created_at_millis === 'number' && Number.isInteger(r.created_at_millis) && r.created_at_millis > 0)) {
+    failFlags.push('rCrMs');
+  }
+  if (!(rCompleted === null || (typeof rCompleted === 'number' && Number.isInteger(rCompleted) && rCompleted > 0))) {
+    failFlags.push('rCmp');
+  }
+  if (!(typeof rCreated === 'string' && rCreated.length > 0)) failFlags.push('rCr');
+  if (!(typeof rUpdated === 'string' && rUpdated.length > 0)) failFlags.push('rUp');
+  if (!RULE_ID_RE.test(params.cardId)) failFlags.push('cId');
+  if (!Number.isInteger(params.cardIndex) || params.cardIndex < 0 || params.cardIndex > 5) {
+    failFlags.push('cIdx');
+  }
+  if (!RULE_ID_RE.test(params.requestId)) failFlags.push('cReq');
+  if (!Number.isInteger(params.cardCreatedAtMillis) || params.cardCreatedAtMillis <= 0) {
+    failFlags.push('cCrMs');
+  }
+  if (params.statusMessageAr.length < 1 || params.statusMessageAr.length > 300) {
+    failFlags.push('cMsg');
+  }
+
   const diag = {
     w: params.writeCount,
-    win: params.isWinner,
-    adm: params.isAdminCaller,
+    win: params.isWinner ? 1 : 0,
+    adm: params.isAdminCaller ? 1 : 0,
+    cEx: params.existingCardExists ? (params.existingCardSameUid ? 'same' : 'other') : 0,
+    p: params.probe ? [params.probe.round, params.probe.user] : null,
+    f: failFlags,
     uMiss: REQUIRED_USER_PROFILE_KEYS.filter((k) => !(k in u)),
     uExtra: Object.keys(u).filter((k) => !ALLOWED_USER_PROFILE_KEYS.has(k)),
-    uUidOk: typeof u.uid === 'string' && u.uid === params.uid && RULE_ID_RE.test(u.uid),
-    uNameLen: typeof u.full_name === 'string' ? u.full_name.length : -1,
-    uEmailLen: typeof u.email === 'string' ? u.email.length : -1,
-    uPhoneOk: typeof u.phone === 'string' && RULE_PHONE_RE.test(u.phone),
-    uRole: typeof u.role === 'string' ? u.role : typeof u.role,
-    uDel: u.is_deleted,
-    uAtt: uAttempts,
-    uAttInt:
-      !('remaining_game_attempts' in u) ||
-      (typeof uAttempts === 'number' && Number.isInteger(uAttempts) && uAttempts >= 0 && uAttempts <= 1000000),
-    uNextAtt: params.nextRemainingAttempts,
-    uCurAtt: params.currentAttempts,
-    uCrOk: typeof uCreated === 'string' && uCreated.length > 0,
-    uUpOk: typeof uUpdated === 'string' && uUpdated.length > 0,
-    uAvOk: uAvatarOk,
-    uDevOk: uDeviceOk,
-    uClmOk: checkOptRuleId(u, 'last_reward_claim_id'),
-    uSpnOk: checkOptRuleId(u, 'last_wheel_spin_id'),
-    uGrtOk: !('last_card_grant_id' in u) || (typeof uGrant === 'string' && RULE_VOUCHER_HEX_RE.test(uGrant)),
-    uActROk: checkOptRuleId(u, 'active_nitro_round_id'),
-    uLstCOk: checkOptRuleId(u, 'last_nitro_card_id'),
-    uCardChg: u.last_nitro_card_id !== params.cardId,
     rMiss: ROUND_DOC_KEYS.filter((k) => !(k in r)),
     rExtra: Object.keys(r).filter((k) => !ROUND_DOC_KEYS.includes(k)),
-    rIdOk: params.roundDocId === `${r.uid}_${r.round_id}` && RULE_ID_RE.test(params.roundDocId),
-    rUidOk: r.uid === params.uid,
-    rSt: r.status,
-    rTot: r.total_cards,
-    rPrev: r.revealed_count,
-    rIdsN: params.revealedIdsCount,
-    rNext: params.nextRevealedCount,
-    rIdsLen: rIdsJson.length,
-    rRevLen: params.nextRevealedIdsJson.length,
-    rCipOk: rCipher.length >= 32 && rCipher.length <= 8192 && RULE_CIPHER_RE.test(rCipher),
-    rCrMsOk: typeof r.created_at_millis === 'number' && Number.isInteger(r.created_at_millis) && r.created_at_millis > 0,
-    rCmpOk: rCompleted === null || (typeof rCompleted === 'number' && Number.isInteger(rCompleted) && rCompleted > 0),
-    rCrOk: typeof rCreated === 'string' && rCreated.length > 0,
-    rUpOk: typeof rUpdated === 'string' && rUpdated.length > 0,
-    cIdOk: RULE_ID_RE.test(params.cardId),
+    att: [uAttempts, params.currentAttempts, params.nextRemainingAttempts],
+    rev: [r.revealed_count, params.revealedIdsCount, params.nextRevealedCount],
     cIdx: params.cardIndex,
-    cReqOk: RULE_ID_RE.test(params.requestId),
-    cCrMsOk: Number.isInteger(params.cardCreatedAtMillis) && params.cardCreatedAtMillis > 0,
-    cPrzLen: params.prizeProfile ? params.prizeProfile.length : 0,
-    cMsgLen: params.statusMessageAr.length,
-    uWT: params.userRawFieldTypes ?? {},
-    rWT: params.roundRawFieldTypes ?? {},
-    lens: {
-      uid: params.uid.length,
-      rid: params.roundId.length,
-      rdoc: params.roundDocId.length,
-      cid: params.cardId.length,
-      req: params.requestId.length,
-    },
+    uT: compactRawFieldTypes(params.userRawFieldTypes),
+    rT: compactRawFieldTypes(params.roundRawFieldTypes),
+    lens: [
+      params.uid.length,
+      params.roundId.length,
+      params.roundDocId.length,
+      params.cardId.length,
+      params.requestId.length,
+      rIdsJson.length,
+      rPrevRevJson.length,
+      params.nextRevealedIdsJson.length,
+    ],
   };
   return JSON.stringify(diag);
+}
+
+export function buildCreateRound403Diag(params: {
+  uid: string;
+  roundId: string;
+  roundDocId: string;
+  cardIdsJson: string;
+  sealedCipher: string;
+  nowMillis: number;
+  userData: Record<string, unknown>;
+  userRawFieldTypes?: Record<string, string>;
+  isAdminCaller: boolean;
+  userProbeStatus?: number;
+}): { diagCode: string; diagFlags: string[]; rawDiag: string } {
+  const u = params.userData;
+  const uAttempts = u.remaining_game_attempts;
+  const uGrant = u.last_card_grant_id;
+  const uCreated = u.created_at;
+  const uUpdated = u.updated_at;
+  const avatarVal = u.avatar_data;
+  const deviceVal = u.device_hash;
+  const uAvatarOk =
+    !('avatar_data' in u) ||
+    avatarVal === null ||
+    (typeof avatarVal === 'string' &&
+      avatarVal.length <= 12000 &&
+      (avatarVal === '' || RULE_AVATAR_RE.test(avatarVal)));
+  const uDeviceOk =
+    !('device_hash' in u) ||
+    deviceVal === null ||
+    (typeof deviceVal === 'string' && (deviceVal === '' || RULE_SHA256_RE.test(deviceVal)));
+
+  const failFlags: string[] = [];
+  if (!(typeof u.uid === 'string' && u.uid === params.uid && RULE_ID_RE.test(u.uid))) {
+    failFlags.push('uUid');
+  }
+  if (u.role !== 'user' && u.role !== 'admin') failFlags.push('uRole');
+  if (u.is_deleted === true) failFlags.push('uDel');
+  if (
+    'remaining_game_attempts' in u &&
+    !(typeof uAttempts === 'number' && Number.isInteger(uAttempts) && uAttempts >= 0 && uAttempts <= 1000000)
+  ) {
+    failFlags.push('uAttInt');
+  }
+  if (!(typeof uCreated === 'string' && uCreated.length > 0)) failFlags.push('uCr');
+  if (!(typeof uUpdated === 'string' && uUpdated.length > 0)) failFlags.push('uUp');
+  if (!uAvatarOk) failFlags.push('uAv');
+  if (!uDeviceOk) failFlags.push('uDev');
+  if (!checkOptRuleId(u, 'last_reward_claim_id')) failFlags.push('uClm');
+  if (!checkOptRuleId(u, 'last_wheel_spin_id')) failFlags.push('uSpn');
+  if ('last_card_grant_id' in u && !(typeof uGrant === 'string' && RULE_VOUCHER_HEX_RE.test(uGrant))) {
+    failFlags.push('uGrt');
+  }
+  if (!checkOptRuleId(u, 'active_nitro_round_id')) failFlags.push('uActR');
+  if (!checkOptRuleId(u, 'last_nitro_card_id')) failFlags.push('uLstC');
+  if (params.roundDocId !== `${params.uid}_${params.roundId}` || !RULE_ID_RE.test(params.roundDocId)) {
+    failFlags.push('rId');
+  }
+  if (!RULE_ID_RE.test(params.roundId) || params.roundId.length < 4) failFlags.push('rRid');
+  if (params.cardIdsJson.length < 2 || params.cardIdsJson.length > 2048) failFlags.push('rIds');
+  if (
+    !(
+      params.sealedCipher.length >= 32 &&
+      params.sealedCipher.length <= 8192 &&
+      RULE_CIPHER_RE.test(params.sealedCipher)
+    )
+  ) {
+    failFlags.push('rCip');
+  }
+  if (!Number.isInteger(params.nowMillis) || params.nowMillis <= 0) failFlags.push('rCrMs');
+
+  const part =
+    params.userProbeStatus === 403
+      ? 'U'
+      : typeof params.userProbeStatus === 'number'
+      ? 'R'
+      : '403';
+  const diagFlags = failFlags.slice(0, 8);
+  const diagCode = `NCR-${part}${diagFlags.length ? `:${diagFlags.slice(0, 3).join(',')}` : ''}`;
+  const rawDiag = JSON.stringify({
+    adm: params.isAdminCaller ? 1 : 0,
+    pU: params.userProbeStatus ?? null,
+    f: failFlags,
+    uMiss: REQUIRED_USER_PROFILE_KEYS.filter((k) => !(k in u)),
+    uExtra: Object.keys(u).filter((k) => !ALLOWED_USER_PROFILE_KEYS.has(k)),
+    uT: compactRawFieldTypes(params.userRawFieldTypes),
+    lens: [
+      params.uid.length,
+      params.roundId.length,
+      params.roundDocId.length,
+      params.cardIdsJson.length,
+      params.sealedCipher.length,
+    ],
+  });
+  return { diagCode, diagFlags, rawDiag };
 }
 
 export function computeNextRevealProgress(params: {
@@ -1086,7 +1245,7 @@ async function handleCreateRound(
   req: IncomingMessage,
   res: ServerResponse
 ): Promise<void> {
-  const { uid, idToken } = await authenticateCaller(req);
+  const { uid, email, idToken, isAdminClaim } = await authenticateCaller(req);
   await readJsonBody(req); // validate JSON payload if any
 
   await runWithUserMutex(uid, async () => {
@@ -1215,15 +1374,49 @@ async function handleCreateRound(
         if (failure.isConflict && attempt === 0) {
           continue;
         }
-        console.error(
-          '[NITRO] create-round commit failed:',
-          commitRes.status,
-          (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 500)
-        );
+        const errCompact = (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+        let userProbeStatus: number | undefined;
+        if (commitRes.status === 403 && writes.length >= 2) {
+          // Strictly non-mutating probe: impossible updateTime guarantees zero writes while testing users/{uid} update rules.
+          try {
+            const userProbe = await commitRest(
+              [{ ...writes[1], currentDocument: { updateTime: '1970-01-01T00:00:00.000000Z' } }],
+              idToken
+            );
+            userProbeStatus = userProbe.status;
+          } catch {
+            // Diagnostic-only probe failure must not mask the original 403 response
+          }
+        }
+        let diagCode: string | undefined;
+        let diagFlags: string[] | undefined;
+        let diagLine = '';
+        if (commitRes.status === 403) {
+          const diag = buildCreateRound403Diag({
+            uid,
+            roundId,
+            roundDocId,
+            cardIdsJson,
+            sealedCipher,
+            nowMillis,
+            userData: userDoc.data,
+            userRawFieldTypes: userDoc.rawFieldTypes,
+            isAdminCaller: Boolean(
+              isAdminClaim || email.toLowerCase() === 'strangerperson621@gmail.com'
+            ),
+            userProbeStatus,
+          });
+          diagCode = diag.diagCode;
+          diagFlags = diag.diagFlags.length > 0 ? diag.diagFlags : undefined;
+          diagLine = ` diag=${diag.rawDiag}`;
+        }
+        console.error(`[NITRO] create-round commit failed: ${commitRes.status} ${errCompact}${diagLine}`);
         sendJson(res, failure.httpStatus, {
           ok: false,
           errorCode: failure.errorCode,
           messageAr: failure.messageAr,
+          ...(diagCode ? { diagCode } : {}),
+          ...(diagFlags ? { diagFlags } : {}),
         });
         return;
       }
@@ -1344,11 +1537,13 @@ async function handleRevealCard(
 
     // 2. Read user attempts, authoritative sealed round & game governance
     let userDoc: Awaited<ReturnType<typeof getDocRest>>;
+    let existingCardDoc: Awaited<ReturnType<typeof getDocRest>>;
     let hydrated: Awaited<ReturnType<typeof hydrateInternalRoundFromFirestore>>;
     let governance: Awaited<ReturnType<typeof loadServerGovernance>>;
     try {
-      [userDoc, hydrated, governance] = await Promise.all([
+      [userDoc, existingCardDoc, hydrated, governance] = await Promise.all([
         getDocRest('users', uid, idToken),
+        getDocRest('nitro_card_records', cardId, idToken),
         hydrateInternalRoundFromFirestore({ uid, roundId, idToken }),
         loadServerGovernance(idToken),
       ]);
@@ -1377,6 +1572,64 @@ async function handleRevealCard(
         gameEnabled: false,
         revealThresholdPercent,
         messageAr: 'لعبة بطائق نيترو متوقفة مؤقتاً من قبل الإدارة العليا.',
+      });
+      return;
+    }
+
+    if (existingCardDoc.exists) {
+      const existingRec = decodeCardRecordDoc(existingCardDoc.data);
+      if (existingRec.uid !== uid) {
+        sendJson(res, 403, {
+          ok: false,
+          attemptDeducted: false,
+          messageAr: 'هذه البطاقة لا تنتمي لحساب العميل الحالي.',
+        });
+        return;
+      }
+      const existingAttempts =
+        userDoc.exists && typeof userDoc.data.remaining_game_attempts === 'number'
+          ? Math.max(0, Math.floor(userDoc.data.remaining_game_attempts))
+          : 0;
+      const publicRound = hydrated
+        ? {
+            ...buildPublicRoundState({
+              round: {
+                ...hydrated.round,
+                revealedByCardId: {
+                  ...hydrated.round.revealedByCardId,
+                  [cardId]: existingRec,
+                },
+              },
+              remainingAttempts: existingAttempts,
+            }),
+            gameEnabled,
+            revealThresholdPercent,
+          }
+        : null;
+      if (existingRec.revealRequestId === requestId) {
+        sendJson(res, 200, {
+          ok: true,
+          idempotentReplay: true,
+          attemptDeducted: false,
+          cardRecord: existingRec,
+          round: publicRound,
+          remainingAttempts: existingAttempts,
+          gameEnabled,
+          revealThresholdPercent,
+          messageAr: existingRec.statusMessageAr,
+        });
+        return;
+      }
+      sendJson(res, 409, {
+        ok: false,
+        errorCode: 'CARD_ALREADY_REVEALED',
+        attemptDeducted: false,
+        cardRecord: existingRec,
+        round: publicRound,
+        remainingAttempts: existingAttempts,
+        gameEnabled,
+        revealThresholdPercent,
+        messageAr: 'تم كشف هذه البطاقة مسبقاً ولا يمكن إعادة كشفها.',
       });
       return;
     }
@@ -1487,9 +1740,14 @@ async function handleRevealCard(
         : NITRO_CARDS_LOSS_MESSAGE_AR
     ).slice(0, 300);
 
+    const safeCardIndex = Math.max(
+      0,
+      Math.min(NITRO_CARDS_PER_ROUND - 1, Math.floor(Number(sealedCard.cardIndex) || 0))
+    );
+
     const cardRecord: NitroScratchCardRecord = {
       cardId,
-      cardIndex: sealedCard.cardIndex,
+      cardIndex: safeCardIndex,
       roundId,
       uid,
       createdAtMillis: cardCreatedAtMillis,
@@ -1531,7 +1789,7 @@ async function handleRevealCard(
       roundUpdateTime: hydrated.roundUpdateTime,
       userUpdateTime: userDoc.updateTime,
       cardId,
-      cardIndex: sealedCard.cardIndex,
+      cardIndex: safeCardIndex,
       createdAtMillis: cardCreatedAtMillis,
       nowMillis,
       outcome,
@@ -1554,35 +1812,74 @@ async function handleRevealCard(
         operation: 'reveal-card',
       });
       const errCompact = (commitRes.errorText || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+      let probe: { round: number; user: number } | undefined;
+      if (commitRes.status === 403 && writes.length >= 3) {
+        // Strictly non-mutating probe: impossible updateTime guarantees zero writes while revealing per-doc rule denials.
+        const impossible = { updateTime: '1970-01-01T00:00:00.000000Z' };
+        try {
+          const [roundProbe, userProbe] = await Promise.all([
+            commitRest([{ ...writes[1], currentDocument: impossible }], idToken),
+            commitRest([{ ...writes[2], currentDocument: impossible }], idToken),
+          ]);
+          probe = { round: roundProbe.status, user: userProbe.status };
+        } catch {
+          // Diagnostic-only probe failure must not mask the original 403 response
+        }
+      }
+      let diagCode: string | undefined;
+      let diagFlags: string[] | undefined;
       const diagLine =
         commitRes.status === 403
-          ? ' diag=' +
-            buildReveal403Diag({
-              uid,
-              roundId,
-              roundDocId: hydrated.roundDocId,
-              cardId,
-              requestId,
-              isWinner,
-              writeCount: writes.length,
-              userData: userDoc.data,
-              userRawFieldTypes: userDoc.rawFieldTypes,
-              roundData: hydrated.roundDocData,
-              roundRawFieldTypes: hydrated.roundRawFieldTypes,
-              currentAttempts,
-              nextRemainingAttempts,
-              prevRevealedCount: hydrated.revealedCount,
-              revealedIdsCount: hydrated.revealedCardIds.length,
-              nextRevealedCount,
-              nextRevealedIdsJson: JSON.stringify(nextRevealedIds),
-              cardCreatedAtMillis,
-              cardIndex: sealedCard.cardIndex,
-              prizeProfile,
-              statusMessageAr,
-              isAdminCaller: Boolean(
-                isAdminClaim || email.toLowerCase() === 'strangerperson621@gmail.com'
-              ),
-            })
+          ? (() => {
+              const rawDiag = buildReveal403Diag({
+                uid,
+                roundId,
+                roundDocId: hydrated.roundDocId,
+                cardId,
+                requestId,
+                isWinner,
+                writeCount: writes.length,
+                existingCardExists: existingCardDoc.exists,
+                existingCardSameUid:
+                  existingCardDoc.exists && String(existingCardDoc.data.uid ?? '') === uid,
+                userData: userDoc.data,
+                userRawFieldTypes: userDoc.rawFieldTypes,
+                roundData: hydrated.roundDocData,
+                roundRawFieldTypes: hydrated.roundRawFieldTypes,
+                currentAttempts,
+                nextRemainingAttempts,
+                prevRevealedCount: hydrated.revealedCount,
+                revealedIdsCount: hydrated.revealedCardIds.length,
+                nextRevealedCount,
+                nextRevealedIdsJson: JSON.stringify(nextRevealedIds),
+                cardCreatedAtMillis,
+                cardIndex: sealedCard.cardIndex,
+                prizeProfile,
+                statusMessageAr,
+                isAdminCaller: Boolean(
+                  isAdminClaim || email.toLowerCase() === 'strangerperson621@gmail.com'
+                ),
+                probe,
+              });
+              try {
+                const parsed = JSON.parse(rawDiag) as { f?: string[] };
+                if (Array.isArray(parsed.f) && parsed.f.length > 0) {
+                  diagFlags = parsed.f.slice(0, 8);
+                }
+              } catch {
+                // Keep diagFlags undefined if JSON parse ever fails
+              }
+              const deniedParts: string[] = [];
+              if (probe?.user === 403) deniedParts.push('U');
+              if (probe?.round === 403) deniedParts.push('R');
+              if (deniedParts.length === 0 && probe) {
+                deniedParts.push(writes.length > 3 ? 'CB' : 'C');
+              }
+              diagCode = `NC-${deniedParts.join('') || '403'}${
+                diagFlags?.length ? `:${diagFlags.slice(0, 3).join(',')}` : ''
+              }`;
+              return ` diag=${rawDiag}`;
+            })()
           : '';
       console.error(`[NITRO] reveal-card commit failed: ${commitRes.status} ${errCompact}${diagLine}`);
       sendJson(res, failure.httpStatus, {
@@ -1590,6 +1887,8 @@ async function handleRevealCard(
         errorCode: failure.errorCode,
         attemptDeducted: false,
         messageAr: failure.messageAr,
+        ...(diagCode ? { diagCode } : {}),
+        ...(diagFlags ? { diagFlags } : {}),
       });
       return;
     }

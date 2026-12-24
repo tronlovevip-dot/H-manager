@@ -1,13 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <!-- Allow cleartext HTTP for local/private MikroTik hotspot gateways configured by admins -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <!-- Explicit local MikroTik hotspot gateway hosts -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">10.0.0.1</domain>
-        <domain includeSubdomains="true">www.n.net</domain>
-        <domain includeSubdomains="true">n.net</domain>
+        <domain includeSubdomains="false">www.n.net</domain>
+        <domain includeSubdomains="false">n.net</domain>
+        <domain includeSubdomains="false">192.168.88.1</domain>
+        <domain includeSubdomains="false">10.5.50.1</domain>
+        <domain includeSubdomains="false">192.168.1.1</domain>
+        <domain includeSubdomains="false">192.168.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+    <!-- Enforce strict HTTPS for all external cloud, Firebase, GitHub, CDN, and sports APIs -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">firebaseio.com</domain>
+        <domain includeSubdomains="true">firebaseapp.com</domain>
+        <domain includeSubdomains="true">google.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">jsdelivr.net</domain>
+        <domain includeSubdomains="true">espn.com</domain>
+        <domain includeSubdomains="true">workers.dev</domain>
+        <domain includeSubdomains="true">cloudflare.com</domain>
+        <domain includeSubdomains="true">run.app</domain>
     </domain-config>
 </network-security-config>

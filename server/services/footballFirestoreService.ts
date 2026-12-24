@@ -737,7 +737,15 @@ export async function upsertUserPrediction(
           writes.push(cacheWriteOp);
         }
 
-        const commit = await commitRest(writes, caller.idToken);
+        let commit = await commitRest(writes, caller.idToken);
+        if (!commit.ok && cacheWriteOp && !isContentionCommitFailure(commit)) {
+          console.warn(
+            '[NITRO predictions] update commit with cache failed; retrying core prediction update only:',
+            commit.status,
+            (commit.errorText || '').replace(/\s+/g, ' ').slice(0, 240)
+          );
+          commit = await commitRest(writes.slice(0, 1), caller.idToken);
+        }
         if (commit.ok) {
           return {
             ok: true,
@@ -766,10 +774,13 @@ export async function upsertUserPrediction(
           commit.status,
           (commit.errorText || '').replace(/\s+/g, ' ').slice(0, 300)
         );
-        throw Object.assign(
-          new Error('تعذر تحديث التوقع. تأكد من أن المباراة لم تبدأ بعد وحاول مجدداً.'),
-          { status: commit.status === 403 ? 403 : 409 }
-        );
+        const updateErrorAr =
+          commit.status === 403 && isPredictionWindowOpen(matchInfo.lockAtMillis, Date.now())
+            ? 'تعذر تحديث التوقع بسبب صلاحيات الحساب في قاعدة البيانات. أعد تسجيل الدخول وحاول مجدداً.'
+            : 'تعذر تحديث التوقع. تأكد من أن المباراة لم تبدأ بعد وحاول مجدداً.';
+        throw Object.assign(new Error(updateErrorAr), {
+          status: commit.status === 403 ? 403 : 409,
+        });
       }
 
       // NEW match prediction: atomically verify & deduct fixed 1 نقطة نيترو entry fee
@@ -845,7 +856,15 @@ export async function upsertUserPrediction(
         writes.push(cacheWriteOp);
       }
 
-      const commit = await commitRest(writes, caller.idToken);
+      let commit = await commitRest(writes, caller.idToken);
+      if (!commit.ok && cacheWriteOp && !isContentionCommitFailure(commit)) {
+        console.warn(
+          '[NITRO predictions] create commit with cache failed; retrying core prediction+user writes only:',
+          commit.status,
+          (commit.errorText || '').replace(/\s+/g, ' ').slice(0, 240)
+        );
+        commit = await commitRest(writes.slice(0, 2), caller.idToken);
+      }
       if (commit.ok) {
         return {
           ok: true,
@@ -871,6 +890,19 @@ export async function upsertUserPrediction(
         continue;
       }
 
+      let userProbeStatus: number | null = null;
+      if (commit.status === 403 && writes.length >= 2) {
+        try {
+          const userProbe = await commitRest(
+            [{ ...writes[1], currentDocument: { updateTime: '1970-01-01T00:00:00.000000Z' } }],
+            caller.idToken
+          );
+          userProbeStatus = userProbe.status;
+        } catch {
+          userProbeStatus = null;
+        }
+      }
+
       console.warn(
         '[NITRO predictions] create commit failed:',
         commit.status,
@@ -882,15 +914,22 @@ export async function upsertUserPrediction(
           lockAheadSec: Math.floor((matchInfo.lockAtMillis - Date.now()) / 1000),
           curPts: currentNitroPoints,
           nextPts: nextNitroPoints,
+          userProbeStatus,
           uKeys: Object.keys(userDoc.data).sort(),
           cacheExists: matchCacheDoc.exists,
           cacheSettled: matchCacheDoc.data.settled ?? null,
         })
       );
-      throw Object.assign(
-        new Error('تعذر حفظ التوقع. تأكد من أن المباراة لم تبدأ بعد وحاول مجدداً.'),
-        { status: commit.status === 403 ? 403 : 409 }
-      );
+      const stillOpen = isPredictionWindowOpen(matchInfo.lockAtMillis, Date.now());
+      const createErrorAr =
+        commit.status === 403 && userProbeStatus === 403
+          ? 'تعذر خصم نقطة نيترو بسبب صلاحيات الحساب في قاعدة البيانات. أعد تسجيل الدخول وحاول مجدداً.'
+          : commit.status === 403 && stillOpen
+          ? 'تعذر حفظ التوقع بسبب صلاحيات الحساب في قاعدة البيانات. أعد تسجيل الدخول وحاول مجدداً.'
+          : 'تعذر حفظ التوقع. تأكد من أن المباراة لم تبدأ بعد وحاول مجدداً.';
+      throw Object.assign(new Error(createErrorAr), {
+        status: commit.status === 403 ? 403 : 409,
+      });
     } catch (err) {
       if ((err as { status?: number })?.status && (err as { status?: number }).status !== 409) {
         throw err;
@@ -1904,8 +1943,17 @@ function buildAtomicPendingMatchPredictionsCacheWrite(params: {
   predictedHome: number;
   predictedAway: number;
 }): Record<string, unknown> | null {
-  if (params.existingCacheDoc.exists && params.existingCacheDoc.data.settled === true) {
-    return null;
+  if (params.existingCacheDoc.exists) {
+    const existingData = params.existingCacheDoc.data;
+    if (
+      existingData.docType !== 'match_predictions' ||
+      existingData.eventId !== params.eventId ||
+      existingData.settled === true ||
+      existingData.actualHome != null ||
+      existingData.actualAway != null
+    ) {
+      return null;
+    }
   }
 
   const rawEntries =
@@ -1923,6 +1971,19 @@ function buildAtomicPendingMatchPredictionsCacheWrite(params: {
 
   if (merged.cappedOut) {
     return null;
+  }
+
+  if (params.existingCacheDoc.exists) {
+    const existingSummary = params.existingCacheDoc.data.summary as
+      | { total?: unknown }
+      | undefined;
+    const prevTotal =
+      existingSummary && typeof existingSummary.total === 'number' && Number.isInteger(existingSummary.total)
+        ? existingSummary.total
+        : 0;
+    if (merged.summary.total < prevTotal || merged.summary.total > prevTotal + 1) {
+      return null;
+    }
   }
 
   if (!params.existingCacheDoc.exists) {

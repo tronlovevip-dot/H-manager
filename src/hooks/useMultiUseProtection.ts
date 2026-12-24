@@ -48,6 +48,63 @@ export interface UseMultiUseProtectionParams {
   onBriefNotice: (msg: string) => void;
 }
 
+const MAX_PERSISTED_SEEN_IDS = 200;
+
+interface PersistedMultiUseSeenState {
+  handledSessionIds: string[];
+  notifiedIncidentIds: string[];
+  notifiedForeignGuardKeys: string[];
+}
+
+function getMultiUseSeenStorageKey(uid: string): string {
+  return `nitro_multi_use_seen_v1_${uid}`;
+}
+
+function readPersistedMultiUseSeen(uid: string): PersistedMultiUseSeenState {
+  const empty: PersistedMultiUseSeenState = {
+    handledSessionIds: [],
+    notifiedIncidentIds: [],
+    notifiedForeignGuardKeys: [],
+  };
+  if (!uid || typeof window === 'undefined') return empty;
+  try {
+    const raw = window.localStorage.getItem(getMultiUseSeenStorageKey(uid));
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<PersistedMultiUseSeenState>;
+    return {
+      handledSessionIds: Array.isArray(parsed.handledSessionIds)
+        ? parsed.handledSessionIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      notifiedIncidentIds: Array.isArray(parsed.notifiedIncidentIds)
+        ? parsed.notifiedIncidentIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      notifiedForeignGuardKeys: Array.isArray(parsed.notifiedForeignGuardKeys)
+        ? parsed.notifiedForeignGuardKeys.filter((x): x is string => typeof x === 'string')
+        : [],
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function writePersistedMultiUseSeen(uid: string, state: PersistedMultiUseSeenState): void {
+  if (!uid || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      getMultiUseSeenStorageKey(uid),
+      JSON.stringify({
+        handledSessionIds: state.handledSessionIds.slice(-MAX_PERSISTED_SEEN_IDS),
+        notifiedIncidentIds: state.notifiedIncidentIds.slice(-MAX_PERSISTED_SEEN_IDS),
+        notifiedForeignGuardKeys: state.notifiedForeignGuardKeys.slice(
+          -MAX_PERSISTED_SEEN_IDS
+        ),
+      })
+    );
+  } catch {
+    // Ignore storage quota/availability errors
+  }
+}
+
 export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
   const {
     actorUid,
@@ -81,30 +138,85 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
 
   const handledSessionIdsRef = useRef<Set<string>>(new Set());
   const notifiedIncidentIdsRef = useRef<Set<string>>(new Set());
+  const notifiedForeignGuardKeysRef = useRef<Set<string>>(new Set());
   const registeredSessionKeyRef = useRef<string>('');
   const localDeviceIdRef = useRef<string>('');
   const activeVoucherHashRef = useRef<string>('');
   const onBriefNoticeRef = useRef(onBriefNotice);
   onBriefNoticeRef.current = onBriefNotice;
 
+  const persistSeenSets = useCallback(() => {
+    if (!actorUid) return;
+    writePersistedMultiUseSeen(actorUid, {
+      handledSessionIds: Array.from(handledSessionIdsRef.current),
+      notifiedIncidentIds: Array.from(notifiedIncidentIdsRef.current),
+      notifiedForeignGuardKeys: Array.from(notifiedForeignGuardKeysRef.current),
+    });
+  }, [actorUid]);
+
   const hydrateMultiUseLocalData = useCallback(async () => {
     if (!actorUid) {
+      handledSessionIdsRef.current = new Set();
+      notifiedIncidentIdsRef.current = new Set();
+      notifiedForeignGuardKeysRef.current = new Set();
       setIncidents([]);
       setBlocks([]);
       setArchivedRejectedNotices([]);
       setActiveMultiUseAlert(null);
       return;
     }
+    const persisted = readPersistedMultiUseSeen(actorUid);
+    for (const sid of persisted.handledSessionIds) {
+      handledSessionIdsRef.current.add(sid);
+    }
+    for (const iid of persisted.notifiedIncidentIds) {
+      notifiedIncidentIdsRef.current.add(iid);
+    }
+    for (const fkey of persisted.notifiedForeignGuardKeys) {
+      notifiedForeignGuardKeysRef.current.add(fkey);
+    }
+
     const [state, rejectedList] = await Promise.all([
       loadInitialMultiUseState(),
       loadLocalRejectedVoucherNotices(),
     ]);
-    setIncidents(state.incidents.filter((item) => item.ownerUid === actorUid));
+    const ownerIncidents = state.incidents.filter(
+      (item) =>
+        item.ownerUid === actorUid &&
+        (!item.otherActorUid || item.otherActorUid !== actorUid)
+    );
+    let addedSeen = false;
+    for (const inc of ownerIncidents) {
+      if (!notifiedIncidentIdsRef.current.has(inc.id)) {
+        notifiedIncidentIdsRef.current.add(inc.id);
+        addedSeen = true;
+      }
+      if (
+        inc.actionTaken !== 'PENDING' &&
+        inc.sessionId &&
+        !handledSessionIdsRef.current.has(inc.sessionId)
+      ) {
+        handledSessionIdsRef.current.add(inc.sessionId);
+        addedSeen = true;
+      }
+    }
+    if (addedSeen) {
+      writePersistedMultiUseSeen(actorUid, {
+        handledSessionIds: Array.from(handledSessionIdsRef.current),
+        notifiedIncidentIds: Array.from(notifiedIncidentIdsRef.current),
+        notifiedForeignGuardKeys: Array.from(notifiedForeignGuardKeysRef.current),
+      });
+    }
+    setIncidents(ownerIncidents);
     setBlocks(state.blocks.filter((item) => item.blockedByUid === actorUid));
     setArchivedRejectedNotices(rejectedList);
   }, [actorUid]);
 
   useEffect(() => {
+    handledSessionIdsRef.current = new Set();
+    notifiedIncidentIdsRef.current = new Set();
+    notifiedForeignGuardKeysRef.current = new Set();
+    registeredSessionKeyRef.current = '';
     setActiveMultiUseAlert(null);
     void getOrCreateLocalDeviceId().then((id) => {
       localDeviceIdRef.current = id;
@@ -140,11 +252,16 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
         activeVoucherHashRef.current = voucherHash;
       }
       if (guard && guard.ownerUid && guard.ownerUid !== actorUid) {
-        const ownerDisplay = guard.ownerName || 'مشترك آخر';
-        AndroidBridge.haptic('heavy');
-        onBriefNoticeRef.current(
-          `تنبيه استخدام متعدد: هذا الكرت مسجّل مسبقاً باسم ${ownerDisplay} وتم إشعار المالك.`
-        );
+        const foreignKey = `${voucherHash || cleanCode}|${effectiveSessionId}`;
+        if (!notifiedForeignGuardKeysRef.current.has(foreignKey)) {
+          notifiedForeignGuardKeysRef.current.add(foreignKey);
+          persistSeenSets();
+          const ownerDisplay = guard.ownerName || 'مشترك آخر';
+          AndroidBridge.haptic('heavy');
+          onBriefNoticeRef.current(
+            `تنبيه استخدام متعدد: هذا الكرت مسجّل مسبقاً باسم ${ownerDisplay} وتم إشعار المالك.`
+          );
+        }
       }
     });
   }, [
@@ -154,6 +271,7 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
     isVoucherLoggedIn,
     activeVoucherCode,
     activeSessionId,
+    persistSeenSets,
   ]);
 
   // Subscribe to support inbox notices (kick, block, block-denied messages)
@@ -224,6 +342,7 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
         ownerUid: actorUid,
         ownerDeviceId: localDeviceIdRef.current,
         handledSessionIds: handledSessionIdsRef.current,
+        excludeOwnerAccount: true,
       });
       if (!intruding) continue;
 
@@ -245,29 +364,39 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
         otherBytesUsed: otherUsage,
       });
 
-      setActiveMultiUseAlert(incident);
-      if (!notifiedIncidentIdsRef.current.has(incident.id)) {
-        notifiedIncidentIdsRef.current.add(incident.id);
-        AndroidBridge.haptic('error');
-        const alertTitle = 'تنبيه استخدام متعدد للكرت';
-        const alertBody = `يقوم المستخدم (${incident.otherActorName}) باستخدام الكرت (${incident.maskedCode}) حالياً. اضغط لاتخاذ إجراء.`;
-        onBriefNoticeRef.current(alertBody);
-        void AndroidBridge.dispatchSessionOsNotification(
-          {
-            id: incident.id,
-            category: 'SYSTEM_NOTICE',
-            severity: 'critical',
-            titleAr: alertTitle,
-            messageAr: alertBody,
-            badgeEn: 'MULTI-USE',
-            voucherCode: incident.maskedCode,
-            createdAtMillis: Date.now(),
-          },
-          true
-        );
+      // Do not re-open modal, re-fire OS notification, or overwrite an already-seen/resolved incident on app reopen
+      if (notifiedIncidentIdsRef.current.has(incident.id)) {
+        continue;
       }
+      notifiedIncidentIdsRef.current.add(incident.id);
+      persistSeenSets();
+
+      setActiveMultiUseAlert(incident);
+      AndroidBridge.haptic('error');
+      const alertTitle = 'تنبيه استخدام متعدد للكرت';
+      const alertBody = `يقوم المستخدم (${incident.otherActorName}) باستخدام الكرت (${incident.maskedCode}) حالياً. اضغط لاتخاذ إجراء.`;
+      onBriefNoticeRef.current(alertBody);
+      void AndroidBridge.dispatchSessionOsNotification(
+        {
+          id: incident.id,
+          category: 'SYSTEM_NOTICE',
+          severity: 'critical',
+          titleAr: alertTitle,
+          messageAr: alertBody,
+          badgeEn: 'MULTI-USE',
+          voucherCode: incident.maskedCode,
+          createdAtMillis: Date.now(),
+        },
+        true
+      );
       void saveLocalMultiUseIncident(incident).then((all) =>
-        setIncidents(all.filter((item) => item.ownerUid === actorUid))
+        setIncidents(
+          all.filter(
+            (item) =>
+              item.ownerUid === actorUid &&
+              (!item.otherActorUid || item.otherActorUid !== actorUid)
+          )
+        )
       );
       break;
     }
@@ -278,6 +407,7 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
     sessionsByHash,
     usagesByHash,
     activeVoucherCode,
+    persistSeenSets,
   ]);
 
   // Watch if the currently active session on this device gets kicked/blocked by the voucher owner
@@ -330,13 +460,21 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
       setIsActionBusy(true);
       try {
         handledSessionIdsRef.current.add(activeMultiUseAlert.sessionId);
+        notifiedIncidentIdsRef.current.add(activeMultiUseAlert.id);
+        persistSeenSets();
         const res = await executeOwnerMultiUseAction({
           action,
           incident: activeMultiUseAlert,
           ownerUid: actorUid,
           ownerName: actorName,
         });
-        setIncidents(res.incidents);
+        setIncidents(
+          res.incidents.filter(
+            (item) =>
+              item.ownerUid === actorUid &&
+              (!item.otherActorUid || item.otherActorUid !== actorUid)
+          )
+        );
         setBlocks(res.blocks);
         setActiveMultiUseAlert(null);
 
@@ -362,7 +500,7 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
         setIsActionBusy(false);
       }
     },
-    [activeMultiUseAlert, actorUid, actorName, onBriefNotice]
+    [activeMultiUseAlert, actorUid, actorName, onBriefNotice, persistSeenSets]
   );
 
   const handleActionOnLoggedIncident = useCallback(
@@ -378,7 +516,18 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
           ownerUid: actorUid,
           ownerName: actorName,
         });
-        setIncidents(res.incidents);
+        if (incident.sessionId) {
+          handledSessionIdsRef.current.add(incident.sessionId);
+        }
+        notifiedIncidentIdsRef.current.add(incident.id);
+        persistSeenSets();
+        setIncidents(
+          res.incidents.filter(
+            (item) =>
+              item.ownerUid === actorUid &&
+              (!item.otherActorUid || item.otherActorUid !== actorUid)
+          )
+        );
         setBlocks(res.blocks);
         if (res.deniedByOwnership) {
           onBriefNotice(
@@ -399,7 +548,7 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
         setIsActionBusy(false);
       }
     },
-    [actorUid, actorName, onBriefNotice]
+    [actorUid, actorName, onBriefNotice, persistSeenSets]
   );
 
   const handleToggleBlock = useCallback(
@@ -494,13 +643,16 @@ export function useMultiUseProtection(params: UseMultiUseProtectionParams) {
     for (const guard of ownedGuards) {
       const list = sessionsByHash[guard.voucherHash] ?? [];
       for (const s of list) {
-        if (s.status === 'ACTIVE') {
-          out.push(s);
+        if (s.status !== 'ACTIVE') continue;
+        // Never show the account owner himself as a multi-use card user
+        if (s.actorUid === guard.ownerUid || (actorUid && s.actorUid === actorUid)) {
+          continue;
         }
+        out.push(s);
       }
     }
     return out.sort((a, b) => b.lastSeenAtMillis - a.lastSeenAtMillis);
-  }, [ownedGuards, sessionsByHash]);
+  }, [ownedGuards, sessionsByHash, actorUid]);
 
   return {
     ownedGuards,

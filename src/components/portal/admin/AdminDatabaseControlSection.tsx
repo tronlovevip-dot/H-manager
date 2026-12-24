@@ -32,6 +32,7 @@ import {
   RESET_CONFIRMATION_PHRASE,
   validateResetConfirmation,
 } from '../../../utils/hybridSyncLogic';
+import { AndroidBridge } from '../../../utils/androidBridge';
 
 interface AdminDatabaseControlSectionProps {
   dbSizeSummary: LocalDbSizeSummary | null;
@@ -202,6 +203,26 @@ export function AdminDatabaseControlSection({
     setFeedback(null);
     try {
       const res = await onCreateEncryptedBackup(backupPassphrase);
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.AndroidBridge?.saveAndShareTextFile === 'function'
+      ) {
+        const exported = AndroidBridge.saveAndShareTextFile(
+          res.fileName,
+          res.fileContent,
+          'application/octet-stream'
+        );
+        if (!exported) {
+          throw new Error('تعذر حفظ أو مشاركة ملف النسخة الاحتياطية على جهاز الأندرويد.');
+        }
+        setBackupPassphrase('');
+        setFeedback({
+          type: 'ok',
+          text: `تم حفظ ومشاركة النسخة المشفرة (${res.fileName}) بحجم ${formatBytesCompact(res.sizeBytes)} في مجلد التنزيلات.`,
+        });
+        return;
+      }
+
       const blob = new Blob([res.fileContent], {
         type: 'application/octet-stream',
       });

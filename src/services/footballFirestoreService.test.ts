@@ -319,9 +319,25 @@ test('Phase 3 architectural contract: getDoc only (no onSnapshot), no direct ESP
     'External top bar (back/points/refresh) must sit outside and above the video form'
   );
   assert.ok(
-    arenaSrc.includes('/assets/aistudio/km_20261221_720p_30f_20261221_041000_04b20010.mp4')
+    arenaSrc.includes('/assets/aistudio/Picsart_26-12-24_06-47-52-094_a7a7e1a4.jpg')
   );
-  assert.ok(arenaSrc.includes('predictions-form-bg-video'));
+  assert.ok(arenaSrc.includes('predictions-form-bg-image'));
+  assert.equal(arenaSrc.includes('<video'), false, 'Hero video must be removed');
+  assert.equal(
+    arenaSrc.includes('predictions-form-bg-video'),
+    false,
+    'Old video test id must be removed'
+  );
+  assert.equal(
+    />\s*توقعات المباريات\s*<\/h2>/.test(arenaSrc),
+    false,
+    'Redundant h2 "توقعات المباريات" must be removed because it is baked into the artwork'
+  );
+  assert.ok(
+    arenaSrc.indexOf('prediction-prize-redemption-panel') <
+      arenaSrc.indexOf('</header>'),
+    'Redemption panel must sit integrated inside the predictions hero image card'
+  );
   assert.ok(arenaSrc.includes('predictions-form-bottom-data'));
   assert.ok(arenaSrc.includes('INITIAL_VISIBLE_LEAGUES = 3'));
   assert.ok(arenaSrc.includes('عرض المزيد'));
@@ -357,7 +373,7 @@ test('Phase 3 architectural contract: getDoc only (no onSnapshot), no direct ESP
   assert.ok(!fsService.includes('adminSyncFootballFromEspn'));
   assert.ok(!fsService.includes('adminSettleFootballPredictions'));
   const handlerSrc = fs.readFileSync(path.join(process.cwd(), 'server/footballHandler.ts'), 'utf8');
-  assert.ok(!handlerSrc.includes('/api/football/sync'));
+  assert.ok(handlerSrc.includes('isVerifiedAdminCaller'));
   assert.ok(!handlerSrc.includes('/api/predictions/settle'));
 });
 

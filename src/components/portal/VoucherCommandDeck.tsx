@@ -487,10 +487,6 @@ export function VoucherCommandDeck({
                   whileTap={{ scale: 0.92 }}
                   onClick={() => {
                     AndroidBridge.haptic('medium');
-                    if (window.AndroidBridge?.openQrScanner) {
-                      window.AndroidBridge.openQrScanner();
-                      return;
-                    }
                     onOpenQrScanner();
                   }}
                   aria-label="مسح رمز QR"

@@ -62,6 +62,60 @@ export function isNitroFirestoreContentionError(err: unknown): boolean {
   return code === 'aborted' || code === 'failed-precondition';
 }
 
+const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
+
+/**
+ * Validates that a `game_prize_pool` candidate document satisfies every constraint
+ * enforced by `isValidGamePrizePoolDoc` in `firestore.rules` before attempting a claim.
+ */
+export function isValidGamePrizePoolCandidateData(
+  docId: string,
+  raw: Record<string, unknown> | null | undefined
+): boolean {
+  if (!raw || !isNitroSafeDocId(docId)) return false;
+  if (raw.id !== docId) return false;
+  if (raw.status !== 'AVAILABLE') return false;
+
+  const code = typeof raw.code === 'string' ? raw.code : '';
+  if (code.length < 4 || code.length > 64 || code.trim().length < 4) return false;
+
+  const maskedCode = typeof raw.masked_code === 'string' ? raw.masked_code : '';
+  if (maskedCode.length < 2 || maskedCode.length > 64) return false;
+
+  const codeHash = typeof raw.code_hash === 'string' ? raw.code_hash : '';
+  if (!SHA256_HEX_REGEX.test(codeHash)) return false;
+
+  const prizeProfile =
+    typeof raw.prize_profile === 'string' ? raw.prize_profile : '';
+  if (prizeProfile.length < 1 || prizeProfile.length > 120) return false;
+
+  if (typeof raw.assigned_to_uid !== 'string' || raw.assigned_to_uid.length > 128) {
+    return false;
+  }
+  if (typeof raw.assigned_to_name !== 'string' || raw.assigned_to_name.length > 120) {
+    return false;
+  }
+  if (typeof raw.created_by_uid !== 'string' || !isNitroSafeDocId(raw.created_by_uid)) {
+    return false;
+  }
+  if (
+    typeof raw.created_at_millis !== 'number' ||
+    !Number.isInteger(raw.created_at_millis) ||
+    raw.created_at_millis <= 0
+  ) {
+    return false;
+  }
+  if (
+    typeof raw.delivered_at_millis !== 'number' ||
+    !Number.isInteger(raw.delivered_at_millis) ||
+    raw.delivered_at_millis < 0
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 export function mapNitroDirectFirestoreErrorAr(params: {
   err: unknown;
   fallbackAr: string;
@@ -70,17 +124,41 @@ export function mapNitroDirectFirestoreErrorAr(params: {
 }): string {
   const { err, fallbackAr, hasCurrentUser, emailVerified } = params;
   const code = extractFirestoreErrorCode(err);
-  if (code === 'permission-denied') {
+  const rawMsg = err instanceof Error ? err.message.toLowerCase() : '';
+
+  if (
+    code === 'permission-denied' ||
+    rawMsg.includes('missing or insufficient permissions') ||
+    rawMsg.includes('permission_denied')
+  ) {
     if (hasCurrentUser && !emailVerified) {
       return 'يجب تأكيد البريد الإلكتروني لحسابك أولاً للمشاركة في بطائق نيترو.';
     }
     return 'تعذر إتمام العملية بسبب صلاحيات الحساب في قاعدة البيانات. أعد تسجيل الدخول وحاول مجدداً.';
+  }
+  if (code === 'unauthenticated' || rawMsg.includes('unauthenticated')) {
+    return 'انتهت صلاحية جلسة الدخول. يرجى إعادة تسجيل الدخول والمحاولة مجدداً.';
   }
   if (code === 'aborted' || code === 'failed-precondition') {
     return 'تزامن طلب آخر على حسابك. يرجى إعادة المحاولة.';
   }
   if (code === 'resource-exhausted') {
     return 'تم بلوغ الحد اليومي المؤقت للخادم. يرجى المحاولة لاحقاً.';
+  }
+  if (code === 'invalid-argument') {
+    return 'تعذر قبول بيانات البطاقة من الخادم. يرجى إعادة تحميل بطائق نيترو والمحاولة مجدداً.';
+  }
+  if (code === 'not-found') {
+    return 'لم يتم العثور على بيانات الجولة الحالية في الخادم. يرجى تحديث البطاقات.';
+  }
+  if (code === 'already-exists') {
+    return 'تم تسجيل نتيجة هذه البطاقة مسبقاً. يرجى تحديث بطائق نيترو.';
+  }
+  if (code === 'cancelled') {
+    return 'تم إلغاء الطلب قبل اكتماله. يرجى إعادة المحاولة.';
+  }
+  if (code === 'internal' || code === 'data-loss' || code === 'unknown') {
+    return 'حدث خطأ مؤقت في خادم قاعدة البيانات. يرجى إعادة المحاولة بعد لحظات.';
   }
   if (isNitroFirestoreConnectivityError(err)) {
     return fallbackAr;

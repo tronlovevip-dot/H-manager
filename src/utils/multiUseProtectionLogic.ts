@@ -63,8 +63,16 @@ export function findActiveMultiUseIntrusion(params: {
   ownerUid: string;
   ownerDeviceId?: string | null;
   handledSessionIds?: Set<string>;
+  excludeOwnerAccount?: boolean;
 }): VoucherGuardSessionRecord | null {
-  const { guard, sessions, ownerUid, ownerDeviceId, handledSessionIds } = params;
+  const {
+    guard,
+    sessions,
+    ownerUid,
+    ownerDeviceId,
+    handledSessionIds,
+    excludeOwnerAccount = false,
+  } = params;
   if (!guard || guard.ownerUid !== ownerUid) return null;
 
   const candidates = sessions
@@ -72,6 +80,9 @@ export function findActiveMultiUseIntrusion(params: {
       if (s.status !== 'ACTIVE') return false;
       if (handledSessionIds?.has(s.sessionId)) return false;
       const isDifferentUser = s.actorUid !== ownerUid;
+      if (excludeOwnerAccount) {
+        return isDifferentUser;
+      }
       const isDifferentDeviceSameAccount =
         Boolean(ownerDeviceId) &&
         Boolean(s.deviceId) &&

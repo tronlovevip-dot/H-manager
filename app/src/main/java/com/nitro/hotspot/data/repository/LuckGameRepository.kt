@@ -492,14 +492,13 @@ class LuckGameRepository(
             } else {
                 null
             }
-            val predictedOutcome = when {
-                !isWinner -> "LOSS"
-                preAssignedPrize != null -> "WIN"
-                else -> "PENDING_STOCK"
-            }
-            val predictedMessage = when (predictedOutcome) {
+            // Initial transaction always writes LOSS or PENDING_STOCK with null prize_code
+            // so firestore.rules nitro_card_records create rule is satisfied alongside
+            // the backorder/stockout alert created below. Verified admins upgrade to WIN
+            // with the decrypted prize code in a follow-up admin update.
+            val initialOutcome = if (!isWinner) "LOSS" else "PENDING_STOCK"
+            val initialMessage = when (initialOutcome) {
                 "LOSS" -> "حظاً أوفر في المحاولة القادمة!"
-                "WIN" -> "مبروك! ربحت كرت هدية مجاني"
                 else -> "مبروك الفوز! تم إرسال طلب الكرت للإدارة MT وسيصلك تلقائياً فور التخصيص."
             }
 
@@ -559,15 +558,15 @@ class LuckGameRepository(
                                 "uid" to uid,
                                 "created_at_millis" to recordCreatedAtMillis,
                                 "revealed_at_millis" to nowMillis,
-                                "outcome" to predictedOutcome,
+                                "outcome" to initialOutcome,
                                 "is_winner" to isWinner,
-                                "prize_id" to preAssignedPrize?.id,
+                                "prize_id" to null,
                                 "prize_profile" to if (isWinner) resolvedDefaultPrize.take(120) else null,
                                 "prize_code" to null,
-                                "masked_prize_code" to preAssignedPrize?.maskedCode,
+                                "masked_prize_code" to null,
                                 "attempt_consumed" to true,
                                 "reveal_request_id" to "rev_$cardId",
-                                "status_message_ar" to predictedMessage.take(300),
+                                "status_message_ar" to initialMessage.take(300),
                                 "revealed_at" to FieldValue.serverTimestamp()
                             )
                         )
@@ -697,6 +696,46 @@ class LuckGameRepository(
                             assignedAtMillis = nowMillis
                         )
                     )
+                    if (isVerifiedUser && uid != null && authRepository.isVerifiedAdmin.value) {
+                        val safePrizeCode = plainCode.trim().take(64)
+                        val safeMasked = HybridSyncMath.maskUsedVoucherCode(safePrizeCode).ifBlank { "••••" }.take(64)
+                        val safePrizeProfile = preAssignedPrize.speedProfile.trim().ifBlank { resolvedDefaultPrize }.take(120)
+                        runCatching {
+                            firestore.collection(NITRO_CARD_RECORDS_COLLECTION)
+                                .document(cardId)
+                                .update(
+                                    mapOf(
+                                        "outcome" to "WIN",
+                                        "prize_id" to preAssignedPrize.id,
+                                        "prize_profile" to safePrizeProfile,
+                                        "prize_code" to safePrizeCode,
+                                        "masked_prize_code" to safeMasked,
+                                        "status_message_ar" to "مبروك! ربحت كرت هدية مجاني"
+                                    )
+                                ).await()
+                            firestore.collection(NITRO_PRIZE_BACKORDERS_COLLECTION)
+                                .document(cardId)
+                                .update(
+                                    mapOf(
+                                        "status" to "FULFILLED",
+                                        "fulfilled_at_millis" to nowMillis,
+                                        "fulfilled_prize_id" to preAssignedPrize.id,
+                                        "fulfilled_masked_code" to safeMasked,
+                                        "customer_notified_at_millis" to nowMillis
+                                    )
+                                ).await()
+                            firestore.collection(ADMIN_ALERTS_COLLECTION)
+                                .document("stockout_$cardId")
+                                .update(
+                                    mapOf(
+                                        "resolved" to true,
+                                        "resolved_at_millis" to nowMillis
+                                    )
+                                ).await()
+                        }.onFailure { err ->
+                            Log.w(TAG, "Admin post-reveal WIN upgrade skipped: ${err.message}")
+                        }
+                    }
                     persistWinnerReward(
                         sourceVoucher = cleanVoucher,
                         sourceProfile = sourceProfile,

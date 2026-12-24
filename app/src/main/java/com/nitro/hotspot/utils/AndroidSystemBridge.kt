@@ -134,13 +134,36 @@ object AndroidSystemBridge {
     }
 
     fun openSmsErrorReport(context: Context, smsNumber: String, messageBody: String) {
+        val cleanNumber = smsNumber.trim()
+        if (cleanNumber.isEmpty()) return
         try {
-            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$smsNumber")).apply {
-                putExtra("sms_body", messageBody)
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$cleanNumber")).apply {
+                if (messageBody.isNotEmpty()) {
+                    putExtra("sms_body", messageBody)
+                }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-        } catch (_: Exception) {
+            return
+        } catch (err: Exception) {
+            android.util.Log.w("AndroidSystemBridge", "ACTION_SENDTO SMS failed, falling back to ACTION_VIEW", err)
+        }
+        try {
+            val encodedBody = Uri.encode(messageBody)
+            val fallbackUri = if (messageBody.isNotEmpty()) {
+                Uri.parse("sms:$cleanNumber?body=$encodedBody")
+            } else {
+                Uri.parse("sms:$cleanNumber")
+            }
+            val fallbackIntent = Intent(Intent.ACTION_VIEW, fallbackUri).apply {
+                if (messageBody.isNotEmpty()) {
+                    putExtra("sms_body", messageBody)
+                }
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(fallbackIntent)
+        } catch (err: Exception) {
+            android.util.Log.w("AndroidSystemBridge", "Fallback SMS launch failed", err)
         }
     }
 

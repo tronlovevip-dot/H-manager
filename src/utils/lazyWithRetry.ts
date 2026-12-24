@@ -45,23 +45,48 @@ export async function runDynamicImportWithRetry<T>(
   throw lastError;
 }
 
+export type PreloadableLazyComponent<
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  T extends ComponentType<any>,
+> = ComponentType<ComponentProps<T>> & {
+  preload: () => Promise<{ default: T }>;
+};
+
 /**
  * Resilient wrapper around `React.lazy`:
  * 1. Automatically retries transient dynamic-import / chunk-load failures before tripping ErrorBoundary.
- * 2. Clears the rejected `React.lazy` cache on failure so ErrorBoundary's "إعادة المحاولة" button
+ * 2. Clears the rejected `React.lazy` & preload caches on failure so ErrorBoundary's "إعادة المحاولة" button
  *    performs a genuine fresh module import instead of re-throwing a permanently rejected promise.
+ * 3. Exposes `.preload()` sharing the exact same single promise so idle/pointer-down warming never
+ *    double-fetches and eliminates skeleton flashes on first section open.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function lazyWithRetry<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
   options: { retries?: number; retryDelayMs?: number } = {}
-): ComponentType<ComponentProps<T>> {
+): PreloadableLazyComponent<T> {
   let currentLazy: LazyExoticComponent<T> | null = null;
+  let pendingPromise: Promise<{ default: T }> | null = null;
+
+  const loadModule = (): Promise<{ default: T }> => {
+    if (!pendingPromise) {
+      const nextPromise = runDynamicImportWithRetry(factory, options).catch(
+        (err) => {
+          if (pendingPromise === nextPromise) {
+            pendingPromise = null;
+          }
+          throw err;
+        }
+      );
+      pendingPromise = nextPromise;
+    }
+    return pendingPromise;
+  };
 
   const ensureLazy = (): LazyExoticComponent<T> => {
     if (!currentLazy) {
       const nextLazy = lazy(() =>
-        runDynamicImportWithRetry(factory, options).catch((err) => {
+        loadModule().catch((err) => {
           if (currentLazy === nextLazy) {
             currentLazy = null;
           }
@@ -79,5 +104,10 @@ export function lazyWithRetry<T extends ComponentType<any>>(
   }
 
   LazyRetryWrapper.displayName = 'LazyWithRetry';
+  LazyRetryWrapper.preload = (): Promise<{ default: T }> => {
+    ensureLazy();
+    return loadModule();
+  };
+
   return LazyRetryWrapper;
 }

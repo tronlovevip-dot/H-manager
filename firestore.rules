@@ -50,15 +50,12 @@ service cloud.firestore {
     }
 
     function isVerifiedMtOperatorEmail() {
-      return isSignedIn() &&
-        isEmailVerified() &&
-        'email' in request.auth.token &&
-        request.auth.token.email is string &&
-        request.auth.token.email.lower() == 'strangerperson621@gmail.com';
+      return isEmailVerified() &&
+        request.auth.token.get('email', '').lower() == 'strangerperson621@gmail.com';
     }
 
     function isAdmin() {
-      return isSignedIn() && isEmailVerified() && (
+      return isEmailVerified() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         isVerifiedMtOperatorEmail() ||
         ('admin' in request.auth.token && request.auth.token.admin == true) ||
@@ -77,22 +74,17 @@ service cloud.firestore {
     }
 
     function isValidUserProfile(data) {
-      return data.keys().hasAll([
-          'uid',
-          'full_name',
-          'email',
-          'phone',
-          'role',
-          'is_deleted',
-          'updated_at'
-        ]) &&
-        data.keys().hasOnly([
-          'uid',
-          'full_name',
-          'email',
-          'phone',
-          'role',
-          'is_deleted',
+      let req = [
+        'uid',
+        'full_name',
+        'email',
+        'phone',
+        'role',
+        'is_deleted',
+        'updated_at'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat([
           'remaining_game_attempts',
           'last_reward_claim_id',
           'last_wheel_spin_id',
@@ -101,13 +93,9 @@ service cloud.firestore {
           'last_nitro_card_id',
           'avatar_data',
           'device_hash',
-          'created_at',
-          'updated_at'
-        ]) &&
-        data.uid is string &&
-        data.uid.size() >= 1 &&
-        data.uid.size() <= 128 &&
-        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+          'created_at'
+        ])) &&
+        isValidUserGameAttemptsFields(data) &&
         data.full_name is string &&
         data.full_name.size() >= 2 &&
         data.full_name.size() <= 120 &&
@@ -119,28 +107,6 @@ service cloud.firestore {
         data.phone.matches('^77[0-9]{7}$') &&
         data.role in ['user', 'admin'] &&
         data.is_deleted is bool &&
-        (!('remaining_game_attempts' in data) || (
-          data.remaining_game_attempts is int &&
-          data.remaining_game_attempts >= 0 &&
-          data.remaining_game_attempts <= 1000000
-        )) &&
-        (!('last_reward_claim_id' in data) || data.last_reward_claim_id == null || data.last_reward_claim_id == '' || (
-          isValidId(data.last_reward_claim_id) &&
-          data.last_reward_claim_id.size() >= 4
-        )) &&
-        (!('last_wheel_spin_id' in data) || data.last_wheel_spin_id == null || data.last_wheel_spin_id == '' || (
-          isValidId(data.last_wheel_spin_id) &&
-          data.last_wheel_spin_id.size() >= 4
-        )) &&
-        (!('last_card_grant_id' in data) || data.last_card_grant_id == null || data.last_card_grant_id == '' || isValidVoucherHashHex(data.last_card_grant_id)) &&
-        (!('active_nitro_round_id' in data) || data.active_nitro_round_id == null || data.active_nitro_round_id == '' || (
-          isValidId(data.active_nitro_round_id) &&
-          data.active_nitro_round_id.size() >= 4
-        )) &&
-        (!('last_nitro_card_id' in data) || data.last_nitro_card_id == null || data.last_nitro_card_id == '' || (
-          isValidId(data.last_nitro_card_id) &&
-          data.last_nitro_card_id.size() >= 4
-        )) &&
         (!('avatar_data' in data) || data.avatar_data == null || (
           data.avatar_data is string &&
           data.avatar_data.size() <= 12000 &&
@@ -157,15 +123,12 @@ service cloud.firestore {
             (data.device_hash.size() == 64 && data.device_hash.matches('^[0-9a-f]{64}$'))
           )
         )) &&
-        (!('created_at' in data) || data.created_at is timestamp) &&
-        data.updated_at is timestamp;
+        (!('created_at' in data) || data.created_at is timestamp);
     }
 
     function isValidUserGameAttemptsFields(data) {
-      return data.uid is string &&
+      return isValidId(data.uid) &&
         data.uid.size() >= 1 &&
-        data.uid.size() <= 128 &&
-        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
         (!('remaining_game_attempts' in data) || (
           data.remaining_game_attempts is int &&
           data.remaining_game_attempts >= 0 &&
@@ -278,17 +241,16 @@ service cloud.firestore {
     function isValidNitroRoundPointerUserUpdate(userId) {
       let roundId = incoming().active_nitro_round_id;
       let roundDocId = userId + '_' + roundId;
-      let roundAfter = getAfter(/databases/$(database)/documents/nitro_card_rounds/$(roundDocId)).data;
-      return incoming().diff(existing()).affectedKeys().hasOnly([
+      return isOwner(userId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
           'active_nitro_round_id',
           'updated_at'
         ]) &&
         'active_nitro_round_id' in incoming() &&
         isValidId(roundId) &&
-        !exists(/databases/$(database)/documents/nitro_card_rounds/$(roundDocId)) &&
-        roundAfter.uid == userId &&
-        roundAfter.round_id == roundId &&
-        roundAfter.total_cards == 6;
+        roundId.size() >= 4 &&
+        (!('active_nitro_round_id' in existing()) || roundId != existing().active_nitro_round_id) &&
+        !exists(/databases/$(database)/documents/nitro_card_rounds/$(roundDocId));
     }
 
     function isValidNitroCardRevealUserUpdate(userId) {
@@ -322,28 +284,19 @@ service cloud.firestore {
     }
 
     function isValidDailyUsage(data, userId, dateId) {
-      return data.keys().hasAll([
-          'uid',
-          'date',
-          'voucher_code',
-          'bytes_used',
-          'seconds_used',
-          'remain_bytes',
-          'time_left_seconds',
-          'mac',
-          'updated_at'
-        ]) &&
-        data.keys().hasOnly([
-          'uid',
-          'date',
-          'voucher_code',
-          'bytes_used',
-          'seconds_used',
-          'remain_bytes',
-          'time_left_seconds',
-          'mac',
-          'updated_at'
-        ]) &&
+      let keys = [
+        'uid',
+        'date',
+        'voucher_code',
+        'bytes_used',
+        'seconds_used',
+        'remain_bytes',
+        'time_left_seconds',
+        'mac',
+        'updated_at'
+      ];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
         data.uid is string &&
         data.uid.size() >= 1 &&
         data.uid.size() <= 128 &&
@@ -877,51 +830,30 @@ service cloud.firestore {
     }
 
     function isValidAdCampaign(data, adId) {
-      return data.keys().hasAll([
-          'id',
-          'title',
-          'ad_type',
-          'text_content',
-          'media_url',
-          'storage_path',
-          'mime_type',
-          'file_size_bytes',
-          'is_enabled',
-          'is_archived',
-          'requirement_mode',
-          'reward_attempts',
-          'show_in_wheel',
-          'show_in_overlay',
-          'wheel_duration_seconds',
-          'overlay_duration_seconds',
-          'priority_order',
-          'created_by_uid',
-          'created_at',
-          'updated_at'
-        ]) &&
-        data.keys().hasOnly([
-          'id',
-          'title',
-          'ad_type',
-          'text_content',
-          'media_url',
-          'storage_path',
-          'mime_type',
-          'file_size_bytes',
-          'is_enabled',
-          'is_archived',
-          'requirement_mode',
-          'reward_attempts',
-          'show_in_wheel',
-          'show_in_overlay',
-          'wheel_duration_seconds',
-          'overlay_duration_seconds',
-          'priority_order',
-          'created_by_uid',
-          'created_at',
-          'updated_at',
-          'max_daily_claims_per_user'
-        ]) &&
+      let req = [
+        'id',
+        'title',
+        'ad_type',
+        'text_content',
+        'media_url',
+        'storage_path',
+        'mime_type',
+        'file_size_bytes',
+        'is_enabled',
+        'is_archived',
+        'requirement_mode',
+        'reward_attempts',
+        'show_in_wheel',
+        'show_in_overlay',
+        'wheel_duration_seconds',
+        'overlay_duration_seconds',
+        'priority_order',
+        'created_by_uid',
+        'created_at',
+        'updated_at'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat(['max_daily_claims_per_user'])) &&
         data.id is string &&
         data.id == adId &&
         data.id.size() >= 1 &&
@@ -1074,35 +1006,22 @@ service cloud.firestore {
     }
 
     function isValidAdWatchSession(data, sessionDocId) {
-      return data.keys().hasAll([
-          'session_doc_id',
-          'uid',
-          'ad_id',
-          'session_id',
-          'placement',
-          'voucher_hash',
-          'masked_voucher',
-          'date_ymd',
-          'required_seconds',
-          'min_verify_seconds',
-          'status',
-          'started_at'
-        ]) &&
-        data.keys().hasOnly([
-          'session_doc_id',
-          'uid',
-          'ad_id',
-          'session_id',
-          'placement',
-          'voucher_hash',
-          'masked_voucher',
-          'date_ymd',
-          'required_seconds',
-          'min_verify_seconds',
-          'status',
-          'started_at',
-          'completed_at'
-        ]) &&
+      let req = [
+        'session_doc_id',
+        'uid',
+        'ad_id',
+        'session_id',
+        'placement',
+        'voucher_hash',
+        'masked_voucher',
+        'date_ymd',
+        'required_seconds',
+        'min_verify_seconds',
+        'status',
+        'started_at'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat(['completed_at'])) &&
         data.session_doc_id is string &&
         data.session_doc_id == sessionDocId &&
         data.session_doc_id.size() >= 4 &&
@@ -1142,38 +1061,23 @@ service cloud.firestore {
     }
 
     function isValidAdRewardClaim(data, claimId) {
-      return data.keys().hasAll([
-          'claim_id',
-          'uid',
-          'ad_id',
-          'date_ymd',
-          'daily_cap_id',
-          'session_id',
-          'placement',
-          'granted_attempts',
-          'status',
-          'watched_seconds',
-          'required_seconds',
-          'media_completed',
-          'claimed_at'
-        ]) &&
-        data.keys().hasOnly([
-          'claim_id',
-          'uid',
-          'ad_id',
-          'date_ymd',
-          'daily_cap_id',
-          'voucher_hash',
-          'masked_voucher',
-          'session_id',
-          'placement',
-          'granted_attempts',
-          'status',
-          'watched_seconds',
-          'required_seconds',
-          'media_completed',
-          'claimed_at'
-        ]) &&
+      let req = [
+        'claim_id',
+        'uid',
+        'ad_id',
+        'date_ymd',
+        'daily_cap_id',
+        'session_id',
+        'placement',
+        'granted_attempts',
+        'status',
+        'watched_seconds',
+        'required_seconds',
+        'media_completed',
+        'claimed_at'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat(['voucher_hash', 'masked_voucher'])) &&
         data.claim_id is string &&
         data.claim_id == claimId &&
         data.claim_id.size() >= 4 &&
@@ -1261,29 +1165,19 @@ service cloud.firestore {
     }
 
     function isValidAdRewardDailyCap(data, capId) {
-      return data.keys().hasAll([
-          'cap_id',
-          'uid',
-          'ad_id',
-          'date_ymd',
-          'voucher_hash',
-          'claims_count',
-          'max_daily_claims',
-          'last_claim_id',
-          'updated_at'
-        ]) &&
-        data.keys().hasOnly([
-          'cap_id',
-          'uid',
-          'ad_id',
-          'date_ymd',
-          'voucher_hash',
-          'masked_voucher',
-          'claims_count',
-          'max_daily_claims',
-          'last_claim_id',
-          'updated_at'
-        ]) &&
+      let req = [
+        'cap_id',
+        'uid',
+        'ad_id',
+        'date_ymd',
+        'voucher_hash',
+        'claims_count',
+        'max_daily_claims',
+        'last_claim_id',
+        'updated_at'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat(['masked_voucher'])) &&
         data.cap_id is string &&
         data.cap_id == capId &&
         data.cap_id.size() >= 4 &&
@@ -1390,18 +1284,30 @@ service cloud.firestore {
             (!('email' in existing()) ? !('email' in incoming()) : incoming().email == existing().email) && (
               isValidUserSelfProfileEdit() ||
               (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'remaining_game_attempts',
+                  'updated_at'
+                ]) &&
+                'remaining_game_attempts' in incoming() &&
+                incoming().remaining_game_attempts is int &&
+                incoming().remaining_game_attempts >= 0 &&
+                incoming().remaining_game_attempts <= 1000000 &&
+                (
+                  ('remaining_game_attempts' in existing() && incoming().remaining_game_attempts < existing().remaining_game_attempts) ||
+                  (!('remaining_game_attempts' in existing()) && incoming().remaining_game_attempts <= 3)
+                )
+              ) ||
+              (
+                'active_nitro_round_id' in incoming().diff(existing()).affectedKeys() &&
+                'active_nitro_round_id' in incoming() &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'active_nitro_round_id',
+                  'updated_at'
+                ]) &&
+                isValidNitroRoundPointerUserUpdate(userId)
+              ) ||
+              (
                 isValidUserGameAttemptsFields(incoming()) && (
-                  (
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'remaining_game_attempts',
-                      'updated_at'
-                    ]) &&
-                    'remaining_game_attempts' in incoming() &&
-                    (
-                      ('remaining_game_attempts' in existing() && incoming().remaining_game_attempts < existing().remaining_game_attempts) ||
-                      (!('remaining_game_attempts' in existing()) && incoming().remaining_game_attempts <= 3)
-                    )
-                  ) ||
                   (
                     'last_wheel_spin_id' in incoming().diff(existing()).affectedKeys() &&
                     'last_wheel_spin_id' in incoming() &&
@@ -1421,15 +1327,6 @@ service cloud.firestore {
                       'updated_at'
                     ]) &&
                     isValidCardGrantUserAttemptsUpdate(userId)
-                  ) ||
-                  (
-                    'active_nitro_round_id' in incoming().diff(existing()).affectedKeys() &&
-                    'active_nitro_round_id' in incoming() &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'active_nitro_round_id',
-                      'updated_at'
-                    ]) &&
-                    isValidNitroRoundPointerUserUpdate(userId)
                   ) ||
                   (
                     'last_nitro_card_id' in incoming().diff(existing()).affectedKeys() &&
@@ -2427,40 +2324,24 @@ service cloud.firestore {
     }
 
     function isValidSyncRelayEvent(data, eventId) {
-      return data.keys().hasAll([
-          'eventId',
-          'senderUid',
-          'senderDeviceId',
-          'recipientUid',
-          'recipientDeviceId',
-          'eventType',
-          'entityId',
-          'schemaVersion',
-          'sequenceNumber',
-          'resetEpoch',
-          'payload',
-          'createdAt',
-          'expiresAt',
-          'deliveryStatus'
-        ]) &&
-        data.keys().hasOnly([
-          'eventId',
-          'senderUid',
-          'senderDeviceId',
-          'recipientUid',
-          'recipientDeviceId',
-          'eventType',
-          'entityId',
-          'schemaVersion',
-          'sequenceNumber',
-          'resetEpoch',
-          'payload',
-          'createdAt',
-          'expiresAt',
-          'deliveryStatus',
-          'acknowledgedAt',
-          'acknowledgedByUid'
-        ]) &&
+      let req = [
+        'eventId',
+        'senderUid',
+        'senderDeviceId',
+        'recipientUid',
+        'recipientDeviceId',
+        'eventType',
+        'entityId',
+        'schemaVersion',
+        'sequenceNumber',
+        'resetEpoch',
+        'payload',
+        'createdAt',
+        'expiresAt',
+        'deliveryStatus'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat(['acknowledgedAt', 'acknowledgedByUid'])) &&
         data.eventId is string &&
         data.eventId == eventId &&
         data.eventId.size() >= 4 &&
@@ -3120,6 +3001,25 @@ service cloud.firestore {
         isEligibleNitroCardRevealUserAndRound(get(userPath).data, get(roundPath).data, userId);
     }
 
+    function isValidNitroCardWinPrizeClaimDoc(userId, data, pPath) {
+      let bp = get(pPath).data;
+      let ap = getAfter(pPath).data;
+      return bp.status == 'AVAILABLE' &&
+        bp.code == data.prize_code &&
+        ap.status == 'REWARDED' &&
+        ap.assigned_to_uid == userId;
+    }
+
+    function isValidNitroCardWinPrizeClaim(userId, data) {
+      let pPath = /databases/$(database)/documents/game_prize_pool/$(data.prize_id);
+      return data.outcome == 'WIN' &&
+        data.is_winner == true &&
+        data.masked_prize_code != null &&
+        exists(pPath) &&
+        existsAfter(pPath) &&
+        isValidNitroCardWinPrizeClaimDoc(userId, data, pPath);
+    }
+
     match /nitro_card_records/{cardId} {
       allow get: if isValidId(cardId) && (
         isAdmin() ||
@@ -3135,8 +3035,10 @@ service cloud.firestore {
         isValidNitroCardRecordDoc(incoming(), cardId) &&
         incoming().uid == request.auth.uid &&
         incoming().attempt_consumed == true &&
-        incoming().prize_code == null &&
-        isEligibleNitroCardRevealActor(request.auth.uid, incoming().round_id);
+        isEligibleNitroCardRevealActor(request.auth.uid, incoming().round_id) && (
+          (incoming().outcome != 'WIN' && incoming().prize_code == null) ||
+          (isValidId(incoming().prize_id) && isValidNitroCardWinPrizeClaim(request.auth.uid, incoming()))
+        );
 
       allow update: if isValidId(cardId) &&
         isAdmin() &&
@@ -3219,6 +3121,7 @@ service cloud.firestore {
         incoming().status == 'PENDING_STOCK' &&
         incoming().fulfilled_at_millis == null &&
         incoming().fulfilled_prize_id == null &&
+        existsAfter(/databases/$(database)/documents/nitro_card_records/$(cardId)) &&
         getAfter(/databases/$(database)/documents/nitro_card_records/$(cardId)).data.uid == request.auth.uid &&
         getAfter(/databases/$(database)/documents/nitro_card_records/$(cardId)).data.is_winner == true;
 
@@ -3240,42 +3143,25 @@ service cloud.firestore {
     }
 
     function isValidUserMyPrizeDoc(data, prizeDeliveryId) {
-      return data.keys().hasAll([
-          'prize_delivery_id',
-          'uid',
-          'card_id',
-          'round_id',
-          'prize_id',
-          'prize_profile',
-          'prize_code',
-          'masked_code',
-          'source_game',
-          'status',
-          'awarded_at_millis',
-          'delivered_at_millis',
-          'acknowledged_at_millis',
-          'fulfilled_from_backorder',
-          'delivered_at'
-        ]) &&
-        data.keys().hasOnly([
-          'prize_delivery_id',
-          'uid',
-          'card_id',
-          'round_id',
-          'prize_id',
-          'prize_profile',
-          'prize_code',
-          'masked_code',
-          'source_game',
-          'status',
-          'awarded_at_millis',
-          'delivered_at_millis',
-          'acknowledged_at_millis',
-          'fulfilled_from_backorder',
-          'hidden_by_customer',
-          'hidden_at_millis',
-          'delivered_at'
-        ]) &&
+      let req = [
+        'prize_delivery_id',
+        'uid',
+        'card_id',
+        'round_id',
+        'prize_id',
+        'prize_profile',
+        'prize_code',
+        'masked_code',
+        'source_game',
+        'status',
+        'awarded_at_millis',
+        'delivered_at_millis',
+        'acknowledged_at_millis',
+        'fulfilled_from_backorder',
+        'delivered_at'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat(['hidden_by_customer', 'hidden_at_millis'])) &&
         isValidId(data.prize_delivery_id) &&
         data.prize_delivery_id == prizeDeliveryId &&
         isValidId(data.uid) &&
@@ -3304,6 +3190,30 @@ service cloud.firestore {
         data.delivered_at is timestamp;
     }
 
+    function isAtomicNitroCardUserPrizeDeliveryDoc(userId, data, c) {
+      return c.uid == userId &&
+        c.round_id == data.round_id &&
+        c.outcome == 'WIN' &&
+        c.prize_id == data.prize_id &&
+        c.prize_code == data.prize_code;
+    }
+
+    function isAtomicNitroCardUserPrizeDelivery(userId, prizeDeliveryId, data) {
+      let cPath = /databases/$(database)/documents/nitro_card_records/$(data.card_id);
+      return data.source_game == 'NITRO_CARDS' &&
+        data.fulfilled_from_backorder == false &&
+        prizeDeliveryId == data.card_id &&
+        existsAfter(cPath) &&
+        isAtomicNitroCardUserPrizeDeliveryDoc(userId, data, getAfter(cPath).data);
+    }
+
+    function isAtomicPredictionUserPrizeDelivery(userId, prizeDeliveryId, prizeId) {
+      let fp = getAfter(/databases/$(database)/documents/football_profiles/$(userId)).data;
+      return isAtomicPredictionPrizeRedemption(userId) &&
+        fp.lastRedemptionId == prizeDeliveryId &&
+        fp.lastRedemptionPrizeId == prizeId;
+    }
+
     match /user_my_prizes/{prizeDeliveryId} {
       allow get: if isValidId(prizeDeliveryId) && (
         isAdmin() ||
@@ -3321,12 +3231,14 @@ service cloud.firestore {
           (
             isEmailVerified() &&
             incoming().uid == request.auth.uid &&
-            incoming().source_game == 'MATCH_PREDICTIONS' &&
             incoming().status == 'DELIVERED' &&
-            incoming().delivered_at == request.time &&
-            isAtomicPredictionPrizeRedemption(request.auth.uid) &&
-            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionId == prizeDeliveryId &&
-            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionPrizeId == incoming().prize_id
+            incoming().delivered_at == request.time && (
+              (
+                incoming().source_game == 'MATCH_PREDICTIONS' &&
+                isAtomicPredictionUserPrizeDelivery(request.auth.uid, prizeDeliveryId, incoming().prize_id)
+              ) ||
+              isAtomicNitroCardUserPrizeDelivery(request.auth.uid, prizeDeliveryId, incoming())
+            )
           )
         );
 
@@ -3405,6 +3317,7 @@ service cloud.firestore {
           (
             isEmailVerified() &&
             incoming().triggered_by_uid == request.auth.uid &&
+            existsAfter(/databases/$(database)/documents/nitro_card_records/$(incoming().triggered_by_card_id)) &&
             getAfter(/databases/$(database)/documents/nitro_card_records/$(incoming().triggered_by_card_id)).data.uid == request.auth.uid &&
             getAfter(/databases/$(database)/documents/nitro_card_records/$(incoming().triggered_by_card_id)).data.is_winner == true
           )
@@ -3665,38 +3578,28 @@ service cloud.firestore {
     }
 
     function isValidOtaUpdateDoc(data, updateId) {
-      return data.keys().hasAll([
-          'id',
-          'deploymentVersion',
-          'versionName',
-          'zipUrl',
-          'sha256',
-          'minNativeVersionCode',
-          'comment',
-          'mandatory',
-          'status',
-          'createdAt',
-          'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'id',
-          'deploymentVersion',
-          'versionName',
-          'zipUrl',
-          'sha256',
-          'minNativeVersionCode',
+      let req = [
+        'id',
+        'deploymentVersion',
+        'versionName',
+        'zipUrl',
+        'sha256',
+        'minNativeVersionCode',
+        'comment',
+        'mandatory',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat([
           'apkUrl',
-          'comment',
-          'mandatory',
-          'status',
-          'createdAt',
-          'updatedAt',
           'publishedAt',
           'rejectedAt',
           'rollbackFromId',
           'rollbackFromDeploymentVersion',
           'createdByUid'
-        ]) &&
+        ])) &&
         isValidId(data.id) &&
         data.id == updateId &&
         data.id.size() >= 3 &&
@@ -3730,35 +3633,25 @@ service cloud.firestore {
     }
 
     function isValidActiveOtaUpdateDoc(data) {
-      return data.keys().hasAll([
-          'activeUpdateId',
-          'deploymentVersion',
-          'highestDeploymentVersion',
-          'versionName',
-          'zipUrl',
-          'sha256',
-          'minNativeVersionCode',
-          'comment',
-          'mandatory',
-          'createdAt',
-          'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'activeUpdateId',
-          'deploymentVersion',
-          'highestDeploymentVersion',
-          'versionName',
-          'zipUrl',
-          'sha256',
-          'minNativeVersionCode',
+      let req = [
+        'activeUpdateId',
+        'deploymentVersion',
+        'highestDeploymentVersion',
+        'versionName',
+        'zipUrl',
+        'sha256',
+        'minNativeVersionCode',
+        'comment',
+        'mandatory',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat([
           'apkUrl',
-          'comment',
-          'mandatory',
-          'createdAt',
-          'updatedAt',
           'rollbackFromId',
           'rollbackFromDeploymentVersion'
-        ]) &&
+        ])) &&
         isValidId(data.activeUpdateId) &&
         data.activeUpdateId.size() >= 3 &&
         data.deploymentVersion is int &&
@@ -4648,51 +4541,33 @@ service cloud.firestore {
     }
 
     function isValidPredictionDoc(data, predictionId) {
-      return data.keys().hasAll([
-          'id',
-          'userId',
-          'eventId',
-          'leagueSlug',
-          'predictionKind',
-          'predictedHome',
-          'predictedAway',
-          'homeTeamName',
-          'awayTeamName',
-          'lockAt',
-          'lockAtMillis',
-          'settled',
-          'awardedPoints',
-          'scoringType',
-          'actualHome',
-          'actualAway',
-          'settledAt',
-          'createdAt',
-          'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'id',
-          'userId',
-          'eventId',
-          'leagueSlug',
-          'predictionKind',
-          'predictedHome',
-          'predictedAway',
+      let req = [
+        'id',
+        'userId',
+        'eventId',
+        'leagueSlug',
+        'predictionKind',
+        'predictedHome',
+        'predictedAway',
+        'homeTeamName',
+        'awayTeamName',
+        'lockAt',
+        'lockAtMillis',
+        'settled',
+        'awardedPoints',
+        'scoringType',
+        'actualHome',
+        'actualAway',
+        'settledAt',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat([
           'predictedChampionTeamId',
           'predictedChampionTeamName',
-          'homeTeamName',
-          'awayTeamName',
-          'lockAt',
-          'lockAtMillis',
-          'entryFee',
-          'settled',
-          'awardedPoints',
-          'scoringType',
-          'actualHome',
-          'actualAway',
-          'settledAt',
-          'createdAt',
-          'updatedAt'
-        ]) &&
+          'entryFee'
+        ])) &&
         data.id == predictionId &&
         isValidId(data.userId) &&
         isValidId(data.eventId) &&
@@ -4787,46 +4662,31 @@ service cloud.firestore {
     }
 
     function isValidPointsLedgerDoc(data, entryId) {
-      return data.keys().hasAll([
-          'id',
-          'userId',
-          'predictionId',
-          'eventId',
-          'leagueSlug',
-          'pointsDelta',
-          'previousTotalPoints',
-          'newTotalPoints',
-          'scoringType',
-          'predictedHome',
-          'predictedAway',
-          'actualHome',
-          'actualAway',
-          'source',
-          'settledByUid',
-          'createdAt'
-        ]) &&
-        data.keys().hasOnly([
-          'id',
-          'userId',
-          'predictionId',
-          'eventId',
-          'leagueSlug',
-          'pointsDelta',
-          'previousTotalPoints',
-          'newTotalPoints',
+      let req = [
+        'id',
+        'userId',
+        'predictionId',
+        'eventId',
+        'leagueSlug',
+        'pointsDelta',
+        'previousTotalPoints',
+        'newTotalPoints',
+        'scoringType',
+        'predictedHome',
+        'predictedAway',
+        'actualHome',
+        'actualAway',
+        'source',
+        'settledByUid',
+        'createdAt'
+      ];
+      return data.keys().hasAll(req) &&
+        data.keys().hasOnly(req.concat([
           'previousPredictionPoints',
           'newPredictionPoints',
-          'scoringType',
-          'predictedHome',
-          'predictedAway',
-          'actualHome',
-          'actualAway',
           'prizeId',
-          'maskedCode',
-          'source',
-          'settledByUid',
-          'createdAt'
-        ]) &&
+          'maskedCode'
+        ])) &&
         data.id == entryId &&
         isValidId(data.userId) &&
         isValidId(data.predictionId) &&
@@ -4921,6 +4781,86 @@ service cloud.firestore {
         data.updated_at is timestamp;
     }
 
+    function isEligiblePredictionPoolReader(userId) {
+      let pPath = /databases/$(database)/documents/football_profiles/$(userId);
+      return exists(pPath) &&
+        'predictionPoints' in get(pPath).data &&
+        get(pPath).data.predictionPoints >= 10;
+    }
+
+    function isEligibleNitroCardPoolUserData(u) {
+      return (!('is_deleted' in u) || u.is_deleted == false) &&
+        (!('remaining_game_attempts' in u) || u.remaining_game_attempts >= 1) &&
+        'active_nitro_round_id' in u &&
+        isValidId(u.active_nitro_round_id);
+    }
+
+    function isEligibleNitroCardPoolClaimer(userId) {
+      let uPath = /databases/$(database)/documents/users/$(userId);
+      return exists(uPath) && isEligibleNitroCardPoolUserData(get(uPath).data);
+    }
+
+    function isEligibleGamePrizePoolReader(userId) {
+      return isEligiblePredictionPoolReader(userId) || isEligibleNitroCardPoolClaimer(userId);
+    }
+
+    function isValidPrizePoolUpdateHeader(inc, ex, codeId) {
+      return isValidId(codeId) &&
+        isValidGamePrizePoolDoc(inc, codeId) &&
+        inc.id == ex.id &&
+        inc.code == ex.code &&
+        inc.code_hash == ex.code_hash &&
+        inc.created_by_uid == ex.created_by_uid &&
+        inc.created_at_millis == ex.created_at_millis &&
+        inc.updated_at == request.time;
+    }
+
+    function isValidPrizePoolCustomerClaimBase(inc, ex) {
+      return isEmailVerified() &&
+        ex.status == 'AVAILABLE' &&
+        inc.status == 'REWARDED' &&
+        inc.assigned_to_uid == request.auth.uid &&
+        inc.delivered_at_millis > 0 &&
+        inc.diff(ex).affectedKeys().hasOnly([
+          'status',
+          'assigned_to_uid',
+          'assigned_to_name',
+          'delivered_at_millis',
+          'updated_at'
+        ]);
+    }
+
+    function isAtomicPredictionPoolClaim(userId, codeId) {
+      return isAtomicPredictionPrizeRedemption(userId) &&
+        getAfter(/databases/$(database)/documents/football_profiles/$(userId)).data.lastRedemptionPrizeId == codeId;
+    }
+
+    function isAtomicNitroCardPoolClaimWithUser(userId, uPath, u) {
+      let rPath = /databases/$(database)/documents/nitro_card_rounds/$(userId + '_' + u.active_nitro_round_id);
+      return exists(rPath) &&
+        existsAfter(rPath) &&
+        existsAfter(uPath) &&
+        isEligibleNitroCardRevealUserAndRound(u, get(rPath).data, userId) &&
+        getAfter(rPath).data.revealed_count == get(rPath).data.revealed_count + 1 &&
+        (!('remaining_game_attempts' in u) || getAfter(uPath).data.remaining_game_attempts == u.remaining_game_attempts - 1);
+    }
+
+    function isAtomicNitroCardPoolClaim(userId) {
+      let uPath = /databases/$(database)/documents/users/$(userId);
+      return exists(uPath) &&
+        'active_nitro_round_id' in get(uPath).data &&
+        isValidId(get(uPath).data.active_nitro_round_id) &&
+        isAtomicNitroCardPoolClaimWithUser(userId, uPath, get(uPath).data);
+    }
+
+    function isValidPrizePoolCreate(codeId) {
+      return isValidId(codeId) &&
+        isAdmin() &&
+        isValidGamePrizePoolDoc(incoming(), codeId) &&
+        incoming().created_by_uid == request.auth.uid &&
+        incoming().updated_at == request.time;
+    }
+
     match /game_prize_pool/{codeId} {
       allow get: if isValidId(codeId) && (
         isAdmin() ||
@@ -4928,9 +4868,7 @@ service cloud.firestore {
           isEmailVerified() &&
           resource != null &&
           existing().status == 'AVAILABLE' &&
-          exists(/databases/$(database)/documents/football_profiles/$(request.auth.uid)) &&
-          'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data &&
-          get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.predictionPoints >= 10
+          isEligibleGamePrizePoolReader(request.auth.uid)
         )
       );
       allow list: if isAdmin() || (
@@ -4938,43 +4876,20 @@ service cloud.firestore {
         resource.data.status == 'AVAILABLE' &&
         request.query.limit != null &&
         request.query.limit <= 5 &&
-        exists(/databases/$(database)/documents/football_profiles/$(request.auth.uid)) &&
-        'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data &&
-        get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.predictionPoints >= 10
+        isEligibleGamePrizePoolReader(request.auth.uid)
       );
 
-      allow create: if isValidId(codeId) &&
-        isAdmin() &&
-        isValidGamePrizePoolDoc(incoming(), codeId) &&
-        incoming().created_by_uid == request.auth.uid &&
-        incoming().updated_at == request.time;
+      allow create: if isValidPrizePoolCreate(codeId);
 
-      allow update: if isValidId(codeId) &&
-        isValidGamePrizePoolDoc(incoming(), codeId) &&
-        incoming().id == existing().id &&
-        incoming().code == existing().code &&
-        incoming().code_hash == existing().code_hash &&
-        incoming().created_by_uid == existing().created_by_uid &&
-        incoming().created_at_millis == existing().created_at_millis &&
-        incoming().updated_at == request.time && (
-          isAdmin() ||
-          (
-            isEmailVerified() &&
-            existing().status == 'AVAILABLE' &&
-            incoming().status == 'REWARDED' &&
-            incoming().assigned_to_uid == request.auth.uid &&
-            incoming().delivered_at_millis > 0 &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'status',
-              'assigned_to_uid',
-              'assigned_to_name',
-              'delivered_at_millis',
-              'updated_at'
-            ]) &&
-            isAtomicPredictionPrizeRedemption(request.auth.uid) &&
-            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionPrizeId == codeId
+      allow update: if isValidPrizePoolUpdateHeader(incoming(), existing(), codeId) && (
+        isAdmin() ||
+        (
+          isValidPrizePoolCustomerClaimBase(incoming(), existing()) && (
+            isAtomicPredictionPoolClaim(request.auth.uid, codeId) ||
+            isAtomicNitroCardPoolClaim(request.auth.uid)
           )
-        );
+        )
+      );
 
       allow delete: if isValidId(codeId) && isAdmin();
     }
@@ -4986,9 +4901,7 @@ service cloud.firestore {
           isEmailVerified() &&
           resource != null &&
           existing().status == 'AVAILABLE' &&
-          exists(/databases/$(database)/documents/football_profiles/$(request.auth.uid)) &&
-          'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data &&
-          get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.predictionPoints >= 10
+          isEligiblePredictionPoolReader(request.auth.uid)
         )
       );
       allow list: if isAdmin() || (
@@ -4996,43 +4909,18 @@ service cloud.firestore {
         resource.data.status == 'AVAILABLE' &&
         request.query.limit != null &&
         request.query.limit <= 5 &&
-        exists(/databases/$(database)/documents/football_profiles/$(request.auth.uid)) &&
-        'predictionPoints' in get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data &&
-        get(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.predictionPoints >= 10
+        isEligiblePredictionPoolReader(request.auth.uid)
       );
 
-      allow create: if isValidId(codeId) &&
-        isAdmin() &&
-        isValidGamePrizePoolDoc(incoming(), codeId) &&
-        incoming().created_by_uid == request.auth.uid &&
-        incoming().updated_at == request.time;
+      allow create: if isValidPrizePoolCreate(codeId);
 
-      allow update: if isValidId(codeId) &&
-        isValidGamePrizePoolDoc(incoming(), codeId) &&
-        incoming().id == existing().id &&
-        incoming().code == existing().code &&
-        incoming().code_hash == existing().code_hash &&
-        incoming().created_by_uid == existing().created_by_uid &&
-        incoming().created_at_millis == existing().created_at_millis &&
-        incoming().updated_at == request.time && (
-          isAdmin() ||
-          (
-            isEmailVerified() &&
-            existing().status == 'AVAILABLE' &&
-            incoming().status == 'REWARDED' &&
-            incoming().assigned_to_uid == request.auth.uid &&
-            incoming().delivered_at_millis > 0 &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'status',
-              'assigned_to_uid',
-              'assigned_to_name',
-              'delivered_at_millis',
-              'updated_at'
-            ]) &&
-            isAtomicPredictionPrizeRedemption(request.auth.uid) &&
-            getAfter(/databases/$(database)/documents/football_profiles/$(request.auth.uid)).data.lastRedemptionPrizeId == codeId
-          )
-        );
+      allow update: if isValidPrizePoolUpdateHeader(incoming(), existing(), codeId) && (
+        isAdmin() ||
+        (
+          isValidPrizePoolCustomerClaimBase(incoming(), existing()) &&
+          isAtomicPredictionPoolClaim(request.auth.uid, codeId)
+        )
+      );
 
       allow delete: if isValidId(codeId) && isAdmin();
     }

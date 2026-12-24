@@ -128,4 +128,68 @@ test('Web, Android Kotlin, OTA manager, and Firestore rules keep Nitro Card reve
       'getAfter(/databases/$(database)/documents/nitro_card_records/$(incoming().triggered_by_card_id)).data.is_winner == true'
     )
   );
+
+  // Android Kotlin initial reveal transaction must never write outcome WIN with null prize_code
+  assert.equal(kotlinRepoSrc.includes('preAssignedPrize != null -> "WIN"'), false);
+  assert.ok(kotlinRepoSrc.includes('val initialOutcome = if (!isWinner) "LOSS" else "PENDING_STOCK"'));
+  assert.ok(kotlinRepoSrc.includes('"outcome" to initialOutcome'));
+  assert.ok(kotlinRepoSrc.includes('"prize_id" to null'));
+
+  // Direct Firestore reveal must validate pool candidates strictly and fall back to PENDING_STOCK on contention
+  assert.ok(directSrc.includes('isValidGamePrizePoolCandidateData'));
+  assert.ok(directSrc.includes('game_prize_pool candidate contention/permission fallback to PENDING_STOCK'));
+});
+
+test('mapNitroDirectFirestoreErrorAr maps unauthenticated, invalid-argument, not-found, internal, and message-based permission errors', () => {
+  const base = { fallbackAr: 'fallback', hasCurrentUser: true, emailVerified: true };
+  assert.ok(
+    mapNitroDirectFirestoreErrorAr({ err: { code: 'unauthenticated' }, ...base }).includes('انتهت صلاحية جلسة الدخول')
+  );
+  assert.ok(
+    mapNitroDirectFirestoreErrorAr({ err: { code: 'invalid-argument' }, ...base }).includes('تعذر قبول بيانات البطاقة')
+  );
+  assert.ok(
+    mapNitroDirectFirestoreErrorAr({ err: { code: 'not-found' }, ...base }).includes('لم يتم العثور على بيانات الجولة')
+  );
+  assert.ok(
+    mapNitroDirectFirestoreErrorAr({ err: { code: 'already-exists' }, ...base }).includes('مسبقاً')
+  );
+  assert.ok(
+    mapNitroDirectFirestoreErrorAr({ err: { code: 'cancelled' }, ...base }).includes('إلغاء الطلب')
+  );
+  assert.ok(
+    mapNitroDirectFirestoreErrorAr({ err: { code: 'internal' }, ...base }).includes('خطأ مؤقت')
+  );
+  assert.ok(
+    mapNitroDirectFirestoreErrorAr({
+      err: new Error('Missing or insufficient permissions.'),
+      ...base,
+    }).includes('صلاحيات الحساب')
+  );
+});
+
+test('isValidGamePrizePoolCandidateData rejects malformed pool documents that would fail firestore.rules', async () => {
+  const { isValidGamePrizePoolCandidateData } = await import('./nitroDirectErrorLogic');
+  const valid = {
+    id: 'prize_valid_01',
+    code: 'CODE1234',
+    masked_code: 'CO**34',
+    code_hash: '0'.repeat(64),
+    prize_profile: 'كرت 1 جيجا',
+    status: 'AVAILABLE',
+    assigned_to_uid: '',
+    assigned_to_name: '',
+    created_by_uid: 'admin_uid_1',
+    created_at_millis: 1700000000000,
+    delivered_at_millis: 0,
+  };
+  assert.equal(isValidGamePrizePoolCandidateData('prize_valid_01', valid), true);
+  assert.equal(isValidGamePrizePoolCandidateData('other_id', valid), false);
+  assert.equal(isValidGamePrizePoolCandidateData('prize_valid_01', { ...valid, status: 'REWARDED' }), false);
+  assert.equal(isValidGamePrizePoolCandidateData('prize_valid_01', { ...valid, code_hash: 'BAD' }), false);
+  assert.equal(isValidGamePrizePoolCandidateData('prize_valid_01', { ...valid, masked_code: 'X' }), false);
+  assert.equal(isValidGamePrizePoolCandidateData('prize_valid_01', { ...valid, created_at_millis: 123.45 }), false);
+  assert.equal(isValidGamePrizePoolCandidateData('prize_valid_01', { ...valid, delivered_at_millis: -1 }), false);
+  assert.equal(isValidGamePrizePoolCandidateData('prize_valid_01', { ...valid, created_by_uid: '' }), false);
+  assert.equal(isValidGamePrizePoolCandidateData('prize_valid_01', { ...valid, prize_profile: '' }), false);
 });

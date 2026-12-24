@@ -5,7 +5,6 @@ import {
   Clock,
   Headset,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import type {
   ChatMessage,
@@ -37,12 +36,6 @@ interface SupportChatViewProps {
   onDismissAllSupportNotices?: (notices: SupportInboxNotificationRecord[]) => Promise<void> | void;
 }
 
-const QUICK_TOPICS = [
-  'الرصيد ينقص بسرعة',
-  'أين أجد كرت الهدية WIN؟',
-  'مشكلة في سرعة الباقة',
-];
-
 function formatMessageTime(millis: number): string {
   try {
     return new Date(millis).toLocaleTimeString('ar-YE', {
@@ -70,6 +63,7 @@ export function SupportChatView({
     caption?: string;
   } | null>(null);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
+  const autoDismissedRef = useRef<Set<string>>(new Set());
   const endRef = useRef<HTMLDivElement | null>(null);
   const visibleNotices = supportInboxNotices.filter(
     (notice) => !notice.isRead && !dismissedIds.has(notice.id)
@@ -108,6 +102,40 @@ export function SupportChatView({
       }
     }
   };
+
+  // System support notices disappear immediately upon opening the chat
+  useEffect(() => {
+    const pending = supportInboxNotices.filter(
+      (n) => !n.isRead && !autoDismissedRef.current.has(n.id)
+    );
+    if (pending.length === 0) return;
+    for (const n of pending) {
+      autoDismissedRef.current.add(n.id);
+    }
+    setDismissedIds((prev) => {
+      const next = new Set(prev);
+      for (const n of pending) next.add(n.id);
+      return next;
+    });
+    void (async () => {
+      if (onDismissAllSupportNotices) {
+        await onDismissAllSupportNotices(pending);
+      } else {
+        for (const n of pending) {
+          if (onDismissSupportNotice) {
+            await onDismissSupportNotice(n);
+          } else if (onMarkSupportNoticeRead) {
+            await onMarkSupportNoticeRead(n);
+          }
+        }
+      }
+    })();
+  }, [
+    supportInboxNotices,
+    onDismissAllSupportNotices,
+    onDismissSupportNotice,
+    onMarkSupportNoticeRead,
+  ]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -174,21 +202,6 @@ export function SupportChatView({
           <span>{isCloudSynced ? 'متصل' : 'محلي'}</span>
         </span>
       </section>
-
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-        {QUICK_TOPICS.map((topic) => (
-          <button
-            key={topic}
-            type="button"
-            disabled={isSending}
-            onClick={() => void submitText(topic, false)}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl hud-action-tile text-[11px] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-          >
-            <Sparkles className="w-3 h-3 text-violet-600 dark:text-[#C084FC]" />
-            <span>{topic}</span>
-          </button>
-        ))}
-      </div>
 
       {visibleNotices.length > 0 && (
         <section

@@ -317,6 +317,7 @@ export interface MatchDetailsSummary {
     attendance?: number;
   };
   updatedAt: string | null;
+  unavailableReason?: string;
 }
 
 export type FootballDataSource =
@@ -1185,17 +1186,15 @@ async function submitMatchPredictionDirectFirestore(params: {
   const predictionId = `${user.uid}_${cleanEventId}`;
   const entryKey = (await computeLocalMatchEntryKey(cleanEventId, user.uid)) || user.uid.slice(0, 12);
 
-  try {
-    const txResult = await runTransaction(db, async (tx) => {
+  const runDirectTx = (includeCache: boolean) =>
+    runTransaction(db, async (tx) => {
       const predRef = doc(db, 'predictions', predictionId);
       const userRef = doc(db, 'users', user.uid);
       const cacheRef = doc(db, 'football_cache', `match_predictions_${cleanEventId}`);
 
-      const [predSnap, userSnap, cacheSnap] = await Promise.all([
-        tx.get(predRef),
-        tx.get(userRef),
-        tx.get(cacheRef),
-      ]);
+      const [predSnap, userSnap, cacheSnap] = includeCache
+        ? await Promise.all([tx.get(predRef), tx.get(userRef), tx.get(cacheRef)])
+        : [...(await Promise.all([tx.get(predRef), tx.get(userRef)])), null];
 
       const userData = userSnap.exists() ? (userSnap.data() as Record<string, unknown>) : null;
       const displayName = String(
@@ -1257,66 +1256,96 @@ async function submitMatchPredictionDirectFirestore(params: {
         });
       }
 
-      // Atomically maintain pre-lock match_predictions cache summary
-      const nextEntry = {
-        entryKey,
-        displayName: displayName || 'مشترك نيترو',
-        predictedHome: params.predictedHome,
-        predictedAway: params.predictedAway,
-        status: 'pending',
-        tier: 'pending',
-        pointsDelta: 0,
-      };
+      if (includeCache && cacheSnap) {
+        const nextEntry = {
+          entryKey,
+          displayName: displayName || 'مشترك نيترو',
+          predictedHome: params.predictedHome,
+          predictedAway: params.predictedAway,
+          status: 'pending',
+          tier: 'pending',
+          pointsDelta: 0,
+        };
 
-      if (cacheSnap.exists()) {
-        const existingCache = cacheSnap.data() as Record<string, unknown>;
-        if (existingCache.settled !== true) {
-          const prevEntries = Array.isArray(existingCache.entries)
-            ? (existingCache.entries as Array<Record<string, unknown>>)
-            : [];
-          const filtered = prevEntries.filter((e) => e && e.entryKey !== entryKey);
-          const mergedEntries = [...filtered, nextEntry].slice(0, 300);
-          tx.update(cacheRef, {
+        if (cacheSnap.exists()) {
+          const existingCache = cacheSnap.data() as Record<string, unknown>;
+          const prevSummaryTotal =
+            existingCache.summary &&
+            typeof (existingCache.summary as { total?: unknown }).total === 'number'
+              ? Math.floor((existingCache.summary as { total: number }).total)
+              : 0;
+          const compatible =
+            existingCache.docType === 'match_predictions' &&
+            existingCache.eventId === cleanEventId &&
+            existingCache.settled !== true &&
+            existingCache.actualHome == null &&
+            existingCache.actualAway == null;
+          if (compatible) {
+            const prevEntries = Array.isArray(existingCache.entries)
+              ? (existingCache.entries as Array<Record<string, unknown>>)
+              : [];
+            const filtered = prevEntries.filter((e) => e && e.entryKey !== entryKey);
+            const mergedEntries = [...filtered, nextEntry].slice(0, 300);
+            if (
+              mergedEntries.length >= prevSummaryTotal &&
+              mergedEntries.length <= prevSummaryTotal + 1
+            ) {
+              tx.update(cacheRef, {
+                leagueSlug: cleanSlug,
+                lockAtMillis: parsedLockAt,
+                summary: {
+                  total: mergedEntries.length,
+                  exactCount: 0,
+                  winCount: 0,
+                  drawCount: 0,
+                  lostCount: 0,
+                  pendingCount: mergedEntries.length,
+                },
+                entries: mergedEntries,
+                updatedAtMillis: Date.now(),
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+        } else {
+          tx.set(cacheRef, {
+            docType: 'match_predictions',
+            eventId: cleanEventId,
             leagueSlug: cleanSlug,
             lockAtMillis: parsedLockAt,
+            settled: false,
+            actualHome: null,
+            actualAway: null,
             summary: {
-              total: mergedEntries.length,
+              total: 1,
               exactCount: 0,
               winCount: 0,
               drawCount: 0,
               lostCount: 0,
-              pendingCount: mergedEntries.length,
+              pendingCount: 1,
             },
-            entries: mergedEntries,
+            entries: [nextEntry],
             updatedAtMillis: Date.now(),
             updatedAt: serverTimestamp(),
           });
         }
-      } else {
-        tx.set(cacheRef, {
-          docType: 'match_predictions',
-          eventId: cleanEventId,
-          leagueSlug: cleanSlug,
-          lockAtMillis: parsedLockAt,
-          settled: false,
-          actualHome: null,
-          actualAway: null,
-          summary: {
-            total: 1,
-            exactCount: 0,
-            winCount: 0,
-            drawCount: 0,
-            lostCount: 0,
-            pendingCount: 1,
-          },
-          entries: [nextEntry],
-          updatedAtMillis: Date.now(),
-          updatedAt: serverTimestamp(),
-        });
       }
 
       return { entryFeeCharged, nextNitroPoints };
     });
+
+  try {
+    let txResult: { entryFeeCharged: number; nextNitroPoints: number | undefined };
+    try {
+      txResult = await runDirectTx(true);
+    } catch (firstErr) {
+      const firstMsg = firstErr instanceof Error ? firstErr.message.toLowerCase() : '';
+      if (!firstMsg.includes('permission')) {
+        throw firstErr;
+      }
+      console.warn('[FootballFirestore] direct tx with cache denied; retrying core prediction+user tx only');
+      txResult = await runDirectTx(false);
+    }
 
     clearFootballLocalCache(`match_predictions_${cleanEventId}`);
     return {
@@ -1357,7 +1386,7 @@ async function submitMatchPredictionDirectFirestore(params: {
       console.warn('[FootballFirestore] direct prediction save permission denied:', rawMsg);
       return {
         ok: false,
-        error: 'أُغلق وقت التخمين لهذه المباراة أو تعذر التحقق من صلاحية الحساب.',
+        error: 'تعذر حفظ التوقع بسبب صلاحيات الحساب أو انتهاء وقت التخمين للمباراة.',
       };
     }
     return {
@@ -1747,7 +1776,7 @@ export async function getMatchDetailsSummary(
 
   if (!options?.forceRefresh) {
     const cached = readFootballLocalCache<MatchDetailsSummary>(cacheKey);
-    if (cached.hit) {
+    if (cached.hit && !cached.value.unavailableReason) {
       return { summary: cached.value };
     }
   }
@@ -1755,29 +1784,42 @@ export async function getMatchDetailsSummary(
   const staticSummary = await getStaticCdnMatchDetailsSummary(cleanSlug, cleanEventId, {
     forceRefresh: options?.forceRefresh,
   });
-  if (staticSummary) {
+  if (staticSummary && !staticSummary.unavailableReason) {
     writeFootballLocalCache(cacheKey, staticSummary, FOOTBALL_TTL_MATCH_DETAIL_MS);
     return { summary: staticSummary };
   }
 
   const headers = await buildAuthHeaders();
+  const freshParam = options?.forceRefresh ? '?fresh=true' : '';
   const res = await tryFetchNitroJsonApi<{
     ok?: boolean;
     summary?: MatchDetailsSummary;
     error?: string;
   }>(
-    `/api/football/match/${encodeURIComponent(cleanSlug)}/${encodeURIComponent(cleanEventId)}`,
+    `/api/football/match/${encodeURIComponent(cleanSlug)}/${encodeURIComponent(cleanEventId)}${freshParam}`,
     { method: 'GET', headers }
   );
 
   if (res.available && res.ok && res.data.summary) {
-    writeFootballLocalCache(cacheKey, res.data.summary, FOOTBALL_TTL_MATCH_DETAIL_MS);
-    return { summary: res.data.summary };
+    if (!res.data.summary.unavailableReason) {
+      writeFootballLocalCache(cacheKey, res.data.summary, FOOTBALL_TTL_MATCH_DETAIL_MS);
+    }
+    return {
+      summary: res.data.summary,
+      error: res.data.summary.unavailableReason,
+    };
+  }
+
+  if (staticSummary) {
+    return {
+      summary: staticSummary,
+      error: staticSummary.unavailableReason,
+    };
   }
 
   return {
     summary: null,
-    error: 'تفاصيل هذه المباراة غير متوفرة حالياً في ملف البيانات.',
+    error: 'تعذر تحميل تفاصيل وأحداث المباراة حالياً. تحقق من اتصال الإنترنت ثم أعد المحاولة.',
   };
 }
 

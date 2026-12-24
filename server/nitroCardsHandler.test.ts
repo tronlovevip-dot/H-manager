@@ -6,6 +6,7 @@ import {
   type InternalNitroCardRound,
 } from '../src/utils/nitroCardsEngine';
 import {
+  buildCreateRound403Diag,
   buildCreateRoundWrites,
   buildFulfillBackorderWrites,
   buildRevealCardWrites,
@@ -457,3 +458,61 @@ test('computeNextRevealProgress always increments existing revealed_count by 1 a
   assert.equal(alreadyFull.nextRevealedCount, 6);
   assert.equal(alreadyFull.isNowCompleted, true);
 });
+
+test('buildCreateRound403Diag emits compact non-PII NCR codes for user/round rule denials', () => {
+  const userDenied = buildCreateRound403Diag({
+    uid: 'uid_alice_1234',
+    roundId: 'rnd_abc_12345678',
+    roundDocId: 'uid_alice_1234_rnd_abc_12345678',
+    cardIdsJson: JSON.stringify(['c1', 'c2', 'c3', 'c4', 'c5', 'c6']),
+    sealedCipher: 'v1.aaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccc',
+    nowMillis: 1_700_000_000_000,
+    userData: {
+      uid: 'uid_alice_1234',
+      full_name: 'Secret Name',
+      email: 'alice@example.com',
+      phone: '771234567',
+      role: 'user',
+      is_deleted: false,
+      remaining_game_attempts: 5,
+      last_card_grant_id: 'BAD_GRANT',
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+    },
+    userRawFieldTypes: { remaining_game_attempts: 'integerValue' },
+    isAdminCaller: false,
+    userProbeStatus: 403,
+  });
+
+  assert.equal(userDenied.diagCode, 'NCR-U:uGrt');
+  assert.deepEqual(userDenied.diagFlags, ['uGrt']);
+  assert.equal(userDenied.rawDiag.includes('Secret Name'), false);
+  assert.equal(userDenied.rawDiag.includes('alice@example.com'), false);
+  assert.equal(userDenied.rawDiag.includes('771234567'), false);
+
+  const roundDenied = buildCreateRound403Diag({
+    uid: 'uid_alice_1234',
+    roundId: 'rnd_abc_12345678',
+    roundDocId: 'uid_alice_1234_rnd_abc_12345678',
+    cardIdsJson: JSON.stringify(['c1', 'c2', 'c3', 'c4', 'c5', 'c6']),
+    sealedCipher: 'v1.aaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccc',
+    nowMillis: 1_700_000_000_000,
+    userData: {
+      uid: 'uid_alice_1234',
+      full_name: 'Alice',
+      email: 'alice@example.com',
+      phone: '771234567',
+      role: 'user',
+      is_deleted: false,
+      remaining_game_attempts: 5,
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+    },
+    isAdminCaller: false,
+    userProbeStatus: 412,
+  });
+
+  assert.equal(roundDenied.diagCode, 'NCR-R');
+  assert.deepEqual(roundDenied.diagFlags, []);
+});
+

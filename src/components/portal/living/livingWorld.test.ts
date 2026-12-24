@@ -65,10 +65,11 @@ test('Unified optical scenes enforce strict invariants: zero SVG <text>, zero fe
     resolve(process.cwd(), 'src/components/portal/RewardsHubView.tsx'),
     'utf8'
   );
-  assert.ok(hubSrc.includes('<BalanceOrbitalScene {...balanceEmblemCtx} variant="icon" />'));
+  assert.equal(hubSrc.includes('<BalanceOrbitalScene'), false, 'BalanceOrbitalScene removed per user request for frameless balance header');
+  assert.ok(hubSrc.includes('bg-transparent border-0 shadow-none'), 'Balance header should be frameless with no background or border');
   assert.ok(hubSrc.includes('<CardsVaultDeckScene {...emblemCtx} variant="icon" />'));
   assert.ok(hubSrc.includes('<MatchRadarPitchScene {...emblemCtx} variant="icon" />'));
-  assert.equal(hubSrc.includes('<Gift '), false, 'Static Gift icon in balance header should be replaced by BalanceOrbitalScene');
+  assert.equal(hubSrc.includes('<Gift '), false, 'Static Gift icon must not appear in balance header');
   assert.equal(hubSrc.includes('NitroSprite'), false);
   assert.equal(hubSrc.includes('BalanceEngineersScene'), false);
   assert.equal(hubSrc.includes('CardsGuardiansScene'), false);

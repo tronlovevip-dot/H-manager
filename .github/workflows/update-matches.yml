@@ -28,6 +28,8 @@ jobs:
       - name: Fetch latest football matches and standings
         env:
           FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
+          NITRO_SETTLE_ENDPOINT: ${{ secrets.NITRO_SETTLE_ENDPOINT }}
+          NITRO_SETTLE_ADMIN_TOKEN: ${{ secrets.NITRO_SETTLE_ADMIN_TOKEN }}
         run: node scripts/fetch-matches.mjs
 
       - name: Commit and push matches.json if changed

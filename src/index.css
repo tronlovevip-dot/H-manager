@@ -7,14 +7,14 @@
   :root,
   html[data-theme="light"] {
     color-scheme: only light;
-    --font-display: 'Cairo', 'IBM Plex Sans Arabic', sans-serif;
+    --font-display: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
     --font-body: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
     --font-mono: 'IBM Plex Mono', monospace;
     --hud-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-    --canvas-bg: #F3F5FC;
-    --surface-primary: rgba(255, 255, 255, 0.84);
-    --surface-secondary: rgba(255, 255, 255, 0.68);
-    --surface-elevated: rgba(255, 255, 255, 0.92);
+    --canvas-bg: #F4F6FA;
+    --surface-primary: rgba(255, 255, 255, 0.94);
+    --surface-secondary: rgba(238, 242, 247, 0.90);
+    --surface-elevated: #FFFFFF;
     --ink-primary: #0F1326;
     --ink-secondary: #47506E;
     --ink-muted: #646F8F;
@@ -55,10 +55,10 @@
   html.dark,
   html[data-theme="dark"] {
     color-scheme: only dark;
-    --canvas-bg: #050712;
-    --surface-primary: rgba(12, 16, 33, 0.80);
-    --surface-secondary: rgba(15, 20, 41, 0.68);
-    --surface-elevated: rgba(20, 26, 52, 0.82);
+    --canvas-bg: #07090F;
+    --surface-primary: rgba(15, 20, 32, 0.92);
+    --surface-secondary: rgba(21, 28, 44, 0.88);
+    --surface-elevated: rgba(27, 35, 54, 0.96);
     --ink-primary: #F8FAFC;
     --ink-secondary: #B4C0DC;
     --ink-muted: #7F8DAE;
@@ -124,9 +124,8 @@
     border-radius: 0;
     box-shadow: none;
     background-image:
-      radial-gradient(ellipse 80% 50% at 50% -4%, rgba(124, 58, 237, 0.17) 0%, transparent 70%),
-      radial-gradient(ellipse 56% 46% at 14% 84%, rgba(99, 102, 241, 0.14) 0%, transparent 72%),
-      radial-gradient(ellipse 54% 46% at 88% 80%, rgba(14, 165, 233, 0.13) 0%, transparent 72%);
+      radial-gradient(ellipse 75% 42% at 50% -6%, rgba(2, 132, 199, 0.08) 0%, transparent 68%),
+      radial-gradient(ellipse 52% 40% at 88% 92%, rgba(124, 58, 237, 0.06) 0%, transparent 72%);
     min-height: 100vh;
     min-height: 100dvh;
     width: 100%;
@@ -151,18 +150,18 @@
   .dark body,
   html.dark body,
   html[data-theme="dark"] body {
-    background-color: #050712;
-    color: #F8FAFC;
+    background-color: #07090F;
+    color: #F1F5F9;
     background-image:
-      radial-gradient(ellipse 84% 56% at 50% -6%, rgba(124, 58, 237, 0.26) 0%, transparent 68%),
-      radial-gradient(ellipse 62% 50% at 12% 84%, rgba(139, 92, 246, 0.19) 0%, transparent 72%),
-      radial-gradient(ellipse 58% 48% at 88% 74%, rgba(0, 229, 255, 0.14) 0%, transparent 72%),
-      linear-gradient(180deg, #050712 0%, #070A1A 52%, #040610 100%);
+      radial-gradient(ellipse 80% 48% at 50% -8%, rgba(6, 182, 212, 0.11) 0%, transparent 66%),
+      radial-gradient(ellipse 56% 44% at 12% 88%, rgba(124, 58, 237, 0.08) 0%, transparent 72%),
+      linear-gradient(180deg, #07090F 0%, #0A0E18 52%, #06080E 100%);
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.012em;
+    letter-spacing: 0;
+    line-height: 1.35;
     text-wrap: balance;
   }
 

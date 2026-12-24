@@ -353,7 +353,8 @@ test('Android network_security_config.xml and NitroWebBridge.kt enforce strict h
     path.join(root, 'app/src/main/res/xml/network_security_config.xml'),
     'utf8'
   );
-  assert.ok(netSec.includes('<base-config cleartextTrafficPermitted="false">'));
+  assert.ok(netSec.includes('<domain-config cleartextTrafficPermitted="false">'));
+  assert.ok(netSec.includes('googleapis.com'));
   assert.ok(netSec.includes('<domain-config cleartextTrafficPermitted="true">'));
   assert.ok(netSec.includes('10.0.0.1'));
   assert.ok(netSec.includes('www.n.net'));

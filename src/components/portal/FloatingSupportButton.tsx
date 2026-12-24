@@ -38,6 +38,7 @@ interface FloatingSupportButtonProps {
   isActive: boolean;
   unreadCount?: number;
   onToggleChat: () => void;
+  onPreloadChat?: () => void;
 }
 
 function loadSavedPosition(): FloatingPosition {
@@ -90,6 +91,7 @@ export function FloatingSupportButton({
   isActive,
   unreadCount = 0,
   onToggleChat,
+  onPreloadChat,
 }: FloatingSupportButtonProps) {
   const [position, setPosition] = useState<FloatingPosition>(() =>
     loadSavedPosition()
@@ -129,6 +131,7 @@ export function FloatingSupportButton({
   }, []);
 
   function handlePointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
+    onPreloadChat?.();
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     suppressNextClickRef.current = false;
     dragSessionRef.current = {
@@ -224,6 +227,7 @@ export function FloatingSupportButton({
       aria-pressed={isActive}
       title="الدعم الفني (اضغط للفتح أو اسحب للموضع المناسب)"
       onPointerDown={handlePointerDown}
+      onMouseEnter={() => onPreloadChat?.()}
       onPointerMove={handlePointerMove}
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}

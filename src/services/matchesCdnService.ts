@@ -4,6 +4,10 @@ import type {
   FootballStandingGroup,
   MatchDetailsSummary,
 } from './footballFirestoreService';
+import {
+  buildEspnMatchSummaryUrl,
+  normalizeEspnMatchSummaryPayload,
+} from '../utils/espnMatchSummaryNormalizer';
 
 export interface StaticMatchesJsonPayload {
   version: number;
@@ -29,6 +33,10 @@ const SNAPSHOT_STORAGE_KEY = 'nitro_static_matches_snapshot_v2';
 const SNAPSHOT_STORAGE_TTL_MS = 10 * 60 * 1000;
 const CDN_TIMEOUT_MS = 6_000;
 const LOCAL_TIMEOUT_MS = 4_000;
+const ESPN_SUMMARY_TIMEOUT_MS = 7_000;
+const MATCH_SUMMARY_LIVE_TTL_MS = 60_000;
+const MATCH_SUMMARY_COMPLETED_TTL_MS = 10 * 60_000;
+const MATCH_SUMMARY_DEFAULT_TTL_MS = 3 * 60_000;
 
 export const FALLBACK_LEAGUE_CATALOG: FootballLeagueItem[] = [
   { id: 'eng.1', slug: 'eng.1', name: 'Premier League', abbreviation: 'EPL', country: 'England', kind: 'club', sort_order: 1 },
@@ -52,6 +60,10 @@ export const FALLBACK_LEAGUE_CATALOG: FootballLeagueItem[] = [
 
 let memorySnapshot: { data: StaticMatchesJsonPayload; fetchedAt: number } | null = null;
 let inFlightSnapshot: Promise<StaticMatchesJsonPayload | null> | null = null;
+const matchSummaryMemoryCache = new Map<
+  string,
+  { summary: MatchDetailsSummary; expiresAt: number }
+>();
 
 function resolveGithubRepoSlug(): string {
   const envRepo =
@@ -302,16 +314,53 @@ export async function getStaticCdnMatchDetailsSummary(
 ): Promise<MatchDetailsSummary | null> {
   const cleanSlug = slug.trim().toLowerCase();
   const cleanEventId = eventId.trim();
-  const snapshot = await fetchStaticMatchesSnapshot(options);
-  if (!snapshot) return null;
+  const snapshot = await fetchStaticMatchesSnapshot({ forceRefresh: false });
 
-  const leagueMatches = snapshot.matchesByLeague[cleanSlug] || [];
-  let found = leagueMatches.find((m) => String(m.id) === cleanEventId);
-  if (!found) {
-    for (const list of Object.values(snapshot.matchesByLeague)) {
-      if (!Array.isArray(list)) continue;
-      found = list.find((m) => String(m.id) === cleanEventId);
-      if (found) break;
+  let found: FootballMatchItem | undefined;
+  if (snapshot) {
+    const leagueMatches = snapshot.matchesByLeague[cleanSlug] || [];
+    found = leagueMatches.find((m) => String(m.id) === cleanEventId);
+    if (!found) {
+      for (const list of Object.values(snapshot.matchesByLeague)) {
+        if (!Array.isArray(list)) continue;
+        found = list.find((m) => String(m.id) === cleanEventId);
+        if (found) break;
+      }
+    }
+  }
+
+  const resolvedSlug = (found?.leagueSlug || cleanSlug).trim().toLowerCase();
+  const cacheKey = `${resolvedSlug}:${cleanEventId}`;
+  const now = Date.now();
+  if (!options?.forceRefresh) {
+    const cached = matchSummaryMemoryCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return cached.summary;
+    }
+  }
+
+  const espnUrl = buildEspnMatchSummaryUrl(resolvedSlug, cleanEventId);
+  if (espnUrl) {
+    const rawEspn = await fetchJsonWithTimeout(espnUrl, ESPN_SUMMARY_TIMEOUT_MS);
+    const normalized = normalizeEspnMatchSummaryPayload(rawEspn, {
+      venueName: found?.venueName,
+      updatedAt: new Date().toISOString(),
+    });
+    if (normalized) {
+      const ttlMs = found?.completed
+        ? MATCH_SUMMARY_COMPLETED_TTL_MS
+        : found?.state === 'in'
+        ? MATCH_SUMMARY_LIVE_TTL_MS
+        : MATCH_SUMMARY_DEFAULT_TTL_MS;
+      if (matchSummaryMemoryCache.size >= 80) {
+        const oldestKey = matchSummaryMemoryCache.keys().next().value;
+        if (oldestKey) matchSummaryMemoryCache.delete(oldestKey);
+      }
+      matchSummaryMemoryCache.set(cacheKey, {
+        summary: normalized,
+        expiresAt: now + ttlMs,
+      });
+      return normalized;
     }
   }
 
@@ -323,13 +372,16 @@ export async function getStaticCdnMatchDetailsSummary(
     gameInfo: found.venueName
       ? { venue: { fullName: found.venueName } }
       : {},
-    updatedAt: snapshot.generatedAt,
+    updatedAt: snapshot?.generatedAt || new Date().toISOString(),
+    unavailableReason:
+      'تعذر تحميل أحداث وإحصائيات المباراة من المصدر المباشر حالياً. تحقق من الاتصال ثم أعد المحاولة.',
   };
 }
 
 export function clearStaticMatchesCdnCache(): void {
   memorySnapshot = null;
   inFlightSnapshot = null;
+  matchSummaryMemoryCache.clear();
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.removeItem(SNAPSHOT_STORAGE_KEY);

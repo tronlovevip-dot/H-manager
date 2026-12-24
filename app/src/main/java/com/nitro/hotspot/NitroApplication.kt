@@ -23,7 +23,8 @@ class NitroApplication : Application() {
         NitroNotificationHelper.ensureChannels(this)
         container.captivePortalManager.startObserving()
         UsageAlertWorker.schedulePeriodic(this, enabled = true)
-        OfflineSyncWorker.scheduleWhenConnected(this)
+        // WebView relaySyncService + Firestore offline persistence handle cloud sync; cancel legacy duplicate worker.
+        OfflineSyncWorker.cancelScheduled(this)
     }
 
     private fun ensureUnifiedFirebaseApp(): FirebaseApp {

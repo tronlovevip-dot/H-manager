@@ -33,6 +33,7 @@ export interface NitroScratchRevealCallbackResult {
   ok: boolean;
   offlineQueued?: boolean;
   cardRecord?: NitroScratchCardRecord;
+  diagCode?: string;
   messageAr: string;
 }
 
@@ -125,8 +126,11 @@ export function NitroScratchModal({
   const [confirmedRecord, setConfirmedRecord] =
     useState<NitroScratchCardRecord | null>(alreadyRevealedInitial);
   const [serverErrorAr, setServerErrorAr] = useState<string | null>(null);
+  const [serverDiagCode, setServerDiagCode] = useState<string | null>(null);
   const [lossShakeActive, setLossShakeActive] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const mountedRef = useRef(true);
+  const activeTimersRef = useRef<number[]>([]);
 
   const phase: AirborneCardPhase = resolveNextAirborneCardPhase({
     alreadyRevealedInitial: Boolean(alreadyRevealedInitial),
@@ -251,64 +255,111 @@ export function NitroScratchModal({
     };
   }, []);
 
+  const clearActiveRevealTimers = useCallback(() => {
+    for (const id of activeTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    activeTimersRef.current = [];
+  }, []);
+
+  const runServerRevealAttempt = useCallback(
+    (isRetry: boolean) => {
+      clearActiveRevealTimers();
+      if (isRetry) {
+        inFlightRevealRef.current = null;
+        outcomeEffectsPlayedRef.current = false;
+        setServerErrorAr(null);
+        setServerDiagCode(null);
+        setConfirmedRecord(null);
+        setMinSpinElapsed(false);
+        setSettleCompleted(false);
+      }
+
+      if (!spinSoundPlayedRef.current) {
+        spinSoundPlayedRef.current = true;
+        soundEngineRef.current.playCardSpin();
+      }
+
+      const spinTimer = window.setTimeout(() => {
+        if (mountedRef.current) {
+          setMinSpinElapsed(true);
+        }
+      }, minSpinMsRef.current);
+
+      if (
+        !inFlightRevealRef.current ||
+        inFlightRevealRef.current.cardId !== card.cardId
+      ) {
+        inFlightRevealRef.current = {
+          cardId: card.cardId,
+          promise: onCommitServerRevealRef.current(
+            card.cardId,
+            requestIdRef.current
+          ),
+        };
+      }
+
+      const currentPromise = inFlightRevealRef.current.promise;
+      const safetyTimeoutId = window.setTimeout(() => {
+        if (!mountedRef.current || inFlightRevealRef.current?.promise !== currentPromise) {
+          return;
+        }
+        setServerErrorAr(
+          (prev) =>
+            prev ??
+            'استغرق تأكيد البطاقة وقتاً أطول من المعتاد. يرجى المحاولة مجدداً.'
+        );
+      }, 25000);
+      activeTimersRef.current = [spinTimer, safetyTimeoutId];
+
+      currentPromise
+        .then((res) => {
+          window.clearTimeout(safetyTimeoutId);
+          if (!mountedRef.current || inFlightRevealRef.current?.promise !== currentPromise) {
+            return;
+          }
+          if (!res.ok || !res.cardRecord) {
+            setServerErrorAr(
+              res.messageAr || 'تعذر تأكيد البطاقة حالياً. يرجى المحاولة مجدداً.'
+            );
+            setServerDiagCode(
+              typeof res.diagCode === 'string' && res.diagCode.trim()
+                ? res.diagCode.trim().slice(0, 32)
+                : null
+            );
+            return;
+          }
+          setConfirmedRecord(res.cardRecord);
+        })
+        .catch(() => {
+          window.clearTimeout(safetyTimeoutId);
+          if (!mountedRef.current || inFlightRevealRef.current?.promise !== currentPromise) {
+            return;
+          }
+          setServerErrorAr('تعذر تأكيد البطاقة حالياً. يرجى المحاولة مجدداً.');
+        });
+    },
+    [card.cardId, clearActiveRevealTimers]
+  );
+
   // Immediately launch airborne spin sound + single-flight authoritative server reveal on mount for hidden cards.
   // Strictly keyed by (alreadyRevealedInitial, card.cardId) and uses refs so parent round updates
   // (e.g. setActiveRound inside onCommitServerReveal) NEVER cancel the spin timer or discard the reveal result.
   useEffect(() => {
-    if (alreadyRevealedInitial) return;
-
-    let effectActive = true;
-
-    if (!spinSoundPlayedRef.current) {
-      spinSoundPlayedRef.current = true;
-      soundEngineRef.current.playCardSpin();
+    mountedRef.current = true;
+    if (!alreadyRevealedInitial) {
+      runServerRevealAttempt(false);
     }
-
-    const spinTimer = window.setTimeout(() => {
-      if (effectActive) {
-        setMinSpinElapsed(true);
-      }
-    }, minSpinMsRef.current);
-
-    if (!inFlightRevealRef.current || inFlightRevealRef.current.cardId !== card.cardId) {
-      inFlightRevealRef.current = {
-        cardId: card.cardId,
-        promise: onCommitServerRevealRef.current(card.cardId, requestIdRef.current),
-      };
-    }
-
-    const safetyTimeoutId = window.setTimeout(() => {
-      if (!effectActive) return;
-      setServerErrorAr((prev) =>
-        prev ??
-        'استغرق تأكيد البطاقة وقتاً أطول من المعتاد. يرجى المحاولة مجدداً.'
-      );
-    }, 25000);
-
-    inFlightRevealRef.current.promise
-      .then((res) => {
-        window.clearTimeout(safetyTimeoutId);
-        if (!effectActive) return;
-        if (!res.ok || !res.cardRecord) {
-          setServerErrorAr(
-            res.messageAr || 'تعذر تأكيد البطاقة حالياً. يرجى المحاولة مجدداً.'
-          );
-          return;
-        }
-        setConfirmedRecord(res.cardRecord);
-      })
-      .catch(() => {
-        window.clearTimeout(safetyTimeoutId);
-        if (!effectActive) return;
-        setServerErrorAr('تعذر تأكيد البطاقة حالياً. يرجى المحاولة مجدداً.');
-      });
-
     return () => {
-      effectActive = false;
-      window.clearTimeout(spinTimer);
-      window.clearTimeout(safetyTimeoutId);
+      mountedRef.current = false;
+      clearActiveRevealTimers();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alreadyRevealedInitial, card.cardId]);
+
+  const handleRetryReveal = () => {
+    runServerRevealAttempt(true);
+  };
 
   // Advance SETTLING_REVEAL -> REVEALED right as the 3D flip lands on the front result face
   useEffect(() => {
@@ -628,13 +679,21 @@ export function NitroScratchModal({
               {/* Inner Result Display Stage */}
               <div className="relative z-10 my-auto flex flex-col items-center justify-center text-center px-2 py-3 select-none">
                 {serverErrorAr ? (
-                  <div className="w-full space-y-2.5">
-                    <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-400/45 flex items-center justify-center mx-auto text-amber-300">
-                      <Clock className="w-5 h-5" />
+                  <div className="w-full space-y-3 rounded-2xl bg-slate-950/65 border border-white/12 px-4 py-5">
+                    <div className="w-11 h-11 rounded-xl bg-white/[0.07] border border-white/15 flex items-center justify-center mx-auto text-slate-200">
+                      <Clock className="w-5 h-5" strokeWidth={1.85} />
                     </div>
-                    <p className="text-xs font-bold text-amber-200 leading-relaxed">
+                    <p className="text-xs sm:text-[13px] font-semibold text-slate-100 leading-relaxed">
                       {serverErrorAr}
                     </p>
+                    {serverDiagCode && (
+                      <p
+                        dir="ltr"
+                        className="text-[11px] font-mono text-slate-400 select-all"
+                      >
+                        {serverDiagCode}
+                      </p>
+                    )}
                   </div>
                 ) : !confirmedRecord || isAirborneSpinning ? (
                   /* Iridescent Mystery Prism Surface shown cleanly if visible mid-spin */
@@ -726,7 +785,25 @@ export function NitroScratchModal({
 
               {/* Result Card Footer Action */}
               <div className="relative z-10 pt-1">
-                {isResultLanded || phase === 'ERROR' ? (
+                {phase === 'ERROR' ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="nitro-scratch-retry-btn"
+                      onClick={handleRetryReveal}
+                      className="flex-1 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      إعادة المحاولة
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-slate-100 text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      إغلاق
+                    </button>
+                  </div>
+                ) : isResultLanded ? (
                   <button
                     type="button"
                     onClick={handleCloseModal}

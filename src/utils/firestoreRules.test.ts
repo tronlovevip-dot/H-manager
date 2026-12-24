@@ -349,3 +349,110 @@ test('firestore.rules passes live @firebase/rules-unit-testing checks when FIRES
     await testEnv.cleanup();
   }
 });
+
+test('firestore.rules enables atomic Nitro Cards instant prize claiming without circular getAfter cycles', () => {
+  const poolIdx = rulesContent.indexOf('match /game_prize_pool/{codeId}');
+  assert.ok(poolIdx > 0);
+  const poolBlock = rulesContent.slice(poolIdx, poolIdx + 2600);
+  assert.match(poolBlock, /isEligibleGamePrizePoolReader\(request\.auth\.uid\)/);
+  assert.match(poolBlock, /isAtomicNitroCardPoolClaim\(request\.auth\.uid\)/);
+  assert.match(poolBlock, /request\.query\.limit <= 5/);
+  assert.doesNotMatch(
+    poolBlock,
+    /getAfter\(\/databases\/\$\(database\)\/documents\/nitro_card_records\//
+  );
+  assert.match(rulesContent, /function isEligibleNitroCardPoolClaimer\(userId\)/);
+  assert.match(rulesContent, /function isValidNitroCardWinPrizeClaim\(userId, data\)/);
+  assert.match(
+    rulesContent,
+    /function isAtomicNitroCardUserPrizeDelivery\(userId, prizeDeliveryId, data\)/
+  );
+
+  const cardIdx = rulesContent.indexOf('match /nitro_card_records/{cardId}');
+  assert.ok(cardIdx > 0);
+  const cardRecordBlock = rulesContent.slice(cardIdx, cardIdx + 1200);
+  assert.match(cardRecordBlock, /isValidNitroCardWinPrizeClaim\(request\.auth\.uid, incoming\(\)\)/);
+  assert.match(cardRecordBlock, /incoming\(\)\.outcome != 'WIN' && incoming\(\)\.prize_code == null/);
+  assert.doesNotMatch(
+    cardRecordBlock,
+    /getAfter\(\/databases\/\$\(database\)\/documents\/users\//
+  );
+
+  const prizesIdx = rulesContent.indexOf('match /user_my_prizes/{prizeDeliveryId}');
+  assert.ok(prizesIdx > 0);
+  const userPrizesBlock = rulesContent.slice(prizesIdx, prizesIdx + 1200);
+  assert.match(
+    userPrizesBlock,
+    /isAtomicNitroCardUserPrizeDelivery\(request\.auth\.uid, prizeDeliveryId, incoming\(\)\)/
+  );
+
+  // Guard against eager `let x = get(...).data;` before `exists(...)` (which crashes `||` evaluation for non-football Nitro users)
+  const predReaderStart = rulesContent.indexOf('function isEligiblePredictionPoolReader(userId)');
+  const predReaderEnd = rulesContent.indexOf('function isEligibleGamePrizePoolReader(userId)', predReaderStart);
+  assert.ok(predReaderStart > 0 && predReaderEnd > predReaderStart);
+  const poolReadersBlock = rulesContent.slice(predReaderStart, predReaderEnd);
+  assert.equal(poolReadersBlock.includes('let p = get(pPath).data;'), false);
+  assert.equal(poolReadersBlock.includes('let u = get(uPath).data;'), false);
+
+  const atomicPoolStart = rulesContent.indexOf('function isAtomicNitroCardPoolClaim(userId)');
+  const atomicPoolEnd = rulesContent.indexOf('function isValidPrizePoolCreate(codeId)', atomicPoolStart);
+  assert.ok(atomicPoolStart > 0 && atomicPoolEnd > atomicPoolStart);
+  const atomicPoolBlock = rulesContent.slice(atomicPoolStart, atomicPoolEnd);
+  assert.equal(atomicPoolBlock.includes('let r = get(rPath).data;'), false);
+
+  const winClaimStart = rulesContent.indexOf('function isValidNitroCardWinPrizeClaim(userId, data)');
+  const winClaimEnd = rulesContent.indexOf('match /nitro_card_records/{cardId}', winClaimStart);
+  assert.ok(winClaimStart > 0 && winClaimEnd > winClaimStart);
+  const winClaimBlock = rulesContent.slice(winClaimStart, winClaimEnd);
+  assert.equal(winClaimBlock.includes('let bp = get(pPath).data;'), false);
+  assert.equal(winClaimBlock.includes('let ap = getAfter(pPath).data;'), false);
+});
+
+test('firestore.rules isolates remaining_game_attempts-only decrement from unchanged legacy pointer fields', () => {
+  const usersStart = rulesContent.indexOf('match /users/{userId}');
+  const profileEditIdx = rulesContent.indexOf('isValidUserSelfProfileEdit() ||', usersStart);
+  const attemptsHelperIdx = rulesContent.indexOf('isValidUserGameAttemptsFields(incoming()) && (', profileEditIdx);
+  assert.ok(usersStart > 0 && profileEditIdx > usersStart && attemptsHelperIdx > profileEditIdx);
+
+  const isolatedBranch = rulesContent.slice(profileEditIdx, attemptsHelperIdx);
+  assert.ok(
+    isolatedBranch.includes("affectedKeys().hasOnly([\n                  'remaining_game_attempts',\n                  'updated_at'\n                ])"),
+    'Isolated attempt-decrement branch must only allow remaining_game_attempts and updated_at'
+  );
+  assert.ok(isolatedBranch.includes('incoming().remaining_game_attempts is int'));
+  assert.ok(isolatedBranch.includes('incoming().remaining_game_attempts >= 0'));
+  assert.ok(isolatedBranch.includes('incoming().remaining_game_attempts <= 1000000'));
+  assert.ok(isolatedBranch.includes('incoming().remaining_game_attempts < existing().remaining_game_attempts'));
+  assert.equal(
+    isolatedBranch.includes('isValidUserGameAttemptsFields'),
+    false,
+    'Isolated decrement branch must not re-validate unrelated unchanged legacy pointer fields'
+  );
+});
+
+test('firestore.rules isolates active_nitro_round_id-only update from legacy pointer checks and avoids getAfter in isValidNitroRoundPointerUserUpdate', () => {
+  const ptrStart = rulesContent.indexOf('function isValidNitroRoundPointerUserUpdate(userId)');
+  const ptrEnd = rulesContent.indexOf('function isValidNitroCardRevealUserUpdate(userId)', ptrStart);
+  assert.ok(ptrStart > 0 && ptrEnd > ptrStart, 'Expected isValidNitroRoundPointerUserUpdate block');
+  const ptrBody = rulesContent.slice(ptrStart, ptrEnd);
+  assert.equal(
+    ptrBody.includes('getAfter(/databases/$(database)/documents/nitro_card_rounds/'),
+    false,
+    'isValidNitroRoundPointerUserUpdate must not use getAfter(nitro_card_rounds) during batched REST commits'
+  );
+  assert.ok(ptrBody.includes('isOwner(userId)'));
+  assert.ok(ptrBody.includes("affectedKeys().hasOnly([\n          'active_nitro_round_id',\n          'updated_at'\n        ])"));
+  assert.ok(ptrBody.includes('isValidId(roundId)'));
+  assert.ok(ptrBody.includes('roundId.size() >= 4'));
+  assert.ok(ptrBody.includes('!exists(/databases/$(database)/documents/nitro_card_rounds/$(roundDocId))'));
+
+  const usersStart = rulesContent.indexOf('match /users/{userId}');
+  const profileEditIdx = rulesContent.indexOf('isValidUserSelfProfileEdit() ||', usersStart);
+  const attemptsHelperIdx = rulesContent.indexOf('isValidUserGameAttemptsFields(incoming()) && (', profileEditIdx);
+  assert.ok(usersStart > 0 && profileEditIdx > usersStart && attemptsHelperIdx > profileEditIdx);
+  const preAttemptsBlock = rulesContent.slice(profileEditIdx, attemptsHelperIdx);
+  assert.ok(
+    preAttemptsBlock.includes('isValidNitroRoundPointerUserUpdate(userId)'),
+    'active_nitro_round_id-only branch must live outside isValidUserGameAttemptsFields'
+  );
+});

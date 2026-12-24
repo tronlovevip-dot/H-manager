@@ -411,3 +411,28 @@ test('server contains zero direct ESPN API calls or legacy periodic sync loops',
     );
   }
 });
+
+test('prediction writes decouple optional match_predictions cache summary failures and report accurate 403 causes', () => {
+  const root = process.cwd();
+  const serverFootball = readFileSync(
+    resolve(root, 'server/services/footballFirestoreService.ts'),
+    'utf8'
+  );
+  const clientFootball = readFileSync(
+    resolve(root, 'src/services/footballFirestoreService.ts'),
+    'utf8'
+  );
+
+  // Server retries without cacheWriteOp on both update and create
+  assert.ok(serverFootball.includes('writes.slice(0, 1)'));
+  assert.ok(serverFootball.includes('writes.slice(0, 2)'));
+  assert.ok(serverFootball.includes("existingData.docType !== 'match_predictions'"));
+  assert.ok(serverFootball.includes('userProbeStatus === 403'));
+  assert.ok(serverFootball.includes('تعذر خصم نقطة نيترو بسبب صلاحيات الحساب'));
+
+  // Client direct Firestore fallback retries without cacheRef on permission-denied
+  assert.ok(clientFootball.includes('const runDirectTx = (includeCache: boolean) =>'));
+  assert.ok(clientFootball.includes('runDirectTx(false)'));
+  assert.ok(clientFootball.includes("existingCache.docType === 'match_predictions'"));
+});
+

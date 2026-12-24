@@ -97,6 +97,87 @@ test('findActiveMultiUseIntrusion detects another user or another device on owne
   assert.equal(guardFallback.actorName, 'محمد علي');
 });
 
+test('findActiveMultiUseIntrusion with excludeOwnerAccount ignores same-owner account even on another device', () => {
+  const ownerOnlyGuard: VoucherGuardRecord = {
+    voucherHash: 'eeee1234eeee1234',
+    maskedCode: '•••• 1234',
+    ownerUid: 'owner_1',
+    ownerName: 'أحمد صالح',
+    firstClaimedAtMillis: 1000,
+    updatedAtMillis: 6000,
+    activeSessionId: 'sess_owner_dev2',
+    activeActorUid: 'owner_1',
+    activeActorName: 'أحمد صالح',
+  };
+
+  const ownerDev2Session: VoucherGuardSessionRecord = {
+    sessionId: 'sess_owner_dev2',
+    voucherHash: ownerOnlyGuard.voucherHash,
+    actorUid: 'owner_1',
+    actorName: 'أحمد صالح',
+    deviceId: 'dev_owner_second',
+    status: 'ACTIVE',
+    startedAtMillis: 5000,
+    lastSeenAtMillis: 6000,
+    endedAtMillis: null,
+    kickedByUid: null,
+    kickedByName: null,
+  };
+
+  // Without excludeOwnerAccount, a second device for the owner is still detected
+  const defaultFound = findActiveMultiUseIntrusion({
+    guard: ownerOnlyGuard,
+    sessions: [ownerDev2Session],
+    ownerUid: 'owner_1',
+    ownerDeviceId: 'dev_owner_primary',
+  });
+  assert.ok(defaultFound);
+
+  // With excludeOwnerAccount: true, same-owner sessions and guard metadata are ignored
+  const excludedFromSessions = findActiveMultiUseIntrusion({
+    guard: ownerOnlyGuard,
+    sessions: [ownerDev2Session],
+    ownerUid: 'owner_1',
+    ownerDeviceId: 'dev_owner_primary',
+    excludeOwnerAccount: true,
+  });
+  assert.equal(excludedFromSessions, null);
+
+  const excludedFromGuardFallback = findActiveMultiUseIntrusion({
+    guard: ownerOnlyGuard,
+    sessions: [],
+    ownerUid: 'owner_1',
+    ownerDeviceId: 'dev_owner_primary',
+    excludeOwnerAccount: true,
+  });
+  assert.equal(excludedFromGuardFallback, null);
+
+  // Another user's session must still be detected when excludeOwnerAccount: true
+  const otherUserSession: VoucherGuardSessionRecord = {
+    sessionId: 'sess_other',
+    voucherHash: ownerOnlyGuard.voucherHash,
+    actorUid: 'intruder_9',
+    actorName: 'سالم',
+    deviceId: 'dev_other_9',
+    status: 'ACTIVE',
+    startedAtMillis: 7000,
+    lastSeenAtMillis: 7500,
+    endedAtMillis: null,
+    kickedByUid: null,
+    kickedByName: null,
+  };
+  const foundOther = findActiveMultiUseIntrusion({
+    guard: ownerOnlyGuard,
+    sessions: [ownerDev2Session, otherUserSession],
+    ownerUid: 'owner_1',
+    ownerDeviceId: 'dev_owner_primary',
+    excludeOwnerAccount: true,
+  });
+  assert.ok(foundOther);
+  assert.equal(foundOther.sessionId, 'sess_other');
+  assert.equal(foundOther.actorUid, 'intruder_9');
+});
+
 test('findMatchingActiveBlock matches active block by uid or deviceId and ignores inactive blocks', () => {
   const blocks: VoucherGuardBlockRecord[] = [
     {

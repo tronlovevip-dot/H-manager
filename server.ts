@@ -4,7 +4,10 @@ import { resolve } from 'node:path';
 import { handleAdApiRequest } from './server/adRewardHandler';
 import { applyNitroApiCors } from './server/firestoreRestCore';
 import { handleFootballApiRequest } from './server/footballHandler';
-import { handleNitroCardsApiRequest } from './server/nitroCardsHandler';
+import {
+  handleNitroCardsApiRequest,
+  warnIfMissingPersistentSigningSecret,
+} from './server/nitroCardsHandler';
 
 const app = express();
 app.disable('x-powered-by');
@@ -55,5 +58,6 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
 });
 
 app.listen(port, '0.0.0.0', () => {
+  warnIfMissingPersistentSigningSecret();
   console.log(`NITRO server listening on port ${port}`);
 });

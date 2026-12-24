@@ -19,6 +19,7 @@ export interface WifiUsageRequestPermissionResult {
 export interface WifiUsageStatsRequest {
   startTime: number;
   endTime: number;
+  includeIcons?: boolean;
 }
 
 export interface WifiUsagePluginResponse {
@@ -65,22 +66,96 @@ export interface WifiUsageRuntimeAdapter {
   now?: () => number;
 }
 
+export const WIFI_USAGE_CACHE_TTL_MS = 12_000;
+
+interface CachedWifiUsageEntry {
+  expiresAtMillis: number;
+  result: WifiUsageServiceResult;
+}
+
+interface AdapterWifiUsageCacheState {
+  cache: Map<string, CachedWifiUsageEntry>;
+  inFlight: Map<string, Promise<WifiUsageServiceResult>>;
+}
+
+const adapterUsageCaches = new WeakMap<
+  WifiUsageRuntimeAdapter,
+  AdapterWifiUsageCacheState
+>();
+
+function getAdapterCacheState(
+  adapter: WifiUsageRuntimeAdapter
+): AdapterWifiUsageCacheState {
+  let state = adapterUsageCaches.get(adapter);
+  if (!state) {
+    state = {
+      cache: new Map<string, CachedWifiUsageEntry>(),
+      inFlight: new Map<string, Promise<WifiUsageServiceResult>>(),
+    };
+    adapterUsageCaches.set(adapter, state);
+  }
+  return state;
+}
+
+function buildWifiUsageCacheKey(
+  filter: WifiUsageTimeFilter,
+  sessionStartMillis: number | null | undefined,
+  includeIcons: boolean
+): string {
+  const normalizedSessionStart =
+    filter === 'session' &&
+    typeof sessionStartMillis === 'number' &&
+    Number.isFinite(sessionStartMillis) &&
+    sessionStartMillis > 0
+      ? Math.floor(sessionStartMillis)
+      : 0;
+  return `${filter}:${normalizedSessionStart}:${includeIcons ? 'icons' : 'noicons'}`;
+}
+
+export function clearWifiUsageStatsCache(
+  adapter: WifiUsageRuntimeAdapter = DEFAULT_ADAPTER
+): void {
+  const state = adapterUsageCaches.get(adapter);
+  if (!state) return;
+  state.cache.clear();
+  state.inFlight.clear();
+}
+
 function hasNativeWebViewWifiBridge(): boolean {
   return (
     typeof window !== 'undefined' &&
-    typeof window.AndroidBridge?.getAppIntelligenceJson === 'function'
+    (typeof window.AndroidBridge?.getAppIntelligenceJson === 'function' ||
+      typeof window.AndroidBridge?.getAppIntelligenceJsonNoIcons === 'function')
   );
 }
 
 const nativeWebViewWifiPlugin: WifiUsagePluginInterface = {
   async checkPermission(): Promise<WifiUsagePermissionResult> {
     if (!hasNativeWebViewWifiBridge()) return { granted: false };
+
+    if (typeof window.AndroidBridge?.getPermissionsStatusJson === 'function') {
+      try {
+        const raw = window.AndroidBridge.getPermissionsStatusJson();
+        if (!raw) return { granted: false };
+        const parsed = JSON.parse(raw) as { usageAccessGranted?: boolean };
+        return { granted: Boolean(parsed.usageAccessGranted) };
+      } catch (err) {
+        console.warn('[WifiUsage] Failed to parse getPermissionsStatusJson', err);
+        return { granted: false };
+      }
+    }
+
+    // Legacy APK fallback when getPermissionsStatusJson is unavailable.
     try {
-      const raw = window.AndroidBridge?.getAppIntelligenceJson?.('today', 0, 0);
+      const raw =
+        typeof window.AndroidBridge?.getAppIntelligenceJsonNoIcons === 'function'
+          ? window.AndroidBridge.getAppIntelligenceJsonNoIcons('today', 0, 0)
+          : window.AndroidBridge?.getAppIntelligenceJson?.('today', 0, 0);
       if (!raw) return { granted: false };
       const parsed = JSON.parse(raw) as { permissionGranted?: boolean };
       return { granted: Boolean(parsed.permissionGranted) };
-    } catch {
+    } catch (err) {
+      console.warn('[WifiUsage] Legacy checkPermission bridge failed', err);
       return { granted: false };
     }
   },
@@ -97,11 +172,19 @@ const nativeWebViewWifiPlugin: WifiUsagePluginInterface = {
     if (!hasNativeWebViewWifiBridge()) {
       return { granted: false, apps: [] };
     }
-    const raw = window.AndroidBridge?.getAppIntelligenceJson?.(
-      'custom',
-      options.startTime,
-      options.endTime
-    );
+    const skipIcons = options.includeIcons === false;
+    const raw =
+      skipIcons && typeof window.AndroidBridge?.getAppIntelligenceJsonNoIcons === 'function'
+        ? window.AndroidBridge.getAppIntelligenceJsonNoIcons(
+            'custom',
+            options.startTime,
+            options.endTime
+          )
+        : window.AndroidBridge?.getAppIntelligenceJson?.(
+            'custom',
+            options.startTime,
+            options.endTime
+          );
     if (!raw) {
       return { granted: false, apps: [] };
     }
@@ -133,7 +216,7 @@ const nativeWebViewWifiPlugin: WifiUsagePluginInterface = {
             typeof item.wifiTxBytes === 'number'
               ? item.wifiTxBytes
               : Number(item.txBytes) || 0,
-          iconBase64: item.iconBase64 ?? null,
+          iconBase64: skipIcons ? null : (item.iconBase64 ?? null),
         }))
       : [];
     return {
@@ -190,7 +273,8 @@ export async function checkWifiUsagePermission(
       isNativePlatform: true,
       hasPermission: Boolean(res?.granted),
     };
-  } catch {
+  } catch (err) {
+    console.warn('[WifiUsage] checkWifiUsagePermission failed', err);
     return {
       isNativePlatform: true,
       hasPermission: false,
@@ -234,7 +318,11 @@ export async function requestWifiUsagePermission(
 
 /**
  * Queries 100% REAL Wi-Fi-only per-app data usage from Android's `NetworkStatsManager`
- * via the `WifiUsage` Capacitor plugin.
+ * via the native bridge / `WifiUsage` Capacitor plugin.
+ *
+ * Includes per-window in-flight promise deduplication and a short 12-second TTL cache
+ * so simultaneous UI widgets and background inbox sync never scan `NetworkStatsManager`
+ * repeatedly back-to-back.
  *
  * ZERO mock data is ever returned:
  * - On Web/Preview (`!Capacitor.isNativePlatform()`), returns an empty list with the official notice.
@@ -245,6 +333,8 @@ export async function fetchRealWifiUsageStats(
   params: {
     filter: WifiUsageTimeFilter;
     sessionStartMillis?: number | null;
+    includeIcons?: boolean;
+    forceRefresh?: boolean;
   },
   adapter: WifiUsageRuntimeAdapter = DEFAULT_ADAPTER
 ): Promise<WifiUsageServiceResult> {
@@ -272,12 +362,120 @@ export async function fetchRealWifiUsageStats(
     };
   }
 
-  try {
-    const permission = await adapter.plugin.checkPermission();
-    if (!permission?.granted) {
+  const includeIcons = params.includeIcons !== false;
+  const cacheState = getAdapterCacheState(adapter);
+  const exactKey = buildWifiUsageCacheKey(
+    range.filter,
+    params.sessionStartMillis,
+    includeIcons
+  );
+  const withIconsKey = buildWifiUsageCacheKey(
+    range.filter,
+    params.sessionStartMillis,
+    true
+  );
+
+  if (!params.forceRefresh) {
+    // 1. Fresh TTL cache hit (a cached icons-enabled snapshot also satisfies no-icons callers)
+    const exactCached = cacheState.cache.get(exactKey);
+    if (exactCached && nowMillis < exactCached.expiresAtMillis) {
+      return exactCached.result;
+    }
+    if (!includeIcons) {
+      const iconsCached = cacheState.cache.get(withIconsKey);
+      if (iconsCached && nowMillis < iconsCached.expiresAtMillis) {
+        return iconsCached.result;
+      }
+    }
+
+    // 2. In-flight deduplication (avoid 4 concurrent NetworkStatsManager scans)
+    const exactInFlight = cacheState.inFlight.get(exactKey);
+    if (exactInFlight) {
+      return exactInFlight;
+    }
+    if (!includeIcons) {
+      const iconsInFlight = cacheState.inFlight.get(withIconsKey);
+      if (iconsInFlight) {
+        return iconsInFlight;
+      }
+    }
+  }
+
+  const requestPromise = (async (): Promise<WifiUsageServiceResult> => {
+    try {
+      const permission = await adapter.plugin.checkPermission();
+      if (!permission?.granted) {
+        return {
+          isNativePlatform: true,
+          hasPermission: false,
+          filter: range.filter,
+          startTime: range.startTime,
+          endTime: range.endTime,
+          fetchedAtMillis: nowMillis,
+          totalRxBytes: 0,
+          totalTxBytes: 0,
+          totalBytes: 0,
+          apps: [],
+          webOnlyNoticeAr: null,
+          errorMessage: null,
+        };
+      }
+
+      const rawResponse = await adapter.plugin.getWifiUsageStats({
+        startTime: range.startTime,
+        endTime: range.endTime,
+        includeIcons,
+      });
+
+      if (rawResponse?.granted === false) {
+        return {
+          isNativePlatform: true,
+          hasPermission: false,
+          filter: range.filter,
+          startTime: range.startTime,
+          endTime: range.endTime,
+          fetchedAtMillis: rawResponse.fetchedAtMillis ?? nowMillis,
+          totalRxBytes: 0,
+          totalTxBytes: 0,
+          totalBytes: 0,
+          apps: [],
+          webOnlyNoticeAr: null,
+          errorMessage: rawResponse.errorMessage ?? null,
+        };
+      }
+
+      const normalized = normalizeWifiUsageStats(
+        Array.isArray(rawResponse?.apps) ? rawResponse.apps : []
+      );
+
+      const resolvedResult: WifiUsageServiceResult = {
+        isNativePlatform: true,
+        hasPermission: true,
+        filter: range.filter,
+        startTime: rawResponse?.startTime ?? range.startTime,
+        endTime: rawResponse?.endTime ?? range.endTime,
+        fetchedAtMillis: rawResponse?.fetchedAtMillis ?? nowMillis,
+        totalRxBytes: normalized.totalRxBytes,
+        totalTxBytes: normalized.totalTxBytes,
+        totalBytes: normalized.totalBytes,
+        apps: normalized.apps,
+        webOnlyNoticeAr: null,
+        errorMessage: rawResponse?.errorMessage ?? null,
+      };
+
+      if (!resolvedResult.errorMessage) {
+        const completedAtMillis = adapter.now ? adapter.now() : Date.now();
+        cacheState.cache.set(exactKey, {
+          expiresAtMillis: completedAtMillis + WIFI_USAGE_CACHE_TTL_MS,
+          result: resolvedResult,
+        });
+      }
+
+      return resolvedResult;
+    } catch (err) {
       return {
         isNativePlatform: true,
-        hasPermission: false,
+        hasPermission: true,
         filter: range.filter,
         startTime: range.startTime,
         endTime: range.endTime,
@@ -287,67 +485,19 @@ export async function fetchRealWifiUsageStats(
         totalBytes: 0,
         apps: [],
         webOnlyNoticeAr: null,
-        errorMessage: null,
+        errorMessage:
+          err instanceof Error && err.message
+            ? err.message
+            : 'تعذر قراءة استهلاك الواي فاي من نظام أندرويد حالياً.',
       };
     }
+  })();
 
-    const rawResponse = await adapter.plugin.getWifiUsageStats({
-      startTime: range.startTime,
-      endTime: range.endTime,
-    });
-
-    if (rawResponse?.granted === false) {
-      return {
-        isNativePlatform: true,
-        hasPermission: false,
-        filter: range.filter,
-        startTime: range.startTime,
-        endTime: range.endTime,
-        fetchedAtMillis: rawResponse.fetchedAtMillis ?? nowMillis,
-        totalRxBytes: 0,
-        totalTxBytes: 0,
-        totalBytes: 0,
-        apps: [],
-        webOnlyNoticeAr: null,
-        errorMessage: rawResponse.errorMessage ?? null,
-      };
+  cacheState.inFlight.set(exactKey, requestPromise);
+  void requestPromise.finally(() => {
+    if (cacheState.inFlight.get(exactKey) === requestPromise) {
+      cacheState.inFlight.delete(exactKey);
     }
-
-    const normalized = normalizeWifiUsageStats(
-      Array.isArray(rawResponse?.apps) ? rawResponse.apps : []
-    );
-
-    return {
-      isNativePlatform: true,
-      hasPermission: true,
-      filter: range.filter,
-      startTime: rawResponse?.startTime ?? range.startTime,
-      endTime: rawResponse?.endTime ?? range.endTime,
-      fetchedAtMillis: rawResponse?.fetchedAtMillis ?? nowMillis,
-      totalRxBytes: normalized.totalRxBytes,
-      totalTxBytes: normalized.totalTxBytes,
-      totalBytes: normalized.totalBytes,
-      apps: normalized.apps,
-      webOnlyNoticeAr: null,
-      errorMessage: rawResponse?.errorMessage ?? null,
-    };
-  } catch (err) {
-    return {
-      isNativePlatform: true,
-      hasPermission: true,
-      filter: range.filter,
-      startTime: range.startTime,
-      endTime: range.endTime,
-      fetchedAtMillis: nowMillis,
-      totalRxBytes: 0,
-      totalTxBytes: 0,
-      totalBytes: 0,
-      apps: [],
-      webOnlyNoticeAr: null,
-      errorMessage:
-        err instanceof Error && err.message
-          ? err.message
-          : 'تعذر قراءة استهلاك الواي فاي من نظام أندرويد حالياً.',
-    };
-  }
+  });
+  return requestPromise;
 }

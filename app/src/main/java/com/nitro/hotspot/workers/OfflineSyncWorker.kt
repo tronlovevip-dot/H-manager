@@ -44,5 +44,10 @@ class OfflineSyncWorker(
                     request
                 )
         }
+
+        fun cancelScheduled(context: Context) {
+            WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(UNIQUE_WORK_NAME)
+        }
     }
 }

@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraPermissionRequest: PermissionRequest? = null
+    private var pendingWebMediaPermissionRequest: PermissionRequest? = null
     @Volatile
     private var pendingFirewallPackageToBlock: String? = null
     private var firewallReceiverRegistered: Boolean = false
@@ -229,6 +230,36 @@ class MainActivity : ComponentActivity() {
         if (request != null) {
             if (granted) {
                 request.grant(request.resources)
+            } else {
+                request.deny()
+            }
+        }
+        dispatchPermissionsStatusToWeb()
+    }
+
+    private val webMediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        val request = pendingWebMediaPermissionRequest
+        pendingWebMediaPermissionRequest = null
+        if (request != null) {
+            val grantedResources = mutableListOf<String>()
+            val hasCamera = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+            val hasAudio = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) && hasCamera) {
+                grantedResources.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+            }
+            if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) && hasAudio) {
+                grantedResources.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+            }
+            if (grantedResources.isNotEmpty()) {
+                request.grant(grantedResources.toTypedArray())
             } else {
                 request.deny()
             }
@@ -447,20 +478,45 @@ class MainActivity : ComponentActivity() {
                     val requestedVideo = request.resources.any {
                         it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
                     }
-                    if (!requestedVideo) {
+                    val requestedAudio = request.resources.any {
+                        it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                    }
+                    if (!requestedVideo && !requestedAudio) {
                         request.deny()
                         return@runOnUiThread
                     }
-                    val hasCamera = ContextCompat.checkSelfPermission(
-                        this@MainActivity,
-                        Manifest.permission.CAMERA
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (hasCamera) {
-                        request.grant(request.resources)
+
+                    val missingPermissions = mutableListOf<String>()
+                    val supportedResources = mutableListOf<String>()
+
+                    if (requestedVideo) {
+                        supportedResources.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                        val hasCamera = ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!hasCamera) {
+                            missingPermissions.add(Manifest.permission.CAMERA)
+                        }
+                    }
+
+                    if (requestedAudio) {
+                        supportedResources.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                        val hasAudio = ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!hasAudio) {
+                            missingPermissions.add(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+
+                    if (missingPermissions.isEmpty()) {
+                        request.grant(supportedResources.toTypedArray())
                     } else {
-                        pendingCameraPermissionRequest?.deny()
-                        pendingCameraPermissionRequest = request
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        pendingWebMediaPermissionRequest?.deny()
+                        pendingWebMediaPermissionRequest = request
+                        webMediaPermissionLauncher.launch(missingPermissions.toTypedArray())
                     }
                 }
             }
@@ -562,10 +618,10 @@ class MainActivity : ComponentActivity() {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.databaseEnabled = true
-        settings.allowFileAccess = true
+        settings.allowFileAccess = false
         settings.allowContentAccess = true
-        settings.allowFileAccessFromFileURLs = true
-        settings.allowUniversalAccessFromFileURLs = true
+        settings.allowFileAccessFromFileURLs = false
+        settings.allowUniversalAccessFromFileURLs = false
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         settings.useWideViewPort = true

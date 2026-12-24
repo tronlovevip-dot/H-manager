@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  WIFI_USAGE_CACHE_TTL_MS,
   checkWifiUsagePermission,
+  clearWifiUsageStatsCache,
   fetchRealWifiUsageStats,
   requestWifiUsagePermission,
   type WifiUsageRuntimeAdapter,
@@ -137,4 +139,138 @@ test('Native Android with permission passes exact startTime/endTime and returns 
   assert.equal(stats.totalRxBytes, 90_000_000);
   assert.equal(stats.totalTxBytes, 10_000_000);
   assert.equal(stats.totalBytes, 100_000_000);
+});
+
+test('Concurrent fetchRealWifiUsageStats calls deduplicate in-flight scan and reuse 12s TTL cache', async () => {
+  let currentNow = 1_780_000_000_000;
+  let pluginCalls = 0;
+
+  const adapter: WifiUsageRuntimeAdapter = {
+    isNativePlatform: () => true,
+    now: () => currentNow,
+    plugin: {
+      checkPermission: async () => ({ granted: true }),
+      requestPermission: async () => ({ opened: true }),
+      getWifiUsageStats: async ({ startTime, endTime }) => {
+        pluginCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return {
+          granted: true,
+          startTime,
+          endTime,
+          fetchedAtMillis: currentNow,
+          apps: [
+            {
+              uid: 10500,
+              appName: 'YouTube',
+              packageName: 'com.google.android.youtube',
+              rxBytes: 50_000_000,
+              txBytes: 2_000_000,
+              iconBase64: 'ZmFrZQ==',
+            },
+          ],
+        };
+      },
+    },
+  };
+
+  // 4 simultaneous calls (including background no-icons sync) should trigger only 1 scan
+  const [r1, r2, r3, r4] = await Promise.all([
+    fetchRealWifiUsageStats({ filter: 'today' }, adapter),
+    fetchRealWifiUsageStats({ filter: 'today' }, adapter),
+    fetchRealWifiUsageStats({ filter: 'today', includeIcons: false }, adapter),
+    fetchRealWifiUsageStats({ filter: 'today' }, adapter),
+  ]);
+
+  assert.equal(pluginCalls, 1);
+  assert.equal(r1.totalBytes, 52_000_000);
+  assert.equal(r2.totalBytes, 52_000_000);
+  assert.equal(r3.totalBytes, 52_000_000);
+  assert.equal(r4.totalBytes, 52_000_000);
+
+  // Within TTL (12s), subsequent UI & no-icons calls hit cache with zero native calls
+  currentNow += WIFI_USAGE_CACHE_TTL_MS - 1_000;
+  await fetchRealWifiUsageStats({ filter: 'today' }, adapter);
+  await fetchRealWifiUsageStats({ filter: 'today', includeIcons: false }, adapter);
+  assert.equal(pluginCalls, 1);
+
+  // After TTL expires, next call re-scans native plugin
+  currentNow += 2_000;
+  await fetchRealWifiUsageStats({ filter: 'today' }, adapter);
+  assert.equal(pluginCalls, 2);
+
+  // Explicit cache clear triggers fresh query immediately
+  clearWifiUsageStatsCache(adapter);
+  await fetchRealWifiUsageStats({ filter: 'today' }, adapter);
+  assert.equal(pluginCalls, 3);
+});
+
+test('WebView AndroidBridge checkPermission uses lightweight getPermissionsStatusJson and no-icons routes to getAppIntelligenceJsonNoIcons', async () => {
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  let permissionsCalls = 0;
+  let heavyIntelligenceCalls = 0;
+  let noIconsIntelligenceCalls = 0;
+
+  try {
+    (globalThis as { window?: unknown }).window = {
+      AndroidBridge: {
+        getPermissionsStatusJson: () => {
+          permissionsCalls += 1;
+          return JSON.stringify({
+            supported: true,
+            usageAccessGranted: true,
+          });
+        },
+        getAppIntelligenceJson: () => {
+          heavyIntelligenceCalls += 1;
+          return JSON.stringify({
+            permissionGranted: true,
+            apps: [],
+          });
+        },
+        getAppIntelligenceJsonNoIcons: () => {
+          noIconsIntelligenceCalls += 1;
+          return JSON.stringify({
+            permissionGranted: true,
+            lastUpdatedMillis: 1_780_000_000_000,
+            apps: [
+              {
+                uid: 10999,
+                appName: 'Messenger',
+                packageName: 'com.facebook.orca',
+                wifiRxBytes: 12_000_000,
+                wifiTxBytes: 1_000_000,
+                iconBase64: null,
+              },
+            ],
+          });
+        },
+      },
+    };
+
+    clearWifiUsageStatsCache();
+
+    const perm = await checkWifiUsagePermission();
+    assert.equal(perm.isNativePlatform, true);
+    assert.equal(perm.hasPermission, true);
+    assert.equal(permissionsCalls, 1);
+    assert.equal(heavyIntelligenceCalls, 0);
+
+    const noIconStats = await fetchRealWifiUsageStats({
+      filter: '7d',
+      includeIcons: false,
+      forceRefresh: true,
+    });
+    assert.equal(noIconStats.hasPermission, true);
+    assert.equal(noIconStats.totalBytes, 13_000_000);
+    assert.equal(noIconsIntelligenceCalls, 1);
+    assert.equal(heavyIntelligenceCalls, 0);
+  } finally {
+    clearWifiUsageStatsCache();
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
+  }
 });

@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { Shield, ShieldCheck } from 'lucide-react';
 import { getGoogleUpdatesDisplayCopy } from '../../config/hotspotConfig';
 import { AndroidBridge } from '../../utils/androidBridge';
 
@@ -9,6 +10,10 @@ interface DataSaverModuleProps {
 
 export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
   const updatesCopy = getGoogleUpdatesDisplayCopy(enabled);
+  const localFirewallEnforced = enabled && AndroidBridge.isDataSaverVpnEnforced();
+  const enforcementDetailAr = localFirewallEnforced
+    ? `${updatesCopy.detailAr} (مُطبق عبر راوتر مايكروتك + حظر متجر Google Play بالجدار الناري المحلي)`
+    : updatesCopy.detailAr;
 
   function handleToggle() {
     const next = !enabled;
@@ -24,7 +29,7 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
         role="switch"
         aria-checked={enabled}
         aria-label={updatesCopy.titleAr}
-        title={`${updatesCopy.titleAr} (${updatesCopy.stateLabelAr}) — ${updatesCopy.detailAr}`}
+        title={`${updatesCopy.titleAr} (${updatesCopy.stateLabelAr}) — ${enforcementDetailAr}`}
         whileTap={{ scale: 0.97 }}
         transition={{ type: 'spring', stiffness: 460, damping: 28 }}
         onClick={handleToggle}
@@ -37,60 +42,15 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
           aria-hidden="true"
           className={`relative w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-all duration-200 ${
             enabled
-              ? 'bg-gradient-to-br from-[#6D28D9] via-[#7C3AED] to-[#4F46E5] border-violet-300/80 dark:border-[#E9D5FF]/65 shadow-[0_6px_14px_-5px_rgba(109,40,217,0.5)]'
-              : 'bg-slate-100/90 dark:bg-white/[0.04] border-indigo-500/18 dark:border-white/[0.10]'
+              ? 'bg-sky-600 dark:bg-cyan-500/20 border-sky-500/70 dark:border-cyan-400/55 text-white dark:text-cyan-300'
+              : 'bg-slate-100/90 dark:bg-white/[0.04] border-slate-300/70 dark:border-white/[0.10] text-slate-500 dark:text-slate-400'
           }`}
         >
-          <svg viewBox="0 0 40 40" className="w-[18px] h-[18px] overflow-visible">
-            <path
-              d="M 20 5 A 15 15 0 0 1 33.8 14.2"
-              fill="none"
-              stroke={enabled ? '#E9D5FF' : '#64748B'}
-              strokeWidth="2.3"
-              strokeLinecap="round"
-            />
-            <polyline
-              points="30.5,14.8 34.2,14.8 34.5,11.1"
-              fill="none"
-              stroke={enabled ? '#E9D5FF' : '#64748B'}
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M 20 35 A 15 15 0 0 1 6.2 25.8"
-              fill="none"
-              stroke={enabled ? '#93C5FD' : '#64748B'}
-              strokeWidth="2.3"
-              strokeLinecap="round"
-            />
-            <polyline
-              points="9.5,25.2 5.8,25.2 5.5,28.9"
-              fill="none"
-              stroke={enabled ? '#93C5FD' : '#64748B'}
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M 25.6 16.2 A 6.8 6.8 0 1 0 26.5 22.4 L 26.8 20.1 L 20.4 20.1"
-              fill="none"
-              stroke={enabled ? '#FFFFFF' : '#64748B'}
-              strokeWidth="2.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <line
-              x1="8.5"
-              y1="31.5"
-              x2="31.5"
-              y2="8.5"
-              stroke={enabled ? '#FB7185' : '#64748B'}
-              strokeWidth={enabled ? '3' : '2.2'}
-              strokeLinecap="round"
-              opacity={enabled ? '1' : '0.6'}
-            />
-          </svg>
+          {enabled ? (
+            <ShieldCheck className="w-4 h-4" strokeWidth={2} />
+          ) : (
+            <Shield className="w-4 h-4" strokeWidth={1.75} />
+          )}
         </span>
 
         <div className="min-w-0 flex flex-col justify-center">

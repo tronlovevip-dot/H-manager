@@ -37,6 +37,10 @@ interface BottomNavBarProps {
   pinnedAdminSections?: AdminTabSection[];
   sectionUnseenCounts?: AdminSectionUnseenCounts;
   onSelectAdminShortcut?: (section: AdminTabSection) => void;
+  onPreloadTab?: (tab: PortalBottomTab) => void;
+  onPreloadAdminHub?: () => void;
+  onPreloadAdminSection?: (section: AdminTabSection) => void;
+  onPreloadLogin?: () => void;
   onOpenAdminHub?: () => void;
   unreadAdminSupportCount?: number;
   onOpenLogin?: () => void;
@@ -67,6 +71,10 @@ export function BottomNavBar({
   pinnedAdminSections = [],
   sectionUnseenCounts,
   onSelectAdminShortcut,
+  onPreloadTab,
+  onPreloadAdminHub,
+  onPreloadAdminSection,
+  onPreloadLogin,
   onOpenAdminHub,
   unreadAdminSupportCount = 0,
   onOpenLogin,
@@ -91,6 +99,8 @@ export function BottomNavBar({
           <button
             type="button"
             data-testid="bottom-nav-guest-login-btn"
+            onPointerDown={() => onPreloadLogin?.()}
+            onMouseEnter={() => onPreloadLogin?.()}
             onClick={() => {
               AndroidBridge.haptic('light');
               if (onOpenLogin) {
@@ -207,6 +217,8 @@ export function BottomNavBar({
               type="button"
               aria-current={isAdminHubActive ? 'page' : undefined}
               data-testid="bottom-nav-tab-admin-hub"
+              onPointerDown={() => onPreloadAdminHub?.()}
+              onMouseEnter={() => onPreloadAdminHub?.()}
               onClick={() => {
                 AndroidBridge.haptic('light');
                 onOpenAdminHub?.();
@@ -293,6 +305,8 @@ export function BottomNavBar({
                   type="button"
                   aria-current={isShortcutActive ? 'page' : undefined}
                   data-testid={`bottom-nav-pinned-${sectionId}`}
+                  onPointerDown={() => onPreloadAdminSection?.(sectionId)}
+                  onMouseEnter={() => onPreloadAdminSection?.(sectionId)}
                   onClick={() => {
                     AndroidBridge.haptic('light');
                     onSelectAdminShortcut?.(sectionId);
@@ -373,6 +387,8 @@ export function BottomNavBar({
         aria-current={isActive ? 'page' : undefined}
         data-testid={`bottom-nav-tab-${tab.id}`}
         data-locked={isLockedTab ? 'true' : undefined}
+        onPointerDown={() => onPreloadTab?.(tab.id)}
+        onMouseEnter={() => onPreloadTab?.(tab.id)}
         onClick={() => {
           AndroidBridge.haptic('light');
           onSelectTab(tab.id);

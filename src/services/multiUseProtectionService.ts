@@ -30,6 +30,7 @@ import {
 } from '../utils/multiUseProtectionLogic';
 import { sha256Hex16WebCrypto } from '../utils/nitroCardsCrypto';
 import { maskUsedVoucherCode } from '../utils/usageReorgLogic';
+import { AndroidBridge } from '../utils/androidBridge';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 import {
   deleteLocalSupportInboxNotice,
@@ -220,6 +221,32 @@ export async function checkPreLoginVoucherBlock(params: {
   const deviceId = await getOrCreateLocalDeviceId().catch(() => 'web_device');
 
   const localBlocks = await loadLocalMultiUseBlocks();
+
+  // Merge native Android SharedPreferences blocks persisted by background FCM FORCE_BLOCK
+  AndroidBridge.clearExpiredLocalVoucherBlocks();
+  const nativeRawBlocks = AndroidBridge.getLocalVoucherBlocks();
+  const nativeBlocks: VoucherGuardBlockRecord[] = nativeRawBlocks
+    .filter((entry) => {
+      const h = entry.voucherHash.toLowerCase();
+      return (
+        h === voucherHash ||
+        (h.length === 64 && voucherHash.length === 16 && h.startsWith(voucherHash))
+      );
+    })
+    .map((entry) => ({
+      id: `native_${entry.voucherHash}_${entry.blockedUid || deviceId}`,
+      voucherHash,
+      maskedCode: maskUsedVoucherCode(normCode),
+      blockedActorUid: entry.blockedUid || params.actorUid,
+      blockedActorName: params.actorName || 'مستخدم',
+      blockedDeviceId: entry.blockedDeviceHash || deviceId,
+      blockedByUid: 'native_owner_block',
+      blockedByName: entry.blockedByName || 'صاحب البطاقة',
+      isActive: true,
+      createdAtMillis: entry.blockedAtMillis || Date.now(),
+      unblockedAtMillis: null,
+    }));
+
   let cloudBlocks: VoucherGuardBlockRecord[] = [];
   if (auth.currentUser && auth.currentUser.emailVerified) {
     try {
@@ -236,11 +263,11 @@ export async function checkPreLoginVoucherBlock(params: {
         await saveLocalMultiUseBlock(blk);
       }
     } catch {
-      // Offline or unowned/unavailable; rely on local blocks cache
+      // Offline or unowned/unavailable; rely on local & native blocks cache
     }
   }
 
-  const combined = [...cloudBlocks, ...localBlocks];
+  const combined = [...cloudBlocks, ...localBlocks, ...nativeBlocks];
   const matched = findMatchingActiveBlock({
     blocks: combined,
     voucherHash,
@@ -871,6 +898,41 @@ export function subscribeActiveSessionKickStatus(params: {
   );
 }
 
+const MAX_DISMISSED_NOTICES = 200;
+
+function getDismissedNoticesStorageKey(uid: string): string {
+  return `nitro_dismissed_support_notices_v1_${uid}`;
+}
+
+function readDismissedSupportNoticeIds(uid: string): Set<string> {
+  if (!uid || typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(getDismissedNoticesStorageKey(uid));
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((x): x is string => typeof x === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function addDismissedSupportNoticeId(uid: string, noticeId: string): void {
+  if (!uid || !noticeId || typeof window === 'undefined') return;
+  try {
+    const current = Array.from(readDismissedSupportNoticeIds(uid));
+    if (current.includes(noticeId)) return;
+    current.push(noticeId);
+    window.localStorage.setItem(
+      getDismissedNoticesStorageKey(uid),
+      JSON.stringify(current.slice(-MAX_DISMISSED_NOTICES))
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function subscribeSupportInboxNotices(
   recipientUid: string,
   onData: (notices: SupportInboxNotificationRecord[]) => void
@@ -878,9 +940,19 @@ export function subscribeSupportInboxNotices(
   let disposed = false;
   let cloudSnapshotReceived = false;
 
+  const filterVisible = (list: SupportInboxNotificationRecord[]) => {
+    const dismissed = readDismissedSupportNoticeIds(recipientUid);
+    return list.filter(
+      (n) =>
+        (!recipientUid || n.recipientUid === recipientUid) &&
+        !dismissed.has(n.id) &&
+        !n.isRead
+    );
+  };
+
   void loadLocalSupportInboxNotices().then((local) => {
     if (disposed || cloudSnapshotReceived) return;
-    onData(local.filter((n) => !recipientUid || n.recipientUid === recipientUid));
+    onData(filterVisible(local));
   });
 
   if (!recipientUid || !auth.currentUser || !auth.currentUser.emailVerified) {
@@ -893,16 +965,18 @@ export function subscribeSupportInboxNotices(
     collection(db, 'users', recipientUid, 'support_inbox'),
     async (snap) => {
       cloudSnapshotReceived = true;
+      const dismissed = readDismissedSupportNoticeIds(recipientUid);
       const cloudNotices = snap.docs.map((d) =>
         mapSupportInboxDoc(d.data() as Record<string, unknown>, d.id)
       );
       for (const n of cloudNotices) {
+        if (dismissed.has(n.id)) continue;
         await saveLocalSupportInboxNotice(n);
       }
       if (disposed) return;
       const merged = await loadLocalSupportInboxNotices();
       if (disposed) return;
-      onData(merged.filter((n) => n.recipientUid === recipientUid));
+      onData(filterVisible(merged));
     },
     () => undefined
   );
@@ -916,6 +990,7 @@ export function subscribeSupportInboxNotices(
 export async function markSupportInboxNoticeRead(
   notice: SupportInboxNotificationRecord
 ): Promise<SupportInboxNotificationRecord[]> {
+  addDismissedSupportNoticeId(notice.recipientUid, notice.id);
   const updated: SupportInboxNotificationRecord = {
     ...notice,
     isRead: true,
@@ -935,12 +1010,13 @@ export async function markSupportInboxNoticeRead(
       // Local mark preserved
     }
   }
-  return next;
+  return next.filter((n) => !n.isRead);
 }
 
 export async function dismissSupportInboxNotice(
   notice: SupportInboxNotificationRecord
 ): Promise<SupportInboxNotificationRecord[]> {
+  addDismissedSupportNoticeId(notice.recipientUid, notice.id);
   const next = await deleteLocalSupportInboxNotice(notice.id);
   if (
     auth.currentUser &&
@@ -960,7 +1036,9 @@ export async function dismissSupportInboxNotice(
       }
     }
   }
-  return next;
+  return next.filter(
+    (n) => !readDismissedSupportNoticeIds(notice.recipientUid).has(n.id) && !n.isRead
+  );
 }
 
 export async function loadInitialMultiUseState(): Promise<{

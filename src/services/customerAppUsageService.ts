@@ -304,8 +304,8 @@ export async function syncCustomerAndroidAppUsageToInbox(params: {
   }
 
   const [todayRes, weekRes] = await Promise.all([
-    fetchRealWifiUsageStats({ filter: 'today' }),
-    fetchRealWifiUsageStats({ filter: '7d' }),
+    fetchRealWifiUsageStats({ filter: 'today', includeIcons: false }),
+    fetchRealWifiUsageStats({ filter: '7d', includeIcons: false }),
   ]);
 
   if (!todayRes.isNativePlatform || !todayRes.hasPermission) {

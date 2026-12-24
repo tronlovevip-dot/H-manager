@@ -12,10 +12,12 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.nitro.hotspot.R
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
@@ -152,7 +154,7 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
         val command = data["command"]?.trim()?.uppercase(Locale.ROOT).orEmpty()
         val targetUid = data["targetUid"]?.trim().orEmpty()
         val ownerName = data["ownerName"]?.trim()?.ifEmpty { "صاحب البطاقة" } ?: "صاحب البطاقة"
-        if (voucherHash.length != 64) return
+        if (!isValidVoucherHash(voucherHash)) return
 
         // Verify current Firebase user matches targetUid when available (never touch another user!)
         val currentUid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull().orEmpty()
@@ -174,21 +176,60 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
         // Verify active MikroTik session matches voucherHash before calling /logout
         runCatching {
             val wifiNetwork = resolveWifiNetwork(applicationContext) ?: return
-            val statusBody = httpGetOverNetwork(wifiNetwork, "http://10.0.0.1/api_status.html")
-            if (statusBody.isNullOrBlank()) return
+            val gateways = resolveHotspotGatewayCandidates(applicationContext, wifiNetwork)
+            val statusPaths = listOf("/api_status.html", "/status")
 
-            val activeUser = extractActiveUsernameFromStatus(statusBody)
-            if (activeUser.isBlank()) return
+            for (gatewayHost in gateways) {
+                val baseUrl = if (gatewayHost.startsWith("http://") || gatewayHost.startsWith("https://")) {
+                    gatewayHost.trimEnd('/')
+                } else {
+                    "http://$gatewayHost"
+                }
 
-            val activeHash = sha256Hex(activeUser.trim().uppercase(Locale.ROOT))
-            if (activeHash != voucherHash) {
+                var activeUser = ""
+                for (statusPath in statusPaths) {
+                    val statusBody = httpGetOverNetwork(wifiNetwork, "$baseUrl$statusPath")
+                    if (!statusBody.isNullOrBlank()) {
+                        activeUser = extractActiveUsernameFromStatus(statusBody)
+                        if (activeUser.isNotBlank()) break
+                    }
+                }
+                if (activeUser.isBlank()) continue
+
+                val activeHash = sha256Hex(activeUser.trim().uppercase(Locale.ROOT))
+                if (!matchesVoucherHash(activeHash, voucherHash)) {
+                    return
+                }
+
+                // Targeted logout on the exact resolved gateway when active Wi-Fi voucher matches
+                httpGetOverNetwork(wifiNetwork, "$baseUrl/logout?erase-cookie=yes")
+                NitroLiveConnectionService.stop(applicationContext, clearSession = true)
                 return
             }
-
-            // Targeted logout: disconnect ONLY when active Wi-Fi voucher matches targeted voucherHash
-            httpGetOverNetwork(wifiNetwork, "http://10.0.0.1/logout?erase-cookie=yes")
-            NitroLiveConnectionService.stop(applicationContext, clearSession = true)
         }
+    }
+
+    private fun resolveHotspotGatewayCandidates(context: Context, wifiNetwork: Network): List<String> {
+        val candidates = LinkedHashSet<String>()
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        runCatching {
+            val linkProps = cm?.getLinkProperties(wifiNetwork)
+            linkProps?.routes?.forEach { route ->
+                val gw = route.gateway
+                if (gw is Inet4Address && !gw.isAnyLocalAddress && !gw.isLoopbackAddress) {
+                    val ip = gw.hostAddress?.trim().orEmpty()
+                    if (ip.isNotEmpty()) candidates.add(ip)
+                }
+            }
+        }
+        runCatching {
+            val savedGateway = NitroLiveNotificationPrefs.loadSettings(context).gatewayHost.trim()
+            if (savedGateway.isNotEmpty()) candidates.add(savedGateway)
+        }
+        candidates.add("10.0.0.1")
+        candidates.add("n.net")
+        candidates.add("192.168.88.1")
+        return candidates.toList()
     }
 
     private fun resolveWifiNetwork(context: Context): Network? {
@@ -226,15 +267,39 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
 
     private fun extractActiveUsernameFromStatus(body: String): String {
         val trimmed = body.trim()
+        if (trimmed.isEmpty()) return ""
+
+        // 1) Pure JSON status response (e.g. api_status.html)
         if (trimmed.startsWith("{")) {
             val jsonUser = runCatching {
-                JSONObject(trimmed).optString("user", "").trim()
+                val obj = JSONObject(trimmed)
+                obj.optString("user", "").ifBlank { obj.optString("username", "") }.trim()
             }.getOrDefault("")
-            if (jsonUser.isNotEmpty() && !jsonUser.startsWith("$(")) return jsonUser
+            if (isUsableHotspotUsername(jsonUser)) return jsonUser
         }
-        val regex = Regex(""""(?:user|username)"\s*:\s*"([^"]+)"""")
-        val match = regex.find(trimmed)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-        return if (match.startsWith("$(")) "" else match
+
+        // 2) JSON key-value inside embedded script or partial payload
+        val patterns = listOf(
+            Regex("""["'](?:user|username)["']\s*:\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""(?:var|let|const)?\s*(?:username|user)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""data-username\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""(?:username|user|المستخدم|رقم الكرت)[^<]{0,40}</t[hd]>\s*<td[^>]*>\s*([^<\s][^<]{0,64}?)\s*</td>""", RegexOption.IGNORE_CASE)
+        )
+        for (pattern in patterns) {
+            val match = pattern.find(trimmed)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            if (isUsableHotspotUsername(match)) return match
+        }
+        return ""
+    }
+
+    private fun isUsableHotspotUsername(candidate: String): Boolean {
+        val clean = candidate.trim()
+        if (clean.isEmpty() || clean.length > 64) return false
+        if (clean.startsWith("$(") || clean.contains("$(")) return false
+        if (clean.equals("null", ignoreCase = true) || clean.equals("undefined", ignoreCase = true)) {
+            return false
+        }
+        return true
     }
 
     private fun sha256Hex(input: String): String {
@@ -254,6 +319,19 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
         private const val KEY_CACHED_TOKEN = "cached_fcm_token"
         private const val KEY_CACHED_ROLE = "cached_device_role"
         const val LOCAL_BLOCKS_PREFS = "nitro_multi_use_blocks_v1"
+        private const val DEFAULT_LOCAL_BLOCK_MAX_AGE_MILLIS = 30L * 24L * 60L * 60L * 1000L
+        private val VOUCHER_HASH_REGEX = Regex("^[a-f0-9]{16}([a-f0-9]{48})?$")
+
+        fun isValidVoucherHash(rawHash: String): Boolean {
+            return VOUCHER_HASH_REGEX.matches(rawHash.trim().lowercase(Locale.ROOT))
+        }
+
+        fun matchesVoucherHash(activeFullSha256: String, targetHash: String): Boolean {
+            val full = activeFullSha256.trim().lowercase(Locale.ROOT)
+            val target = targetHash.trim().lowercase(Locale.ROOT)
+            if (full.length != 64 || !isValidVoucherHash(target)) return false
+            return full == target || (target.length == 16 && full.startsWith(target))
+        }
 
         fun saveLocalVoucherBlock(
             context: Context,
@@ -263,7 +341,7 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
             blockedDeviceHash: String
         ): Boolean {
             val cleanHash = voucherHash.trim().lowercase(Locale.ROOT)
-            if (cleanHash.length != 64) return false
+            if (!isValidVoucherHash(cleanHash)) return false
             val prefs = context.applicationContext.getSharedPreferences(LOCAL_BLOCKS_PREFS, Context.MODE_PRIVATE)
             val payload = JSONObject().apply {
                 put("voucherHash", cleanHash)
@@ -278,7 +356,7 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
 
         fun removeLocalVoucherBlock(context: Context, voucherHash: String): Boolean {
             val cleanHash = voucherHash.trim().lowercase(Locale.ROOT)
-            if (cleanHash.length != 64) return false
+            if (!isValidVoucherHash(cleanHash)) return false
             val prefs = context.applicationContext.getSharedPreferences(LOCAL_BLOCKS_PREFS, Context.MODE_PRIVATE)
             prefs.edit().remove("block_$cleanHash").apply()
             return true
@@ -286,9 +364,59 @@ class NitroFirebaseMessagingService : FirebaseMessagingService() {
 
         fun getLocalVoucherBlockJson(context: Context, voucherHash: String): String {
             val cleanHash = voucherHash.trim().lowercase(Locale.ROOT)
-            if (cleanHash.length != 64) return "null"
+            if (!isValidVoucherHash(cleanHash)) return "null"
             val prefs = context.applicationContext.getSharedPreferences(LOCAL_BLOCKS_PREFS, Context.MODE_PRIVATE)
             return prefs.getString("block_$cleanHash", "null") ?: "null"
+        }
+
+        fun getAllLocalVoucherBlocksJson(context: Context): String {
+            val prefs = context.applicationContext.getSharedPreferences(LOCAL_BLOCKS_PREFS, Context.MODE_PRIVATE)
+            val result = JSONArray()
+            val allEntries = prefs.all
+            for ((key, value) in allEntries) {
+                if (!key.startsWith("block_")) continue
+                val rawJson = value as? String ?: continue
+                runCatching {
+                    val obj = JSONObject(rawJson)
+                    val hash = obj.optString("voucherHash", "").trim().lowercase(Locale.ROOT)
+                    if (isValidVoucherHash(hash)) {
+                        result.put(obj)
+                    }
+                }
+            }
+            return result.toString()
+        }
+
+        fun clearExpiredLocalVoucherBlocks(
+            context: Context,
+            maxAgeMillis: Long = DEFAULT_LOCAL_BLOCK_MAX_AGE_MILLIS
+        ): Int {
+            val prefs = context.applicationContext.getSharedPreferences(LOCAL_BLOCKS_PREFS, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val editor = prefs.edit()
+            var removedCount = 0
+            for ((key, value) in prefs.all) {
+                if (!key.startsWith("block_")) continue
+                val rawJson = value as? String
+                val shouldRemove = if (rawJson.isNullOrBlank()) {
+                    true
+                } else {
+                    runCatching {
+                        val obj = JSONObject(rawJson)
+                        val blockedAt = obj.optLong("blockedAtMillis", 0L)
+                        val hash = obj.optString("voucherHash", "").trim().lowercase(Locale.ROOT)
+                        !isValidVoucherHash(hash) || (blockedAt > 0L && now - blockedAt > maxAgeMillis)
+                    }.getOrDefault(true)
+                }
+                if (shouldRemove) {
+                    editor.remove(key)
+                    removedCount += 1
+                }
+            }
+            if (removedCount > 0) {
+                editor.apply()
+            }
+            return removedCount
         }
 
         fun getCachedFcmToken(context: Context): String {

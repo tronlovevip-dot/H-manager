@@ -20,6 +20,11 @@ import {
   formatScoringCategoryAr,
 } from '../../utils/rewardsHubConfig';
 import { AndroidBridge } from '../../utils/androidBridge';
+import {
+  LeaderboardPointIcon,
+  NitroPointIcon,
+  PredictionPointIcon,
+} from './PointIcons';
 
 interface PointsHistoryLeaderboardViewProps {
   currentUserUid: string;
@@ -130,25 +135,28 @@ export function PointsHistoryLeaderboardView({
         {/* User Personal Points Strip */}
         <div className="cyber-subcard rounded-[20px] p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-slate-600 dark:text-[#94A3B8]">
-              رصيد نقاط نيترو الحالي
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-[#94A3B8]">
+              <NitroPointIcon size="xs" alt="" />
+              <span>رصيد نقاط نيترو الحالي</span>
             </p>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-black tabular-nums text-slate-900 dark:text-white">
+            <div className="flex items-center gap-2">
+              <span className="text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
                 {totalPoints.toLocaleString('en-US')}
               </span>
-              <span className="text-xs font-bold text-sky-700 dark:text-[#00E5FF]">
-                نقطة نيترو
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-cyan-300">
+                <span>نقطة نيترو</span>
               </span>
             </div>
           </div>
 
           <div className="text-left sm:text-right space-y-1 text-xs text-slate-600 dark:text-[#B4C0DC]">
-            <div className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-              نقاط التوقعات: {effectivePredictionPoints.toLocaleString('en-US')} / 10
+            <div className="inline-flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+              <PredictionPointIcon size="xs" alt="" className="ring-1 ring-white/40" />
+              <span>نقاط التوقعات: {effectivePredictionPoints.toLocaleString('en-US')} / 10</span>
             </div>
-            <div className="font-bold text-amber-700 dark:text-amber-300 tabular-nums">
-              نقاط الصدارة التراكمية: {effectiveLeaderboardPoints.toLocaleString('en-US')}
+            <div className="inline-flex items-center gap-1.5 font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+              <LeaderboardPointIcon size="sm" alt="" />
+              <span>نقاط الصدارة التراكمية: {effectiveLeaderboardPoints.toLocaleString('en-US')}</span>
             </div>
             <div className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">
               {myRankEntry ? `المركز #${myRankEntry.rank} بين المتصدرين` : 'واصل التوقع لدخول أفضل 50'}
@@ -335,7 +343,7 @@ export function PointsHistoryLeaderboardView({
                     </div>
                     <div className="text-left shrink-0">
                       <span
-                        className={`text-sm sm:text-base font-black tabular-nums ${
+                        className={`inline-flex items-center gap-1.5 text-sm sm:text-base font-bold tabular-nums ${
                           item.pointsDelta > 0
                             ? 'text-emerald-600 dark:text-emerald-300'
                             : isRedemption
@@ -343,7 +351,8 @@ export function PointsHistoryLeaderboardView({
                             : 'text-slate-500 dark:text-[#94A3B8]'
                         }`}
                       >
-                        {deltaDisplay} نقاط التوقعات
+                        <PredictionPointIcon size="xs" alt="" />
+                        <span>{deltaDisplay} نقاط التوقعات</span>
                       </span>
                       <p className="text-[10px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
                         نقاط الصدارة {item.newTotalPoints}

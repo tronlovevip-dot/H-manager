@@ -21,6 +21,7 @@ import {
   loadLocalSupportThreads,
   saveLocalSupportMessage,
 } from '../services/localNitroDb';
+import { scrollToTopInstant } from '../utils/sectionPreloadLogic';
 import {
   loadLocalNotificationLog,
   loadLocalPinnedSections,
@@ -566,7 +567,7 @@ export function useWeeklyRewardsDomain({
     if (section === 'database-control') {
       void onRefreshDbMetrics();
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopInstant();
   }
 
   function handleMarkNotificationRead(entryId: string) {

@@ -43,6 +43,12 @@ import {
   requestWifiUsagePermission,
   type WifiUsageServiceResult,
 } from '../../services/wifiUsageService';
+import { createTtlMemoryCache } from '../../utils/sectionPreloadLogic';
+
+const wifiUsageStatsCache = createTtlMemoryCache<string, WifiUsageServiceResult>(
+  30_000,
+  12
+);
 
 interface AppDataUsageViewProps {
   period: AppUsagePeriod;
@@ -71,11 +77,14 @@ export function AppDataUsageView({
     [period]
   );
 
+  const cacheKey = `${activeFilter}:${sessionStartMillis ?? 0}`;
+  const cachedInitial = wifiUsageStatsCache.get(cacheKey)?.value ?? null;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleAppsCount, setVisibleAppsCount] = useState(
     INITIAL_VISIBLE_APPS_COUNT
   );
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!cachedInitial);
   const [isOpeningSettings, setIsOpeningSettings] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [firewallState, setFirewallState] = useState<FirewallStateSnapshot>(() =>
@@ -84,20 +93,23 @@ export function AppDataUsageView({
   const [pendingPkg, setPendingPkg] = useState<string | null>(null);
   const [isStoppingAll, setIsStoppingAll] = useState(false);
   const [firewallNotice, setFirewallNotice] = useState<string | null>(null);
-  const [usageResult, setUsageResult] = useState<WifiUsageServiceResult>(() => ({
-    isNativePlatform: false,
-    hasPermission: false,
-    filter: activeFilter,
-    startTime: 0,
-    endTime: 0,
-    fetchedAtMillis: 0,
-    totalRxBytes: 0,
-    totalTxBytes: 0,
-    totalBytes: 0,
-    apps: [],
-    webOnlyNoticeAr: WIFI_USAGE_WEB_ONLY_MESSAGE_AR,
-    errorMessage: null,
-  }));
+  const [usageResult, setUsageResult] = useState<WifiUsageServiceResult>(
+    () =>
+      cachedInitial ?? {
+        isNativePlatform: false,
+        hasPermission: false,
+        filter: activeFilter,
+        startTime: 0,
+        endTime: 0,
+        fetchedAtMillis: 0,
+        totalRxBytes: 0,
+        totalTxBytes: 0,
+        totalBytes: 0,
+        apps: [],
+        webOnlyNoticeAr: WIFI_USAGE_WEB_ONLY_MESSAGE_AR,
+        errorMessage: null,
+      }
+  );
 
   const refreshFirewallState = useCallback(() => {
     const latest = AndroidBridge.getFirewallState();
@@ -110,8 +122,10 @@ export function AppDataUsageView({
   }, []);
 
   const loadWifiStats = useCallback(
-    async (filterToLoad: WifiUsageTimeFilter) => {
-      setIsLoading(true);
+    async (filterToLoad: WifiUsageTimeFilter, opts?: { silent?: boolean }) => {
+      if (!opts?.silent) {
+        setIsLoading(true);
+      }
       setActionError(null);
       try {
         const result = await fetchRealWifiUsageStats({
@@ -119,6 +133,10 @@ export function AppDataUsageView({
           sessionStartMillis,
         });
         setUsageResult(result);
+        wifiUsageStatsCache.set(
+          `${filterToLoad}:${sessionStartMillis ?? 0}`,
+          result
+        );
       } catch (err) {
         setActionError(
           err instanceof Error && err.message
@@ -134,8 +152,17 @@ export function AppDataUsageView({
   );
 
   useEffect(() => {
-    void loadWifiStats(activeFilter);
-  }, [activeFilter, loadWifiStats]);
+    const hit = wifiUsageStatsCache.get(cacheKey);
+    if (hit) {
+      setUsageResult(hit.value);
+      setIsLoading(false);
+      if (!hit.isFresh) {
+        void loadWifiStats(activeFilter, { silent: true });
+      }
+      return;
+    }
+    void loadWifiStats(activeFilter, { silent: false });
+  }, [activeFilter, cacheKey, loadWifiStats]);
 
   // Reset visible pagination to the first 10 apps when switching period or searching
   useEffect(() => {

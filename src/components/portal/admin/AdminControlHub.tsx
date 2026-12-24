@@ -1,4 +1,3 @@
-import { motion } from 'motion/react';
 import {
   AlertTriangle,
   BellRing,
@@ -37,6 +36,7 @@ interface AdminControlHubProps {
   unseenCounts?: AdminSectionUnseenCounts;
   priorityAlerts?: AdminPriorityAlert[];
   onSelectSection: (section: AdminTabSection) => void;
+  onPreloadSection?: (section: AdminTabSection) => void;
   onTogglePinSection?: (section: AdminTabSection) => void;
 }
 
@@ -55,6 +55,9 @@ export const ADMIN_CONTROL_ICON_MAP: Record<AdminTabSection, typeof Users> = {
   'database-control': Database,
 };
 
+const NEUTRAL_ICON_BOX =
+  'bg-slate-100 dark:bg-white/[0.05] border-slate-200/90 dark:border-white/[0.10]';
+
 const TONE_STYLES: Record<
   AdminHubAccentTone,
   {
@@ -65,68 +68,60 @@ const TONE_STYLES: Record<
   }
 > = {
   cyan: {
-    iconBox:
-      'bg-sky-500/12 dark:bg-[#00E5FF]/14 border-sky-500/30 dark:border-[#00E5FF]/35 text-sky-700 dark:text-[#00E5FF]',
-    metricText: 'text-sky-700 dark:text-[#00E5FF]',
+    iconBox: `${NEUTRAL_ICON_BOX} text-sky-700 dark:text-cyan-300`,
+    metricText: 'text-slate-700 dark:text-slate-200',
     cardHover:
-      'hover:border-sky-500/50 dark:hover:border-[#00E5FF]/55 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]',
-    topAccent: 'via-sky-500/50 dark:via-[#00E5FF]/55',
+      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
+    topAccent: 'via-sky-500/35 dark:via-cyan-400/35',
   },
   amber: {
-    iconBox:
-      'bg-amber-500/12 dark:bg-amber-400/14 border-amber-500/35 dark:border-amber-400/35 text-amber-700 dark:text-amber-300',
+    iconBox: `${NEUTRAL_ICON_BOX} text-amber-700 dark:text-amber-300`,
     metricText: 'text-amber-700 dark:text-amber-300',
     cardHover:
-      'hover:border-amber-500/55 dark:hover:border-amber-400/55 focus-visible:ring-amber-500 dark:focus-visible:ring-amber-400',
-    topAccent: 'via-amber-500/55 dark:via-amber-400/55',
+      'hover:border-amber-500/40 dark:hover:border-amber-400/40 focus-visible:ring-amber-500 dark:focus-visible:ring-amber-400',
+    topAccent: 'via-amber-500/35 dark:via-amber-400/35',
   },
   violet: {
-    iconBox:
-      'bg-violet-500/12 dark:bg-[#8B5CF6]/18 border-violet-500/35 dark:border-[#C084FC]/40 text-violet-700 dark:text-[#C4B5FD]',
-    metricText: 'text-violet-700 dark:text-[#C4B5FD]',
+    iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-slate-200`,
+    metricText: 'text-slate-700 dark:text-slate-200',
     cardHover:
-      'hover:border-violet-500/55 dark:hover:border-[#C084FC]/55 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC]',
-    topAccent: 'via-violet-500/55 dark:via-[#C084FC]/55',
+      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
+    topAccent: 'via-slate-400/30 dark:via-white/20',
   },
   emerald: {
-    iconBox:
-      'bg-emerald-500/12 dark:bg-emerald-500/16 border-emerald-500/35 dark:border-emerald-400/35 text-emerald-700 dark:text-emerald-300',
+    iconBox: `${NEUTRAL_ICON_BOX} text-emerald-700 dark:text-emerald-300`,
     metricText: 'text-emerald-700 dark:text-emerald-300',
     cardHover:
-      'hover:border-emerald-500/55 dark:hover:border-emerald-400/55 focus-visible:ring-emerald-500 dark:focus-visible:ring-emerald-400',
-    topAccent: 'via-emerald-500/55 dark:via-emerald-400/55',
+      'hover:border-emerald-500/40 dark:hover:border-emerald-400/40 focus-visible:ring-emerald-500 dark:focus-visible:ring-emerald-400',
+    topAccent: 'via-emerald-500/35 dark:via-emerald-400/35',
   },
   sky: {
-    iconBox:
-      'bg-cyan-500/12 dark:bg-cyan-400/14 border-cyan-500/35 dark:border-cyan-400/35 text-cyan-700 dark:text-cyan-300',
-    metricText: 'text-cyan-700 dark:text-cyan-300',
+    iconBox: `${NEUTRAL_ICON_BOX} text-sky-700 dark:text-cyan-300`,
+    metricText: 'text-slate-700 dark:text-slate-200',
     cardHover:
-      'hover:border-cyan-500/55 dark:hover:border-cyan-400/55 focus-visible:ring-cyan-500 dark:focus-visible:ring-cyan-400',
-    topAccent: 'via-cyan-500/55 dark:via-cyan-400/55',
+      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
+    topAccent: 'via-sky-500/35 dark:via-cyan-400/35',
   },
   fuchsia: {
-    iconBox:
-      'bg-fuchsia-500/12 dark:bg-fuchsia-500/16 border-fuchsia-500/35 dark:border-fuchsia-400/35 text-fuchsia-700 dark:text-fuchsia-300',
-    metricText: 'text-fuchsia-700 dark:text-fuchsia-300',
+    iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-slate-200`,
+    metricText: 'text-slate-700 dark:text-slate-200',
     cardHover:
-      'hover:border-fuchsia-500/55 dark:hover:border-fuchsia-400/55 focus-visible:ring-fuchsia-500 dark:focus-visible:ring-fuchsia-400',
-    topAccent: 'via-fuchsia-500/55 dark:via-fuchsia-400/55',
+      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
+    topAccent: 'via-slate-400/30 dark:via-white/20',
   },
   rose: {
-    iconBox:
-      'bg-rose-500/12 dark:bg-rose-500/16 border-rose-500/35 dark:border-rose-400/35 text-rose-700 dark:text-rose-300',
+    iconBox: `${NEUTRAL_ICON_BOX} text-rose-700 dark:text-rose-300`,
     metricText: 'text-rose-700 dark:text-rose-300',
     cardHover:
-      'hover:border-rose-500/55 dark:hover:border-rose-400/55 focus-visible:ring-rose-500 dark:focus-visible:ring-rose-400',
-    topAccent: 'via-rose-500/55 dark:via-rose-400/55',
+      'hover:border-rose-500/40 dark:hover:border-rose-400/40 focus-visible:ring-rose-500 dark:focus-visible:ring-rose-400',
+    topAccent: 'via-rose-500/35 dark:via-rose-400/35',
   },
   indigo: {
-    iconBox:
-      'bg-indigo-500/12 dark:bg-indigo-500/18 border-indigo-500/35 dark:border-indigo-400/40 text-indigo-700 dark:text-indigo-300',
-    metricText: 'text-indigo-700 dark:text-indigo-300',
+    iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-slate-200`,
+    metricText: 'text-slate-700 dark:text-slate-200',
     cardHover:
-      'hover:border-indigo-500/55 dark:hover:border-indigo-400/55 focus-visible:ring-indigo-500 dark:focus-visible:ring-indigo-400',
-    topAccent: 'via-indigo-500/55 dark:via-indigo-400/55',
+      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
+    topAccent: 'via-slate-400/30 dark:via-white/20',
   },
 };
 
@@ -136,15 +131,13 @@ export function AdminControlHub({
   unseenCounts,
   priorityAlerts = [],
   onSelectSection,
+  onPreloadSection,
   onTogglePinSection,
 }: AdminControlHubProps) {
   const effectiveUnseen = unseenCounts ?? createEmptyUnseenCounts();
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+    <section
       aria-label="أقسام لوحة التحكم"
       data-testid="admin-control-hub"
       className="space-y-3"
@@ -168,6 +161,8 @@ export function AdminControlHub({
                 key={alert.id}
                 type="button"
                 data-testid={`admin-priority-alert-${alert.id}`}
+                onPointerDown={() => onPreloadSection?.(alert.targetSection)}
+                onMouseEnter={() => onPreloadSection?.(alert.targetSection)}
                 onClick={() => {
                   AndroidBridge.haptic('light');
                   onSelectSection(alert.targetSection);
@@ -222,7 +217,7 @@ export function AdminControlHub({
         data-testid="control-hub-two-column-grid"
         className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-2"
       >
-        {ADMIN_CONTROL_CENTER_SECTIONS.map((section, idx) => {
+        {ADMIN_CONTROL_CENTER_SECTIONS.map((section) => {
           const Icon = ADMIN_CONTROL_ICON_MAP[section.id];
           const tone = TONE_STYLES[section.tone];
           const metricLabel = getControlSectionMetricLabel(section.id, metrics);
@@ -241,30 +236,16 @@ export function AdminControlHub({
               : Math.max(0, effectiveUnseen[section.id] || 0);
 
           return (
-            <motion.div
-              key={section.id}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.18,
-                delay: Math.min(idx * 0.025, 0.16),
-                ease: [0.16, 1, 0.3, 1],
-              }}
-              className="relative flex flex-col"
-            >
+            <div key={section.id} className="relative flex flex-col">
               {/* Numeric counter badge placed cleanly above each card */}
               {rawNewCount > 0 && (
-                <motion.span
-                  key={`${section.id}-${rawNewCount}`}
-                  initial={{ scale: 0.75, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ duration: 0.18 }}
+                <span
                   data-testid={`control-hub-badge-${section.id}`}
                   aria-label={`${rawNewCount} بيانات جديدة في ${section.title}`}
                   className="pointer-events-none absolute -top-2.5 rtl:right-2.5 ltr:left-2.5 z-20 min-w-[24px] h-[22px] px-1.5 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[11px] font-black font-mono tabular-nums inline-flex items-center justify-center shadow-[0_4px_12px_rgba(225,29,72,0.45)] ring-2 ring-white dark:ring-[#0B101D]"
                 >
                   {rawNewCount > 99 ? '99+' : rawNewCount}
-                </motion.span>
+                </span>
               )}
 
               <div
@@ -318,6 +299,8 @@ export function AdminControlHub({
                 <button
                   type="button"
                   data-testid={`control-hub-card-${section.id}`}
+                  onPointerDown={() => onPreloadSection?.(section.id)}
+                  onMouseEnter={() => onPreloadSection?.(section.id)}
                   onClick={() => {
                     AndroidBridge.haptic('light');
                     onSelectSection(section.id);
@@ -356,10 +339,10 @@ export function AdminControlHub({
                   </div>
                 </button>
               </div>
-            </motion.div>
+            </div>
           );
         })}
       </div>
-    </motion.section>
+    </section>
   );
 }

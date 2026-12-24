@@ -1,5 +1,6 @@
 import java.io.File
 import java.util.Base64
+import org.gradle.api.GradleException
 
 plugins {
     alias(libs.plugins.android.application)
@@ -67,19 +68,28 @@ android {
         buildConfigField("long", "NITRO_BUNDLED_WEB_EPOCH_SEC", "${bundledWebEpochSec}L")
     }
 
+    val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
+    val ciKeystoreFile = ciKeystorePath?.let { file(it) }?.takeIf { it.exists() }
+    val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim()?.takeIf { it.isNotEmpty() }
+    val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
+    val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.trim()?.takeIf { it.isNotEmpty() }
+    val hasExplicitReleaseSigning =
+        ciKeystoreFile != null &&
+            releaseStorePassword != null &&
+            releaseKeyAlias != null &&
+            releaseKeyPassword != null
+
     signingConfigs {
-        val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
-        val ciKeystoreFile = ciKeystorePath?.let { file(it) }?.takeIf { it.exists() }
-        val bundledB64File = file("nitro-debug-signing.b64.txt")
-        val resolvedKeystoreFile: File? = when {
+        val bundledDebugB64File = file("nitro-debug-signing.b64.txt")
+        val resolvedDebugKeystoreFile: File? = when {
             ciKeystoreFile != null -> ciKeystoreFile
-            bundledB64File.exists() -> {
+            bundledDebugB64File.exists() -> {
                 val outFile = File(
                     System.getProperty("java.io.tmpdir"),
                     "nitro-hotspot-debug-signing.keystore"
                 )
                 val decodedBytes = Base64.getMimeDecoder()
-                    .decode(bundledB64File.readText().trim())
+                    .decode(bundledDebugB64File.readText().trim())
                 if (!outFile.exists() || !outFile.readBytes().contentEquals(decodedBytes)) {
                     outFile.writeBytes(decodedBytes)
                 }
@@ -87,13 +97,14 @@ android {
             }
             else -> null
         }
-        create("nitroStable") {
-            if (resolvedKeystoreFile != null) {
-                storeFile = resolvedKeystoreFile
+
+        create("nitroDebug") {
+            if (resolvedDebugKeystoreFile != null) {
+                storeFile = resolvedDebugKeystoreFile
                 if (ciKeystoreFile != null) {
-                    storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
-                    keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
-                    keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: storePassword
+                    storePassword = releaseStorePassword ?: "android"
+                    keyAlias = releaseKeyAlias ?: "androiddebugkey"
+                    keyPassword = releaseKeyPassword ?: storePassword
                 } else {
                     storeType = "PKCS12"
                     storePassword = "android"
@@ -104,16 +115,29 @@ android {
             enableV1Signing = true
             enableV2Signing = true
         }
+
+        if (hasExplicitReleaseSigning) {
+            create("nitroRelease") {
+                storeFile = ciKeystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
     }
 
     buildTypes {
-        val stableSigning = signingConfigs.findByName("nitroStable")
+        val debugSigning = signingConfigs.findByName("nitroDebug")
+            ?.takeIf { it.storeFile?.exists() == true }
+        val releaseSigning = signingConfigs.findByName("nitroRelease")
             ?.takeIf { it.storeFile?.exists() == true }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            if (stableSigning != null) {
-                signingConfig = stableSigning
+            if (releaseSigning != null) {
+                signingConfig = releaseSigning
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -122,9 +146,27 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            if (stableSigning != null) {
-                signingConfig = stableSigning
+            if (debugSigning != null) {
+                signingConfig = debugSigning
             }
+        }
+    }
+
+    gradle.taskGraph.whenReady {
+        val isReleasePackagingRequested = allTasks.any { task ->
+            val lower = task.name.lowercase()
+            lower.contains("release") && (
+                lower.startsWith("assemble") ||
+                    lower.startsWith("bundle") ||
+                    lower.startsWith("package") ||
+                    lower.startsWith("sign")
+                )
+        }
+        if (isReleasePackagingRequested && !hasExplicitReleaseSigning) {
+            throw GradleException(
+                "NITRO Release signing is not configured. Refusing to fall back to the debug keystore. " +
+                    "Set ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
+            )
         }
     }
 

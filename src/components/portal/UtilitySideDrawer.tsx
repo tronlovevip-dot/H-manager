@@ -44,6 +44,7 @@ interface UtilitySideDrawerTriggerProps {
   showProfileButton?: boolean;
   isProfileActive?: boolean;
   onOpenProfile?: () => void;
+  onPreloadProfile?: () => void;
   profileAvatarData?: string;
   unreadAdminCount?: number;
   accountMasked?: string;
@@ -64,6 +65,7 @@ export function UtilitySideDrawerTrigger({
   showProfileButton = false,
   isProfileActive = false,
   onOpenProfile,
+  onPreloadProfile,
   profileAvatarData,
   unreadAdminCount = 0,
   accountMasked = '—',
@@ -141,6 +143,8 @@ export function UtilitySideDrawerTrigger({
           <motion.button
             type="button"
             whileTap={{ scale: 0.94 }}
+            onPointerDown={() => onPreloadProfile?.()}
+            onMouseEnter={() => onPreloadProfile?.()}
             onClick={() => {
               AndroidBridge.haptic('light');
               onOpenProfile();

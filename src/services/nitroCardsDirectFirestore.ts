@@ -1,8 +1,13 @@
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  query,
   runTransaction,
   serverTimestamp,
+  where,
 } from 'firebase/firestore';
 import type {
   CardFirstLoginGrantResult,
@@ -49,6 +54,7 @@ import {
   isNitroFirestoreConnectivityError,
   isNitroFirestoreContentionError,
   isNitroSafeDocId,
+  isValidGamePrizePoolCandidateData,
   mapNitroDirectFirestoreErrorAr,
   sanitizeNitroRevealRequestId,
 } from '../utils/nitroDirectErrorLogic';
@@ -99,7 +105,11 @@ async function retryWithFreshTokenOnPermissionDenied<T>(
       return await op();
     } catch (err) {
       const code = extractFirestoreErrorCode(err);
-      if (code === 'permission-denied' && !tokenRefreshed && auth.currentUser) {
+      if (
+        (code === 'permission-denied' || code === 'unauthenticated') &&
+        !tokenRefreshed &&
+        auth.currentUser
+      ) {
         tokenRefreshed = true;
         try {
           await auth.currentUser.reload().catch(() => undefined);
@@ -571,7 +581,7 @@ export async function createNitroCardRoundDirect(): Promise<{
         };
       }
 
-      const nowMillis = Date.now();
+      const nowMillis = Math.max(1, Math.floor(Date.now()));
       const roundId = `rnd_${nowMillis.toString(36)}_${randomHexBytes(4)}`;
       const roundDocId = `${user.uid}_${roundId}`;
 
@@ -778,6 +788,10 @@ export async function revealNitroCardDirect(params: {
         remainingAttempts: number;
       }
     | {
+        kind: 'RETRY_PRIZE_CANDIDATES';
+        preferredProfile: string;
+      }
+    | {
         kind: 'REVEALED';
         cardRecord: NitroScratchCardRecord;
         backorderCreated: NitroPrizeBackorderRecord | null;
@@ -789,10 +803,85 @@ export async function revealNitroCardDirect(params: {
         remainingAttempts: number;
       };
 
-  let txRes: RevealTxResult;
+  const fetchAvailableGamePrizeCandidateIds = async (
+    preferredProfile: string | null
+  ): Promise<string[]> => {
+    try {
+      const poolSnap = await getDocs(
+        query(
+          collection(db, 'game_prize_pool'),
+          where('status', '==', 'AVAILABLE'),
+          limit(5)
+        )
+      );
+      const normalizedPref = (preferredProfile || '').trim().toLowerCase();
+      const rows = poolSnap.docs
+        .map((d) => {
+          const raw = d.data() as Record<string, unknown>;
+          const code = typeof raw.code === 'string' ? raw.code.trim() : '';
+          const profile =
+            typeof raw.prize_profile === 'string'
+              ? raw.prize_profile.trim()
+              : '';
+          const createdAtMillis =
+            typeof raw.created_at_millis === 'number' &&
+            Number.isFinite(raw.created_at_millis)
+              ? raw.created_at_millis
+              : Number.MAX_SAFE_INTEGER;
+          return {
+            id: d.id,
+            code,
+            profile,
+            createdAtMillis,
+            isValidCandidate: isValidGamePrizePoolCandidateData(d.id, raw),
+            matchesProfile:
+              normalizedPref.length > 0 &&
+              profile.toLowerCase() === normalizedPref,
+          };
+        })
+        .filter((row) => row.isValidCandidate)
+        .sort((a, b) => {
+          if (a.matchesProfile !== b.matchesProfile) {
+            return a.matchesProfile ? -1 : 1;
+          }
+          return a.createdAtMillis - b.createdAtMillis;
+        });
+      return rows.map((r) => r.id);
+    } catch (poolErr) {
+      if (isFirestoreConnectivityError(poolErr)) {
+        throw poolErr;
+      }
+      const poolErrCode = extractFirestoreErrorCode(poolErr);
+      console.warn(
+        '[NITRO] Could not pre-fetch game_prize_pool candidates:',
+        poolErrCode || poolErr
+      );
+      return [];
+    }
+  };
+
+  let txRes: RevealTxResult = {
+    kind: 'ERROR',
+    messageAr: 'تعذر حفظ نتيجة كشف البطاقة حالياً. يرجى إعادة المحاولة.',
+  };
+  let candidatePrizeIds: string[] = [];
+  let hasFetchedCandidates = false;
+  let poolExhausted = false;
+  const MAX_PRIZE_CLAIM_ROUNDS = 3;
+
   try {
-    txRes = await retryWithFreshTokenOnPermissionDenied(() =>
-      runTransaction<RevealTxResult>(db, async (tx) => {
+    for (
+      let claimAttempt = 0;
+      claimAttempt < MAX_PRIZE_CLAIM_ROUNDS;
+      claimAttempt += 1
+    ) {
+      const currentCandidates = candidatePrizeIds.slice(0, 5);
+      const canFallbackToBackorder =
+        poolExhausted || claimAttempt >= MAX_PRIZE_CLAIM_ROUNDS - 1;
+
+      try {
+        txRes = await retryWithFreshTokenOnPermissionDenied(() =>
+          runTransaction<RevealTxResult>(db, async (tx) => {
     const recRef = doc(db, 'nitro_card_records', cardId);
     const userRef = doc(db, 'users', user.uid);
     const roundDocId = `${user.uid}_${roundId}`;
@@ -956,14 +1045,84 @@ export async function revealNitroCardDirect(params: {
     const userPhone = String(userData.phone ?? '').trim().slice(0, 32);
 
     const isWinner = sealedCard.isWinner;
-    const outcome: NitroScratchCardOutcome = isWinner ? 'PENDING_STOCK' : 'LOSS';
-    const prizeProfile = isWinner
+    const targetPrizeProfile = isWinner
       ? (sealedCard.prizeProfile || DEFAULT_PRIZE_PROFILE_LABEL).slice(0, 120)
       : null;
+    const activeRoundMatchesUser =
+      typeof userData.active_nitro_round_id === 'string' &&
+      userData.active_nitro_round_id.trim() === roundId;
+
+    // On a winning card, try claiming an AVAILABLE code from game_prize_pool atomically
+    // before ever falling back to PENDING_STOCK backorder.
+    let claimedPrize: {
+      id: string;
+      code: string;
+      maskedCode: string;
+      prizeProfile: string;
+    } | null = null;
+
+    if (isWinner && targetPrizeProfile && activeRoundMatchesUser) {
+      if (!hasFetchedCandidates && !canFallbackToBackorder) {
+        return {
+          kind: 'RETRY_PRIZE_CANDIDATES',
+          preferredProfile: targetPrizeProfile,
+        };
+      }
+
+      if (currentCandidates.length > 0) {
+        const candidateSnaps = await Promise.all(
+          currentCandidates.map((pid) =>
+            tx.get(doc(db, 'game_prize_pool', pid))
+          )
+        );
+        for (const snap of candidateSnaps) {
+          if (!snap.exists()) continue;
+          const pData = snap.data() as Record<string, unknown>;
+          if (!isValidGamePrizePoolCandidateData(snap.id, pData)) continue;
+          const code = String(pData.code).trim();
+          const rawMasked = String(pData.masked_code ?? '').trim();
+          const resolvedMasked = (
+            rawMasked || maskVoucherForAdRecord(code) || '••••'
+          ).slice(0, 64);
+          const rawProfile = String(pData.prize_profile ?? '').trim();
+          const resolvedProfile = (
+            rawProfile || targetPrizeProfile
+          ).slice(0, 120);
+          claimedPrize = {
+            id: snap.id,
+            code,
+            maskedCode: resolvedMasked,
+            prizeProfile: resolvedProfile,
+          };
+          break;
+        }
+
+        // All pre-fetched candidates were taken concurrently by other winners — retry once more before backorder.
+        if (!claimedPrize && !canFallbackToBackorder) {
+          return {
+            kind: 'RETRY_PRIZE_CANDIDATES',
+            preferredProfile: targetPrizeProfile,
+          };
+        }
+      }
+    }
+
+    const outcome: NitroScratchCardOutcome = !isWinner
+      ? 'LOSS'
+      : claimedPrize
+      ? 'WIN'
+      : 'PENDING_STOCK';
+    const prizeProfile = !isWinner
+      ? null
+      : claimedPrize
+      ? claimedPrize.prizeProfile
+      : targetPrizeProfile;
     const statusMessageAr = (
-      isWinner
-        ? NITRO_CARDS_OUT_OF_STOCK_CUSTOMER_MESSAGE_AR
-        : NITRO_CARDS_LOSS_MESSAGE_AR
+      !isWinner
+        ? NITRO_CARDS_LOSS_MESSAGE_AR
+        : claimedPrize
+        ? NITRO_CARDS_WIN_MESSAGE_AR
+        : NITRO_CARDS_OUT_OF_STOCK_CUSTOMER_MESSAGE_AR
     ).slice(0, 300);
 
     const cardRecord: NitroScratchCardRecord = {
@@ -975,14 +1134,24 @@ export async function revealNitroCardDirect(params: {
       revealedAtMillis: nowMillis,
       outcome,
       isWinner,
-      prizeId: null,
+      prizeId: claimedPrize ? claimedPrize.id : null,
       prizeProfile,
-      prizeCode: null,
-      maskedPrizeCode: null,
+      prizeCode: claimedPrize ? claimedPrize.code : null,
+      maskedPrizeCode: claimedPrize ? claimedPrize.maskedCode : null,
       attemptConsumed: true,
       revealRequestId: requestId,
       statusMessageAr,
     };
+
+    if (claimedPrize) {
+      tx.update(doc(db, 'game_prize_pool', claimedPrize.id), {
+        status: 'REWARDED',
+        assigned_to_uid: user.uid,
+        assigned_to_name: userName,
+        delivered_at_millis: nowMillis,
+        updated_at: serverTimestamp(),
+      });
+    }
 
     tx.set(recRef, {
       card_id: cardId,
@@ -993,15 +1162,35 @@ export async function revealNitroCardDirect(params: {
       revealed_at_millis: nowMillis,
       outcome,
       is_winner: isWinner,
-      prize_id: null,
+      prize_id: claimedPrize ? claimedPrize.id : null,
       prize_profile: prizeProfile,
-      prize_code: null,
-      masked_prize_code: null,
+      prize_code: claimedPrize ? claimedPrize.code : null,
+      masked_prize_code: claimedPrize ? claimedPrize.maskedCode : null,
       attempt_consumed: true,
       reveal_request_id: requestId,
       status_message_ar: statusMessageAr,
       revealed_at: serverTimestamp(),
     });
+
+    if (claimedPrize) {
+      tx.set(doc(db, 'user_my_prizes', cardId), {
+        prize_delivery_id: cardId,
+        uid: user.uid,
+        card_id: cardId,
+        round_id: roundId,
+        prize_id: claimedPrize.id,
+        prize_profile: claimedPrize.prizeProfile,
+        prize_code: claimedPrize.code,
+        masked_code: claimedPrize.maskedCode,
+        source_game: 'NITRO_CARDS',
+        status: 'DELIVERED',
+        awarded_at_millis: nowMillis,
+        delivered_at_millis: nowMillis,
+        acknowledged_at_millis: null,
+        fulfilled_from_backorder: false,
+        delivered_at: serverTimestamp(),
+      });
+    }
 
     tx.update(roundRef, {
       status: isNowCompleted ? 'COMPLETED' : 'ACTIVE',
@@ -1018,7 +1207,7 @@ export async function revealNitroCardDirect(params: {
     );
 
     let backorderCreated: NitroPrizeBackorderRecord | null = null;
-    if (isWinner && prizeProfile) {
+    if (isWinner && !claimedPrize && prizeProfile) {
       backorderCreated = {
         backorderId: cardId,
         cardId,
@@ -1078,21 +1267,66 @@ export async function revealNitroCardDirect(params: {
       cardRecord,
       backorderCreated,
       sealedCards,
-      createdAtMillis: Math.max(1, Math.floor(Number(roundData.created_at_millis ?? nowMillis))),
+      createdAtMillis:
+        Number.isFinite(Number(roundData.created_at_millis)) &&
+        Number(roundData.created_at_millis) > 0
+          ? Math.floor(Number(roundData.created_at_millis))
+          : nowMillis,
       completedAtMillis: isNowCompleted ? nowMillis : null,
       isNowCompleted,
       revealedCardIds: nextRevealedIds,
       remainingAttempts: nextRemainingAttempts,
     };
   })
-    );
+        );
+      } catch (attemptErr) {
+        const attemptCode = extractFirestoreErrorCode(attemptErr);
+        // If a pre-fetched game_prize_pool doc was concurrently claimed (status != 'AVAILABLE')
+        // or malformed, tx.get throws permission-denied/not-found. Fall back cleanly to
+        // PENDING_STOCK so the customer's winning card reveal succeeds instead of failing.
+        if (
+          currentCandidates.length > 0 &&
+          !poolExhausted &&
+          (attemptCode === 'permission-denied' || attemptCode === 'not-found')
+        ) {
+          console.warn(
+            '[NITRO] game_prize_pool candidate contention/permission fallback to PENDING_STOCK:',
+            { roundId, cardId, attemptCode, candidateCount: currentCandidates.length }
+          );
+          candidatePrizeIds = [];
+          poolExhausted = true;
+          continue;
+        }
+        throw attemptErr;
+      }
+
+      if (txRes.kind === 'RETRY_PRIZE_CANDIDATES') {
+        candidatePrizeIds = await fetchAvailableGamePrizeCandidateIds(
+          txRes.preferredProfile
+        );
+        hasFetchedCandidates = true;
+        if (candidatePrizeIds.length === 0) {
+          poolExhausted = true;
+        }
+        continue;
+      }
+
+      break;
+    }
   } catch (err) {
     // Re-throw network/offline errors so nitroCardsService queues the offline idempotent op cleanly
     if (isFirestoreConnectivityError(err)) {
       throw err;
     }
     const errCode = extractFirestoreErrorCode(err);
-    console.error('[NITRO] revealNitroCardDirect transaction failed:', errCode || err, err);
+    console.error('[NITRO] revealNitroCardDirect transaction failed:', errCode || err, {
+      roundId,
+      cardId,
+      requestId,
+      candidateCount: candidatePrizeIds.length,
+      poolExhausted,
+      message: err instanceof Error ? err.message : String(err ?? ''),
+    });
 
     // Safe race-recovery check: if a previous retry actually committed this cardId, return confirmed result
     try {
@@ -1157,6 +1391,18 @@ export async function revealNitroCardDirect(params: {
         err,
         'تعذر حفظ نتيجة كشف البطاقة حالياً. يرجى إعادة المحاولة.'
       ),
+    };
+  }
+
+  if (txRes.kind === 'RETRY_PRIZE_CANDIDATES') {
+    return {
+      ok: false,
+      offlineQueued: false,
+      attemptDeducted: false,
+      errorCode: 'PRIZE_CLAIM_CONTENTION',
+      gameEnabled,
+      revealThresholdPercent,
+      messageAr: 'تعذر حجز كود الجائزة حالياً بسبب تزاحم الطلبات. يرجى إعادة المحاولة.',
     };
   }
 

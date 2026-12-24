@@ -14,6 +14,7 @@ import type {
   AdCampaignInput,
   AdRewardClaimResult,
   AdminCustomerRecord,
+  AdminTabSection,
   AppUsagePeriod,
   ChatMessage,
   GameWinnerRecord,
@@ -62,8 +63,9 @@ import {
   deleteCloudWheelWinnersByIds,
   inspectLegacyFirestoreCounts,
   markCloudSupportThreadReadByAdmin,
+  MAX_SUPPORT_CLOUD_MEDIA_CHARS,
   migrateLegacyFirestoreToLocalMaster,
-  mirrorSupportMessageToCloudChat,
+  mirrorSupportMessageToCloudChatDetailed,
   publishResetEpochToCloud,
   pullRemoteWinnerTombstones,
   pushPendingOutboxToRelay,
@@ -236,6 +238,12 @@ import {
 } from '../utils/notificationSnoozeLogic';
 
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+import {
+  getIdlePreloadTargets,
+  scheduleIdlePrefetch,
+  scrollToTopInstant,
+  type PreloadTargetId,
+} from '../utils/sectionPreloadLogic';
 
 // Lazy-loaded Route & On-Demand Modal Chunks (auto-retried on transient chunk/network failures)
 const AdminDashboardView = lazyWithRetry(() =>
@@ -1348,11 +1356,79 @@ export function PortalPreview({
     BACK_PRIORITY_MODAL
   );
 
+  const preloadPortalTarget = useCallback((target: PreloadTargetId) => {
+    switch (target) {
+      case 'admin':
+        void AdminDashboardView.preload();
+        break;
+      case 'consumption':
+        void ConsumptionHubView.preload();
+        break;
+      case 'rewards':
+        void RewardsHubView.preload();
+        break;
+      case 'more':
+        void SubscriberMoreView.preload();
+        break;
+      case 'settings':
+        void SubscriberSettingsView.preload();
+        break;
+      case 'chat':
+        void SupportChatView.preload();
+        break;
+      case 'profile':
+        void ProfileAuthView.preload();
+        break;
+      case 'luck-games':
+        void LuckGamesView.preload();
+        break;
+      default:
+        break;
+    }
+  }, []);
+
+  const handlePreloadBottomTab = useCallback(
+    (tab: PortalBottomTab) => {
+      if (tab === 'usage-analytics') {
+        preloadPortalTarget('consumption');
+      } else if (tab === 'rewards') {
+        preloadPortalTarget('rewards');
+      } else if (tab === 'more') {
+        preloadPortalTarget('more');
+      } else if (tab === 'settings') {
+        preloadPortalTarget('settings');
+      } else if (tab === 'profile') {
+        preloadPortalTarget('profile');
+      }
+    },
+    [preloadPortalTarget]
+  );
+
+  const handlePreloadAdminSection = useCallback((section: AdminTabSection) => {
+    void AdminDashboardView.preload().then(() => {
+      void import('./portal/AdminDashboardView')
+        .then((m) => m.preloadAdminSectionChunk(section))
+        .catch(() => undefined);
+    });
+  }, []);
+
+  // Role-scoped idle background chunk warming after initial paint so first tap on any tab opens immediately
+  useEffect(() => {
+    const targets = getIdlePreloadTargets({
+      isAuthenticated: isVerifiedSession,
+      isAdmin: isCloudAdmin,
+    });
+    return scheduleIdlePrefetch(
+      targets.map((target) => () => preloadPortalTarget(target)),
+      { initialDelayMs: 400, stepDelayMs: 140 }
+    );
+  }, [isVerifiedSession, isCloudAdmin, preloadPortalTarget]);
+
   useHardwareBackHandler(
     activeRoute === 'admin' && adminHubViewMode === 'section',
     () => {
       setAdminHubViewMode('hub');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTopInstant();
     },
     BACK_PRIORITY_SUBVIEW
   );
@@ -1373,7 +1449,7 @@ export function PortalPreview({
       }
       isPoppingRouteRef.current = true;
       setActiveRoute(target);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTopInstant();
     },
     BACK_PRIORITY_ROUTE
   );
@@ -1387,7 +1463,7 @@ export function PortalPreview({
       setRewardsHubResetSignal((n) => n + 1);
     }
     setActiveRoute(tab);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopInstant();
   }
 
   async function handleCurrentUserAttemptsChange(nextAttempts: number) {
@@ -1821,14 +1897,23 @@ export function PortalPreview({
       mediaDurationSeconds: params.media?.mediaDurationSeconds,
     });
     if (!cleanText) return;
+    if (
+      params.media?.mediaDataUrl &&
+      params.media.mediaDataUrl.length > MAX_SUPPORT_CLOUD_MEDIA_CHARS
+    ) {
+      showBriefNotice(
+        'حجم المرفق يتجاوز الحد المسموح به (350 كيلوبايت). يرجى اختيار صورة أصغر أو تقصير التسجيل الصوتي.'
+      );
+      return;
+    }
     const replyMsg: ChatMessage = {
       id: `admin-reply-${Date.now()}`,
       senderId: firebaseUser?.uid || 'mt-admin',
       isAdmin: true,
       text: cleanText,
       timestampMillis: Date.now(),
-      deliveryStatus: 'DELIVERED',
-      syncState: 'SYNCED',
+      deliveryStatus: 'PENDING_SEND',
+      syncState: 'LOCAL',
       ...(params.media
         ? {
             mediaType: params.media.mediaType,
@@ -1853,28 +1938,48 @@ export function PortalPreview({
     });
     setAdminThreads(nextThreads);
     AndroidBridge.clearSupportNotifications();
-    showBriefNotice(`تم إرسال رد MT إلى ${params.customerName}`);
     if (firebaseUser) {
-      const tasks: Array<Promise<unknown>> = [
-        mirrorSupportMessageToCloudChat({
+      const [mirrorRes] = await Promise.all([
+        mirrorSupportMessageToCloudChatDetailed({
           threadUid: params.customerUid,
           userName: params.customerName,
           userPhone: params.customerPhone,
           message: replyMsg,
           isAdminSender: true,
         }),
-      ];
-      if (!params.media) {
-        tasks.push(
-          pushPendingOutboxToRelay({
-            senderUid: firebaseUser.uid,
-            isAdmin: true,
-          })
+        params.media
+          ? Promise.resolve(null)
+          : pushPendingOutboxToRelay({
+              senderUid: firebaseUser.uid,
+              isAdmin: true,
+            }).catch(() => null),
+      ]);
+      if (mirrorRes.ok) {
+        const deliveredThreads = await saveLocalSupportMessage({
+          threadUid: params.customerUid,
+          userName: params.customerName,
+          userPhone: params.customerPhone,
+          message: {
+            ...replyMsg,
+            deliveryStatus: 'DELIVERED',
+            syncState: 'SYNCED',
+          },
+          incrementUnreadForAdmin: false,
+          queueForSync: false,
+        });
+        setAdminThreads(deliveredThreads);
+        showBriefNotice(`تم إرسال رد MT إلى ${params.customerName}`);
+      } else {
+        showBriefNotice(
+          mirrorRes.messageAr ||
+            `تم حفظ رد MT محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند توفر الاتصال.`
         );
       }
-      void Promise.allSettled(tasks).then(async () => {
-        setPendingSyncCount((await loadPendingSyncQueue()).length);
-      });
+      setPendingSyncCount((await loadPendingSyncQueue()).length);
+    } else {
+      showBriefNotice(
+        `تم حفظ رد MT محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند تسجيل الدخول والاتصال.`
+      );
     }
   }
 
@@ -1888,6 +1993,15 @@ export function PortalPreview({
       mediaDurationSeconds: media?.mediaDurationSeconds,
     });
     if (!cleanText) return;
+    if (
+      media?.mediaDataUrl &&
+      media.mediaDataUrl.length > MAX_SUPPORT_CLOUD_MEDIA_CHARS
+    ) {
+      showBriefNotice(
+        'حجم المرفق يتجاوز الحد المسموح به (350 كيلوبايت). يرجى اختيار صورة أصغر أو تقصير التسجيل الصوتي.'
+      );
+      return;
+    }
     setIsChatSending(true);
     try {
       const msg: ChatMessage = {
@@ -1926,8 +2040,8 @@ export function PortalPreview({
       setPendingSyncCount((await loadPendingSyncQueue()).length);
 
       if (firebaseUser && isVerifiedSession) {
-        const [mirrored, pushRes] = await Promise.all([
-          mirrorSupportMessageToCloudChat({
+        const [mirrorRes, pushRes] = await Promise.all([
+          mirrorSupportMessageToCloudChatDetailed({
             threadUid: localActorUid,
             userName: senderName,
             userPhone: senderPhone,
@@ -1941,7 +2055,7 @@ export function PortalPreview({
                 isAdmin: isCloudAdmin,
               }).catch(() => ({ sentCount: 0, failedCount: 1, lastError: null })),
         ]);
-        if (mirrored || pushRes.sentCount > 0) {
+        if (mirrorRes.ok || (!media && pushRes.sentCount > 0)) {
           const deliveredThreads = await saveLocalSupportMessage({
             threadUid: localActorUid,
             userName: senderName,
@@ -1955,8 +2069,14 @@ export function PortalPreview({
             queueForSync: false,
           });
           setAdminThreads(deliveredThreads);
+        } else if (mirrorRes.messageAr) {
+          showBriefNotice(mirrorRes.messageAr);
         }
         setPendingSyncCount((await loadPendingSyncQueue()).length);
+      } else if (media) {
+        showBriefNotice(
+          'تم حفظ المرفق محلياً وسيتم إرساله تلقائياً إلى الدعم عند توفر الاتصال وتأكيد الحساب.'
+        );
       }
     } finally {
       setIsChatSending(false);
@@ -2038,7 +2158,7 @@ export function PortalPreview({
       setCardTouched(true);
       setActiveRoute('home');
       setScreen('login');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTopInstant();
       showBriefNotice('تم إدخال كود الجائزة في خانة الكرت — اضغط دخول للاتصال.');
     },
     [setGiftBoxModalOpen, setCardInput, setCardTouched, setActiveRoute, setScreen, showBriefNotice]
@@ -2046,7 +2166,9 @@ export function PortalPreview({
 
   return (
     <div className="relative w-full min-h-screen flex flex-col">
-      <NeonParticleField themeMode={themeMode} />
+      {(activeRoute === 'home' || activeRoute === 'games' || activeRoute === 'rewards') && (
+        <NeonParticleField themeMode={themeMode} />
+      )}
 
       {popup.open && (
         <div
@@ -2081,16 +2203,25 @@ export function PortalPreview({
             <p className="text-base font-semibold text-slate-900 dark:text-slate-100 mt-4 leading-relaxed">
               {popup.message}
             </p>
-            {popup.isError && (
-              <a
-                href={`sms:${config.smsErrorNumber}?body=${encodeURIComponent(
-                  `${popup.message} ----- رقم الكرت ${cardInput || session.username}`
-                )}`}
-                className="mt-4 min-h-[48px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl hud-cta-primary text-sm font-bold"
-              >
-                إرسال الخطأ للدعم
-              </a>
-            )}
+            {popup.isError && (() => {
+              const smsUrl = `sms:${config.smsErrorNumber}?body=${encodeURIComponent(
+                `${popup.message} ----- رقم الكرت ${cardInput || session.username}`
+              )}`;
+              return (
+                <a
+                  href={smsUrl}
+                  onClick={(e) => {
+                    if (AndroidBridge.hasNativeInterface()) {
+                      e.preventDefault();
+                      AndroidBridge.openExternalUrl(smsUrl);
+                    }
+                  }}
+                  className="mt-4 min-h-[48px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl hud-cta-primary text-sm font-bold"
+                >
+                  إرسال الخطأ للدعم
+                </a>
+              );
+            })()}
           </motion.div>
         </div>
       )}
@@ -2269,8 +2400,9 @@ export function PortalPreview({
               setProfileAuthModeSignal((n) => n + 1);
             }
             setActiveRoute('profile');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            scrollToTopInstant();
           }}
+          onPreloadProfile={() => preloadPortalTarget('profile')}
           profileAvatarData={userProfile?.avatarData}
           unreadAdminCount={
             isCloudAdmin ? getTotalUnreadSupportCount(adminThreads) : 0
@@ -2330,12 +2462,7 @@ export function PortalPreview({
         {activeRoute === 'home' && (
           <ErrorBoundary scopeLabel="نظام الاتصال" compact resetKey={screen}>
             {screen === 'login' && (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-                className="space-y-3"
-              >
+              <div className="space-y-3">
                 {captivePortalState.captivePortalActive && (
                   <div
                     role="status"
@@ -2469,7 +2596,7 @@ export function PortalPreview({
                   sliderHidden={sliderHidden}
                   onToggleSlider={() => setSliderHidden((v) => !v)}
                 />
-              </motion.div>
+              </div>
             )}
 
             {screen === 'status' && session.loggedIn && (
@@ -2873,7 +3000,7 @@ export function PortalPreview({
                 onLogout={logoutAccount}
                 onBackToVoucherEntry={() => {
                   setActiveRoute('home');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  scrollToTopInstant();
                 }}
                 isAdmin={isCloudAdmin}
                 fallbackDisplayName={resolvedAccountName}
@@ -2909,7 +3036,7 @@ export function PortalPreview({
                 onTogglePinSection={handleTogglePinAdminSection}
                 onReturnToHub={() => {
                   setAdminHubViewMode('hub');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  scrollToTopInstant();
                 }}
                 isCloudAdmin={isCloudAdmin}
                 onBack={() => setActiveRoute('home')}
@@ -3248,14 +3375,19 @@ export function PortalPreview({
           }
           onToggleChat={() => {
             setActiveRoute((prev) => (prev === 'chat' ? 'home' : 'chat'));
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            scrollToTopInstant();
           }}
+          onPreloadChat={() => preloadPortalTarget('chat')}
         />
       )}
 
       <BottomNavBar
         activeRoute={activeRoute}
         onSelectTab={handleSelectBottomTab}
+        onPreloadTab={handlePreloadBottomTab}
+        onPreloadAdminHub={() => preloadPortalTarget('admin')}
+        onPreloadAdminSection={handlePreloadAdminSection}
+        onPreloadLogin={() => preloadPortalTarget('profile')}
         isAuthenticated={isVerifiedSession}
         isAdmin={isCloudAdmin}
         activeAdminSection={adminSection}
@@ -3267,7 +3399,7 @@ export function PortalPreview({
           if (!isCloudAdmin) return;
           setAdminHubViewMode('hub');
           setActiveRoute('admin');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollToTopInstant();
         }}
         unreadAdminSupportCount={
           isCloudAdmin ? getTotalUnreadSupportCount(adminThreads) : 0
@@ -3276,7 +3408,7 @@ export function PortalPreview({
           setProfileAuthMode('login');
           setProfileAuthModeSignal((n) => n + 1);
           setActiveRoute('profile');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollToTopInstant();
         }}
         siteName={config.siteName}
         logoDataUrl={config.logoDataUrl}
@@ -3306,11 +3438,11 @@ export function PortalPreview({
             setConsumptionSubTab('all');
             setConsumptionSubTabSignal((n) => n + 1);
             setActiveRoute('usage-analytics');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            scrollToTopInstant();
           }}
           onOpenProfile={() => {
             setActiveRoute('profile');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            scrollToTopInstant();
           }}
           onOpenOnboardingGuide={
             isCloudAdmin

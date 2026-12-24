@@ -69,7 +69,10 @@ class MikrotikUsageRepository(
 
     private val firebaseAuth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
     @Volatile
-    private var hybridSyncRepository: HybridSyncRepository? = null
+    private var hybridSyncProvider: (() -> HybridSyncRepository)? = null
+
+    private val hybridSyncRepository: HybridSyncRepository?
+        get() = hybridSyncProvider?.invoke()
     @Volatile
     private var lastRelayPushAtMillis: Long = 0L
     @Volatile
@@ -101,7 +104,11 @@ class MikrotikUsageRepository(
         syncDao.observeUsedVoucherSessions().map { list -> list.map { it.toDomain() } }
 
     fun attachHybridSync(repo: HybridSyncRepository) {
-        hybridSyncRepository = repo
+        hybridSyncProvider = { repo }
+    }
+
+    fun attachHybridSyncLazy(provider: () -> HybridSyncRepository) {
+        hybridSyncProvider = provider
     }
 
     fun startPolling(intervalMs: Long = DEFAULT_POLL_INTERVAL_MS) {

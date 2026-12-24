@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckSquare,
   Crown,
+  Loader2,
   PlayCircle,
   Sparkles,
   Trophy,
@@ -14,6 +22,11 @@ import {
   type UserFootballProfile,
   type UserMatchPrediction,
 } from '../../services/footballFirestoreService';
+import {
+  LeaderboardPointIcon,
+  NitroPointIcon,
+  PredictionPointIcon,
+} from './PointIcons';
 import {
   AD_DAILY_LIMIT_EXHAUSTED_AR,
 } from '../../utils/adSystemLogic';
@@ -27,18 +40,84 @@ import {
   BACK_PRIORITY_SUBVIEW,
   useHardwareBackHandler,
 } from '../../utils/hardwareBackNavigation';
-import { AdDisplayOverlay } from './AdDisplayOverlay';
-import { LuckGamesView } from './LuckGamesView';
-import { MatchPredictionsView } from './MatchPredictionsView';
-import { PointsHistoryLeaderboardView } from './PointsHistoryLeaderboardView';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import {
+  createTtlMemoryCache,
+  scheduleIdlePrefetch,
+  scrollToTopInstant,
+} from '../../utils/sectionPreloadLogic';
+import type { LuckGamesView as LuckGamesViewType } from './LuckGamesView';
 import {
   NitroLivingLayer,
   useLivingCardInteraction,
 } from './living/NitroLivingLayer';
 import { useInViewPause } from './living/useInViewPause';
-import { BalanceOrbitalScene } from './living/scenes/BalanceOrbitalScene';
 import { CardsVaultDeckScene } from './living/scenes/CardsVaultDeckScene';
 import { MatchRadarPitchScene } from './living/scenes/MatchRadarPitchScene';
+
+const AdDisplayOverlay = lazyWithRetry(() =>
+  import('./AdDisplayOverlay').then((m) => ({ default: m.AdDisplayOverlay }))
+);
+const LuckGamesView = lazyWithRetry(() =>
+  import('./LuckGamesView').then((m) => ({ default: m.LuckGamesView }))
+);
+const MatchPredictionsView = lazyWithRetry(() =>
+  import('./MatchPredictionsView').then((m) => ({
+    default: m.MatchPredictionsView,
+  }))
+);
+const PointsHistoryLeaderboardView = lazyWithRetry(() =>
+  import('./PointsHistoryLeaderboardView').then((m) => ({
+    default: m.PointsHistoryLeaderboardView,
+  }))
+);
+
+function preloadRewardsSubView(targetView: Exclude<RewardsSubView, 'hub'>): void {
+  if (targetView === 'nitro-cards') {
+    void LuckGamesView.preload();
+  } else if (targetView === 'match-predictions') {
+    void MatchPredictionsView.preload();
+  } else if (targetView === 'points-history') {
+    void PointsHistoryLeaderboardView.preload();
+  }
+}
+
+interface RewardsProfileSnapshot {
+  predictionPoints: number;
+  leaderboardPoints: number;
+  nitroPoints: number | null;
+  profile: UserFootballProfile | null;
+  predictions: UserMatchPrediction[];
+}
+
+// 60s SWR cache keyed by userUid so returning to هدايا نيترو renders immediately with 0ms skeleton flash
+const rewardsProfileCache = createTtlMemoryCache<string, RewardsProfileSnapshot>(
+  60_000,
+  8
+);
+
+function RewardsSubViewFallback({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="my-3 rounded-[24px] hud-glass-panel p-5 space-y-3.5 overflow-hidden"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="h-4 w-32 rounded-md hud-skeleton" />
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+          <span>{label}</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="h-24 rounded-2xl hud-skeleton" />
+        <div className="h-24 rounded-2xl hud-skeleton" />
+      </div>
+    </div>
+  );
+}
 
 export interface RewardsHubViewProps {
   userUid: string;
@@ -47,7 +126,7 @@ export interface RewardsHubViewProps {
   onNitroPointsChange?: (nextPoints: number) => void;
   resetSignal?: number;
   sections?: ReadonlyArray<RewardsHubSectionConfig>;
-  luckGamesProps: ComponentProps<typeof LuckGamesView>;
+  luckGamesProps: ComponentProps<typeof LuckGamesViewType>;
 }
 
 function renderSectionIcon(iconKey: RewardsHubSectionConfig['iconKey']) {
@@ -125,18 +204,36 @@ function RewardsSectionCard({
       disabled={isDisabled}
       data-testid={`rewards-card-${section.id}`}
       {...interaction.bindCardPointerHandlers}
+      onPointerDown={() => {
+        interaction.bindCardPointerHandlers.onPointerDown();
+        if (section.targetView) {
+          preloadRewardsSubView(section.targetView);
+        }
+      }}
+      onPointerEnter={(ev) => {
+        interaction.bindCardPointerHandlers.onPointerEnter(ev);
+        if (section.targetView) {
+          preloadRewardsSubView(section.targetView);
+        }
+      }}
       onClick={() => {
         if (!section.targetView) return;
         AndroidBridge.haptic('light');
         onOpen(section.targetView);
       }}
-      className="group relative text-right rounded-[22px] sm:rounded-[24px] p-3.5 sm:p-5 cyber-card overflow-hidden flex flex-col justify-between gap-3 sm:gap-4 min-h-[184px] sm:min-h-[196px] min-w-0 transition-all duration-200 hover:-translate-y-1 active:scale-[0.985] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+      className={`group relative text-right rounded-[22px] sm:rounded-[24px] p-3.5 sm:p-5 overflow-hidden flex flex-col justify-between gap-3 sm:gap-4 min-h-[184px] sm:min-h-[196px] min-w-0 transition-all duration-200 hover:-translate-y-1 active:scale-[0.985] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+        isNitroCards || isMatchPredictions
+          ? 'bg-white/20 dark:bg-black/20 backdrop-blur-[4px] border border-slate-300/80 dark:border-white/20 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.24),0_4px_12px_-4px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.85),0_6px_18px_-6px_rgba(0,0,0,0.58)] hover:border-sky-500/45 dark:hover:border-cyan-300/35'
+          : 'cyber-card'
+      }`}
     >
-      {/* Subtle 3D glass depth glow */}
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute -top-12 -left-10 w-40 h-40 rounded-full bg-gradient-to-br ${accent.glow} blur-2xl transition-transform duration-300 group-hover:scale-110`}
-      />
+      {/* Subtle depth glow retained only for non-transparent secondary cards */}
+      {!isNitroCards && !isMatchPredictions && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -top-12 -left-10 w-40 h-40 rounded-full bg-gradient-to-br ${accent.glow} blur-2xl transition-transform duration-300 group-hover:scale-110`}
+        />
+      )}
 
       {/* Unified Architectural Optical Backdrop (`z-0`, `pointer-events: none`, `overflow: hidden`) */}
       {isNitroCards && (
@@ -210,47 +307,84 @@ export function RewardsHubView({
   sections = REWARDS_HUB_SECTIONS,
   luckGamesProps,
 }: RewardsHubViewProps) {
+  const initialCached = rewardsProfileCache.get(userUid)?.value ?? null;
   const [activeSubView, setActiveSubView] = useState<RewardsSubView>('hub');
-  const [predictionPoints, setPredictionPoints] = useState<number>(0);
-  const [leaderboardPoints, setLeaderboardPoints] = useState<number>(0);
-  const [syncedNitroPoints, setSyncedNitroPoints] = useState<number | null>(null);
-  const [profile, setProfile] = useState<UserFootballProfile | null>(null);
-  const [predictions, setPredictions] = useState<UserMatchPrediction[]>([]);
-  const [loadingPoints, setLoadingPoints] = useState<boolean>(true);
-  const balanceHeaderRef = useRef<HTMLElement | null>(null);
-  const balanceInteraction = useLivingCardInteraction();
-  const balanceMotionState = useInViewPause(balanceHeaderRef);
-  const balanceEmblemCtx = {
-    isPaused: balanceMotionState.isPaused,
-    prefersReducedMotion: balanceMotionState.prefersReducedMotion,
-    isHovered: balanceInteraction.isHovered,
-    isPressed: balanceInteraction.isPressed,
-    tapPulseKey: balanceInteraction.tapPulseKey,
-    isPulsing: balanceInteraction.isPulsing,
-  };
+  const [predictionPoints, setPredictionPoints] = useState<number>(
+    initialCached?.predictionPoints ?? 0
+  );
+  const [leaderboardPoints, setLeaderboardPoints] = useState<number>(
+    initialCached?.leaderboardPoints ?? 0
+  );
+  const [syncedNitroPoints, setSyncedNitroPoints] = useState<number | null>(
+    initialCached?.nitroPoints ?? null
+  );
+  const [profile, setProfile] = useState<UserFootballProfile | null>(
+    initialCached?.profile ?? null
+  );
+  const [predictions, setPredictions] = useState<UserMatchPrediction[]>(
+    initialCached?.predictions ?? []
+  );
+  const [loadingPoints, setLoadingPoints] = useState<boolean>(!initialCached);
 
   const unifiedNitroPoints = Math.max(0, remainingAttempts ?? syncedNitroPoints ?? 0);
 
-  const loadPointsAndPredictions = useCallback(async () => {
-    setLoadingPoints(true);
-    try {
-      const res = await getMyPredictionsAndProfile();
-      setPredictionPoints(res.predictionPoints);
-      setLeaderboardPoints(res.leaderboardPoints);
-      if (typeof res.nitroPoints === 'number') {
-        setSyncedNitroPoints(res.nitroPoints);
-        onNitroPointsChange?.(res.nitroPoints);
+  const loadPointsAndPredictions = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) {
+        setLoadingPoints(true);
       }
-      setProfile(res.profile);
-      setPredictions(res.predictions);
-    } finally {
-      setLoadingPoints(false);
-    }
-  }, [onNitroPointsChange]);
+      try {
+        const res = await getMyPredictionsAndProfile();
+        setPredictionPoints(res.predictionPoints);
+        setLeaderboardPoints(res.leaderboardPoints);
+        if (typeof res.nitroPoints === 'number') {
+          setSyncedNitroPoints(res.nitroPoints);
+          onNitroPointsChange?.(res.nitroPoints);
+        }
+        setProfile(res.profile);
+        setPredictions(res.predictions);
+        rewardsProfileCache.set(userUid, {
+          predictionPoints: res.predictionPoints,
+          leaderboardPoints: res.leaderboardPoints,
+          nitroPoints: typeof res.nitroPoints === 'number' ? res.nitroPoints : null,
+          profile: res.profile,
+          predictions: res.predictions,
+        });
+      } finally {
+        setLoadingPoints(false);
+      }
+    },
+    [onNitroPointsChange, userUid]
+  );
 
   useEffect(() => {
-    void loadPointsAndPredictions();
+    const cached = rewardsProfileCache.get(userUid);
+    if (cached) {
+      setPredictionPoints(cached.value.predictionPoints);
+      setLeaderboardPoints(cached.value.leaderboardPoints);
+      setSyncedNitroPoints(cached.value.nitroPoints);
+      setProfile(cached.value.profile);
+      setPredictions(cached.value.predictions);
+      setLoadingPoints(false);
+      if (!cached.isFresh) {
+        void loadPointsAndPredictions({ silent: true });
+      }
+      return;
+    }
+    void loadPointsAndPredictions({ silent: false });
   }, [loadPointsAndPredictions, userUid]);
+
+  // Idle-warm Nitro Cards & Match Predictions sub-view chunks right after the hub paints
+  useEffect(() => {
+    if (activeSubView !== 'hub') return;
+    return scheduleIdlePrefetch(
+      [
+        () => LuckGamesView.preload(),
+        () => MatchPredictionsView.preload(),
+      ],
+      { initialDelayMs: 250, stepDelayMs: 160 }
+    );
+  }, [activeSubView]);
 
   const resolvedVoucher = (
     luckGamesProps.activeVoucher ||
@@ -276,7 +410,7 @@ export function RewardsHubView({
 
   const handleReturnToHub = useCallback(() => {
     setActiveSubView('hub');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopInstant();
   }, []);
 
   useHardwareBackHandler(
@@ -323,7 +457,9 @@ export function RewardsHubView({
           </span>
         </div>
 
-        <LuckGamesView {...luckGamesProps} />
+        <Suspense fallback={<RewardsSubViewFallback label="جاري تجهيز بطائق نيترو..." />}>
+          <LuckGamesView {...luckGamesProps} />
+        </Suspense>
       </div>
     );
   }
@@ -331,38 +467,42 @@ export function RewardsHubView({
   // Sub-view 2: Full Match Predictions screen
   if (activeSubView === 'match-predictions') {
     return (
-      <MatchPredictionsView
-        currentUserUid={userUid}
-        isAdmin={isAdmin}
-        totalPoints={unifiedNitroPoints}
-        predictionPoints={predictionPoints}
-        leaderboardPoints={leaderboardPoints}
-        predictions={predictions}
-        onPredictionSaved={handlePredictionSaved}
-        onNitroPointsChange={(next) => {
-          setSyncedNitroPoints(next);
-          onNitroPointsChange?.(next);
-        }}
-        onPredictionPointsChange={setPredictionPoints}
-        onRefreshUserPoints={() => void loadPointsAndPredictions()}
-        onBack={handleReturnToHub}
-      />
+      <Suspense fallback={<RewardsSubViewFallback label="جاري فتح توقعات المباريات..." />}>
+        <MatchPredictionsView
+          currentUserUid={userUid}
+          isAdmin={isAdmin}
+          totalPoints={unifiedNitroPoints}
+          predictionPoints={predictionPoints}
+          leaderboardPoints={leaderboardPoints}
+          predictions={predictions}
+          onPredictionSaved={handlePredictionSaved}
+          onNitroPointsChange={(next) => {
+            setSyncedNitroPoints(next);
+            onNitroPointsChange?.(next);
+          }}
+          onPredictionPointsChange={setPredictionPoints}
+          onRefreshUserPoints={() => void loadPointsAndPredictions({ silent: true })}
+          onBack={handleReturnToHub}
+        />
+      </Suspense>
     );
   }
 
   // Sub-view 3: Points History & Leaderboard screen
   if (activeSubView === 'points-history') {
     return (
-      <PointsHistoryLeaderboardView
-        currentUserUid={userUid}
-        totalPoints={unifiedNitroPoints}
-        predictionPoints={predictionPoints}
-        leaderboardPoints={leaderboardPoints}
-        profile={profile}
-        predictions={predictions}
-        onBack={handleReturnToHub}
-        onRefreshParent={() => void loadPointsAndPredictions()}
-      />
+      <Suspense fallback={<RewardsSubViewFallback label="جاري تحميل سجل النقاط..." />}>
+        <PointsHistoryLeaderboardView
+          currentUserUid={userUid}
+          totalPoints={unifiedNitroPoints}
+          predictionPoints={predictionPoints}
+          leaderboardPoints={leaderboardPoints}
+          profile={profile}
+          predictions={predictions}
+          onBack={handleReturnToHub}
+          onRefreshParent={() => void loadPointsAndPredictions({ silent: true })}
+        />
+      </Suspense>
     );
   }
 
@@ -373,56 +513,45 @@ export function RewardsHubView({
       data-testid="rewards-hub-view"
       className="space-y-5 pb-6"
     >
-      {/* 1. Prominent Balance Header */}
+      {/* 1. Frameless Balance Header (no background, no border, no title row) */}
       <header
-        ref={balanceHeaderRef}
+        aria-label="رصيد نقاط نيترو"
         data-testid="rewards-hub-header"
-        {...balanceInteraction.bindCardPointerHandlers}
-        className="relative overflow-hidden nitro-cockpit-screen rounded-[26px] p-5 sm:p-6 space-y-4"
+        className="relative bg-transparent border-0 shadow-none px-1 py-2 space-y-2.5"
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -left-16 w-48 h-48 rounded-full bg-gradient-to-br from-sky-500/20 via-violet-500/18 to-transparent dark:from-[#00E5FF]/22 dark:via-[#8B5CF6]/25 dark:to-transparent blur-2xl"
-        />
-
-        <NitroLivingLayer
-          containerRef={balanceHeaderRef}
-          accent="balance"
-          interaction={balanceInteraction}
-          sceneTestId="living-scene-balance"
-        />
-
-        <div className="relative z-10 flex items-center gap-3 min-w-0">
-          <BalanceOrbitalScene {...balanceEmblemCtx} variant="icon" />
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight min-w-0">
-            رصيد نقاط نيترو
-          </h1>
-        </div>
-
-        <div className="relative z-10 flex flex-wrap items-end justify-between gap-4 pt-1">
-          <div className="flex items-baseline gap-2.5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex items-center gap-2.5">
             {loadingPoints && unifiedNitroPoints === 0 ? (
               <div className="hud-skeleton h-11 w-28 rounded-xl" />
             ) : (
               <span
                 data-testid="rewards-total-points-value"
-                className="text-4xl sm:text-5xl font-black tabular-nums tracking-tight editorial-gradient-text"
+                className="text-4xl sm:text-5xl font-bold tabular-nums tracking-tight editorial-gradient-text"
               >
                 {unifiedNitroPoints.toLocaleString('en-US')}
               </span>
             )}
-            <span className="text-sm sm:text-base font-extrabold text-slate-700 dark:text-[#B4C0DC]">
-              نقطة نيترو
+            <span className="inline-flex items-center gap-1.5 text-sm sm:text-base font-semibold text-slate-700 dark:text-[#B4C0DC]">
+              <NitroPointIcon size="xs" alt="" />
+              <span>نقطة نيترو</span>
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-[#94A3B8] tabular-nums">
-            <span data-testid="rewards-prediction-points-stat" className="font-bold text-emerald-700 dark:text-emerald-300">
-              {predictionPoints.toLocaleString('en-US')} / 10 نقاط التوقعات
+            <span
+              data-testid="rewards-prediction-points-stat"
+              className="inline-flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300"
+            >
+              <PredictionPointIcon size="xs" alt="" className="ring-1 ring-white/40" />
+              <span>{predictionPoints.toLocaleString('en-US')} / 10 نقاط التوقعات</span>
             </span>
             <span aria-hidden="true">·</span>
-            <span data-testid="rewards-leaderboard-points-stat" className="font-bold text-amber-700 dark:text-amber-300">
-              {leaderboardPoints.toLocaleString('en-US')} نقاط الصدارة
+            <span
+              data-testid="rewards-leaderboard-points-stat"
+              className="inline-flex items-center gap-1.5 font-bold text-amber-700 dark:text-amber-300"
+            >
+              <LeaderboardPointIcon size="sm" alt="" />
+              <span>{leaderboardPoints.toLocaleString('en-US')} نقاط الصدارة</span>
             </span>
             <span aria-hidden="true">·</span>
             <span>{predictions.length} توقع مسجّل</span>
@@ -434,15 +563,17 @@ export function RewardsHubView({
       {luckGamesProps.activeWheelAd &&
         luckGamesProps.onWheelAdClose &&
         luckGamesProps.onWheelAdRewardClaimed && (
-          <AdDisplayOverlay
-            ad={luckGamesProps.activeWheelAd}
-            placement="WHEEL"
-            sessionId={luckGamesProps.wheelAdSessionId || 'wheel-default'}
-            voucherCode={resolvedVoucher}
-            onClose={luckGamesProps.onWheelAdClose}
-            onRewardClaimed={luckGamesProps.onWheelAdRewardClaimed}
-            onDailyLimitReached={luckGamesProps.onWheelAdDailyLimitReached}
-          />
+          <Suspense fallback={null}>
+            <AdDisplayOverlay
+              ad={luckGamesProps.activeWheelAd}
+              placement="WHEEL"
+              sessionId={luckGamesProps.wheelAdSessionId || 'wheel-default'}
+              voucherCode={resolvedVoucher}
+              onClose={luckGamesProps.onWheelAdClose}
+              onRewardClaimed={luckGamesProps.onWheelAdRewardClaimed}
+              onDailyLimitReached={luckGamesProps.onWheelAdDailyLimitReached}
+            />
+          </Suspense>
         )}
 
       {!luckGamesProps.activeWheelAd &&
@@ -477,12 +608,14 @@ export function RewardsHubView({
               <span className="leading-snug">شاهد إعلان واربح نقطة</span>
             </span>
             {(luckGamesProps.nextWheelAdRewardAttempts ?? 0) > 0 && (
-              <span className="text-xs font-black font-mono text-violet-700 dark:text-[#E9D5FF] shrink-0 whitespace-nowrap tabular-nums">
-                +
-                {luckGamesProps.nextWheelAdRewardAttempts}{' '}
-                {luckGamesProps.nextWheelAdRewardAttempts === 1
-                  ? 'نقطة نيترو'
-                  : 'نقاط نيترو'}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold font-mono text-violet-700 dark:text-[#E9D5FF] shrink-0 whitespace-nowrap tabular-nums">
+                <NitroPointIcon size="xs" alt="" />
+                <span>
+                  +{luckGamesProps.nextWheelAdRewardAttempts}{' '}
+                  {luckGamesProps.nextWheelAdRewardAttempts === 1
+                    ? 'نقطة نيترو'
+                    : 'نقاط نيترو'}
+                </span>
               </span>
             )}
           </button>
@@ -517,7 +650,7 @@ export function RewardsHubView({
                 dynamicMeta={dynamicMeta}
                 onOpen={(targetView) => {
                   setActiveSubView(targetView);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  scrollToTopInstant();
                 }}
               />
             );

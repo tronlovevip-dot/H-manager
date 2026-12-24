@@ -1108,23 +1108,71 @@ export function subscribeHybridRelayListener(params: {
   };
 }
 
+export const MAX_SUPPORT_CLOUD_MEDIA_CHARS = 350_000;
+
+export interface MirrorSupportChatResult {
+  ok: boolean;
+  reason: 'OK' | 'OFFLINE' | 'MEDIA_TOO_LARGE' | 'INVALID_MEDIA' | 'INVALID_INPUT' | 'FAILED';
+  messageAr?: string;
+}
+
 /**
- * Mirrors a support chat message directly to Firestore /chats/{threadUid} and
- * /chats/{threadUid}/messages/{messageId} for sub-second real-time delivery
- * between customers and MT Admin (strictly compliant with firestore.rules).
+ * Mirrors a support chat message (including image/audio media attachments) directly
+ * to Firestore `/chats/{threadUid}` and `/chats/{threadUid}/messages/{messageId}`
+ * with explicit size validation so attachments are never silently stripped.
  */
-export async function mirrorSupportMessageToCloudChat(params: {
+export async function mirrorSupportMessageToCloudChatDetailed(params: {
   threadUid: string;
   userName: string;
   userPhone: string;
   message: ChatMessage;
   isAdminSender: boolean;
-}): Promise<boolean> {
+}): Promise<MirrorSupportChatResult> {
   const cleanThreadUid = (params.threadUid || '').trim();
   const cleanText = (params.message.text || '').trim().slice(0, 2000);
   const cleanMsgId = (params.message.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
-  if (!cleanThreadUid || !cleanText || !cleanMsgId) return false;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  if (!cleanThreadUid || !cleanText || !cleanMsgId) {
+    return {
+      ok: false,
+      reason: 'INVALID_INPUT',
+      messageAr: 'بيانات رسالة الدعم غير مكتملة.',
+    };
+  }
+
+  const hasMedia =
+    params.message.mediaType === 'IMAGE' ||
+    params.message.mediaType === 'AUDIO' ||
+    Boolean(params.message.mediaDataUrl);
+
+  if (hasMedia) {
+    const dataUrl = (params.message.mediaDataUrl || '').trim();
+    if (
+      (params.message.mediaType !== 'IMAGE' && params.message.mediaType !== 'AUDIO') ||
+      dataUrl.length < 20
+    ) {
+      return {
+        ok: false,
+        reason: 'INVALID_MEDIA',
+        messageAr: 'صيغة المرفق غير صالحة للرفع إلى السحابة.',
+      };
+    }
+    if (dataUrl.length > MAX_SUPPORT_CLOUD_MEDIA_CHARS) {
+      return {
+        ok: false,
+        reason: 'MEDIA_TOO_LARGE',
+        messageAr:
+          'حجم المرفق يتجاوز الحد المسموح به في السحابة (350 كيلوبايت). يرجى اختيار صورة أصغر أو تسجيل صوتي أقصر.',
+      };
+    }
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      ok: false,
+      reason: 'OFFLINE',
+      messageAr: 'أنت غير متصل حالياً — تم حفظ الرسالة محلياً وسيتم رفعها تلقائياً عند توفر الاتصال.',
+    };
+  }
 
   const safeUserName = (params.userName || 'مشترك نيترو').trim().slice(0, 120) || 'مشترك نيترو';
   const safeUserPhone = (params.userPhone || '').trim().slice(0, 20);
@@ -1173,9 +1221,7 @@ export async function mirrorSupportMessageToCloudChat(params: {
     if (
       (params.message.mediaType === 'IMAGE' ||
         params.message.mediaType === 'AUDIO') &&
-      params.message.mediaDataUrl &&
-      params.message.mediaDataUrl.length >= 20 &&
-      params.message.mediaDataUrl.length <= 350000
+      params.message.mediaDataUrl
     ) {
       msgPayload.media_type = params.message.mediaType;
       msgPayload.media_data_url = params.message.mediaDataUrl;
@@ -1196,10 +1242,97 @@ export async function mirrorSupportMessageToCloudChat(params: {
       }
     }
     await setDoc(msgRef, msgPayload);
-    return true;
-  } catch {
-    return false;
+    return { ok: true, reason: 'OK' };
+  } catch (err) {
+    console.warn('[SUPPORT_CHAT] Failed to mirror support message to cloud:', err);
+    return {
+      ok: false,
+      reason: 'FAILED',
+      messageAr: 'تعذر رفع الرسالة إلى السحابة حالياً — تم حفظها محلياً لإعادة المحاولة تلقائياً.',
+    };
   }
+}
+
+/**
+ * Backward-compatible boolean wrapper around `mirrorSupportMessageToCloudChatDetailed`.
+ */
+export async function mirrorSupportMessageToCloudChat(params: {
+  threadUid: string;
+  userName: string;
+  userPhone: string;
+  message: ChatMessage;
+  isAdminSender: boolean;
+}): Promise<boolean> {
+  const result = await mirrorSupportMessageToCloudChatDetailed(params);
+  return result.ok;
+}
+
+/**
+ * Flushes any locally queued support chat messages (including IMAGE and AUDIO media
+ * that cannot pass through the 32KB `sync_relay` envelope) directly to Cloud Firestore
+ * once the device reconnects.
+ */
+export async function flushPendingSupportChatMessagesToCloud(params: {
+  actorUid: string;
+  isAdmin: boolean;
+}): Promise<{ flushedCount: number; failedCount: number }> {
+  const actorUid = (params.actorUid || '').trim();
+  if (!actorUid) return { flushedCount: 0, failedCount: 0 };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { flushedCount: 0, failedCount: 0 };
+  }
+  if (!auth.currentUser) {
+    return { flushedCount: 0, failedCount: 0 };
+  }
+
+  let flushedCount = 0;
+  let failedCount = 0;
+
+  try {
+    const threads = await loadLocalSupportThreads();
+    for (const thread of threads) {
+      if (!params.isAdmin && thread.uid !== actorUid) {
+        continue;
+      }
+      const pendingMessages = thread.messages.filter((msg) => {
+        const isPending =
+          msg.deliveryStatus === 'PENDING_SEND' || msg.syncState === 'LOCAL';
+        if (!isPending) return false;
+        return params.isAdmin ? msg.isAdmin === true : msg.isAdmin !== true;
+      });
+
+      for (const pendingMsg of pendingMessages) {
+        const result = await mirrorSupportMessageToCloudChatDetailed({
+          threadUid: thread.uid,
+          userName: thread.userName || 'مشترك نيترو',
+          userPhone: thread.userPhone || '',
+          message: pendingMsg,
+          isAdminSender: Boolean(pendingMsg.isAdmin),
+        });
+        if (result.ok) {
+          await saveLocalSupportMessage({
+            threadUid: thread.uid,
+            userName: thread.userName || 'مشترك نيترو',
+            userPhone: thread.userPhone || '',
+            message: {
+              ...pendingMsg,
+              deliveryStatus: 'DELIVERED',
+              syncState: 'SYNCED',
+            },
+            incrementUnreadForAdmin: false,
+            queueForSync: false,
+          });
+          flushedCount += 1;
+        } else if (result.reason !== 'MEDIA_TOO_LARGE' && result.reason !== 'INVALID_MEDIA') {
+          failedCount += 1;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[SUPPORT_CHAT] Failed flushing pending support chat messages:', err);
+  }
+
+  return { flushedCount, failedCount };
 }
 
 /**
@@ -1732,6 +1865,11 @@ export async function runHybridManualSync(params: {
     onStatusChange: track,
   });
 
+  const pendingSupportFlush = await flushPendingSupportChatMessagesToCloud({
+    actorUid: params.uid,
+    isAdmin: params.isAdmin,
+  });
+
   let pullRes = { receivedCount: 0, failedCount: 0 };
   let pullError: string | null = null;
   try {
@@ -1748,7 +1886,12 @@ export async function runHybridManualSync(params: {
     track('FAILED');
   }
 
-  if ((remoteTombstonesPulled > 0 || cloudCustomersPulled > 0) && params.onHydrate) {
+  if (
+    (remoteTombstonesPulled > 0 ||
+      cloudCustomersPulled > 0 ||
+      pendingSupportFlush.flushedCount > 0) &&
+    params.onHydrate
+  ) {
     await params.onHydrate();
   }
 
@@ -1757,7 +1900,10 @@ export async function runHybridManualSync(params: {
     (item) => !item.ownerUid || item.ownerUid === params.uid
   );
   const totalFailed =
-    pushRes.failedCount + pullRes.failedCount + pendingCloudDeleteRetryFailures;
+    pushRes.failedCount +
+    pullRes.failedCount +
+    pendingCloudDeleteRetryFailures +
+    pendingSupportFlush.failedCount;
   const now = Date.now();
   if (totalFailed === 0) {
     await setSettingValue('last_synced_at', now);

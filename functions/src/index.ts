@@ -8,6 +8,7 @@ import {
   onDocumentCreated,
   onDocumentWritten,
 } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 
 const HIGH_IMPORTANCE_CHANNEL_ID = 'high_importance_channel';
@@ -495,4 +496,606 @@ export const onVoucherSessionCommandUpdated = onDocumentWritten(
     });
   }
 );
+
+interface FinishedMatchScore {
+  eventId: string;
+  leagueSlug: string;
+  homeScore: number;
+  awayScore: number;
+}
+
+const ESPN_SCOREBOARD_BASE =
+  'https://site.api.espn.com/apis/site/v2/sports/soccer';
+const PREDICTION_POINTS = {
+  EXACT_SCORE: 3,
+  CORRECT_WINNER: 2,
+  CORRECT_DRAW: 1,
+  WRONG: 0,
+} as const;
+
+function calculatePredictionScore(params: {
+  predictedHome: number;
+  predictedAway: number;
+  actualHome: number;
+  actualAway: number;
+}): {
+  points: number;
+  scoringType: 'exact_score' | 'correct_winner' | 'correct_draw' | 'wrong';
+  exactCountDelta: number;
+  goalDiffCountDelta: number;
+  outcomeCountDelta: number;
+} {
+  const { predictedHome, predictedAway, actualHome, actualAway } = params;
+  if (predictedHome === actualHome && predictedAway === actualAway) {
+    return {
+      points: PREDICTION_POINTS.EXACT_SCORE,
+      scoringType: 'exact_score',
+      exactCountDelta: 1,
+      goalDiffCountDelta: 0,
+      outcomeCountDelta: 0,
+    };
+  }
+  const predSign = Math.sign(predictedHome - predictedAway);
+  const actualSign = Math.sign(actualHome - actualAway);
+  if (predSign === actualSign) {
+    if (actualSign === 0) {
+      return {
+        points: PREDICTION_POINTS.CORRECT_DRAW,
+        scoringType: 'correct_draw',
+        exactCountDelta: 0,
+        goalDiffCountDelta: 0,
+        outcomeCountDelta: 1,
+      };
+    }
+    return {
+      points: PREDICTION_POINTS.CORRECT_WINNER,
+      scoringType: 'correct_winner',
+      exactCountDelta: 0,
+      goalDiffCountDelta: 0,
+      outcomeCountDelta: 1,
+    };
+  }
+  return {
+    points: PREDICTION_POINTS.WRONG,
+    scoringType: 'wrong',
+    exactCountDelta: 0,
+    goalDiffCountDelta: 0,
+    outcomeCountDelta: 0,
+  };
+}
+
+function parseNonNegativeInt(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 99) {
+    return raw;
+  }
+  if (typeof raw === 'string' && /^\d{1,2}$/.test(raw.trim())) {
+    const parsed = Number.parseInt(raw.trim(), 10);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 99) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+async function fetchJsonSafe(url: string, timeoutMs = 12_000): Promise<unknown | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function collectFinishedMatchesForLeagues(
+  db: Firestore,
+  leagueSlugs: string[]
+): Promise<Map<string, FinishedMatchScore>> {
+  const byEventId = new Map<string, FinishedMatchScore>();
+
+  // 1) Read static matches snapshot URL if configured (e.g., GitHub raw / CDN matches.json)
+  const staticSnapshotUrl = process.env.FOOTBALL_MATCHES_JSON_URL?.trim();
+  if (staticSnapshotUrl) {
+    const payload = (await fetchJsonSafe(staticSnapshotUrl)) as Record<string, unknown> | null;
+    const matchesByLeague =
+      payload && typeof payload.matchesByLeague === 'object' && payload.matchesByLeague !== null
+        ? (payload.matchesByLeague as Record<string, unknown>)
+        : null;
+    if (matchesByLeague) {
+      for (const [slug, list] of Object.entries(matchesByLeague)) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          if (!item || typeof item !== 'object') continue;
+          const m = item as Record<string, unknown>;
+          const eventId = typeof m.eventId === 'string' ? m.eventId.trim() : '';
+          const completed = m.completed === true || m.state === 'post';
+          const home = m.home as Record<string, unknown> | undefined;
+          const away = m.away as Record<string, unknown> | undefined;
+          const homeScore = parseNonNegativeInt(home?.score);
+          const awayScore = parseNonNegativeInt(away?.score);
+          if (eventId && completed && homeScore !== null && awayScore !== null) {
+            byEventId.set(eventId, {
+              eventId,
+              leagueSlug: typeof m.leagueSlug === 'string' ? m.leagueSlug : slug,
+              homeScore,
+              awayScore,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // 2) Read recent ESPN scoreboards for every league that currently has unsettled predictions
+  const now = new Date();
+  const ymdDates: string[] = [];
+  for (let delta = -3; delta <= 0; delta += 1) {
+    const d = new Date(now.getTime() + delta * 86_400_000);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    ymdDates.push(`${yyyy}${mm}${dd}`);
+  }
+
+  for (const slug of leagueSlugs) {
+    const urls = [
+      `${ESPN_SCOREBOARD_BASE}/${encodeURIComponent(slug)}/scoreboard`,
+      ...ymdDates.map(
+        (ymd) => `${ESPN_SCOREBOARD_BASE}/${encodeURIComponent(slug)}/scoreboard?dates=${ymd}`
+      ),
+    ];
+    for (const url of urls) {
+      const payload = (await fetchJsonSafe(url)) as Record<string, unknown> | null;
+      const events = Array.isArray(payload?.events) ? payload.events : [];
+      for (const rawEv of events) {
+        if (!rawEv || typeof rawEv !== 'object') continue;
+        const ev = rawEv as Record<string, unknown>;
+        const eventId = typeof ev.id === 'string' ? ev.id.trim() : '';
+        if (!eventId) continue;
+        const competitions = Array.isArray(ev.competitions) ? ev.competitions : [];
+        const comp = competitions[0] as Record<string, unknown> | undefined;
+        const statusObj = (comp?.status ?? ev.status) as Record<string, unknown> | undefined;
+        const statusType = statusObj?.type as Record<string, unknown> | undefined;
+        const completed =
+          statusType?.completed === true ||
+          String(statusType?.state || '').toLowerCase() === 'post';
+        if (!completed) continue;
+        const competitors = Array.isArray(comp?.competitors) ? comp.competitors : [];
+        const homeComp = competitors.find(
+          (c) => (c as Record<string, unknown>)?.homeAway === 'home'
+        ) as Record<string, unknown> | undefined;
+        const awayComp = competitors.find(
+          (c) => (c as Record<string, unknown>)?.homeAway === 'away'
+        ) as Record<string, unknown> | undefined;
+        const homeScore = parseNonNegativeInt(homeComp?.score);
+        const awayScore = parseNonNegativeInt(awayComp?.score);
+        if (homeScore !== null && awayScore !== null) {
+          byEventId.set(eventId, { eventId, leagueSlug: slug, homeScore, awayScore });
+        }
+      }
+    }
+
+    // 3) Secondary fallback: read cached scoreboard document in Firestore football_cache
+    try {
+      const cacheSnap = await db.collection('football_cache').doc(`scoreboard_${slug}`).get();
+      if (cacheSnap.exists) {
+        const cached = cacheSnap.data() as Record<string, unknown>;
+        const matches = Array.isArray(cached.matches) ? cached.matches : [];
+        for (const item of matches) {
+          if (!item || typeof item !== 'object') continue;
+          const m = item as Record<string, unknown>;
+          const eventId = typeof m.eventId === 'string' ? m.eventId.trim() : '';
+          const completed = m.completed === true || m.state === 'post';
+          const home = m.home as Record<string, unknown> | undefined;
+          const away = m.away as Record<string, unknown> | undefined;
+          const homeScore = parseNonNegativeInt(home?.score);
+          const awayScore = parseNonNegativeInt(away?.score);
+          if (eventId && completed && homeScore !== null && awayScore !== null && !byEventId.has(eventId)) {
+            byEventId.set(eventId, { eventId, leagueSlug: slug, homeScore, awayScore });
+          }
+        }
+      }
+    } catch {
+      // Non-fatal cache read error
+    }
+  }
+
+  return byEventId;
+}
+
+/**
+ * 7. Scheduled Cloud Function (every 15 minutes):
+ *    Automatically settles unsettled football match predictions once matches finish.
+ *    Uses idempotent Firestore transactions across `predictions`, `football_profiles`,
+ *    `points_ledger`, and `users` (refunding entry fee attempts on winning predictions),
+ *    then refreshes `football_cache/match_predictions_{eventId}` and `leaderboard_top50`.
+ */
+export const settleFinishedFootballPredictions = onSchedule(
+  {
+    schedule: 'every 15 minutes',
+    region: 'europe-west3',
+    timeZone: 'Asia/Aden',
+    timeoutSeconds: 180,
+  },
+  async () => {
+    const db = getDb();
+    const unsettledSnap = await db
+      .collection('predictions')
+      .where('settled', '==', false)
+      .limit(500)
+      .get();
+
+    if (unsettledSnap.empty) {
+      return;
+    }
+
+    const matchPredictions = unsettledSnap.docs.filter((docSnap) => {
+      const data = docSnap.data();
+      const kind = typeof data.predictionKind === 'string' ? data.predictionKind : 'match';
+      return kind === 'match';
+    });
+
+    if (matchPredictions.length === 0) {
+      return;
+    }
+
+    const distinctLeagues = Array.from(
+      new Set(
+        matchPredictions
+          .map((d) => String(d.data().leagueSlug || '').trim())
+          .filter((slug) => slug.length > 0)
+      )
+    );
+
+    const finishedMatches = await collectFinishedMatchesForLeagues(db, distinctLeagues);
+    if (finishedMatches.size === 0) {
+      logger.info('[FootballScheduler] No finished matches found for unsettled predictions', {
+        unsettledCount: matchPredictions.length,
+        leaguesChecked: distinctLeagues.length,
+      });
+      return;
+    }
+
+    let settledCount = 0;
+    let totalPointsAwarded = 0;
+    const touchedEventIds = new Set<string>();
+
+    for (const predDoc of matchPredictions) {
+      const predPreview = predDoc.data();
+      const eventId = String(predPreview.eventId || '').trim();
+      const match = finishedMatches.get(eventId);
+      if (!match) continue;
+
+      const predictionDocId = predDoc.id;
+      const predRef = db.collection('predictions').doc(predictionDocId);
+      const ledgerRef = db.collection('points_ledger').doc(predictionDocId);
+
+      try {
+        const txResult = await db.runTransaction(async (tx) => {
+          const [freshPredSnap, existingLedgerSnap] = await Promise.all([
+            tx.get(predRef),
+            tx.get(ledgerRef),
+          ]);
+          if (!freshPredSnap.exists) {
+            return { settled: false, points: 0 };
+          }
+          const pred = freshPredSnap.data() as Record<string, unknown>;
+          if (pred.settled === true || existingLedgerSnap.exists) {
+            return { settled: false, points: 0 };
+          }
+
+          const userId = String(pred.userId || '').trim();
+          const predictedHome = parseNonNegativeInt(pred.predictedHome);
+          const predictedAway = parseNonNegativeInt(pred.predictedAway);
+          if (!userId || predictedHome === null || predictedAway === null) {
+            return { settled: false, points: 0 };
+          }
+
+          const profileRef = db.collection('football_profiles').doc(userId);
+          const userRef = db.collection('users').doc(userId);
+          const [profileSnap, userSnap] = await Promise.all([
+            tx.get(profileRef),
+            tx.get(userRef),
+          ]);
+
+          const score = calculatePredictionScore({
+            predictedHome,
+            predictedAway,
+            actualHome: match.homeScore,
+            actualAway: match.awayScore,
+          });
+
+          const existingProfile = profileSnap.exists
+            ? (profileSnap.data() as Record<string, unknown>)
+            : null;
+          const prevTotalPoints = Number(existingProfile?.totalPoints || 0);
+          const prevPredictionPoints = Number(
+            existingProfile?.predictionPoints ?? prevTotalPoints
+          );
+          const nextTotalPoints = prevTotalPoints + score.points;
+          const nextPredictionPoints = prevPredictionPoints + score.points;
+          const nextExactCount = Number(existingProfile?.exactCount || 0) + score.exactCountDelta;
+          const nextGoalDiffCount =
+            Number(existingProfile?.goalDiffCount || 0) + score.goalDiffCountDelta;
+          const nextOutcomeCount =
+            Number(existingProfile?.outcomeCount || 0) + score.outcomeCountDelta;
+          const nextSettledCount = Number(existingProfile?.settledCount || 0) + 1;
+          const displayName =
+            String(
+              existingProfile?.displayName ||
+                pred.userDisplayName ||
+                (userSnap.exists ? userSnap.data()?.full_name : '') ||
+                `مشترك #${userId.slice(0, 6)}`
+            )
+              .trim()
+              .slice(0, 80) || `مشترك #${userId.slice(0, 6)}`;
+
+          tx.update(predRef, {
+            settled: true,
+            awardedPoints: score.points,
+            scoringType: score.scoringType,
+            actualHome: match.homeScore,
+            actualAway: match.awayScore,
+            settledAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+
+          tx.set(
+            profileRef,
+            {
+              userId,
+              displayName,
+              totalPoints: nextTotalPoints,
+              predictionPoints: nextPredictionPoints,
+              exactCount: nextExactCount,
+              goalDiffCount: nextGoalDiffCount,
+              outcomeCount: nextOutcomeCount,
+              settledCount: nextSettledCount,
+              lastSettledEventId: eventId,
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+
+          tx.set(ledgerRef, {
+            ledgerId: predictionDocId,
+            predictionId: predictionDocId,
+            userId,
+            eventId,
+            leagueSlug: String(pred.leagueSlug || match.leagueSlug),
+            pointsDelta: score.points,
+            scoringType: score.scoringType,
+            source: 'scheduled_auto_settlement',
+            predictedHome,
+            predictedAway,
+            actualHome: match.homeScore,
+            actualAway: match.awayScore,
+            settledByUid: 'system_scheduler',
+            createdAt: FieldValue.serverTimestamp(),
+          });
+
+          const rawEntryFee = Number(pred.entryFee ?? 1);
+          const entryFee = Number.isInteger(rawEntryFee) && rawEntryFee > 0 ? rawEntryFee : 0;
+          if (score.points > 0 && entryFee > 0 && userSnap.exists) {
+            const currentAttempts = Number(userSnap.data()?.remaining_game_attempts ?? 0);
+            const safeCurrent =
+              Number.isFinite(currentAttempts) && currentAttempts >= 0
+                ? Math.floor(currentAttempts)
+                : 0;
+            tx.update(userRef, {
+              remaining_game_attempts: Math.min(1_000_000, safeCurrent + entryFee),
+              updated_at: FieldValue.serverTimestamp(),
+            });
+          }
+
+          return { settled: true, points: score.points };
+        });
+
+        if (txResult.settled) {
+          settledCount += 1;
+          totalPointsAwarded += txResult.points;
+          touchedEventIds.add(eventId);
+        }
+      } catch (err) {
+        logger.error('[FootballScheduler] Failed to settle prediction', {
+          predictionDocId,
+          eventId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    if (settledCount === 0) {
+      return;
+    }
+
+    // Refresh match_predictions summaries for touched events
+    for (const eventId of touchedEventIds) {
+      try {
+        const eventPreds = await db
+          .collection('predictions')
+          .where('eventId', '==', eventId)
+          .limit(300)
+          .get();
+        const matchInfo = finishedMatches.get(eventId);
+        const predictors = eventPreds.docs.map((d) => {
+          const p = d.data();
+          return {
+            userId: String(p.userId || ''),
+            displayName: String(p.userDisplayName || `مشترك #${String(p.userId || '').slice(0, 6)}`),
+            predictedHome: Number(p.predictedHome ?? 0),
+            predictedAway: Number(p.predictedAway ?? 0),
+            settled: p.settled === true,
+            awardedPoints: Number(p.awardedPoints ?? 0),
+            scoringType: String(p.scoringType || 'pending'),
+          };
+        });
+        await db.collection('football_cache').doc(`match_predictions_${eventId}`).set({
+          docType: 'match_predictions',
+          eventId,
+          leagueSlug: matchInfo?.leagueSlug || '',
+          settled: true,
+          actualHome: matchInfo?.homeScore ?? null,
+          actualAway: matchInfo?.awayScore ?? null,
+          totalPredictors: predictors.length,
+          predictors,
+          updatedAtMillis: Date.now(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } catch (err) {
+        logger.warn('[FootballScheduler] Failed to refresh match_predictions cache', {
+          eventId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    // Rebuild leaderboard_top50
+    try {
+      const topSnap = await db
+        .collection('football_profiles')
+        .orderBy('totalPoints', 'desc')
+        .limit(50)
+        .get();
+      const entries = topSnap.docs.map((d, idx) => {
+        const row = d.data();
+        return {
+          rank: idx + 1,
+          userId: String(row.userId || d.id),
+          displayName: String(row.displayName || `مشترك #${d.id.slice(0, 6)}`),
+          totalPoints: Number(row.totalPoints || 0),
+          exactCount: Number(row.exactCount || 0),
+          goalDiffCount: Number(row.goalDiffCount || 0),
+          outcomeCount: Number(row.outcomeCount || 0),
+          settledCount: Number(row.settledCount || 0),
+        };
+      });
+      await db.collection('football_cache').doc('leaderboard_top50').set({
+        docType: 'leaderboard_top50',
+        count: entries.length,
+        entries,
+        updatedAtMillis: Date.now(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    } catch (err) {
+      logger.warn('[FootballScheduler] Failed to rebuild leaderboard_top50', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    logger.info('[FootballScheduler] Auto-settlement completed', {
+      settledCount,
+      totalPointsAwarded,
+      touchedEvents: touchedEventIds.size,
+    });
+  }
+);
+
+/**
+ * 8. Triggers whenever a support chat message is created in `chats/{userId}/messages/{messageId}`.
+ *    Dispatches high-priority FCM push notifications:
+ *    - When `is_admin == true`: notifies the customer (`userId`) on their devices.
+ *    - When `is_admin == false`: notifies MT Admin devices (`role == 'admin'`).
+ */
+export const onSupportChatMessageCreated = onDocumentCreated(
+  {
+    document: 'chats/{userId}/messages/{messageId}',
+    database: TARGET_DATABASE_ID,
+    region: 'europe-west3',
+  },
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) return;
+
+    const userId = String(event.params.userId || '').trim();
+    const messageId = String(event.params.messageId || snapshot.id).trim();
+    if (!userId) return;
+
+    const data = snapshot.data();
+    const isAdmin = data.is_admin === true;
+    const rawText = typeof data.text === 'string' ? data.text.trim() : '';
+    const mediaType = typeof data.media_type === 'string' ? data.media_type.trim() : '';
+
+    let bodyPreview = rawText;
+    if (!bodyPreview) {
+      if (mediaType === 'IMAGE') {
+        bodyPreview = '📷 صورة مرفقة جديدة';
+      } else if (mediaType === 'AUDIO') {
+        bodyPreview = '🎤 رسالة صوتية جديدة';
+      } else {
+        return;
+      }
+    } else if (bodyPreview.length > 180) {
+      bodyPreview = `${bodyPreview.slice(0, 177)}...`;
+    }
+
+    const db = getDb();
+
+    if (isAdmin) {
+      const tokens = await fetchTokensForUser(db, userId);
+      if (tokens.length === 0) return;
+
+      const title = 'رد جديد من دعم شبكة نيترو (MT)';
+      const result = await dispatchHighPriorityFcmMulticast({
+        db,
+        tokens,
+        title,
+        body: bodyPreview,
+        data: {
+          type: 'support_chat',
+          route: 'chat',
+          threadUid: userId,
+          messageId,
+        },
+      });
+      logger.info('[FCM] Support reply pushed to customer', {
+        userId,
+        messageId,
+        ...result,
+      });
+      return;
+    }
+
+    const adminTokens = await fetchTokensForAudience(db, 'admin');
+    if (adminTokens.length === 0) return;
+
+    let customerName = 'مشترك نيترو';
+    try {
+      const userSnap = await db.collection('users').doc(userId).get();
+      const rawName = userSnap.exists ? userSnap.data()?.full_name : '';
+      if (typeof rawName === 'string' && rawName.trim().length > 0) {
+        customerName = rawName.trim().slice(0, 60);
+      }
+    } catch {
+      // Fall back to default customer label
+    }
+
+    const title = `رسالة دعم من ${customerName}`;
+    const result = await dispatchHighPriorityFcmMulticast({
+      db,
+      tokens: adminTokens,
+      title,
+      body: bodyPreview,
+      data: {
+        type: 'support_chat',
+        route: 'admin_inbox',
+        threadUid: userId,
+        messageId,
+      },
+    });
+    logger.info('[FCM] Customer support message pushed to admins', {
+      userId,
+      messageId,
+      ...result,
+    });
+  }
+);
+
 

@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BellRing,
@@ -9,6 +8,7 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  Loader2,
   MapPin,
   Megaphone,
   MessageSquare,
@@ -70,20 +70,142 @@ import {
   computeWeeklyTopConsumers,
   getAdenWeekWindowForMillis,
 } from '../../utils/topConsumersLogic';
-import { AdminAdsControlSection } from './admin/AdminAdsControlSection';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { scheduleIdlePrefetch } from '../../utils/sectionPreloadLogic';
 import { AdminControlHub } from './admin/AdminControlHub';
-import { AdminCustomersSection } from './admin/AdminCustomersSection';
-import { AdminDatabaseControlSection } from './admin/AdminDatabaseControlSection';
-import { AdminDeviceLocationsSection } from './admin/AdminDeviceLocationsSection';
-import { AdminDropdownContentSection } from './admin/AdminDropdownContentSection';
-import { AdminInboxSection } from './admin/AdminInboxSection';
-import { AdminNotificationsSection } from './admin/AdminNotificationsSection';
-import { AdminPrizeInventorySection } from './admin/AdminPrizeInventorySection';
-import { AdminSpeedControlSection } from './admin/AdminSpeedControlSection';
-import { AdminTopConsumersSection } from './admin/AdminTopConsumersSection';
-import { AdminWheelControlSection } from './admin/AdminWheelControlSection';
-import { AdminWheelWinnersSection } from './admin/AdminWheelWinnersSection';
-import { AdminNotificationsPanel } from '../AdminNotificationsPanel';
+
+// Lazy-loaded Admin sections (keeps Admin Control Hub & Leaflet map decoupled for instant opening)
+const AdminAdsControlSection = lazyWithRetry(() =>
+  import('./admin/AdminAdsControlSection').then((m) => ({
+    default: m.AdminAdsControlSection,
+  }))
+);
+const AdminCustomersSection = lazyWithRetry(() =>
+  import('./admin/AdminCustomersSection').then((m) => ({
+    default: m.AdminCustomersSection,
+  }))
+);
+const AdminDatabaseControlSection = lazyWithRetry(() =>
+  import('./admin/AdminDatabaseControlSection').then((m) => ({
+    default: m.AdminDatabaseControlSection,
+  }))
+);
+const AdminDeviceLocationsSection = lazyWithRetry(() =>
+  import('./admin/AdminDeviceLocationsSection').then((m) => ({
+    default: m.AdminDeviceLocationsSection,
+  }))
+);
+const AdminDropdownContentSection = lazyWithRetry(() =>
+  import('./admin/AdminDropdownContentSection').then((m) => ({
+    default: m.AdminDropdownContentSection,
+  }))
+);
+const AdminInboxSection = lazyWithRetry(() =>
+  import('./admin/AdminInboxSection').then((m) => ({
+    default: m.AdminInboxSection,
+  }))
+);
+const AdminNotificationsSection = lazyWithRetry(() =>
+  import('./admin/AdminNotificationsSection').then((m) => ({
+    default: m.AdminNotificationsSection,
+  }))
+);
+const AdminPrizeInventorySection = lazyWithRetry(() =>
+  import('./admin/AdminPrizeInventorySection').then((m) => ({
+    default: m.AdminPrizeInventorySection,
+  }))
+);
+const AdminSpeedControlSection = lazyWithRetry(() =>
+  import('./admin/AdminSpeedControlSection').then((m) => ({
+    default: m.AdminSpeedControlSection,
+  }))
+);
+const AdminTopConsumersSection = lazyWithRetry(() =>
+  import('./admin/AdminTopConsumersSection').then((m) => ({
+    default: m.AdminTopConsumersSection,
+  }))
+);
+const AdminWheelControlSection = lazyWithRetry(() =>
+  import('./admin/AdminWheelControlSection').then((m) => ({
+    default: m.AdminWheelControlSection,
+  }))
+);
+const AdminWheelWinnersSection = lazyWithRetry(() =>
+  import('./admin/AdminWheelWinnersSection').then((m) => ({
+    default: m.AdminWheelWinnersSection,
+  }))
+);
+const AdminNotificationsPanel = lazyWithRetry(() =>
+  import('../AdminNotificationsPanel').then((m) => ({
+    default: m.AdminNotificationsPanel,
+  }))
+);
+
+export function preloadAdminSectionChunk(section: AdminTabSection): void {
+  switch (section) {
+    case 'notifications':
+      void AdminNotificationsPanel.preload();
+      void AdminNotificationsSection.preload();
+      break;
+    case 'customers':
+      void AdminCustomersSection.preload();
+      break;
+    case 'device-locations':
+      void AdminDeviceLocationsSection.preload();
+      break;
+    case 'top-consumers':
+      void AdminTopConsumersSection.preload();
+      break;
+    case 'wheel-winners':
+      void AdminWheelWinnersSection.preload();
+      break;
+    case 'wheel-control':
+      void AdminWheelControlSection.preload();
+      break;
+    case 'prize-inventory':
+      void AdminPrizeInventorySection.preload();
+      break;
+    case 'inbox':
+      void AdminInboxSection.preload();
+      break;
+    case 'ads-control':
+      void AdminAdsControlSection.preload();
+      break;
+    case 'dropdown-content':
+      void AdminDropdownContentSection.preload();
+      break;
+    case 'speed-control':
+      void AdminSpeedControlSection.preload();
+      break;
+    case 'database-control':
+      void AdminDatabaseControlSection.preload();
+      break;
+  }
+}
+
+function AdminSectionInlineFallback({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="rounded-[22px] hud-glass-panel p-5 space-y-3.5 overflow-hidden"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="h-4 w-36 rounded-md hud-skeleton" />
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+          <span>جاري فتح {label}...</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="h-16 rounded-2xl hud-skeleton" />
+        <div className="h-16 rounded-2xl hud-skeleton" />
+      </div>
+      <div className="h-24 rounded-2xl hud-skeleton" />
+    </div>
+  );
+}
 
 interface AdminDashboardViewProps {
   activeSection: AdminTabSection;
@@ -387,33 +509,63 @@ export function AdminDashboardView({
   onDeleteWeeklyPrizeCode,
   onSendWeeklyPrizeNow,
 }: AdminDashboardViewProps) {
+  const isSectionView = hubViewMode === 'section';
+  const needsHubMetrics = !isSectionView || activeSection === 'notifications';
   const effectivePortalConfig = portalConfig ?? DEFAULT_HOTSPOT_CONFIG;
-  const unreadCount = getTotalUnreadSupportCount(threads);
-  const kpis = useMemo(
-    () =>
-      computeAdminDashboardKpis({
-        customers,
-        prizes,
-        winners,
-        threads,
-      }),
-    [customers, prizes, winners, threads]
-  );
+  const unreadCount = useMemo(() => getTotalUnreadSupportCount(threads), [threads]);
 
-  const activeWeekTopCount = useMemo(
-    () =>
-      computeWeeklyTopConsumers({
-        window: getAdenWeekWindowForMillis(Date.now()),
-        customers,
-        customerVoucherUsages: customerVoucherUsages ?? [],
-      }).top10.length,
-    [customers, customerVoucherUsages]
-  );
+  // Idle-warm pinned & most-used admin section chunks right after the Control Hub paints
+  const pinnedKey = pinnedSections.join(',');
+  useEffect(() => {
+    if (!isCloudAdmin || isSectionView) return;
+    const targets: AdminTabSection[] = Array.from(
+      new Set<AdminTabSection>([
+        ...pinnedSections,
+        'inbox',
+        'customers',
+        'notifications',
+      ])
+    ).slice(0, 5);
+    return scheduleIdlePrefetch(
+      targets.map((sec) => () => preloadAdminSectionChunk(sec)),
+      { initialDelayMs: 250, stepDelayMs: 120 }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCloudAdmin, isSectionView, pinnedKey]);
 
-  const unreadNotificationsCount = useMemo(
-    () => countUnreadNotificationLog(notificationLog),
-    [notificationLog]
-  );
+  const kpis = useMemo(() => {
+    if (isSectionView) {
+      return {
+        totalCustomers: 0,
+        syncedCustomers: 0,
+        pendingSyncCustomers: 0,
+        availablePrizes: 0,
+        distributedPrizes: 0,
+        wheelWinnersCount: 0,
+        unreadSupportCount: unreadCount,
+      };
+    }
+    return computeAdminDashboardKpis({
+      customers,
+      prizes,
+      winners,
+      threads,
+    });
+  }, [isSectionView, customers, prizes, winners, threads, unreadCount]);
+
+  const activeWeekTopCount = useMemo(() => {
+    if (!needsHubMetrics) return 0;
+    return computeWeeklyTopConsumers({
+      window: getAdenWeekWindowForMillis(Date.now()),
+      customers,
+      customerVoucherUsages: customerVoucherUsages ?? [],
+    }).top10.length;
+  }, [needsHubMetrics, customers, customerVoucherUsages]);
+
+  const unreadNotificationsCount = useMemo(() => {
+    if (!needsHubMetrics) return 0;
+    return countUnreadNotificationLog(notificationLog);
+  }, [needsHubMetrics, notificationLog]);
 
   const [wifiDevicesSummary, setWifiDevicesSummary] = useState<{
     totalDevices: number;
@@ -426,54 +578,53 @@ export function AdminDashboardView({
   const [openHiddenModalToken, setOpenHiddenModalToken] = useState(0);
   const [bannerTapTimes, setBannerTapTimes] = useState<number[]>([]);
 
-  const hubMetrics = useMemo(
-    () =>
-      computeAdminControlHubMetrics({
-        unreadNotificationsCount,
-        totalNotificationsCount: notificationLog.length,
-        customers,
-        wifiDevicesCount: wifiDevicesSummary.totalDevices,
-        mappedWifiDevicesCount: wifiDevicesSummary.mappedDevices,
-        topConsumersCount: activeWeekTopCount,
-        weeklyArchivesCount: weeklyArchives.filter((a) => a.status === 'FINALIZED').length,
-        winners,
-        wheelGovernance,
-        prizes,
-        threads,
-        adsCount: ads.length,
-        dropdownItemsCount: countTotalDropdownItems(effectivePortalConfig),
-        speedOptionsCount: effectivePortalConfig.speedOptions.length,
-        visibleSpeedOptionsCount: effectivePortalConfig.speedOptions.filter(
-          (opt) => opt.visible
-        ).length,
-        pendingSyncCount,
-      }),
-    [
+  const hubMetrics = useMemo(() => {
+    if (!needsHubMetrics) return null;
+    return computeAdminControlHubMetrics({
       unreadNotificationsCount,
-      notificationLog.length,
+      totalNotificationsCount: notificationLog.length,
       customers,
-      wifiDevicesSummary.totalDevices,
-      wifiDevicesSummary.mappedDevices,
-      activeWeekTopCount,
-      weeklyArchives,
+      wifiDevicesCount: wifiDevicesSummary.totalDevices,
+      mappedWifiDevicesCount: wifiDevicesSummary.mappedDevices,
+      topConsumersCount: activeWeekTopCount,
+      weeklyArchivesCount: weeklyArchives.filter((a) => a.status === 'FINALIZED').length,
       winners,
       wheelGovernance,
       prizes,
       threads,
-      ads.length,
-      effectivePortalConfig,
+      adsCount: ads.length,
+      dropdownItemsCount: countTotalDropdownItems(effectivePortalConfig),
+      speedOptionsCount: effectivePortalConfig.speedOptions.length,
+      visibleSpeedOptionsCount: effectivePortalConfig.speedOptions.filter(
+        (opt) => opt.visible
+      ).length,
       pendingSyncCount,
-    ]
-  );
+    });
+  }, [
+    needsHubMetrics,
+    unreadNotificationsCount,
+    notificationLog.length,
+    customers,
+    wifiDevicesSummary.totalDevices,
+    wifiDevicesSummary.mappedDevices,
+    activeWeekTopCount,
+    weeklyArchives,
+    winners,
+    wheelGovernance,
+    prizes,
+    threads,
+    ads.length,
+    effectivePortalConfig,
+    pendingSyncCount,
+  ]);
 
-  const priorityAlerts = useMemo(
-    () =>
-      computeAdminPriorityAlerts({
-        metrics: hubMetrics,
-        prizes,
-      }),
-    [hubMetrics, prizes]
-  );
+  const priorityAlerts = useMemo(() => {
+    if (!needsHubMetrics || !hubMetrics) return [];
+    return computeAdminPriorityAlerts({
+      metrics: hubMetrics,
+      prizes,
+    });
+  }, [needsHubMetrics, hubMetrics, prizes]);
 
   if (!isCloudAdmin) {
     return (
@@ -503,8 +654,6 @@ export function AdminDashboardView({
       </div>
     );
   }
-
-  const isSectionView = hubViewMode === 'section';
 
   return (
     <div className="space-y-4" data-testid="admin-dashboard-view">
@@ -582,23 +731,20 @@ export function AdminDashboardView({
             </div>
           </div>
 
-          <AdminControlHub
-            metrics={hubMetrics}
-            pinnedSections={pinnedSections}
-            unseenCounts={unseenCounts}
-            priorityAlerts={priorityAlerts}
-            onSelectSection={(sec) => onSelectSection?.(sec)}
-            onTogglePinSection={onTogglePinSection}
-          />
+          {hubMetrics && (
+            <AdminControlHub
+              metrics={hubMetrics}
+              pinnedSections={pinnedSections}
+              unseenCounts={unseenCounts}
+              priorityAlerts={priorityAlerts}
+              onSelectSection={(sec) => onSelectSection?.(sec)}
+              onPreloadSection={preloadAdminSectionChunk}
+              onTogglePinSection={onTogglePinSection}
+            />
+          )}
         </div>
       ) : (
-        <motion.div
-          key={activeSection}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="space-y-4"
-        >
+        <div className="space-y-4">
           {/* Active Section Banner */}
           {(() => {
             const meta = ADMIN_SECTION_META[activeSection];
@@ -668,7 +814,14 @@ export function AdminDashboardView({
             );
           })()}
 
-          {/* Active Section */}
+          {/* Active Section (lazy-split per section with inline suspense fallback) */}
+          <Suspense
+            fallback={
+              <AdminSectionInlineFallback
+                label={ADMIN_SECTION_META[activeSection].label}
+              />
+            }
+          >
           {activeSection === 'notifications' && (
             <div className="space-y-4">
               <AdminNotificationsPanel />
@@ -856,7 +1009,8 @@ export function AdminDashboardView({
               onRefreshAdAnalytics={onRefreshAdAnalytics}
             />
           )}
-        </motion.div>
+          </Suspense>
+        </div>
       )}
     </div>
   );

@@ -151,15 +151,24 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
         setLoading(true);
         setError(null);
       }
-      const res = await getMatchDetailsSummary(match.leagueSlug, match.id, {
-        forceRefresh,
-      });
-      if (!mountedRef.current || reqId !== detailsReqIdRef.current) return;
-      if (silent && !res.summary) return;
-      setSummary(res.summary);
-      if (!silent) {
-        setError(res.error || null);
-        setLoading(false);
+      try {
+        const res = await getMatchDetailsSummary(match.leagueSlug, match.id, {
+          forceRefresh,
+        });
+        if (!mountedRef.current || reqId !== detailsReqIdRef.current) return;
+        if (silent && !res.summary) return;
+        setSummary(res.summary);
+        if (!silent) {
+          setError(res.error || res.summary?.unavailableReason || null);
+          setLoading(false);
+        }
+      } catch (err) {
+        if (!mountedRef.current || reqId !== detailsReqIdRef.current) return;
+        console.warn('[MatchDetailsModal] Failed to load match details:', err);
+        if (!silent) {
+          setError('تعذر تحميل تفاصيل وأحداث المباراة حالياً. تحقق من الاتصال ثم أعد المحاولة.');
+          setLoading(false);
+        }
       }
     },
     [match.leagueSlug, match.id]
@@ -731,13 +740,14 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
                 <div key={i} className="hud-skeleton h-20 rounded-2xl" />
               ))}
             </div>
-          ) : error ? (
-            <div className="py-8 text-center space-y-3">
+          ) : error || summary?.unavailableReason ? (
+            <div className="py-8 text-center space-y-3" data-testid="match-details-error-state">
               <p className="text-sm font-bold text-rose-700 dark:text-rose-300">
-                {error}
+                {error || summary?.unavailableReason}
               </p>
               <button
                 type="button"
+                data-testid="match-details-retry-btn"
                 onClick={() => void loadDetails(true)}
                 className="min-h-[44px] px-4 rounded-xl arch-cta text-xs font-extrabold cursor-pointer"
               >

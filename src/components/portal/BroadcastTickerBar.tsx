@@ -51,11 +51,11 @@ export function BroadcastTickerBar({
       role="status"
       aria-live="polite"
       data-testid={previewMode ? 'broadcast-ticker-preview' : 'broadcast-marquee-ticker'}
-      className="w-full rounded-2xl hud-glass-panel border-amber-500/40 dark:border-[#00E5FF]/38 px-2.5 py-2 flex items-center gap-2 overflow-hidden"
+      className="w-full rounded-2xl hud-glass-panel border-amber-500/30 dark:border-cyan-400/28 px-2.5 py-2 flex items-center gap-2 overflow-hidden"
     >
       {/* Badge */}
-      <div className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 dark:bg-[#00E5FF]/18 border border-amber-500/45 dark:border-[#00E5FF]/45 px-2.5 py-1 text-[10.5px] font-black text-amber-800 dark:text-[#00E5FF]">
-        <Megaphone className="w-3.5 h-3.5 shrink-0 animate-pulse" />
+      <div className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-amber-500/14 dark:bg-cyan-400/12 border border-amber-500/30 dark:border-cyan-400/25 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-cyan-200">
+        <Megaphone className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
         <span>تنبيه</span>
       </div>
 

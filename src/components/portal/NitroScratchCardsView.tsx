@@ -24,6 +24,7 @@ import type {
   PublicWinnerEntry,
   UserMyPrizeRecord,
 } from '../../types/nitroFeatures';
+import { NitroPointIcon } from './PointIcons';
 import {
   createNitroCardRound,
   fetchActiveNitroCardRound,
@@ -656,6 +657,7 @@ export function NitroScratchCardsView({
         ok: res.ok,
         offlineQueued: res.offlineQueued,
         cardRecord: res.cardRecord,
+        diagCode: res.diagCode,
         messageAr: res.messageAr,
       };
     },
@@ -873,11 +875,12 @@ export function NitroScratchCardsView({
                   : 'bg-rose-500/10 dark:bg-rose-500/15 border-rose-400/45'
               }`}
             >
-              <div className="text-[10px] font-bold text-slate-600 dark:text-cyan-100/85">
-                نقاط نيترو المتاحة
+              <div className="inline-flex items-center justify-center gap-1 text-[10.5px] font-bold text-slate-600 dark:text-cyan-100/90">
+                <NitroPointIcon size="xs" alt="" />
+                <span>نقاط نيترو المتاحة</span>
               </div>
               <div
-                className={`text-xl sm:text-2xl font-black font-mono leading-tight ${
+                className={`text-xl sm:text-2xl font-bold font-mono leading-tight mt-0.5 ${
                   remainingAttempts > 0
                     ? 'text-violet-800 dark:text-white'
                     : 'text-rose-700 dark:text-rose-200'
@@ -1014,8 +1017,9 @@ export function NitroScratchCardsView({
                     <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                       انتهت هذه المجموعة
                     </div>
-                    <div className="text-xs font-bold text-slate-600 dark:text-cyan-100/85 tabular-nums">
-                      نقاط نيترو المتبقية في رصيدك: {remainingAttempts}
+                    <div className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-600 dark:text-cyan-100/85 tabular-nums">
+                      <NitroPointIcon size="xs" alt="" />
+                      <span>نقاط نيترو المتبقية في رصيدك: {remainingAttempts}</span>
                     </div>
                   </div>
 
@@ -1094,9 +1098,12 @@ export function NitroScratchCardsView({
               <span>{adCtaLabelAr}</span>
             </span>
             {nextWheelAdRewardAttempts > 0 && (
-              <span className="text-xs font-black font-mono text-violet-700 dark:text-[#E9D5FF] shrink-0 whitespace-nowrap tabular-nums">
-                +{nextWheelAdRewardAttempts}{' '}
-                {nextWheelAdRewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold font-mono text-violet-700 dark:text-[#E9D5FF] shrink-0 whitespace-nowrap tabular-nums">
+                <NitroPointIcon size="xs" alt="" />
+                <span>
+                  +{nextWheelAdRewardAttempts}{' '}
+                  {nextWheelAdRewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'}
+                </span>
               </span>
             )}
           </button>

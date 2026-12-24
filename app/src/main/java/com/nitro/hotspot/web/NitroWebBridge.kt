@@ -1,16 +1,25 @@
 package com.nitro.hotspot.web
 
+import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
+import android.util.LruCache
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import com.nitro.hotspot.BuildConfig
 import com.nitro.hotspot.alerts.NitroFirebaseMessagingService
@@ -29,15 +38,16 @@ import com.nitro.hotspot.ota.NitroOtaManager
 import com.nitro.hotspot.utils.AndroidSystemBridge
 import com.nitro.hotspot.utils.UsageAnalyticsMath
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.CookieManager
 import java.net.CookiePolicy
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.URI
 import java.net.URL
+import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,7 +81,7 @@ class NitroWebBridge(
     private val appContext = context.applicationContext
     private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val iconBase64Cache = ConcurrentHashMap<String, String>()
+    private val iconBase64Cache = LruCache<String, String>(ICON_CACHE_MAX_ENTRIES)
     private val hotspotCookieManager = CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER)
     private val cookieLock = Any()
 
@@ -114,12 +124,52 @@ class NitroWebBridge(
 
     @JavascriptInterface
     fun setDataSaverEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DATA_SAVER, enabled).apply()
+        applyDataSaverUpdateBlocking(enabled)
     }
 
     @JavascriptInterface
     fun setLocalVpnDataSaver(enabled: Boolean) {
+        applyDataSaverUpdateBlocking(enabled)
+    }
+
+    @JavascriptInterface
+    fun isDataSaverVpnEnforced(): Boolean {
+        return runCatching {
+            val enabled = prefs.getBoolean(KEY_DATA_SAVER, false)
+            if (!enabled) return@runCatching false
+            val vpnRunning = com.nitro.hotspot.firewall.NitroAppFirewallVpnService.isRunning
+            val hasPermission = container.firewallRepository.hasVpnPermission()
+            val blocked = container.firewallRepository.getBlockedPackages()
+            vpnRunning && hasPermission && blocked.contains(PLAY_STORE_PACKAGE)
+        }.getOrDefault(false)
+    }
+
+    private fun applyDataSaverUpdateBlocking(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DATA_SAVER, enabled).apply()
+        runCatching {
+            container.hotspotRepository.setDataSaverEnabled(enabled)
+        }
+        bridgeScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (enabled) {
+                    if (container.firewallRepository.hasVpnPermission() &&
+                        container.firewallRepository.isPackageBlockable(PLAY_STORE_PACKAGE)
+                    ) {
+                        val outcome = container.firewallRepository.setPackageBlocked(PLAY_STORE_PACKAGE, true)
+                        if (outcome == com.nitro.hotspot.data.repository.FirewallRepository.ToggleOutcome.BLOCKED) {
+                            prefs.edit().putBoolean(KEY_DATA_SAVER_PLAY_BLOCK_OWNED, true).apply()
+                            onFirewallStateChanged()
+                        }
+                    }
+                } else if (prefs.getBoolean(KEY_DATA_SAVER_PLAY_BLOCK_OWNED, false)) {
+                    container.firewallRepository.setPackageBlocked(PLAY_STORE_PACKAGE, false)
+                    prefs.edit().putBoolean(KEY_DATA_SAVER_PLAY_BLOCK_OWNED, false).apply()
+                    onFirewallStateChanged()
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "applyDataSaverUpdateBlocking failed", err)
+            }
+        }
     }
 
     @JavascriptInterface
@@ -614,10 +664,27 @@ class NitroWebBridge(
             lower.startsWith("tel:") -> {
                 AndroidSystemBridge.openDialer(appContext, trimmed.removePrefix("tel:"))
             }
+            lower.startsWith("sms:") || lower.startsWith("smsto:") -> {
+                val withoutScheme = trimmed.substringAfter(':')
+                val recipient = withoutScheme.substringBefore('?').trim()
+                val queryPart = withoutScheme.substringAfter('?', "")
+                val bodyParam = queryPart
+                    .split('&')
+                    .firstOrNull { it.startsWith("body=", ignoreCase = true) }
+                    ?.substringAfter('=')
+                    ?.let { raw ->
+                        runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8.name()) }
+                            .getOrDefault(raw)
+                    }
+                    .orEmpty()
+                if (recipient.isNotEmpty()) {
+                    AndroidSystemBridge.openSmsErrorReport(appContext, recipient, bodyParam)
+                } else {
+                    AndroidSystemBridge.openExternalUrl(appContext, trimmed)
+                }
+            }
             lower.startsWith("http://") ||
                 lower.startsWith("https://") ||
-                lower.startsWith("sms:") ||
-                lower.startsWith("smsto:") ||
                 lower.startsWith("mailto:") -> {
                 AndroidSystemBridge.openExternalUrl(appContext, trimmed)
             }
@@ -625,10 +692,118 @@ class NitroWebBridge(
     }
 
     @JavascriptInterface
+    fun saveAndShareTextFile(fileName: String, content: String, mimeType: String): Boolean {
+        if (content.isEmpty()) return false
+        val payloadBytes = content.toByteArray(StandardCharsets.UTF_8)
+        if (payloadBytes.size > MAX_EXPORT_FILE_BYTES) {
+            Log.w(TAG, "saveAndShareTextFile rejected oversized payload: ${payloadBytes.size} bytes")
+            return false
+        }
+
+        val rawBaseName = fileName.trim().substringAfterLast('/').substringAfterLast('\\')
+        val safeFileName = rawBaseName
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .trim('_')
+            .take(96)
+            .ifBlank { "nitro_backup.nitrobak" }
+        val safeMimeType = mimeType.trim().ifBlank { "application/octet-stream" }
+
+        var savedToDownloads = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeFileName)
+                    put(MediaStore.Downloads.MIME_TYPE, safeMimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = appContext.contentResolver
+                val downloadUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (downloadUri != null) {
+                    resolver.openOutputStream(downloadUri)?.use { out ->
+                        out.write(payloadBytes)
+                        out.flush()
+                    }
+                    val finalizeValues = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    resolver.update(downloadUri, finalizeValues, null, null)
+                    savedToDownloads = true
+                }
+            } catch (err: Exception) {
+                Log.w(TAG, "MediaStore.Downloads write failed; continuing with FileProvider share", err)
+            }
+        }
+
+        var shared = false
+        try {
+            val exportDir = File(appContext.cacheDir, "shared_exports").apply { mkdirs() }
+            val canonicalDir = exportDir.canonicalPath
+            val targetFile = File(exportDir, safeFileName)
+            if (!targetFile.canonicalPath.startsWith(canonicalDir + File.separator)) {
+                Log.w(TAG, "Blocked unsafe export path: ${targetFile.canonicalPath}")
+                return savedToDownloads
+            }
+            targetFile.writeBytes(payloadBytes)
+
+            val shareUri: Uri = FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                targetFile
+            )
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = safeMimeType
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                putExtra(Intent.EXTRA_SUBJECT, safeFileName)
+                clipData = ClipData.newRawUri(safeFileName, shareUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(shareIntent, safeFileName).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            appContext.startActivity(chooser)
+            shared = true
+        } catch (err: Exception) {
+            Log.w(TAG, "FileProvider share failed for $safeFileName", err)
+        }
+
+        return savedToDownloads || shared
+    }
+
+    @JavascriptInterface
     fun getAppIntelligenceJson(
         period: String,
         customStartMillis: Long,
         customEndMillis: Long
+    ): String {
+        return buildAppIntelligenceJson(
+            period = period,
+            customStartMillis = customStartMillis,
+            customEndMillis = customEndMillis,
+            includeIcons = true
+        )
+    }
+
+    @JavascriptInterface
+    fun getAppIntelligenceJsonNoIcons(
+        period: String,
+        customStartMillis: Long,
+        customEndMillis: Long
+    ): String {
+        return buildAppIntelligenceJson(
+            period = period,
+            customStartMillis = customStartMillis,
+            customEndMillis = customEndMillis,
+            includeIcons = false
+        )
+    }
+
+    private fun buildAppIntelligenceJson(
+        period: String,
+        customStartMillis: Long,
+        customEndMillis: Long,
+        includeIcons: Boolean
     ): String {
         if (!container.networkGuardManager.isAuthorizedOrAdminBypass()) {
             return JSONObject().apply {
@@ -661,7 +836,7 @@ class NitroWebBridge(
 
             val appsArray = JSONArray()
             for (item in result.items) {
-                val iconData = encodeAppIconBase64(item.packageName)
+                val iconData = if (includeIcons) encodeAppIconBase64(item.packageName) else null
                 val obj = JSONObject().apply {
                     put("uid", item.uid)
                     put("packageName", item.packageName)
@@ -1160,6 +1335,20 @@ class NitroWebBridge(
         }
     }
 
+    @JavascriptInterface
+    fun getLocalVoucherBlocksJson(): String {
+        return runCatching {
+            NitroFirebaseMessagingService.getAllLocalVoucherBlocksJson(appContext)
+        }.getOrDefault("[]")
+    }
+
+    @JavascriptInterface
+    fun clearExpiredLocalVoucherBlocks(): Int {
+        return runCatching {
+            NitroFirebaseMessagingService.clearExpiredLocalVoucherBlocks(appContext)
+        }.getOrDefault(0)
+    }
+
     private fun mapPeriod(raw: String): AppUsagePeriod {
         return when (raw.trim().lowercase(Locale.ROOT)) {
             "session", "current_session", "current-session" -> AppUsagePeriod.CURRENT_SESSION
@@ -1174,16 +1363,20 @@ class NitroWebBridge(
         if (packageName.isBlank() || packageName.startsWith("uid.") || packageName.startsWith("android.")) {
             return null
         }
-        iconBase64Cache[packageName]?.let { return it }
+        iconBase64Cache.get(packageName)?.let { return it }
         return runCatching {
             val drawable = appContext.packageManager.getApplicationIcon(packageName)
             val bitmap = drawable.toBitmap(width = 64, height = 64, config = Bitmap.Config.ARGB_8888)
             val stream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.PNG, 85, stream)
-            val encoded = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
-            if (iconBase64Cache.size < 120) {
-                iconBase64Cache[packageName] = encoded
+            try {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 85, stream)
+            } finally {
+                if (!bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
             }
+            val encoded = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+            iconBase64Cache.put(packageName, encoded)
             encoded
         }.getOrNull()
     }
@@ -1209,10 +1402,15 @@ class NitroWebBridge(
 
     companion object {
         const val INTERFACE_NAME = "AndroidBridge"
+        private const val TAG = "NitroWebBridge"
         private const val PREFS_NAME = "nitro_web_bridge_prefs"
         private const val KEY_DATA_SAVER = "data_saver_enabled"
+        private const val KEY_DATA_SAVER_PLAY_BLOCK_OWNED = "data_saver_play_block_owned"
+        private const val PLAY_STORE_PACKAGE = "com.android.vending"
         private const val HOTSPOT_HTTP_TIMEOUT_MS = 5000
         private const val MAX_HOTSPOT_REDIRECTS = 4
         private const val MAX_HOTSPOT_BODY_CHARS = 131_072
+        private const val MAX_EXPORT_FILE_BYTES = 20 * 1024 * 1024
+        private const val ICON_CACHE_MAX_ENTRIES = 96
     }
 }
