@@ -51,10 +51,11 @@ export function BroadcastTickerBar({
       role="status"
       aria-live="polite"
       data-testid={previewMode ? 'broadcast-ticker-preview' : 'broadcast-marquee-ticker'}
-      className="w-full rounded-2xl hud-glass-panel border-amber-500/30 dark:border-cyan-400/28 px-2.5 py-2 flex items-center gap-2 overflow-hidden"
+      data-noir-scope="true"
+      className="relative w-full rounded-2xl hud-glass-panel nn-surface-smoked border-[#D4B274]/30 px-2.5 py-2 flex items-center gap-2 overflow-hidden"
     >
-      {/* Badge */}
-      <div className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-amber-500/14 dark:bg-cyan-400/12 border border-amber-500/30 dark:border-cyan-400/25 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-cyan-200">
+      {/* Champagne Gold Alert Badge */}
+      <div className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-[#D4B274]/14 border border-[#D4B274]/35 px-2.5 py-1 text-[11px] font-bold text-[#9E7835] dark:text-[#E8C98F]">
         <Megaphone className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
         <span>تنبيه</span>
       </div>
@@ -67,22 +68,22 @@ export function BroadcastTickerBar({
             onNavigateRoute(alert.targetRoute);
           }
         }}
-        className="flex-1 min-w-0 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] rounded-lg"
+        className="flex-1 min-w-0 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] rounded-lg"
         title={fullText}
       >
         <div className="nitro-broadcast-marquee-viewport py-0.5">
           <div
-            className="nitro-broadcast-marquee-track text-xs font-extrabold text-slate-900 dark:text-white gap-4"
+            className="nitro-broadcast-marquee-track text-xs font-extrabold text-slate-900 dark:text-[#F6F8FC] gap-4"
             style={
               {
                 '--ticker-duration': `${tickerDurationSeconds}s`,
               } as CSSProperties
             }
           >
-            <span className="text-amber-800 dark:text-[#00E5FF] font-black">
+            <span className="text-[#9E7835] dark:text-[#E8C98F] font-black">
               {alert.title}:
             </span>
-            <span className="text-slate-800 dark:text-slate-100 font-bold">
+            <span className="text-slate-800 dark:text-[#D5DCE8] font-bold">
               {alert.body}
             </span>
           </div>
@@ -92,9 +93,9 @@ export function BroadcastTickerBar({
       {/* Remaining Duration Countdown */}
       <div
         data-testid="broadcast-ticker-countdown"
-        className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-white/80 dark:bg-white/[0.07] border border-slate-200/80 dark:border-white/[0.12] px-2 py-1 text-[10px] font-extrabold text-slate-700 dark:text-slate-200 tabular-nums"
+        className="shrink-0 inline-flex items-center gap-1 rounded-xl nn-header-chip px-2 py-1 text-[10px] font-extrabold text-slate-700 dark:text-[#D5DCE8] tabular-nums"
       >
-        <Clock className="w-3 h-3 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+        <Clock className="w-3 h-3 text-sky-600 dark:text-[#00D9F5] shrink-0" />
         <span>{remainingLabel}</span>
       </div>
 
@@ -105,7 +106,7 @@ export function BroadcastTickerBar({
           data-testid="broadcast-ticker-dismiss-btn"
           aria-label="إخفاء الشريط المتحرك"
           onClick={() => onDismiss(alert.id)}
-          className="shrink-0 w-7 h-7 rounded-xl bg-slate-200/70 hover:bg-slate-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-slate-600 dark:text-slate-300 inline-flex items-center justify-center cursor-pointer transition-colors"
+          className="shrink-0 w-7 h-7 rounded-xl nn-header-chip text-slate-600 dark:text-[#9AA3B5] inline-flex items-center justify-center cursor-pointer transition-colors"
         >
           <X className="w-3.5 h-3.5" />
         </button>

@@ -75,24 +75,28 @@ export function MultiUseProtectionView({
   return (
     <section
       data-testid="multi-use-protection-section"
-      className="rounded-[24px] hud-glass-panel p-4 sm:p-5 space-y-4"
+      className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 space-y-4"
     >
+      <div className="nn-hairline-top-cyan" />
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <span className="w-11 h-11 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/40 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF] shrink-0">
+          <span className="w-11 h-11 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/12 border border-sky-500/35 dark:border-[#00D9F5]/30 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </span>
           <div className="min-w-0 space-y-0.5">
-            <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+            <div className="nn-eyebrow text-sky-700/80 dark:text-[#00D9F5]/80">
+              VOUCHER GUARD
+            </div>
+            <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F7FB]">
               الاستخدام المتعدد
             </h3>
-            <p className="text-xs text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-[#8E9BB0] leading-relaxed">
               حماية بطاقات الإنترنت من الاستخدام غير المصرح به، مراجعة الجلسات، وسجل الكروت المنتهية المحفوظ بالهاتف
             </p>
           </div>
         </div>
-        <div className="text-left shrink-0 tabular-nums text-[11px] font-bold text-slate-600 dark:text-slate-300">
+        <div className="text-left shrink-0 tabular-nums text-[11px] font-bold text-slate-600 dark:text-[#EAD2A2]">
           <div>{ownedGuards.length} بطاقة محمية</div>
           <div>{incidents.length} تنبيه</div>
         </div>
@@ -100,18 +104,18 @@ export function MultiUseProtectionView({
 
       {/* 1. Active Connected Sessions (Other Users Only) */}
       <div className="space-y-2.5 pt-2 editorial-divider">
-        <div className="flex items-center justify-between gap-2 text-xs font-black text-slate-900 dark:text-white">
+        <div className="flex items-center justify-between gap-2 text-xs font-black text-slate-900 dark:text-[#F4F7FB]">
           <span className="inline-flex items-center gap-1.5">
-            <Users className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+            <Users className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
             <span>جلسات المستخدمين الآخرين على بطاقاتك</span>
           </span>
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+          <span className="text-[11px] font-bold text-slate-500 dark:text-[#8E9BB0] tabular-nums">
             {otherConnectedSessions.length} جلسة
           </span>
         </div>
 
         {otherConnectedSessions.length === 0 ? (
-          <div className="rounded-2xl hud-subpanel p-3.5 text-xs text-slate-600 dark:text-[#9CA8C7]">
+          <div className="rounded-2xl nn-surface-midnight p-3.5 text-xs text-slate-600 dark:text-[#8E9BB0]">
             لا توجد جلسات نشطة من مستخدمين آخرين حالياً على بطاقاتك المحمية.
           </div>
         ) : (
@@ -123,7 +127,7 @@ export function MultiUseProtectionView({
               return (
                 <div
                   key={sess.sessionId}
-                  className="rounded-xl hud-subpanel border border-slate-900/10 dark:border-white/[0.08] p-3 flex items-center justify-between gap-3"
+                  className="rounded-xl nn-surface-midnight p-3 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-xs font-black text-slate-900 dark:text-white truncate">
@@ -160,7 +164,7 @@ export function MultiUseProtectionView({
         </div>
 
         {incidents.length === 0 && blocks.length === 0 ? (
-          <div className="rounded-2xl hud-subpanel p-3.5 text-xs text-slate-600 dark:text-[#9CA8C7]">
+          <div className="rounded-2xl nn-surface-midnight p-3.5 text-xs text-slate-600 dark:text-[#8E9BB0]">
             لم يتم رصد أي استخدام من أشخاص آخرين على بطاقاتك حتى الآن.
           </div>
         ) : (
@@ -169,7 +173,7 @@ export function MultiUseProtectionView({
               <div
                 key={inc.id}
                 data-testid={`multi-use-incident-${inc.id}`}
-                className="rounded-2xl hud-subpanel border border-slate-900/10 dark:border-white/[0.1] p-3.5 space-y-2.5"
+                className="rounded-2xl nn-surface-midnight p-3.5 space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 space-y-0.5">
@@ -270,7 +274,7 @@ export function MultiUseProtectionView({
         </div>
 
         {archivedRejectedNotices.length === 0 ? (
-          <div className="rounded-2xl hud-subpanel p-3.5 text-xs text-slate-600 dark:text-[#9CA8C7]">
+          <div className="rounded-2xl nn-surface-midnight p-3.5 text-xs text-slate-600 dark:text-[#8E9BB0]">
             عند إدخال كرت قديم مرفوض وإغلاق إشعاره، تُحفظ نسخة كاملة منه هنا بتخزين الهاتف مع سبب الانتهاء ونسب استخدام الحسابات.
           </div>
         ) : (
@@ -281,7 +285,7 @@ export function MultiUseProtectionView({
                 <div
                   key={rep.id}
                   data-testid={`archived-rejected-card-${rep.id}`}
-                  className="rounded-2xl hud-subpanel border border-slate-900/10 dark:border-white/[0.1] p-3.5 space-y-2.5"
+                  className="rounded-2xl nn-surface-midnight p-3.5 space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 space-y-1">

@@ -23,7 +23,7 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
   }
 
   return (
-    <div data-testid="data-saver-module" className="pt-1.5 flex justify-center">
+    <div data-testid="data-saver-module" className="pt-2 flex justify-center">
       <motion.button
         type="button"
         role="switch"
@@ -34,16 +34,16 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
         transition={{ type: 'spring', stiffness: 460, damping: 28 }}
         onClick={handleToggle}
         data-testid="data-saver-toggle"
-        className={`hud-control-unit w-fit max-w-full min-h-[42px] rounded-2xl px-3 py-1.5 inline-flex items-center justify-center gap-2.5 cursor-pointer select-none text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
-          enabled ? 'hud-control-unit-armed' : ''
+        className={`nn-header-chip w-fit max-w-full min-h-[44px] rounded-2xl px-3.5 py-2 inline-flex items-center justify-center gap-3 cursor-pointer select-none text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
+          enabled ? 'border-[#00D9F5]/50 shadow-[0_8px_22px_-10px_rgba(0,217,245,0.4)]' : ''
         }`}
       >
         <span
           aria-hidden="true"
           className={`relative w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-all duration-200 ${
             enabled
-              ? 'bg-sky-600 dark:bg-cyan-500/20 border-sky-500/70 dark:border-cyan-400/55 text-white dark:text-cyan-300'
-              : 'bg-slate-100/90 dark:bg-white/[0.04] border-slate-300/70 dark:border-white/[0.10] text-slate-500 dark:text-slate-400'
+              ? 'bg-[#00D9F5]/16 border-[#00D9F5]/45 text-sky-700 dark:text-[#00D9F5]'
+              : 'bg-slate-100/90 dark:bg-white/[0.04] border-slate-300/70 dark:border-[#9CA7B8]/18 text-slate-500 dark:text-[#9AA3B5]'
           }`}
         >
           {enabled ? (
@@ -54,46 +54,30 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
         </span>
 
         <div className="min-w-0 flex flex-col justify-center">
-          <span
-            className={`text-[11px] font-extrabold leading-tight whitespace-nowrap ${
-              enabled
-                ? 'text-violet-800 dark:text-white'
-                : 'text-slate-800 dark:text-slate-100'
-            }`}
-          >
+          <span className="text-[11px] font-extrabold leading-tight whitespace-nowrap text-slate-900 dark:text-[#F6F8FC]">
             {updatesCopy.titleAr}
           </span>
           <span
             data-testid="data-saver-state-label"
             className={`text-[9.5px] font-bold leading-tight whitespace-nowrap mt-0.5 ${
               enabled
-                ? 'text-emerald-700 dark:text-emerald-300'
-                : 'text-slate-500 dark:text-[#94A3B8]'
+                ? 'text-emerald-700 dark:text-[#2FE3A7]'
+                : 'text-slate-500 dark:text-[#9AA3B5]'
             }`}
           >
             {updatesCopy.stateLabelAr}
           </span>
         </div>
 
-        {/* Compact Tactile Hardware Toggle Track */}
+        {/* Precision NITRO NOIR Switch Track */}
         <span
           aria-hidden="true"
           dir="ltr"
-          className={`relative w-9 h-5 rounded-full border p-0.5 flex items-center shrink-0 transition-colors duration-200 ${
-            enabled
-              ? 'bg-violet-600 dark:bg-[#8B5CF6] border-violet-400/70 justify-end'
-              : 'bg-slate-200/90 dark:bg-white/[0.08] border-slate-300/80 dark:border-white/[0.14] justify-start'
+          className={`nn-switch-track scale-90 shrink-0 ${
+            enabled ? 'nn-switch-track-on' : ''
           }`}
         >
-          <motion.span
-            layout
-            transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-            className={`w-3.5 h-3.5 rounded-full shadow-sm ${
-              enabled
-                ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]'
-                : 'bg-white dark:bg-slate-300'
-            }`}
-          />
+          <span className="nn-switch-thumb" />
         </span>
       </motion.button>
     </div>

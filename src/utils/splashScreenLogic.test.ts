@@ -82,5 +82,14 @@ test('Splash screen asset, component wiring, and CSS motion keyframes exist clea
   assert.ok(cssSrc.includes('@keyframes nitro-splash-logo-reveal'));
   assert.ok(cssSrc.includes('@keyframes nitro-splash-progress-fill'));
   assert.ok(cssSrc.includes('@keyframes nitro-splash-sheen-sweep'));
+  assert.ok(cssSrc.includes('@keyframes nitro-splash-circuit-pulse'));
   assert.ok(htmlSrc.includes('1797223381496_2fd1303b.webp'));
+
+  // Luxury refinement invariants: original logo dimensions preserved, circuit layer present,
+  // sculpted technical numerals present, and no duplicate outer border-t on features grid
+  assert.ok(splashSrc.includes('w-[140px] h-[152px] sm:w-[168px] sm:h-[182px]'));
+  assert.ok(splashSrc.includes('data-testid="nitro-splash-circuit-layer"'));
+  assert.ok(splashSrc.includes('data-testid={`nitro-splash-index-${feature.indexLabel}`}'));
+  assert.ok(splashSrc.includes('IntersectionObserver'));
+  assert.equal(splashSrc.includes('border-t border-white/10'), false);
 });

@@ -11,6 +11,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
+import { isBundledAndroidWebView } from '../utils/apiBaseUrl';
 import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
 import { auth, db, OperationType } from './firebaseClient';
 import {
@@ -918,6 +919,10 @@ export async function getLeaderboardTop50(options?: {
     }
   }
 
+  if (isBundledAndroidWebView()) {
+    return { entries: [], updatedAt: null, source: 'empty' };
+  }
+
   const headers = await buildAuthHeaders();
   const res = await tryFetchNitroJsonApi<{
     ok?: boolean;
@@ -1047,6 +1052,17 @@ export async function getMyPredictionsAndProfile(): Promise<{
     };
   }
 
+  if (isBundledAndroidWebView()) {
+    return {
+      totalPoints: 0,
+      leaderboardPoints: 0,
+      predictionPoints: 0,
+      nitroPoints: null,
+      profile: null,
+      predictions: [],
+    };
+  }
+
   // Fallback to server API if direct Firestore client read failed
   const headers = await buildAuthHeaders();
   const res = await tryFetchNitroJsonApi<{
@@ -1163,6 +1179,9 @@ async function submitMatchPredictionDirectFirestore(params: {
   if (!user) {
     return { ok: false, error: 'يرجى تسجيل الدخول بحسابك أولاً لحفظ التوقع.' };
   }
+  if (isBundledAndroidWebView() && !user.emailVerified) {
+    return { ok: false, error: 'يرجى تأكيد بريدك الإلكتروني أولاً لحفظ التوقع.' };
+  }
 
   const cleanEventId = params.eventId.trim();
   const cleanSlug = params.leagueSlug.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
@@ -1256,7 +1275,10 @@ async function submitMatchPredictionDirectFirestore(params: {
         });
       }
 
-      if (includeCache && cacheSnap) {
+      const cacheWriteLikelyAllowed =
+        !isBundledAndroidWebView() || Date.now() < parsedLockAt - 2000;
+
+      if (includeCache && cacheSnap && cacheWriteLikelyAllowed) {
         const nextEntry = {
           entryKey,
           displayName: displayName || 'مشترك نيترو',
@@ -1284,9 +1306,12 @@ async function submitMatchPredictionDirectFirestore(params: {
             const prevEntries = Array.isArray(existingCache.entries)
               ? (existingCache.entries as Array<Record<string, unknown>>)
               : [];
+            const summaryAligned =
+              !isBundledAndroidWebView() || prevEntries.length === prevSummaryTotal;
             const filtered = prevEntries.filter((e) => e && e.entryKey !== entryKey);
             const mergedEntries = [...filtered, nextEntry].slice(0, 300);
             if (
+              summaryAligned &&
               mergedEntries.length >= prevSummaryTotal &&
               mergedEntries.length <= prevSummaryTotal + 1
             ) {
@@ -1415,6 +1440,12 @@ export async function submitMatchPrediction(params: {
   const user = auth.currentUser;
   if (!user) {
     return { ok: false, error: 'يرجى تسجيل الدخول بحسابك أولاً لحفظ التوقع.' };
+  }
+
+  // On bundled Android WebView, bypass the static /api/* origin completely so saving
+  // a prediction runs straight through the Firestore transaction with zero CORS/405 stall.
+  if (isBundledAndroidWebView()) {
+    return submitMatchPredictionDirectFirestore(params);
   }
 
   const headers = await buildAuthHeaders();
@@ -1735,6 +1766,10 @@ export async function redeemPredictionPrize(): Promise<RedeemPredictionPrizeResu
     return { ok: false, error: 'يرجى تسجيل الدخول بحسابك أولاً لاستبدال الجائزة.' };
   }
 
+  if (isBundledAndroidWebView()) {
+    return redeemPredictionPrizeDirectFirestore();
+  }
+
   const headers = await buildAuthHeaders();
   headers['Content-Type'] = 'application/json';
 
@@ -1787,6 +1822,19 @@ export async function getMatchDetailsSummary(
   if (staticSummary && !staticSummary.unavailableReason) {
     writeFootballLocalCache(cacheKey, staticSummary, FOOTBALL_TTL_MATCH_DETAIL_MS);
     return { summary: staticSummary };
+  }
+
+  if (isBundledAndroidWebView()) {
+    if (staticSummary) {
+      return {
+        summary: staticSummary,
+        error: staticSummary.unavailableReason,
+      };
+    }
+    return {
+      summary: null,
+      error: 'تعذر تحميل تفاصيل وأحداث المباراة حالياً. تحقق من اتصال الإنترنت ثم أعد المحاولة.',
+    };
   }
 
   const headers = await buildAuthHeaders();
@@ -2035,6 +2083,13 @@ export async function getMatchPredictionsSummary(
         `football_cache/match_predictions_${cleanEventId}`
       );
     }
+  }
+
+  if (isBundledAndroidWebView()) {
+    return {
+      ...createEmptyMatchPredictionsPayload(cleanEventId),
+      error: 'تعذر تحميل قائمة المتوقعين لهذه المباراة حالياً.',
+    };
   }
 
   // 2. Fallback: fast server route GET /api/football/matches/:eventId/predictions

@@ -25,6 +25,7 @@ import {
   dedupeCustomerGifts,
   softDeleteCustomerGiftInList,
 } from '../utils/nitroGiftBoxLogic';
+import { isBundledAndroidWebView } from '../utils/apiBaseUrl';
 import {
   isNitroApiOriginMarkedStaticSpa,
   isNitroApiOriginTemporarilyUnreachable,
@@ -129,9 +130,10 @@ async function getCallerSession(apiPath?: string): Promise<{ uid: string; idToke
   const user = auth.currentUser;
   if (!user) return null;
   const skipTokenFetch =
-    Boolean(apiPath) &&
-    (isNitroApiOriginMarkedStaticSpa(apiPath!) ||
-      isNitroApiOriginTemporarilyUnreachable(apiPath!));
+    isBundledAndroidWebView() ||
+    (Boolean(apiPath) &&
+      (isNitroApiOriginMarkedStaticSpa(apiPath!) ||
+        isNitroApiOriginTemporarilyUnreachable(apiPath!)));
   if (skipTokenFetch) {
     return { uid: user.uid, idToken: '' };
   }
@@ -467,15 +469,26 @@ export async function reconcileAndFlushOfflineNitroCardOps(): Promise<{
   replayedCount: number;
   latestRound: NitroScratchRoundPublicState | null;
 }> {
-  const caller = await getCallerIdToken();
-  if (!caller || !isBrowserOnline()) {
+  const user = auth.currentUser;
+  if (!user || !isBrowserOnline()) {
     return { recoveredCount: 0, replayedCount: 0, latestRound: null };
   }
 
-  const [pendingOps, activeRes] = await Promise.all([
-    loadLocalNitroCardPendingOps(caller.uid),
-    fetchActiveNitroCardRound(),
-  ]);
+  let pendingOps: NitroCardPendingOp[] = [];
+  try {
+    pendingOps = await loadLocalNitroCardPendingOps(user.uid);
+  } catch {
+    pendingOps = [];
+  }
+
+  const hasActionableOps = pendingOps.some(
+    (op) => op.status !== 'CONFIRMED' && op.status !== 'CONFLICT_RESOLVED'
+  );
+  if (!hasActionableOps) {
+    return { recoveredCount: 0, replayedCount: 0, latestRound: null };
+  }
+
+  const activeRes = await fetchActiveNitroCardRound();
 
   const plan = reconcilePendingOpsWithServerRound({
     pendingOps,
@@ -639,8 +652,17 @@ export async function softDeleteCustomerGift(params: {
 export async function adminPublishFulfilledPrizeToCloud(
   delivery: UserMyPrizeRecord
 ): Promise<{ ok: boolean; messageAr: string }> {
+  if (!auth.currentUser || !isBrowserOnline()) {
+    return {
+      ok: false,
+      messageAr: 'تم الحفظ محلياً وسيتم التسليم السحابي عند توفر الاتصال.',
+    };
+  }
+  if (isBundledAndroidWebView()) {
+    return adminPublishFulfilledPrizeToCloudDirect(delivery);
+  }
   const caller = await getCallerIdToken();
-  if (!caller || !isBrowserOnline()) {
+  if (!caller) {
     return {
       ok: false,
       messageAr: 'تم الحفظ محلياً وسيتم التسليم السحابي عند توفر الاتصال.',

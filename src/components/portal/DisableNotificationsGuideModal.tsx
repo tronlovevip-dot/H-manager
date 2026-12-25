@@ -67,7 +67,8 @@ export function DisableNotificationsGuideModal({
       aria-modal="true"
       aria-labelledby="disable-notifications-guide-title"
       data-testid="disable-notifications-guide-modal"
-      className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-md"
+      data-noir-scope="true"
+      className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-950/75 dark:bg-[#040509]/84 backdrop-blur-md"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -76,8 +77,9 @@ export function DisableNotificationsGuideModal({
         initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
-        className="w-full max-w-[440px] max-h-[92vh] overflow-y-auto rounded-[26px] hud-glass-panel p-5 space-y-4 text-right"
+        className="relative w-full max-w-[440px] max-h-[92vh] overflow-y-auto rounded-[26px] hud-glass-panel nn-surface-floating p-5 space-y-4 text-right"
       >
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -110,11 +112,11 @@ export function DisableNotificationsGuideModal({
         {/* Visual Pointer Illustration Showing Where the Toggle Is */}
         <div
           data-testid="disable-guide-arrow-illustration"
-          className="rounded-2xl hud-subpanel p-4 space-y-3"
+          className="rounded-2xl nn-surface-midnight p-4 space-y-3"
         >
-          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-[#9CA8C7]">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-[#9AA5BC]">
             <span className="inline-flex items-center gap-1.5">
-              <Settings2 className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+              <Settings2 className="w-3.5 h-3.5 text-sky-600 dark:text-[#00D9F5]" />
               <span>أذونات الإشعارات في الهاتف</span>
             </span>
             <span className="font-black text-slate-700 dark:text-slate-200">
@@ -122,7 +124,7 @@ export function DisableNotificationsGuideModal({
             </span>
           </div>
 
-          <div className="rounded-xl hud-subpanel border-rose-500/35 dark:border-rose-400/35 px-3.5 py-3 flex items-center justify-between gap-2">
+          <div className="rounded-xl nn-surface-smoked border-rose-500/35 dark:border-rose-400/35 px-3.5 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white leading-snug">
                 السماح بالإشعارات
@@ -216,7 +218,7 @@ export function DisableNotificationsGuideModal({
               onSnooze12h();
               onClose();
             }}
-            className="w-full min-h-[46px] px-4 rounded-xl bg-sky-600/12 hover:bg-sky-600/18 dark:bg-[#00E5FF]/14 dark:hover:bg-[#00E5FF]/22 border border-sky-500/35 dark:border-[#00E5FF]/40 text-sky-800 dark:text-[#00E5FF] text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full min-h-[46px] px-4 rounded-xl nn-btn-primary text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <Clock className="w-4 h-4 shrink-0" />
             <span>إيقاف مؤقت لمدة 12 ساعة بدلاً من ذلك</span>
@@ -226,7 +228,7 @@ export function DisableNotificationsGuideModal({
             type="button"
             data-testid="guide-keep-notifications-btn"
             onClick={onClose}
-            className="w-full min-h-[44px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-slate-200 dark:border-white/[0.10] text-slate-700 dark:text-[#CBD5E1] text-xs font-extrabold cursor-pointer transition-colors"
+            className="w-full min-h-[44px] px-4 rounded-xl nn-btn-secondary text-slate-700 dark:text-[#CBD5E1] text-xs font-extrabold cursor-pointer transition-colors"
           >
             إلغاء والاحتفاظ بالإشعارات
           </button>

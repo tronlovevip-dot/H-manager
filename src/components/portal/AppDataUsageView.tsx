@@ -350,7 +350,7 @@ export function AppDataUsageView({
           aria-label="تحديث بيانات استهلاك الواي فاي"
           disabled={isLoading}
           onClick={() => void handleRefreshClick()}
-          className="w-11 h-11 rounded-xl hud-action-tile flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0 disabled:opacity-60"
+          className="w-11 h-11 rounded-xl nn-header-chip flex items-center justify-center text-sky-700 dark:text-[#00D9F5] hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0 disabled:opacity-60"
         >
           <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
@@ -360,7 +360,7 @@ export function AppDataUsageView({
       <div
         role="tablist"
         aria-label="النطاق الزمني لاستهلاك الواي فاي"
-        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl hud-glass-panel"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl nn-surface-midnight"
       >
         {WIFI_USAGE_FILTER_OPTIONS.map((option) => {
           const active = activeFilter === option.id;
@@ -377,8 +377,8 @@ export function AppDataUsageView({
               }}
               className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer ${
                 active
-                  ? 'hud-tab-active'
-                  : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border border-sky-500/45 dark:border-[#00D9F5]/40 shadow-[0_4px_12px_rgba(0,217,245,0.16)]'
+                  : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB] border border-transparent'
               }`}
             >
               {option.labelAr}
@@ -391,19 +391,20 @@ export function AppDataUsageView({
       {!usageResult.isNativePlatform ? (
         <section
           data-testid="web-app-usage-notice"
-          className="rounded-[24px] hud-glass-panel p-5 sm:p-6 text-center space-y-3.5 border border-sky-500/30 dark:border-[#00E5FF]/25"
+          className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-surface-smoked p-5 sm:p-6 text-center space-y-3.5"
         >
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-sky-500/12 dark:bg-[#00E5FF]/12 border border-sky-500/35 dark:border-[#00E5FF]/35 flex items-center justify-center text-sky-700 dark:text-[#00E5FF]">
+          <div className="nn-hairline-top-cyan" />
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-sky-500/12 dark:bg-[#00D9F5]/12 border border-sky-500/35 dark:border-[#00D9F5]/30 flex items-center justify-center text-sky-700 dark:text-[#00D9F5]">
             <Smartphone className="w-6 h-6" />
           </div>
           <div className="space-y-1.5">
-            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB]">
               متاح على تطبيق الأندرويد المثبت فقط
             </h3>
             <p className="text-xs sm:text-sm text-slate-700 dark:text-[#CBD5E1] font-semibold leading-relaxed max-w-md mx-auto">
               {WIFI_USAGE_WEB_ONLY_MESSAGE_AR}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-[#9CA8C7] leading-relaxed max-w-md mx-auto">
+            <p className="text-[11px] text-slate-500 dark:text-[#8E9BB0] leading-relaxed max-w-md mx-auto">
               لأسباب أمنية في متصفحات الويب، لا يمكن قراءة استهلاك التطبيقات أو إيقاف بياناتها عبر الجدار الناري المحلي إلا داخل تطبيق أندرويد الأصلي (NetworkStatsManager + VpnService).
             </p>
           </div>
@@ -411,7 +412,7 @@ export function AppDataUsageView({
             <button
               type="button"
               onClick={onOpenUsageAnalytics}
-              className="min-h-[42px] px-4 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-xl nn-btn-primary text-xs font-black inline-flex items-center gap-2 cursor-pointer"
             >
               <BarChart3 className="w-4 h-4 shrink-0" />
               <span>فتح تحليلات استهلاك الكروت</span>
@@ -422,17 +423,18 @@ export function AppDataUsageView({
         /* 2. Native Android without Usage Access permission yet */
         <section
           data-testid="missing-usage-stats-permission"
-          className="rounded-[24px] hud-glass-panel border border-amber-500/40 dark:border-amber-400/40 p-5 text-center space-y-4"
+          className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-surface-smoked border border-amber-500/35 dark:border-[#D4B274]/35 p-5 text-center space-y-4"
         >
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 dark:bg-amber-500/18 border border-amber-500/40 dark:border-amber-400/45 flex items-center justify-center text-amber-600 dark:text-amber-300">
+          <div className="nn-hairline-top-gold" />
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 dark:bg-[#D4B274]/14 border border-amber-500/40 dark:border-[#D4B274]/35 flex items-center justify-center text-amber-600 dark:text-[#EAD2A2]">
             <ShieldAlert className="w-6 h-6" />
           </div>
 
           <div className="space-y-1.5 max-w-md mx-auto">
-            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB]">
               مطلوب إذن قراءة استهلاك التطبيقات
             </h3>
-            <p className="text-xs text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-[#8E9BB0] leading-relaxed">
               يحتاج التطبيق إلى إذن «الوصول إلى بيانات الاستخدام» (Usage Access) من إعدادات نظام أندرويد لقراءة استهلاك الواي فاي الفعلي لكل تطبيق بدقة وبدون أي بيانات تقديرية أو وهمية.
             </p>
           </div>
@@ -450,7 +452,7 @@ export function AppDataUsageView({
               data-testid="wifi-grant-permission-btn"
               disabled={isOpeningSettings}
               onClick={() => void handleGrantPermissionClick()}
-              className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl nn-btn-primary text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               <ExternalLink className="w-4 h-4 shrink-0" />
               <span>منح إذن قراءة الاستهلاك</span>
@@ -461,7 +463,7 @@ export function AppDataUsageView({
               data-testid="wifi-recheck-permission-btn"
               disabled={isLoading}
               onClick={() => void handleRefreshClick()}
-              className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl hud-action-tile border border-indigo-500/20 dark:border-white/[0.12] text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl nn-btn-secondary text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               <RefreshCw className={`w-4 h-4 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
               <span>تحديث بعد التفعيل</span>
@@ -470,9 +472,10 @@ export function AppDataUsageView({
         </section>
       ) : (
         /* 3. Native Android WITH Usage Access permission -> 100% Real Wi-Fi Data + Real VpnService Firewall */
-        <section className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4">
+        <section className="relative overflow-hidden rounded-[26px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 space-y-4">
+          <div className="nn-hairline-top-cyan" />
           {/* Top Wi-Fi Summary */}
-          <div className="rounded-2xl hud-subpanel p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-2xl nn-surface-midnight p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/15 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
                 <Wifi className="w-5 h-5" />
@@ -567,27 +570,27 @@ export function AppDataUsageView({
 
           {/* Search Filter */}
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-[#9CA8C7] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-[#8E9BB0] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث باسم التطبيق أو اسم الحزمة..."
               aria-label="بحث في التطبيقات المستهلكة للواي فاي"
-              className="w-full h-10 pr-9 pl-3 rounded-xl bg-white dark:bg-black/35 border border-slate-200 dark:border-white/[0.12] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none focus:border-sky-500 dark:focus:border-[#00E5FF]"
+              className="w-full h-10 pr-9 pl-3 rounded-xl nn-input-shell text-xs text-slate-900 dark:text-[#F4F7FB] placeholder:text-slate-400 dark:placeholder:text-[#64748B]"
             />
           </div>
 
           {/* Real System Read Notice + Sync Time */}
-          <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08] px-3 py-2 flex items-center justify-between gap-2 text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
+          <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.07] px-3 py-2 flex items-center justify-between gap-2 text-[10.5px] text-slate-600 dark:text-[#8E9BB0]">
             <span className="flex items-center gap-1.5 min-w-0">
-              <Info className="w-3.5 h-3.5 text-sky-700 dark:text-[#00E5FF] shrink-0" />
+              <Info className="w-3.5 h-3.5 text-sky-700 dark:text-[#00D9F5] shrink-0" />
               <span className="truncate">
                 قراءة مباشرة لاستهلاك الواي فاي فقط (TYPE_WIFI) من إحصائيات نظام أندرويد.
               </span>
             </span>
             {usageResult.fetchedAtMillis > 0 && (
-              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-violet-700 dark:text-[#C4B5FD] shrink-0 tabular-nums">
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-amber-700 dark:text-[#D4B274] shrink-0 tabular-nums">
                 <Clock className="w-3 h-3" />
                 {new Date(usageResult.fetchedAtMillis).toLocaleTimeString('ar-YE', {
                   hour: '2-digit',
@@ -599,12 +602,12 @@ export function AppDataUsageView({
 
           {/* Loading / Empty / Real Per-App Rows */}
           {isLoading ? (
-            <div className="rounded-2xl hud-subpanel p-6 flex flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-[#9CA8C7]">
-              <Loader2 className="w-5 h-5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+            <div className="rounded-2xl nn-surface-midnight p-6 flex flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-[#8E9BB0]">
+              <Loader2 className="w-5 h-5 animate-spin text-sky-600 dark:text-[#00D9F5]" />
               <span>جاري قراءة استهلاك الواي فاي الحقيقي من النظام...</span>
             </div>
           ) : filteredApps.length === 0 ? (
-            <div className="rounded-2xl hud-subpanel p-6 text-center text-xs text-slate-600 dark:text-[#9CA8C7]">
+            <div className="rounded-2xl nn-surface-midnight p-6 text-center text-xs text-slate-600 dark:text-[#8E9BB0]">
               لا توجد تطبيقات باستهلاك واي فاي مسجل في هذا النطاق الزمني.
             </div>
           ) : (
@@ -629,9 +632,9 @@ export function AppDataUsageView({
                     key={`${app.uid}-${app.packageName}`}
                     data-testid={`app-usage-row-${app.packageName}`}
                     data-highlighted={isAlertHighlighted ? 'true' : undefined}
-                    className={`rounded-2xl hud-subpanel p-3 space-y-2 border transition-colors ${
+                    className={`rounded-2xl nn-surface-midnight p-3 space-y-2 border transition-colors ${
                       isAlertHighlighted
-                        ? 'border-amber-500/80 dark:border-amber-400/80'
+                        ? 'border-amber-500/80 dark:border-[#D4B274]/80'
                         : isBlocked
                         ? 'border-rose-500/45 dark:border-rose-400/45'
                         : 'border-transparent'
@@ -683,33 +686,33 @@ export function AppDataUsageView({
                       </div>
 
                       <div className="text-left shrink-0 tabular-nums">
-                        <div className="text-xs sm:text-sm font-black text-sky-700 dark:text-[#00E5FF]">
+                        <div className="text-xs sm:text-sm font-black text-sky-700 dark:text-[#00D9F5]">
                           {formatWifiUsageBytes(app.totalBytes)}
                         </div>
-                        <div className="text-[10px] font-mono font-bold text-violet-700 dark:text-[#C4B5FD]">
+                        <div className="text-[10px] font-mono font-bold text-amber-700 dark:text-[#D4B274]">
                           {app.percentOfTotal}%
                         </div>
                       </div>
                     </div>
 
-                    <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.06] overflow-hidden">
+                    <div className="w-full h-1.5 nn-meter-track">
                       <div
                         className={`h-full rounded-full ${
                           isBlocked
                             ? 'bg-rose-500 dark:bg-rose-400'
-                            : 'bg-gradient-to-l from-[#0284C7] to-[#7C3AED] dark:from-[#00E5FF] dark:to-[#8B5CF6]'
+                            : 'nn-meter-fill-cyan'
                         }`}
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-600 dark:text-[#9CA8C7] tabular-nums">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-600 dark:text-[#8E9BB0] tabular-nums">
                       <div className="flex items-center gap-3">
-                        <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#00E5FF]">
+                        <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#00D9F5]">
                           <ArrowDown className="w-3 h-3" />
                           <span>التحميل: {formatWifiUsageBytes(app.rxBytes)}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1 text-violet-700 dark:text-[#C4B5FD]">
+                        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-[#D4B274]">
                           <ArrowUp className="w-3 h-3" />
                           <span>الرفع: {formatWifiUsageBytes(app.txBytes)}</span>
                         </span>
@@ -764,7 +767,7 @@ export function AppDataUsageView({
                         AndroidBridge.haptic('light');
                         setVisibleAppsCount((prev) => prev + APPS_LOAD_MORE_STEP);
                       }}
-                      className="min-h-[42px] px-4 py-2 rounded-xl hud-action-tile border border-sky-500/30 dark:border-[#00E5FF]/30 text-xs font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded-xl nn-btn-secondary text-xs font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <ChevronDown className="w-4 h-4 shrink-0" />
                       <span>
@@ -781,7 +784,7 @@ export function AppDataUsageView({
                         AndroidBridge.haptic('light');
                         setVisibleAppsCount(INITIAL_VISIBLE_APPS_COUNT);
                       }}
-                      className="min-h-[42px] px-3.5 py-2 rounded-xl hud-action-tile border border-slate-300/60 dark:border-white/[0.12] text-xs font-extrabold text-slate-700 dark:text-[#CBD5E1] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl nn-btn-secondary text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <ChevronUp className="w-4 h-4 shrink-0" />
                       <span>عرض أول 10 فقط</span>

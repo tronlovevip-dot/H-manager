@@ -188,28 +188,31 @@ export function FirstLaunchPermissionsModal({
       aria-modal="true"
       aria-labelledby="first-launch-permissions-title"
       data-testid="first-launch-permissions-modal"
+      data-noir-scope="true"
       data-mandatory-post-signup={mandatoryPostSignup ? 'true' : 'false'}
       data-mandatory-locked={mandatoryLocked ? 'true' : 'false'}
-      className="fixed inset-0 z-[92] flex items-center justify-center bg-slate-950/75 backdrop-blur-md nitro-safe-modal p-3 sm:p-4"
+      className="fixed inset-0 z-[92] flex items-center justify-center bg-[#04060B]/80 backdrop-blur-md nitro-safe-modal p-3 sm:p-4"
     >
-      <div className="w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden rounded-[26px] hud-glass-panel border-indigo-500/25 dark:border-[#00E5FF]/32">
+      <div className="relative w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden rounded-[26px] hud-glass-panel nn-surface-floating border-slate-300/60 dark:border-[#9CA7B8]/25">
+        <span aria-hidden="true" className="nn-hairline-top-cyan" />
         {/* Sticky Header + Progress */}
-        <div className="shrink-0 px-4 pt-4 pb-3 border-b border-slate-200/80 dark:border-white/[0.08] space-y-3">
+        <div className="shrink-0 px-4 pt-4 pb-3 border-b border-slate-200/80 dark:border-[#9CA7B8]/14 space-y-3">
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500/20 via-indigo-500/20 to-violet-500/20 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-[#00D9F5]/14 border border-[#00D9F5]/38 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0 space-y-0.5">
+                <div className="nn-eyebrow text-[9px]">SYSTEM PERMISSIONS</div>
                 <h2
                   id="first-launch-permissions-title"
-                  className="text-[15px] font-black text-slate-900 dark:text-white leading-snug"
+                  className="text-[15px] font-black text-slate-900 dark:text-[#F6F8FC] leading-snug"
                 >
                   {mandatoryPostSignup
                     ? 'الموافقة الإلزامية على الأذونات بعد إنشاء الحساب'
                     : 'تفعيل أذونات التشغيل الأساسية'}
                 </h2>
-                <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+                <p className="text-[11px] text-slate-600 dark:text-[#9AA3B5] leading-relaxed">
                   {mandatoryPostSignup
                     ? 'اضغط على كل إذن إلزامي أدناه للانتقال مباشرةً إلى مكان تشغيله في إعدادات الهاتف، وسيُفتح الدخول تلقائياً فور التفعيل.'
                     : 'لضمان استلام التنبيهات الجماعية وتحديث رصيدك واستهلاك التطبيقات بدقة دون توقف.'}
@@ -223,27 +226,27 @@ export function FirstLaunchPermissionsModal({
                 data-testid="first-launch-permissions-close-btn"
                 aria-label="إغلاق نافذة الأذونات"
                 onClick={handleDismissAndContinue}
-                className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.07] dark:hover:bg-white/[0.14] text-slate-600 dark:text-slate-300 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                className="min-w-[40px] min-h-[40px] rounded-xl nn-header-chip text-slate-600 dark:text-[#D5DCE8] inline-flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <div className="rounded-xl hud-subpanel px-3 py-2 space-y-1.5">
+          <div className="rounded-xl nn-surface-midnight px-3 py-2.5 space-y-2">
             <div className="flex items-center justify-between text-[11px] font-extrabold">
-              <span className="text-slate-700 dark:text-slate-200">
+              <span className="text-slate-700 dark:text-[#D5DCE8]">
                 {mandatoryLocked
                   ? `متبقّي ${criticalPendingCount} إذن إلزامي للدخول`
                   : 'حالة الأذونات على جهازك'}
               </span>
-              <span className="font-mono tabular-nums text-sky-700 dark:text-[#00E5FF]">
+              <span className="font-mono tabular-nums text-sky-700 dark:text-[#00D9F5]">
                 {grantedCount} / {totalCount} مفعّل
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+            <div className="nn-meter-track h-1.5 w-full">
               <div
-                className="h-full rounded-full bg-gradient-to-l from-emerald-500 via-sky-500 to-indigo-500 transition-all duration-300"
+                className="nn-meter-fill-cyan h-full transition-all duration-300"
                 style={{ width: `${Math.round((grantedCount / totalCount) * 100)}%` }}
               />
             </div>
@@ -269,7 +272,7 @@ export function FirstLaunchPermissionsModal({
                   data-testid={`perm-row-${item.id}`}
                   aria-label={`${item.titleAr} — ${item.actionLabelAr}`}
                   onClick={() => triggerPermissionAction(item.id)}
-                  className="w-full text-start rounded-2xl hud-subpanel hover:border-sky-500/40 dark:hover:border-[#00E5FF]/45 p-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-500"
+                  className="w-full text-start rounded-2xl nn-surface-midnight hover:border-[#00D9F5]/45 p-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#00D9F5]"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 min-w-0">
@@ -358,13 +361,13 @@ export function FirstLaunchPermissionsModal({
         </div>
 
         {/* Sticky Footer CTAs */}
-        <div className="shrink-0 px-4 pt-3 pb-4 border-t border-slate-200/70 dark:border-white/[0.08] bg-white/30 dark:bg-white/[0.02] flex flex-col gap-2">
+        <div className="shrink-0 px-4 pt-3 pb-4 border-t border-slate-200/70 dark:border-[#9CA7B8]/14 bg-white/30 dark:bg-black/25 flex flex-col gap-2">
           {nextPendingId && (mandatoryLocked || !mandatoryPostSignup) ? (
             <button
               type="button"
               data-testid="first-launch-permissions-next-btn"
               onClick={() => triggerPermissionAction(nextPendingId)}
-              className="w-full min-h-[44px] px-4 py-2 rounded-xl arch-cta text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[44px] px-4 py-2 rounded-xl nn-btn-primary text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>

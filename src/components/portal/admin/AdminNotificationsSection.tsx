@@ -289,7 +289,7 @@ export function AdminNotificationsSection({
       )}
 
       {/* Chronological Persistent Notification Feed */}
-      <div className="rounded-2xl hud-glass-panel border border-indigo-500/18 dark:border-white/[0.09] overflow-hidden">
+      <div className="rounded-2xl hud-glass-panel nn-surface-smoked border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
         {filteredEntries.length === 0 ? (
           <div
             data-testid="admin-notifications-empty-state"

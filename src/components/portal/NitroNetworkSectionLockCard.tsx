@@ -33,10 +33,11 @@ export function NitroNetworkSectionLockCard({
       aria-live="polite"
       data-testid={testId}
       dir="rtl"
-      className={`rounded-[24px] border border-amber-500/40 dark:border-amber-400/35 bg-white/95 dark:bg-[#0E1629]/95 shadow-sm ${
+      className={`relative overflow-hidden rounded-[24px] nn-surface-floating border border-amber-500/35 dark:border-[#D4B274]/30 ${
         compact ? 'p-4 space-y-3' : 'p-5 sm:p-6 space-y-4'
       }`}
     >
+      <div className="nn-hairline-top-gold" />
       <div className="flex items-start gap-3">
         <span
           aria-hidden="true"
@@ -44,8 +45,8 @@ export function NitroNetworkSectionLockCard({
             compact ? 'w-10 h-10' : 'w-12 h-12'
           } ${
             isVerifying
-              ? 'bg-sky-500/12 dark:bg-[#00E5FF]/15 border-sky-500/35 dark:border-[#00E5FF]/40 text-sky-700 dark:text-[#00E5FF]'
-              : 'bg-amber-500/12 dark:bg-amber-500/18 border-amber-500/35 dark:border-amber-400/40 text-amber-700 dark:text-amber-300'
+              ? 'bg-sky-500/12 dark:bg-[#00D9F5]/14 border-sky-500/35 dark:border-[#00D9F5]/35 text-sky-700 dark:text-[#00D9F5]'
+              : 'bg-amber-500/12 dark:bg-[#D4B274]/14 border-amber-500/35 dark:border-[#D4B274]/35 text-amber-700 dark:text-[#EAD2A2]'
           }`}
         >
           {isVerifying ? (
@@ -58,24 +59,24 @@ export function NitroNetworkSectionLockCard({
         <div className="min-w-0 space-y-1 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2
-              className={`font-black text-slate-900 dark:text-white leading-snug ${
+              className={`font-black text-slate-900 dark:text-[#F4F7FB] leading-snug ${
                 compact ? 'text-sm' : 'text-base sm:text-lg'
               }`}
             >
               {lockPolicy.titleAr}
             </h2>
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-[#EAD2A2]">
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
               <span>{sectionLabelAr}</span>
             </span>
           </div>
 
-          <p className="text-xs sm:text-[13px] text-slate-700 dark:text-[#B9C5DF] leading-relaxed">
+          <p className="text-xs sm:text-[13px] text-slate-700 dark:text-[#B8C4D8] leading-relaxed">
             {lockPolicy.messageAr}
           </p>
 
           {lockPolicy.helperAr && (
-            <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] leading-relaxed">
+            <p className="text-[11px] text-slate-500 dark:text-[#8E9BB0] leading-relaxed">
               {lockPolicy.helperAr}
             </p>
           )}
@@ -92,7 +93,7 @@ export function NitroNetworkSectionLockCard({
               AndroidBridge.haptic('light');
               onRecheck();
             }}
-            className="w-full min-h-[48px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-[#00B8D4] dark:hover:bg-[#00E5FF] disabled:opacity-70 text-white dark:text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+            className="w-full min-h-[48px] px-4 rounded-xl nn-btn-primary disabled:opacity-70 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]"
           >
             {isRechecking ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -111,7 +112,7 @@ export function NitroNetworkSectionLockCard({
               AndroidBridge.haptic('light');
               onOpenWifiSettings();
             }}
-            className="w-full min-h-[48px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] border border-slate-300/80 dark:border-white/[0.16] text-slate-900 dark:text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:focus-visible:ring-amber-400"
+            className="w-full min-h-[48px] px-4 rounded-xl nn-btn-secondary text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:focus-visible:ring-[#D4B274]"
           >
             <Wifi className="w-4 h-4 shrink-0" />
             <span>فتح إعدادات Wi-Fi</span>

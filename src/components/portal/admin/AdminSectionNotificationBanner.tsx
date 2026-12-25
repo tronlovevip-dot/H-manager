@@ -21,7 +21,10 @@ export function AdminSectionNotificationBanner({
     : BellRing;
 
   return (
-    <div className="fixed nitro-safe-fixed-top inset-x-0 z-[65] px-3 pointer-events-none flex justify-center">
+    <div
+      data-noir-scope="true"
+      className="fixed nitro-safe-fixed-top inset-x-0 z-[65] px-3 pointer-events-none flex justify-center"
+    >
       <AnimatePresence>
         {notification && (
           <motion.div
@@ -33,20 +36,17 @@ export function AdminSectionNotificationBanner({
             role="status"
             aria-live="polite"
             data-testid="admin-screen-notification-banner"
-            className="pointer-events-auto relative mx-auto w-full max-w-[540px] rounded-[18px] hud-glass-panel border-sky-500/45 dark:border-[#00E5FF]/45 px-3 py-2.5 flex items-center gap-2 sm:gap-2.5"
+            className="pointer-events-auto relative mx-auto w-full max-w-[540px] rounded-[18px] hud-glass-panel nn-surface-floating border-amber-500/35 dark:border-[#D4B274]/35 px-3 py-2.5 flex items-center gap-2 sm:gap-2.5 overflow-hidden"
           >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-sky-500/70 dark:via-[#00E5FF]/70 to-transparent"
-            />
+            <span aria-hidden="true" className="nn-hairline-top-gold" />
 
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/15 border border-sky-500/35 dark:border-[#00E5FF]/40 text-sky-700 dark:text-[#00E5FF] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 text-amber-700 dark:text-[#E8CFA0] flex items-center justify-center shrink-0">
               <Icon className="w-4 h-4" strokeWidth={2.2} />
             </div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-[11.5px] sm:text-xs font-black text-slate-900 dark:text-white truncate">
+                <span className="text-[11.5px] sm:text-xs font-black text-slate-900 dark:text-[#F4F6FA] truncate">
                   {notification.headline}
                 </span>
                 {notification.deltaCount > 1 && (
@@ -55,7 +55,7 @@ export function AdminSectionNotificationBanner({
                   </span>
                 )}
               </div>
-              <p className="text-[10.5px] sm:text-[11px] text-slate-600 dark:text-[#9CA8C7] truncate">
+              <p className="text-[10.5px] sm:text-[11px] text-slate-600 dark:text-[#9AA5BC] truncate">
                 {notification.summary}
               </p>
             </div>
@@ -67,7 +67,7 @@ export function AdminSectionNotificationBanner({
                 AndroidBridge.haptic('success');
                 onOpenSection(notification.sectionId);
               }}
-              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-[#00E5FF]/20 dark:hover:bg-[#00E5FF]/30 border border-transparent dark:border-[#00E5FF]/45 text-white dark:text-[#00E5FF] text-[10.5px] sm:text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl nn-btn-primary text-[10.5px] sm:text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5]"
             >
               <span>فتح {notification.sectionTitle}</span>
               <ArrowUpLeft className="w-3.5 h-3.5 ltr:rotate-90" />

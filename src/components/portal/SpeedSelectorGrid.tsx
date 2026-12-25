@@ -181,8 +181,13 @@ function getSpeedHudProfile(opt?: SpeedOption): SpeedHudProfile {
 
 function renderTierIcon(name: string, value: string, active: boolean) {
   const lower = `${name} ${value}`.toLowerCase();
+  const isVip = lower.includes('manager') || lower.includes('إدارة') || lower.includes('أدارة') || value === '';
   const cls = `w-3.5 h-3.5 shrink-0 transition-colors ${
-    active ? 'text-white dark:text-[#E9D5FF]' : 'text-slate-500 dark:text-[#94A3B8]'
+    active
+      ? isVip
+        ? 'text-[#06070B]'
+        : 'text-sky-700 dark:text-[#00D9F5]'
+      : 'text-slate-500 dark:text-[#9AA3B5]'
   }`;
 
   if (lower.includes('manager') || lower.includes('إدارة') || lower.includes('أدارة')) {
@@ -307,23 +312,24 @@ export function SpeedSelectorGrid({
   }, []);
 
   return (
-    <div className="space-y-1.5 pt-2 editorial-divider" data-testid="speed-selector-grid">
+    <div className="space-y-2 pt-2.5" data-testid="speed-selector-grid">
+      <div aria-hidden="true" className="nn-hairline-divider mb-2" />
       {/* Section Header */}
       <div className="flex items-center justify-between gap-2 text-xs font-bold px-1">
-        <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
-          <Gauge className="w-4 h-4 text-violet-600 dark:text-[#A78BFA]" />
+        <span className="inline-flex items-center gap-1.5 text-slate-800 dark:text-[#F6F8FC]">
+          <Gauge className="w-4 h-4 text-[#B68D40] dark:text-[#D4B274]" />
           <span>اختار سرعة الإنترنت</span>
         </span>
-        <span className="text-violet-700 dark:text-[#C4B5FD] inline-flex items-center gap-1 truncate max-w-[60%]">
-          <Check className="w-3.5 h-3.5 shrink-0 text-blue-600 dark:text-[#60A5FA]" />
+        <span className="text-[#9E7835] dark:text-[#E8C98F] inline-flex items-center gap-1 truncate max-w-[60%]">
+          <Check className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-[#00D9F5]" />
           <span className="truncate">{selectedSpeedObj?.name}</span>
         </span>
       </div>
 
-      {/* Backgroundless Speedometer Stage */}
+      {/* Automotive Chronometer Speedometer Stage */}
       <div
         data-testid="speed-selector-transparent-stage"
-        className="relative bg-transparent border-0 shadow-none text-slate-900 dark:text-white px-1 pt-1 pb-0"
+        className="relative bg-transparent border-0 shadow-none text-slate-900 dark:text-[#F6F8FC] px-1 pt-1 pb-0"
       >
         <motion.div
           key={`speed-vib-${pulseKey}`}
@@ -350,12 +356,13 @@ export function SpeedSelectorGrid({
           {/* Subtle outer orbit guide ring linking the speed nodes */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute w-[176px] h-[176px] md:w-[192px] md:h-[192px] rounded-full border border-dashed border-violet-500/30 dark:border-[#A855F7]/25"
+            className="pointer-events-none absolute w-[176px] h-[176px] md:w-[192px] md:h-[192px] rounded-full border border-dashed border-slate-400/35 dark:border-[#9CA7B8]/22"
           />
 
           {/* Orbiting Interactive Speed Nodes */}
           {visibleSpeeds.map((opt, idx) => {
             const active = opt.value === selectedSpeedValue;
+            const isVip = opt.value === '';
             const profile = getSpeedHudProfile(opt);
             const angleDeg = orbitAngles[idx] ?? 0;
             const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -377,10 +384,12 @@ export function SpeedSelectorGrid({
                   left: `${leftPct.toFixed(2)}%`,
                   top: `${topPct.toFixed(2)}%`,
                 }}
-                className={`group absolute -translate-x-1/2 -translate-y-1/2 z-20 min-h-[32px] sm:min-h-[36px] px-2 sm:px-3 py-1 rounded-full flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                className={`group absolute -translate-x-1/2 -translate-y-1/2 z-20 min-h-[32px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-full flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                   active
-                    ? 'bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#4F46E5] dark:from-[#7C3AED]/95 dark:via-[#9333EA]/95 dark:to-[#6366F1]/95 text-white border border-violet-300 dark:border-[#E9D5FF]/80 shadow-[0_6px_18px_rgba(109,40,217,0.42)] dark:shadow-[0_0_20px_rgba(168,85,247,0.75),inset_0_1px_0_rgba(255,255,255,0.35)] scale-[1.05]'
-                    : 'hud-glass-chip text-slate-700 dark:text-[#CBD5E1] hover:border-violet-500/55 dark:hover:border-[#A855F7]/65 hover:text-slate-950 dark:hover:text-white hover:shadow-[0_6px_14px_rgba(109,40,217,0.18)] dark:hover:shadow-[0_0_14px_rgba(168,85,247,0.35)]'
+                    ? isVip
+                      ? 'nn-btn-gold scale-[1.06] shadow-[0_8px_22px_-6px_rgba(212,178,116,0.65)]'
+                      : 'bg-sky-50/95 dark:bg-[#0D1426]/95 text-slate-900 dark:text-[#F6F8FC] border border-[#00A8CC]/70 dark:border-[#00D9F5]/80 shadow-[0_8px_20px_-6px_rgba(0,217,245,0.45),inset_0_1px_0_rgba(255,255,255,0.18)] scale-[1.05]'
+                    : 'hud-glass-chip nn-header-chip text-slate-700 dark:text-[#D5DCE8] hover:border-[#00D9F5]/50'
                 }`}
               >
                 <span className="inline-flex shrink-0">
@@ -392,7 +401,11 @@ export function SpeedSelectorGrid({
                   </span>
                   <span
                     className={`text-[8.5px] sm:text-[10px] font-mono font-bold tabular-nums ${
-                      active ? 'text-violet-100 dark:text-[#E9D5FF]' : 'text-sky-700 dark:text-[#60A5FA]'
+                      active
+                        ? isVip
+                          ? 'text-[#06070B]/80'
+                          : 'text-sky-700 dark:text-[#00D9F5]'
+                        : 'text-slate-500 dark:text-[#9AA3B5]'
                     }`}
                   >
                     {profile.shortRate}
@@ -402,40 +415,40 @@ export function SpeedSelectorGrid({
             );
           })}
 
-          {/* Center Circular Speedometer Gauge */}
+          {/* Center Circular Machined Chronometer Gauge */}
           <div className="relative w-[124px] h-[124px] md:w-[136px] md:h-[136px] rounded-full flex items-center justify-center">
-            {/* Glow pulse confirmation ring on speed change (scaled by vibration tier) */}
+            {/* Glow pulse confirmation ring on speed change */}
             <span
               key={pulseKey}
               aria-hidden="true"
               className={`pointer-events-none absolute -inset-1.5 rounded-full border animate-[ping_0.75s_cubic-bezier(0,0,0.2,1)_1] opacity-0 ${
                 vibrationProfile.direction === 'deceleration'
-                  ? 'border-sky-500/75 dark:border-[#60A5FA]/75'
+                  ? 'border-[#00D9F5]/75'
                   : vibrationProfile.tier === 'nitro'
-                  ? 'border-fuchsia-500 dark:border-[#F0ABFC] border-2'
-                  : 'border-violet-600/70 dark:border-[#A855F7]/70'
+                  ? 'border-[#D4B274] border-2'
+                  : 'border-[#00D9F5]/65'
               }`}
             />
 
-            {/* Double Purple Circular Bezel */}
-            <div className="absolute inset-0 rounded-full border-2 border-violet-600/70 dark:border-[#9333EA]/90 shadow-[0_12px_28px_-6px_rgba(109,40,217,0.26),inset_0_2px_10px_rgba(124,58,237,0.12)] dark:shadow-[0_0_28px_rgba(168,85,247,0.55),inset_0_0_22px_rgba(124,58,237,0.35)] bg-[radial-gradient(circle_at_center,#FFFFFF_0%,#EEF2FF_72%,#E0E7FF_100%)] dark:bg-[radial-gradient(circle_at_center,#12142F_0%,#070815_70%,#04050D_100%)]" />
-            <div className="absolute inset-[6px] rounded-full border border-violet-400/40 dark:border-[#C084FC]/40" />
+            {/* Machined Obsidian + Titanium Double Chronometer Bezel */}
+            <div className="absolute inset-0 rounded-full border-2 border-slate-300/90 dark:border-[#9CA7B8]/40 shadow-[0_14px_30px_-8px_rgba(15,23,42,0.22),inset_0_2px_10px_rgba(0,168,204,0.10)] dark:shadow-[0_16px_38px_-10px_rgba(0,0,0,0.92),0_0_26px_-10px_rgba(0,217,245,0.35),inset_0_1px_14px_rgba(255,255,255,0.06)] bg-[radial-gradient(circle_at_center,#FFFFFF_0%,#F1F4FA_72%,#E2E8F0_100%)] dark:bg-[radial-gradient(circle_at_center,#141B2D_0%,#0B0F1A_68%,#06070B_100%)]" />
+            <div className="absolute inset-[6px] rounded-full border border-[#D4B274]/35 dark:border-[#D4B274]/28" />
 
-            {/* SVG Gauge Arc + Ticks + Animated Purple Needle */}
+            {/* SVG Gauge Arc + Ticks + Precision Electric Cyan/Gold Needle */}
             <svg viewBox="0 0 260 260" className="absolute inset-0 w-full h-full">
               <defs>
                 <linearGradient id="hudArcGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#4F46E5" />
-                  <stop offset="50%" stopColor="#7C3AED" />
-                  <stop offset="100%" stopColor="#C026D3" />
+                  <stop offset="0%" stopColor="#00A8CC" />
+                  <stop offset="55%" stopColor="#00D9F5" />
+                  <stop offset="100%" stopColor="#D4B274" />
                 </linearGradient>
                 <linearGradient id="hudNeedleGrad" x1="50%" y1="100%" x2="50%" y2="0%">
-                  <stop offset="0%" stopColor="#7C3AED" stopOpacity="0" />
-                  <stop offset="55%" stopColor="#8B5CF6" stopOpacity="0.65" />
-                  <stop offset="100%" stopColor="#D946EF" stopOpacity="1" />
+                  <stop offset="0%" stopColor="#00D9F5" stopOpacity="0" />
+                  <stop offset="55%" stopColor="#00D9F5" stopOpacity="0.6" />
+                  <stop offset="100%" stopColor="#E8C98F" stopOpacity="1" />
                 </linearGradient>
                 <filter id="hudNeonGlow" x="-30%" y="-30%" width="160%" height="160%">
-                  <feGaussianBlur stdDeviation="2.4" result="blur" />
+                  <feGaussianBlur stdDeviation="2.2" result="blur" />
                   <feMerge>
                     <feMergeNode in="blur" />
                     <feMergeNode in="SourceGraphic" />
@@ -494,11 +507,11 @@ export function SpeedSelectorGrid({
                     stroke={
                       isLit
                         ? tick.isMajor
-                          ? 'var(--hud-accent-violet)'
-                          : '#A855F7'
+                          ? '#D4B274'
+                          : '#00D9F5'
                         : 'var(--hud-gauge-tick)'
                     }
-                    strokeOpacity={isLit ? 1 : 0.45}
+                    strokeOpacity={isLit ? 1 : 0.42}
                     strokeWidth={tick.isMajor ? 2.4 : 1.3}
                     strokeLinecap="round"
                     style={{
@@ -509,7 +522,7 @@ export function SpeedSelectorGrid({
                 );
               })}
 
-              {/* Smooth Animated Purple Needle */}
+              {/* Precision Animated Cyan-Gold Needle */}
               <g
                 style={{
                   WebkitTransform: `rotate(${activeAngleDeg}deg)`,
@@ -524,15 +537,15 @@ export function SpeedSelectorGrid({
                 <path
                   d="M 122 24 L 138 24 L 133 88 L 127 88 Z"
                   fill="url(#hudNeedleGrad)"
-                  opacity="0.35"
+                  opacity="0.30"
                 />
                 <line
                   x1="130"
                   y1="56"
                   x2="130"
                   y2="16"
-                  stroke="#9333EA"
-                  strokeWidth="4"
+                  stroke="#00D9F5"
+                  strokeWidth="3.6"
                   strokeLinecap="round"
                   filter="url(#hudNeonGlow)"
                 />
@@ -541,8 +554,8 @@ export function SpeedSelectorGrid({
                   y1="44"
                   x2="130"
                   y2="16"
-                  stroke="var(--hud-dot-stroke)"
-                  strokeWidth="1.6"
+                  stroke="#E8C98F"
+                  strokeWidth="1.5"
                   strokeLinecap="round"
                 />
               </g>
@@ -551,15 +564,15 @@ export function SpeedSelectorGrid({
             {/* Center Speed Readout: Big Number + Mbps + Mode Subtitle */}
             <div className="relative z-10 flex flex-col items-center justify-center text-center px-2 pt-0.5">
               <div className="flex items-baseline justify-center gap-0.5">
-                <span className="text-[30px] sm:text-[36px] font-black leading-none tracking-tight text-slate-900 dark:text-white tabular-nums dark:drop-shadow-[0_0_16px_rgba(168,85,247,0.65)] transition-all duration-300">
+                <span className="text-[30px] sm:text-[36px] font-black leading-none tracking-tight text-slate-900 dark:text-[#F6F8FC] tabular-nums dark:drop-shadow-[0_0_16px_rgba(0,217,245,0.35)] transition-all duration-300">
                   {telemetry.dialNumber}
                 </span>
-                <span className="text-[9.5px] sm:text-[10px] font-mono font-bold text-sky-700 dark:text-[#93C5FD]">
+                <span className="text-[9.5px] sm:text-[10px] font-mono font-bold text-sky-700 dark:text-[#00D9F5]">
                   {telemetry.dialUnit}
                 </span>
               </div>
 
-              <span className="mt-1 px-1.5 py-0.5 rounded-full bg-violet-600/12 dark:bg-[#7C3AED]/20 border border-violet-500/35 dark:border-[#C084FC]/40 text-[6.5px] sm:text-[7.5px] font-mono font-bold tracking-[0.10em] text-violet-800 dark:text-[#E9D5FF] max-w-[100px] sm:max-w-[114px] truncate dark:shadow-[0_0_10px_rgba(168,85,247,0.3)]">
+              <span className="mt-1 px-2 py-0.5 rounded-full bg-[#D4B274]/14 border border-[#D4B274]/35 text-[6.5px] sm:text-[7.5px] font-mono font-bold tracking-[0.10em] text-[#8D6A2A] dark:text-[#E8C98F] max-w-[100px] sm:max-w-[114px] truncate">
                 {telemetry.hudModeLabel}
               </span>
             </div>
@@ -569,9 +582,9 @@ export function SpeedSelectorGrid({
         {/* Quiet Contextual Guidance Caption for Selected Tier */}
         <div
           data-testid="speed-tier-guidance"
-          className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-slate-600 dark:text-[#B4C0DC] text-center px-2"
+          className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9AA3B5] text-center px-2"
         >
-          <span className="font-bold text-violet-700 dark:text-[#C4B5FD] whitespace-nowrap">
+          <span className="font-bold text-[#9E7835] dark:text-[#E8C98F] whitespace-nowrap">
             {telemetry.profileTitleAr}
           </span>
           <span aria-hidden="true" className="opacity-45">

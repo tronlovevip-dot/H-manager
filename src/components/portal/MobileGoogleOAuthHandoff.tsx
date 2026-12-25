@@ -213,18 +213,23 @@ export function MobileGoogleOAuthHandoff({
   return (
     <div
       dir="rtl"
+      data-noir-scope="true"
       className={`min-h-screen flex items-center justify-center p-5 ${
         isLight
           ? 'bg-[#F3F5FC] text-[#0F172A]'
-          : 'bg-[#050712] text-[#F1F5FF]'
+          : 'bg-[#06070B] text-[#F4F6FA]'
       }`}
     >
-      <div className="w-full max-w-md rounded-3xl hud-glass-panel border-cyan-500/25 p-6">
+      <div className="relative w-full max-w-md rounded-3xl hud-glass-panel nn-surface-floating p-6 overflow-hidden">
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25 shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/38 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
+            <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+              NITRO SECURE OAUTH
+            </span>
             <h1 className="text-lg font-extrabold tracking-tight">
               تسجيل الدخول بحساب Google
             </h1>
@@ -244,7 +249,7 @@ export function MobileGoogleOAuthHandoff({
             </div>
             <a
               href={callbackHref}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg"
+              className="w-full py-3.5 px-4 rounded-2xl nn-btn-primary font-bold text-sm flex items-center justify-center gap-2"
             >
               <LogIn className="w-4 h-4" />
               <span>العودة إلى التطبيق الآن</span>
@@ -267,7 +272,7 @@ export function MobileGoogleOAuthHandoff({
               type="button"
               onClick={handleStartGooglePopup}
               disabled={loading}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-cyan-500/20 transition-all cursor-pointer"
+              className="w-full py-3.5 px-4 rounded-2xl nn-btn-primary disabled:opacity-60 font-bold text-sm flex items-center justify-center gap-2.5 transition-all cursor-pointer"
             >
               {loading ? (
                 <>
@@ -285,11 +290,7 @@ export function MobileGoogleOAuthHandoff({
             <button
               type="button"
               onClick={handleCancelAndReturn}
-              className={`w-full py-3 px-4 rounded-2xl border text-xs font-semibold transition-all cursor-pointer ${
-                isLight
-                  ? 'border-slate-300 text-slate-700 hover:bg-slate-100'
-                  : 'border-white/15 text-slate-300 hover:bg-white/5'
-              }`}
+              className="w-full py-3 px-4 rounded-2xl nn-btn-secondary text-xs font-semibold transition-all cursor-pointer"
             >
               إلغاء والعودة إلى التطبيق
             </button>

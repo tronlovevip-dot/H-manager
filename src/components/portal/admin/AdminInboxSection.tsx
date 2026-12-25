@@ -349,19 +349,20 @@ export function AdminInboxSection({
       {!activeThread && (
         <div
           data-testid="admin-inbox-list-view"
-          className="rounded-[22px] hud-glass-panel p-3.5 sm:p-4 space-y-3 overflow-hidden"
+          className="relative rounded-[22px] hud-glass-panel nn-surface-smoked p-3.5 sm:p-4 space-y-3 overflow-hidden"
         >
-          <div className="flex items-center justify-between text-xs font-black text-slate-900 dark:text-white">
+          <span aria-hidden="true" className="nn-hairline-top-gold" />
+          <div className="flex items-center justify-between text-xs font-black text-slate-900 dark:text-[#F4F6FA]">
             <span
               onClick={handleHeaderTripleTap}
               data-testid="admin-inbox-title-trigger"
               className="inline-flex items-center gap-1.5 select-none cursor-default"
             >
-              <MessageSquare className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+              <MessageSquare className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
               <span>صندوق رسائل الدعم ({visibleThreads.length})</span>
             </span>
-            <span className="text-[10.5px] font-mono text-blue-700 dark:text-[#93C5FD]">
-              مركز MT
+            <span className="nn-eyebrow text-[10px] text-amber-700 dark:text-[#D4B274]">
+              MT CONCIERGE DESK
             </span>
           </div>
 
@@ -373,8 +374,8 @@ export function AdminInboxSection({
                 onClick={() => setStatusFilter(f.id)}
                 className={`h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap cursor-pointer border ${
                   statusFilter === f.id
-                    ? 'hud-tab-active border-sky-500/50 dark:border-[#00E5FF]/50'
-                    : 'bg-slate-100/90 dark:bg-white/[0.04] border-slate-300/80 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
+                    ? 'bg-sky-500/14 dark:bg-[#00D9F5]/14 border-sky-500/45 dark:border-[#00D9F5]/45 text-sky-800 dark:text-[#00D9F5]'
+                    : 'bg-slate-100/90 dark:bg-white/[0.04] border-slate-300/80 dark:border-white/[0.08] text-slate-600 dark:text-[#9AA5BC]'
                 }`}
               >
                 {f.label}
@@ -383,19 +384,19 @@ export function AdminInboxSection({
           </div>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-[#9CA8C7] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-[#9AA5BC] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث باسم العميل، UID، أو محتوى الرسالة..."
               aria-label="بحث في صندوق الدعم"
-              className="w-full h-9 pr-9 pl-3 rounded-xl hud-input-chassis text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none focus:border-sky-500 dark:focus:border-[#00E5FF]"
+              className="w-full h-9 pr-9 pl-3 rounded-xl nn-input-shell text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none"
             />
           </div>
 
           {visibleThreads.length === 0 ? (
-            <div className="text-xs text-slate-600 dark:text-[#9CA8C7] text-center py-8">
+            <div className="text-xs text-slate-600 dark:text-[#9AA5BC] text-center py-8">
               لا توجد محادثات دعم مطابقة للتصفية الحالية.
             </div>
           ) : (
@@ -410,26 +411,26 @@ export function AdminInboxSection({
                     data-testid={`admin-thread-${thread.uid}`}
                     className={`w-full p-3 rounded-2xl text-right flex items-center justify-between gap-2.5 cursor-pointer transition-all border ${
                       hasUnread
-                        ? 'bg-violet-500/12 dark:bg-[#8B5CF6]/18 border-violet-500/45 dark:border-[#C084FC]/60 shadow-[0_0_20px_-10px_rgba(139,92,246,0.45)]'
-                        : 'hud-subpanel hover:border-violet-400/45 dark:hover:border-[#A855F7]/35'
+                        ? 'bg-amber-500/10 dark:bg-[#D4B274]/12 border-amber-500/40 dark:border-[#D4B274]/45'
+                        : 'nn-surface-midnight hover:border-sky-500/35 dark:hover:border-[#00D9F5]/35'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
                         className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
                           hasUnread
-                            ? 'bg-violet-500/18 dark:bg-[#8B5CF6]/28 border-violet-500/45 dark:border-[#C084FC]/55 text-violet-700 dark:text-[#E9D5FF]'
-                            : 'bg-blue-500/12 dark:bg-[#3B82F6]/20 border-blue-500/35 dark:border-[#60A5FA]/40 text-blue-600 dark:text-[#93C5FD]'
+                            ? 'bg-amber-500/14 dark:bg-[#D4B274]/18 border-amber-500/40 dark:border-[#D4B274]/45 text-amber-700 dark:text-[#E8CFA0]'
+                            : 'bg-sky-500/10 dark:bg-[#00D9F5]/12 border-sky-500/30 dark:border-[#00D9F5]/30 text-sky-700 dark:text-[#00D9F5]'
                         }`}
                       >
                         <User className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                          <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate">
                             {thread.userName}
                           </span>
-                          <span dir="ltr" className="text-[9.5px] font-mono text-slate-500 dark:text-[#7E8BB0]">
+                          <span dir="ltr" className="text-[9.5px] font-mono text-slate-500 dark:text-[#7E8AA4]">
                             {thread.uid.slice(0, 10)}
                           </span>
                           {thread.status === 'RESOLVED' && (
@@ -442,7 +443,7 @@ export function AdminInboxSection({
                           className={`text-[11px] truncate ${
                             hasUnread
                               ? 'font-bold text-slate-800 dark:text-slate-100'
-                              : 'text-slate-600 dark:text-[#9CA8C7]'
+                              : 'text-slate-600 dark:text-[#9AA5BC]'
                           }`}
                         >
                           {thread.lastMessage || 'لا توجد رسائل بعد'}
@@ -451,11 +452,11 @@ export function AdminInboxSection({
                     </div>
 
                     <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span className="text-[9.5px] font-mono text-slate-500 dark:text-[#7E8BB0]">
+                      <span className="text-[9.5px] font-mono text-slate-500 dark:text-[#7E8AA4]">
                         {formatTime(thread.updatedAtMillis)}
                       </span>
                       {hasUnread && (
-                        <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-[#A855F7] text-white text-[10px] font-black flex items-center justify-center tabular-nums">
+                        <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-amber-600 dark:bg-[#D4B274] text-white dark:text-[#06070B] text-[10px] font-black flex items-center justify-center tabular-nums">
                           {thread.unreadByAdmin}
                         </span>
                       )}
@@ -472,15 +473,16 @@ export function AdminInboxSection({
       {activeThread && (
         <div
           data-testid="admin-inbox-chat-view"
-          className={`rounded-[24px] hud-glass-panel p-4 space-y-3 overflow-hidden flex flex-col ${
+          className={`relative rounded-[24px] hud-glass-panel nn-surface-smoked p-4 space-y-3 overflow-hidden flex flex-col ${
             activeThread.isHidden
-              ? 'border border-amber-500/45 dark:border-amber-400/45'
+              ? 'border border-amber-500/45 dark:border-[#D4B274]/45'
               : ''
           }`}
         >
+          <span aria-hidden="true" className="nn-hairline-top-cyan" />
           {activeThread.isHidden && (
-            <div className="rounded-xl bg-amber-500/12 dark:bg-amber-500/15 border border-amber-500/35 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-black text-amber-800 dark:text-amber-200">
+            <div className="rounded-xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-black text-amber-800 dark:text-[#E8CFA0]">
                 <Lock className="w-3.5 h-3.5" />
                 <span>محادثة مخفية</span>
               </span>
@@ -506,7 +508,7 @@ export function AdminInboxSection({
                 <button
                   type="button"
                   onClick={handleBackToList}
-                  className="h-7 px-2 rounded-lg hud-action-tile text-slate-600 dark:text-[#9CA8C7] font-bold cursor-pointer"
+                  className="h-7 px-2 rounded-lg nn-header-chip text-slate-600 dark:text-[#9AA5BC] font-bold cursor-pointer"
                 >
                   إغلاق
                 </button>
@@ -521,7 +523,7 @@ export function AdminInboxSection({
                 onClick={handleBackToList}
                 data-testid="inbox-back-to-list-btn"
                 aria-label="العودة إلى قائمة العملاء"
-                className="w-9 h-9 rounded-xl hud-action-tile text-sky-700 dark:text-[#00E5FF] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-xl nn-header-chip text-sky-700 dark:text-[#00D9F5] flex items-center justify-center cursor-pointer shrink-0"
               >
                 <ArrowRight className="w-4 h-4 ltr:rotate-180" />
               </button>
@@ -532,19 +534,19 @@ export function AdminInboxSection({
                     onClick={() => onNavigateToCustomer(activeThread.uid)}
                     data-testid="inbox-active-customer-link"
                     title="الانتقال إلى حساب العميل"
-                    className="text-xs sm:text-sm font-black text-sky-700 dark:text-[#00E5FF] hover:underline inline-flex items-center gap-1.5 cursor-pointer max-w-full text-right"
+                    className="text-xs sm:text-sm font-black text-sky-700 dark:text-[#00D9F5] hover:underline inline-flex items-center gap-1.5 cursor-pointer max-w-full text-right"
                   >
                     <span className="truncate">{activeThread.userName}</span>
                     <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
                   </button>
                 ) : (
-                  <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                  <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate">
                     {activeThread.userName}
                   </div>
                 )}
                 <div
                   dir="ltr"
-                  className="text-[10.5px] font-mono text-blue-700 dark:text-[#93C5FD] text-right truncate"
+                  className="text-[10.5px] font-mono text-sky-700 dark:text-[#93C5FD] text-right truncate"
                 >
                   {activeThread.userPhone || '—'} · {activeThread.uid}
                 </div>
@@ -558,7 +560,7 @@ export function AdminInboxSection({
               className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black border inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50 ${
                 activeThread.status === 'RESOLVED'
                   ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-700 dark:text-emerald-300'
-                  : 'hud-action-tile text-violet-700 dark:text-[#C4B5FD]'
+                  : 'nn-header-chip text-amber-800 dark:text-[#E8CFA0]'
               }`}
             >
               <CheckCheck className="w-3.5 h-3.5" />
@@ -572,7 +574,7 @@ export function AdminInboxSection({
 
           <div className="space-y-2 min-h-[280px] max-h-[58vh] overflow-y-auto pe-1 flex-1">
             {activeThread.messages.length === 0 ? (
-              <div className="text-xs text-slate-600 dark:text-[#9CA8C7] text-center py-10">
+              <div className="text-xs text-slate-600 dark:text-[#9AA5BC] text-center py-10">
                 لا توجد رسائل محملة في هذه المحادثة بعد.
               </div>
             ) : (
@@ -586,16 +588,16 @@ export function AdminInboxSection({
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed space-y-1.5 ${
                       msg.isAdmin
-                        ? 'bg-violet-500/12 dark:bg-[#8B5CF6]/22 border border-violet-500/40 dark:border-[#C084FC]/50 text-slate-900 dark:text-white rounded-tr-sm'
-                        : 'bg-blue-500/10 dark:bg-[#3B82F6]/16 border border-blue-500/35 dark:border-[#60A5FA]/40 text-slate-900 dark:text-white rounded-tl-sm'
+                        ? 'bg-amber-500/10 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 text-slate-900 dark:text-[#F4F6FA] rounded-tr-sm'
+                        : 'bg-sky-500/10 dark:bg-[#00D9F5]/12 border border-sky-500/30 dark:border-[#00D9F5]/32 text-slate-900 dark:text-[#F4F6FA] rounded-tl-sm'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3 text-[10px] font-bold">
                       <span
                         className={
                           msg.isAdmin
-                            ? 'text-violet-700 dark:text-[#E9D5FF] inline-flex items-center gap-1'
-                            : 'text-blue-700 dark:text-[#93C5FD]'
+                            ? 'text-amber-800 dark:text-[#E8CFA0] inline-flex items-center gap-1'
+                            : 'text-sky-700 dark:text-[#00D9F5]'
                         }
                       >
                         {msg.isAdmin && <ShieldCheck className="w-3 h-3" />}
@@ -603,7 +605,7 @@ export function AdminInboxSection({
                           {msg.isAdmin ? 'الإدارة MT' : activeThread.userName}
                         </span>
                       </span>
-                      <span className="text-slate-500 dark:text-[#9CA8C7] font-mono tabular-nums">
+                      <span className="text-slate-500 dark:text-[#9AA5BC] font-mono tabular-nums">
                         {formatTime(msg.timestampMillis)}
                       </span>
                     </div>

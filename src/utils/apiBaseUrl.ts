@@ -8,6 +8,21 @@ function sanitizeBaseUrl(raw: unknown): string {
 }
 
 /**
+ * Returns true ONLY when running inside the bundled Android WebView shell
+ * (`https://appassets.androidplatform.net` or `file:`), where relative `/api/*`
+ * routes do not exist and `NITRO_API_BASE_URL` may point to a static SPA host.
+ * Leaves standard Web deployments completely untouched.
+ */
+export function isBundledAndroidWebView(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  const host = (window.location?.hostname || '').toLowerCase();
+  const protocol = (window.location?.protocol || '').toLowerCase();
+  return host === ANDROID_ASSET_HOST || protocol === 'file:';
+}
+
+/**
  * Resolves `/api/*` endpoint URLs consistently across Web and the unified Android WebView.
  *
  * - On Web (same-origin Express/Vite server): returns the relative path unchanged (`/api/...`).
@@ -21,12 +36,7 @@ export function resolveNitroApiUrl(apiPath: string): string {
     return normalizedPath;
   }
 
-  const host = (window.location?.hostname || '').toLowerCase();
-  const protocol = (window.location?.protocol || '').toLowerCase();
-  const isBundledAndroidOrigin =
-    host === ANDROID_ASSET_HOST || protocol === 'file:';
-
-  if (!isBundledAndroidOrigin) {
+  if (!isBundledAndroidWebView()) {
     return normalizedPath;
   }
 

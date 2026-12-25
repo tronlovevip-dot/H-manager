@@ -137,6 +137,7 @@ export function OnboardingGuideModal({
           aria-modal="true"
           aria-label="دليل استخدام تطبيق NITRO 5G-NET"
           data-testid="onboarding-guide-modal"
+          data-noir-scope="true"
           dir="rtl"
           className="fixed inset-0 z-[70] flex items-center justify-center nitro-safe-modal sm:p-5"
         >
@@ -147,7 +148,7 @@ export function OnboardingGuideModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-950/65 dark:bg-[#02040C]/80 backdrop-blur-sm"
+            className="fixed inset-0 bg-slate-950/65 dark:bg-[#040509]/84 backdrop-blur-sm"
           />
 
           {/* Modal Container */}
@@ -156,12 +157,13 @@ export function OnboardingGuideModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-[1040px] max-h-[94dvh] rounded-[26px] hud-glass-panel flex flex-col overflow-hidden"
+            className="relative z-10 w-full max-w-[1040px] max-h-[94dvh] rounded-[26px] hud-glass-panel nn-surface-floating flex flex-col overflow-hidden"
           >
+            <span aria-hidden="true" className="nn-hairline-top-cyan" />
             {/* Top Header Bar */}
             <div className="px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/70 dark:border-white/[0.08] flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0 bg-white/30 dark:bg-white/[0.02]">
               <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                <span className="w-9 h-9 sm:w-10 sm:h-10 mt-0.5 sm:mt-0 rounded-2xl bg-sky-500/12 dark:bg-sky-400/15 border border-sky-500/25 dark:border-sky-400/30 flex items-center justify-center text-sky-700 dark:text-sky-300 shrink-0">
+                <span className="w-9 h-9 sm:w-10 sm:h-10 mt-0.5 sm:mt-0 rounded-2xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/25 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
                   <BookOpen className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -255,7 +257,7 @@ export function OnboardingGuideModal({
                       onClick={() => handleJumpToSlide(idx)}
                       className={`min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         isActive
-                          ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 shadow-sm'
+                          ? 'bg-slate-900 text-white dark:bg-[#00D9F5] dark:text-[#06070B] shadow-sm'
                           : isPassed
                           ? 'bg-slate-100 text-slate-800 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.10]'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.05]'
@@ -334,11 +336,11 @@ export function OnboardingGuideModal({
                     {activeHotspot && (
                       <div
                         data-testid="onboarding-active-callout"
-                        className="rounded-2xl hud-subpanel border-sky-500/30 dark:border-sky-400/30 p-3.5 space-y-2"
+                        className="rounded-2xl nn-surface-midnight border-sky-500/30 dark:border-[#00D9F5]/28 p-3.5 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="w-7 h-7 rounded-lg bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 font-mono tabular-nums text-xs font-black flex items-center justify-center shrink-0">
+                            <span className="w-7 h-7 rounded-lg bg-sky-600 dark:bg-[#00D9F5] text-white dark:text-[#06070B] font-mono tabular-nums text-xs font-black flex items-center justify-center shrink-0">
                               {activeHotspot.number}
                             </span>
                             <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-snug">
@@ -436,10 +438,10 @@ export function OnboardingGuideModal({
                     </div>
 
                     {/* Pro Tip Footer Box */}
-                    <div className="rounded-xl bg-amber-50/80 dark:bg-amber-500/[0.08] border border-amber-200/90 dark:border-amber-400/25 p-3 flex items-start gap-2.5">
-                      <Lightbulb className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+                    <div className="rounded-xl bg-amber-50/85 dark:bg-[#D4B274]/[0.09] border border-amber-200/90 dark:border-[#D4B274]/30 p-3 flex items-start gap-2.5">
+                      <Lightbulb className="w-4 h-4 text-amber-600 dark:text-[#E8CFA0] shrink-0 mt-0.5" />
                       <div className="text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-                        <span className="font-extrabold text-amber-800 dark:text-amber-200">
+                        <span className="font-extrabold text-amber-800 dark:text-[#E8CFA0]">
                           معلومة سريعة:{' '}
                         </span>
                         {currentSlide.proTipAr}
@@ -460,7 +462,7 @@ export function OnboardingGuideModal({
                 className={`min-h-[44px] px-4 rounded-xl border text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   isFirstSlide
                     ? 'border-slate-200 dark:border-white/[0.06] text-slate-400 dark:text-slate-600 cursor-not-allowed'
-                    : 'border-slate-300 dark:border-white/[0.14] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer'
+                    : 'nn-btn-secondary text-slate-800 dark:text-slate-100 cursor-pointer'
                 }`}
               >
                 <ChevronRight className="w-4 h-4" />
@@ -476,9 +478,9 @@ export function OnboardingGuideModal({
                     onClick={() => handleJumpToSlide(idx)}
                     className={`h-2 rounded-full transition-all cursor-pointer ${
                       idx === slideIndex
-                        ? 'w-7 bg-sky-600 dark:bg-sky-400'
+                        ? 'w-7 bg-sky-600 dark:bg-[#00D9F5]'
                         : idx < slideIndex
-                        ? 'w-2.5 bg-sky-600/45 dark:bg-sky-400/45'
+                        ? 'w-2.5 bg-sky-600/45 dark:bg-[#00D9F5]/45'
                         : 'w-2 bg-slate-300 dark:bg-white/20'
                     }`}
                   />
@@ -489,7 +491,7 @@ export function OnboardingGuideModal({
                 type="button"
                 onClick={handleNext}
                 data-testid="onboarding-next-btn"
-                className="min-h-[44px] px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-5 rounded-xl nn-btn-primary text-xs sm:text-sm font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {isLastSlide ? (
                   <>

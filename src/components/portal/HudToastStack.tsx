@@ -130,6 +130,7 @@ export function HudToastStack({
       role="region"
       aria-label="تنبيهات النظام والرصيد والدخول السريع"
       data-testid="hud-toast-stack"
+      data-noir-scope="true"
       className="fixed nitro-safe-fixed-top left-1/2 -translate-x-1/2 z-[70] w-[calc(100%-20px)] max-w-[440px] max-h-[calc(100dvh-28px)] overflow-y-auto flex flex-col gap-2.5 pointer-events-none"
     >
       <AnimatePresence initial={false}>
@@ -186,7 +187,7 @@ export function HudToastStack({
               role="alert"
               aria-live="assertive"
               data-testid={`hud-toast-${toast.category}`}
-              className={`pointer-events-auto relative rounded-[22px] hud-toast-card ${cardSeverityClass} p-3.5 sm:p-4 text-right overflow-hidden shrink-0`}
+              className={`pointer-events-auto relative rounded-[22px] hud-toast-card nn-surface-floating ${cardSeverityClass} p-3.5 sm:p-4 text-right overflow-hidden shrink-0`}
             >
               {/* Top Specular Severity Accent */}
               <span
@@ -335,12 +336,12 @@ export function HudToastStack({
             noValidate
             data-testid="quick-login-panel"
             aria-label="الدخول السريع لتجديد الباقة"
-            className="pointer-events-auto relative rounded-[22px] hud-toast-card border border-sky-500/45 dark:border-[#00E5FF]/50 shadow-[0_18px_40px_-14px_rgba(2,132,199,0.28)] dark:shadow-[0_0_28px_-8px_rgba(0,229,255,0.42),0_20px_42px_-16px_rgba(0,0,0,0.92)] p-3.5 sm:p-4 text-right overflow-hidden shrink-0"
+            className="pointer-events-auto relative rounded-[22px] hud-toast-card nn-surface-floating border border-[#00D9F5]/40 p-3.5 sm:p-4 text-right overflow-hidden shrink-0"
           >
-            {/* Cyan-to-Violet Specular Accent Strip */}
+            {/* Electric Cyan Specular Accent Strip */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-6 top-0 h-[2px] bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
+              className="nn-hairline-top-cyan"
             />
 
             <div className="flex items-start justify-between gap-2.5">
@@ -381,7 +382,7 @@ export function HudToastStack({
                   رقم الكرت الجديد
                 </label>
                 <div
-                  className={`relative rounded-2xl hud-input-chassis flex items-center px-3 min-h-[48px] transition-colors ${
+                  className={`relative rounded-2xl nn-input-shell flex items-center px-3 min-h-[48px] transition-colors ${
                     quickError ? 'border-rose-500/80 dark:border-rose-400/80' : ''
                   }`}
                 >
@@ -453,7 +454,7 @@ export function HudToastStack({
                   type="submit"
                   disabled={isQuickLoginConnecting}
                   data-testid="quick-login-submit-btn"
-                  className="flex-1 min-h-[44px] px-4 rounded-xl hud-cta-primary text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-70"
+                  className="flex-1 min-h-[44px] px-4 rounded-xl nn-btn-primary text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-70"
                 >
                   {isQuickLoginConnecting ? (
                     <>

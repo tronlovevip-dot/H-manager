@@ -342,15 +342,21 @@ export function AdminCustomersSection({
   return (
     <div className="space-y-3.5" data-testid="admin-customers-section">
       {/* Header & Filters */}
-      <div className="rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden">
+      <div className="relative rounded-[22px] hud-glass-panel nn-surface-smoked p-4 space-y-3 overflow-hidden">
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
-            <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white tabular-nums">
-              {filter === 'MULTI_USE'
-                ? `كروت الاستخدام متعدد المشتركين (${visibleMultiUseGroups.length})`
-                : `إدارة العملاء المحلية (${visibleCustomers.length})`}
-            </h3>
+          <div className="space-y-0.5">
+            <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+              SUBSCRIBER CRM LEDGER
+            </span>
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
+              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] tabular-nums">
+                {filter === 'MULTI_USE'
+                  ? `كروت الاستخدام متعدد المشتركين (${visibleMultiUseGroups.length})`
+                  : `إدارة العملاء المحلية (${visibleCustomers.length})`}
+              </h3>
+            </div>
           </div>
         </div>
 
@@ -370,8 +376,8 @@ export function AdminCustomersSection({
                 onClick={() => setFilter(f.id)}
                 className={`h-8 px-3 rounded-xl text-[11px] font-extrabold whitespace-nowrap cursor-pointer border transition-all tabular-nums ${
                   active
-                    ? 'hud-tab-active border-sky-500/50 dark:border-[#00E5FF]/50'
-                    : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-sky-500/14 dark:bg-[#00D9F5]/14 border-sky-500/45 dark:border-[#00D9F5]/45 text-sky-800 dark:text-[#00D9F5]'
+                    : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9AA5BC] hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {label}
@@ -381,8 +387,8 @@ export function AdminCustomersSection({
         </div>
 
         {/* Search Input */}
-        <div className="rounded-xl hud-input-chassis flex items-center px-3">
-          <Search className="w-4 h-4 text-slate-400 dark:text-[#9CA8C7] shrink-0" />
+        <div className="rounded-xl nn-input-shell flex items-center px-3">
+          <Search className="w-4 h-4 text-slate-400 dark:text-[#9AA5BC] shrink-0" />
           <input
             type="text"
             value={searchQuery}
@@ -393,14 +399,14 @@ export function AdminCustomersSection({
                 : 'ابحث بالاسم، البريد، رقم الهاتف 77، UID، أو الكرت...'
             }
             aria-label="البحث في حسابات العملاء"
-            className="w-full min-h-[42px] bg-transparent px-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8BB0] focus:outline-none"
+            className="w-full min-h-[42px] bg-transparent px-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="مسح البحث"
-              className="text-slate-500 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              className="text-slate-500 dark:text-[#9AA5BC] hover:text-slate-900 dark:hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -431,9 +437,9 @@ export function AdminCustomersSection({
         visibleMultiUseGroups.length === 0 ? (
           <div
             data-testid="multi-use-empty-state"
-            className="rounded-[22px] hud-glass-panel p-6 text-center text-xs text-slate-600 dark:text-[#9CA8C7] space-y-1"
+            className="rounded-[22px] hud-glass-panel nn-surface-smoked p-6 text-center text-xs text-slate-600 dark:text-[#9AA5BC] space-y-1"
           >
-            <Layers className="w-6 h-6 mx-auto text-sky-600 dark:text-[#00E5FF] opacity-80" />
+            <Layers className="w-6 h-6 mx-auto text-sky-600 dark:text-[#00D9F5] opacity-80" />
             <p className="font-bold text-slate-800 dark:text-white">
               لا توجد كروت مستخدمة من أكثر من عميل حتى الآن.
             </p>
@@ -447,26 +453,27 @@ export function AdminCustomersSection({
               <div
                 key={group.voucherCode}
                 data-testid={`multi-use-card-${group.voucherCode}`}
-                className="rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden"
+                className="relative rounded-[22px] hud-glass-panel nn-surface-smoked p-4 space-y-3 overflow-hidden"
               >
+                <span aria-hidden="true" className="nn-hairline-top-cyan" />
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-white/[0.08]">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+                    <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/30 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
                       <Layers className="w-4 h-4" />
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span
                           dir="ltr"
-                          className="font-mono text-sm font-black text-slate-900 dark:text-white"
+                          className="font-mono text-sm font-black text-slate-900 dark:text-[#F4F6FA]"
                         >
                           {group.voucherCode}
                         </span>
-                        <span className="text-[10.5px] font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
+                        <span className="text-[10.5px] font-extrabold text-amber-700 dark:text-[#E8CFA0] tabular-nums">
                           {group.participantsCount} عملاء مشتركين
                         </span>
                       </div>
-                      <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] truncate">
+                      <div className="text-[10.5px] text-slate-600 dark:text-[#9AA5BC] truncate">
                         {group.packageName}
                       </div>
                     </div>
@@ -486,14 +493,14 @@ export function AdminCustomersSection({
                       <div
                         key={p.uid}
                         data-testid={`multi-use-participant-${group.voucherCode}-${p.uid}`}
-                        className="rounded-xl hud-subpanel p-3 space-y-2"
+                        className="rounded-xl nn-surface-midnight p-3 space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                            <div className="text-xs font-black text-slate-900 dark:text-[#F4F6FA] truncate">
                               {p.customerName}
                             </div>
-                            <div className="text-[10.5px] font-mono text-slate-600 dark:text-[#9CA8C7] flex items-center gap-2">
+                            <div className="text-[10.5px] font-mono text-slate-600 dark:text-[#9AA5BC] flex items-center gap-2">
                               <span dir="ltr">{p.phone || p.uid.slice(0, 10)}</span>
                               <span aria-hidden="true">·</span>
                               <span className="tabular-nums">{p.sessionsCount} جلسة</span>
@@ -505,7 +512,7 @@ export function AdminCustomersSection({
                               type="button"
                               onClick={() => void onMessageCustomer(matchedCust)}
                               aria-label={`مراسلة ${p.customerName}`}
-                              className="h-8 px-2.5 rounded-lg hud-action-tile text-[10.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                              className="h-8 px-2.5 rounded-lg nn-header-chip text-[10.5px] font-extrabold text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1 cursor-pointer shrink-0"
                             >
                               <MessageSquare className="w-3 h-3" />
                               <span>مراسلة</span>
@@ -516,16 +523,16 @@ export function AdminCustomersSection({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <div className="space-y-1">
                             <div className="flex items-center justify-between text-[10.5px] font-bold">
-                              <span className="text-slate-600 dark:text-[#9CA8C7]">
+                              <span className="text-slate-600 dark:text-[#9AA5BC]">
                                 نسبة الميجا ({toArabicBytes(p.bytesUsed)})
                               </span>
-                              <span className="font-mono font-black text-sky-700 dark:text-[#00E5FF] tabular-nums">
+                              <span className="font-mono font-black text-sky-700 dark:text-[#00D9F5] tabular-nums">
                                 {p.bytesPercent}%
                               </span>
                             </div>
-                            <div className="h-2 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+                            <div className="h-2 rounded-full nn-meter-track overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-400 dark:from-[#00E5FF] dark:to-[#38BDF8]"
+                                className="h-full rounded-full nn-meter-fill-cyan"
                                 style={{
                                   width: `${Math.min(100, Math.max(0, p.bytesPercent))}%`,
                                 }}
@@ -535,16 +542,16 @@ export function AdminCustomersSection({
 
                           <div className="space-y-1">
                             <div className="flex items-center justify-between text-[10.5px] font-bold">
-                              <span className="text-slate-600 dark:text-[#9CA8C7]">
+                              <span className="text-slate-600 dark:text-[#9AA5BC]">
                                 نسبة الوقت ({formatSecondsToArabicDuration(p.secondsUsed)})
                               </span>
-                              <span className="font-mono font-black text-violet-700 dark:text-[#C084FC] tabular-nums">
+                              <span className="font-mono font-black text-amber-700 dark:text-[#E8CFA0] tabular-nums">
                                 {p.secondsPercent}%
                               </span>
                             </div>
-                            <div className="h-2 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+                            <div className="h-2 rounded-full nn-meter-track overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500 dark:from-[#8B5CF6] dark:to-[#C084FC]"
+                                className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400 dark:from-[#C29C58] dark:to-[#E8CFA0]"
                                 style={{
                                   width: `${Math.min(100, Math.max(0, p.secondsPercent))}%`,
                                 }}
@@ -561,7 +568,7 @@ export function AdminCustomersSection({
           </div>
         )
       ) : visibleCustomers.length === 0 ? (
-        <div className="rounded-[22px] hud-glass-panel p-6 text-center text-xs text-slate-600 dark:text-[#9CA8C7]">
+        <div className="rounded-[22px] hud-glass-panel nn-surface-smoked p-6 text-center text-xs text-slate-600 dark:text-[#9AA5BC]">
           لا توجد سجلات عملاء محفوظة محلياً تطابق التصفية الحالية.
         </div>
       ) : (
@@ -579,21 +586,21 @@ export function AdminCustomersSection({
                   setModalView('actions');
                 }}
                 aria-label={`فتح خيارات العميل ${cust.fullName || 'مشترك نيترو'}`}
-                className={`w-full rounded-[20px] hud-glass-panel px-4 py-3.5 flex items-center justify-between gap-3 text-right cursor-pointer transition-all duration-200 hover:border-sky-500/45 dark:hover:border-[#00E5FF]/45 active:scale-[0.99] ${
+                className={`w-full rounded-[18px] hud-glass-panel nn-surface-midnight px-4 py-3.5 flex items-center justify-between gap-3 text-right cursor-pointer transition-all duration-200 hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 active:scale-[0.99] ${
                   isHighlighted
-                    ? 'ring-2 ring-sky-500 dark:ring-[#00E5FF] shadow-[0_0_28px_-4px_rgba(0,229,255,0.65)]'
+                    ? 'ring-2 ring-sky-500 dark:ring-[#00D9F5] shadow-[0_0_24px_-6px_rgba(0,217,245,0.55)]'
                     : ''
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF] shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-[#D4B274]/12 border border-amber-500/30 dark:border-[#D4B274]/35 flex items-center justify-center text-amber-700 dark:text-[#E8CFA0] shrink-0">
                     <User className="w-4.5 h-4.5" />
                   </div>
-                  <span className="text-sm font-black text-slate-900 dark:text-white truncate">
+                  <span className="text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate">
                     {cust.fullName || 'مشترك نيترو'}
                   </span>
                 </div>
-                <ChevronLeft className="w-4 h-4 text-slate-400 dark:text-[#9CA8C7] shrink-0" />
+                <ChevronLeft className="w-4 h-4 text-slate-400 dark:text-[#9AA5BC] shrink-0" />
               </button>
             );
           })}

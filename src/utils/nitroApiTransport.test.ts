@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isBundledAndroidWebView } from './apiBaseUrl';
 import {
   isNitroApiOriginMarkedStaticSpa,
   isNitroApiOriginTemporarilyUnreachable,
@@ -218,3 +219,77 @@ test('Android Nitro Cards end-to-end fixes stay intact across WebView and native
   assert.ok(mainActivityKt.includes('import android.util.Log'));
   assert.ok(mainActivityKt.includes('onRenderProcessGone'));
 });
+
+test('isBundledAndroidWebView returns true only for bundled Android WebView origins', () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  try {
+    delete (globalThis as { window?: unknown }).window;
+    assert.equal(isBundledAndroidWebView(), false);
+
+    (globalThis as { window?: unknown }).window = {
+      location: { hostname: 'appassets.androidplatform.net', protocol: 'https:' },
+    };
+    assert.equal(isBundledAndroidWebView(), true);
+
+    (globalThis as { window?: unknown }).window = {
+      location: { hostname: '', protocol: 'file:' },
+    };
+    assert.equal(isBundledAndroidWebView(), true);
+
+    (globalThis as { window?: unknown }).window = {
+      location: { hostname: 'localhost', protocol: 'http:' },
+    };
+    assert.equal(isBundledAndroidWebView(), false);
+
+    (globalThis as { window?: unknown }).window = {
+      location: { hostname: 'nitronet.tronlovevip.workers.dev', protocol: 'https:' },
+    };
+    assert.equal(isBundledAndroidWebView(), false);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('Android WebView bypasses dead /api/* stalls for Nitro Cards and Predictions while keeping VPN connections online', () => {
+  const root = process.cwd();
+  const cardsSvc = fs.readFileSync(
+    path.join(root, 'src/services/nitroCardsService.ts'),
+    'utf8'
+  );
+  const footballSvc = fs.readFileSync(
+    path.join(root, 'src/services/footballFirestoreService.ts'),
+    'utf8'
+  );
+  const wheelSvc = fs.readFileSync(
+    path.join(root, 'src/services/wheelControlService.ts'),
+    'utf8'
+  );
+  const networkRepoKt = fs.readFileSync(
+    path.join(root, 'app/src/main/java/com/nitro/hotspot/data/repository/NetworkMonitorRepository.kt'),
+    'utf8'
+  );
+
+  // Nitro Cards service skips token/API stalls on Android WebView and short-circuits empty reconnect queues
+  assert.ok(cardsSvc.includes('isBundledAndroidWebView()'));
+  assert.ok(cardsSvc.includes('hasActionableOps'));
+
+  // Predictions service routes straight to direct Firestore transaction on Android WebView
+  const submitFnIdx = footballSvc.indexOf('export async function submitMatchPrediction(');
+  const submitBody = footballSvc.slice(submitFnIdx, submitFnIdx + 1050);
+  assert.ok(submitBody.includes('isBundledAndroidWebView()'));
+  assert.ok(submitBody.includes('return submitMatchPredictionDirectFirestore(params)'));
+  assert.ok(footballSvc.includes('prevEntries.length === prevSummaryTotal'));
+
+  // Wheel / card attempt grant also skips dead /api/* calls on Android WebView
+  assert.ok(wheelSvc.includes('isBundledAndroidWebView()'));
+
+  // Android NetworkMonitorRepository handles local VPN / Data Saver VPN without false-offline state
+  assert.ok(networkRepoKt.includes('TRANSPORT_VPN'));
+  assert.ok(networkRepoKt.includes('NET_CAPABILITY_VALIDATED'));
+  assert.ok(networkRepoKt.includes('connectivityManager.allNetworks'));
+});
+

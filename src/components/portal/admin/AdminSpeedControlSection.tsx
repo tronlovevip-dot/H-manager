@@ -284,17 +284,21 @@ export function AdminSpeedControlSection({
       className="space-y-4"
     >
       {/* Header Summary */}
-      <div className="rounded-[22px] hud-glass-panel p-4 space-y-3">
+      <div className="relative rounded-[22px] hud-glass-panel nn-surface-smoked p-4 space-y-3 overflow-hidden">
+        <span aria-hidden="true" className="nn-hairline-top-cyan" />
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/15 border border-sky-500/30 dark:border-[#00E5FF]/35 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/30 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
               <Gauge className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+              <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+                BANDWIDTH GOVERNANCE
+              </span>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F6FA] truncate">
                 إدارة سرعات الشبكة
               </h3>
-              <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
+              <p className="text-[11px] text-slate-600 dark:text-[#9AA5BC]">
                 {visibleCount} ظاهرة من أصل {draftSpeeds.length} سرعة · تُزامَن تلقائياً لكل الأجهزة فور الحفظ
               </p>
             </div>
@@ -306,7 +310,7 @@ export function AdminSpeedControlSection({
               disabled={isSaving}
               onClick={() => setConfirmResetOpen((v) => !v)}
               data-testid="speed-reset-defaults-btn"
-              className="min-h-[38px] px-3 rounded-xl hud-action-tile text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="min-h-[38px] px-3 rounded-xl nn-btn-secondary text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>الافتراضي</span>
@@ -317,7 +321,7 @@ export function AdminSpeedControlSection({
               disabled={isSaving}
               onClick={() => void handleSave()}
               data-testid="speed-save-sync-btn"
-              className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#6366F1] text-white text-[11.5px] font-black shadow-[0_6px_18px_rgba(14,165,233,0.3)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className="min-h-[38px] px-3.5 rounded-xl nn-btn-primary text-[11.5px] font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSaving ? 'جاري الحفظ...' : 'حفظ ومزامنة'}</span>

@@ -365,16 +365,20 @@ export function AdminTopConsumersSection({
       data-testid="admin-top-consumers-section"
     >
       {/* Top Toolbar: Week Selector + Sync Refresh + Voucher Mask Toggle */}
-      <div className="rounded-[20px] hud-glass-panel p-3.5 sm:p-4 space-y-3">
+      <div className="relative rounded-[20px] hud-glass-panel nn-surface-smoked p-3.5 sm:p-4 space-y-3 overflow-hidden">
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
+            <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+              TOP CONSUMERS ANALYTICS
+            </span>
             <div className="flex items-center gap-2">
-              <Crown className="w-5 h-5 text-amber-500 dark:text-amber-300 shrink-0" />
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+              <Crown className="w-5 h-5 text-amber-600 dark:text-[#E8CFA0] shrink-0" />
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F6FA] truncate">
                 أفضل العملاء والفائز الأسبوعي
               </h3>
             </div>
-            <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
+            <p className="text-[11px] text-slate-600 dark:text-[#9AA5BC]">
               ترتيب أعلى 10 عملاء حسب الاستهلاك الفعلي (توقيت صنعاء/عدن · السبت ← الجمعة)
             </p>
           </div>
@@ -384,7 +388,7 @@ export function AdminTopConsumersSection({
               type="button"
               onClick={() => setRevealVoucherCodes((v) => !v)}
               data-testid="top-consumers-toggle-mask-btn"
-              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-indigo-500/15 dark:border-white/[0.1] text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl nn-header-chip text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               {revealVoucherCodes ? (
                 <>
@@ -407,7 +411,7 @@ export function AdminTopConsumersSection({
                 void onRefreshSync();
               }}
               data-testid="top-consumers-refresh-btn"
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-500/14 hover:bg-sky-500/22 dark:bg-[#00E5FF]/15 dark:hover:bg-[#00E5FF]/24 border border-sky-500/35 dark:border-[#00E5FF]/40 text-[11.5px] font-extrabold text-sky-800 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl nn-btn-primary text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`}

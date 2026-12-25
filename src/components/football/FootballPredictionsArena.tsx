@@ -4,6 +4,8 @@ import {
   BookmarkCheck,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Crown,
   Eye,
@@ -190,6 +192,16 @@ export function FootballPredictionsArena({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  // Per-card collapsible state for match timing & countdown details (hidden by default)
+  const [expandedScheduleIds, setExpandedScheduleIds] = useState<Record<string, boolean>>({});
+  const toggleMatchScheduleDetails = useCallback((matchId: string) => {
+    AndroidBridge.haptic('light');
+    setExpandedScheduleIds((prev) => ({
+      ...prev,
+      [matchId]: !prev[matchId],
+    }));
+  }, []);
 
   // Match details modal target
   const [selectedMatchForModal, setSelectedMatchForModal] = useState<FootballMatchItem | null>(null);
@@ -790,7 +802,7 @@ export function FootballPredictionsArena({
           <div className="relative z-10 w-full pt-[28%] pb-3 sm:pb-5 px-2.5 sm:px-4 flex justify-start">
             <div
               data-testid="prediction-prize-redemption-panel"
-              className="w-[54%] max-w-[330px] sm:w-[49%] rounded-2xl bg-[#001F66]/68 backdrop-blur-md border border-cyan-200/30 p-2.5 sm:p-3.5 space-y-2 shadow-[0_12px_30px_-14px_rgba(0,10,45,0.72)]"
+              className="w-[54%] max-w-[330px] sm:w-[49%] bg-transparent border-0 shadow-none p-2.5 sm:p-3.5 space-y-2"
             >
               <div className="space-y-1 text-[10.5px] sm:text-xs font-black">
                 <div
@@ -1264,12 +1276,13 @@ export function FootballPredictionsArena({
                     ? 'bg-rose-400/20 text-rose-100 border-rose-300/45'
                     : 'bg-white/12 text-sky-100/85 border-white/20';
                 const schedule = buildMatchTimingSchedule(match, nowMillis);
+                const isScheduleExpanded = Boolean(expandedScheduleIds[match.id]);
 
                 return (
                   <article
                     key={match.id}
                     data-testid={`match-card-${match.id}`}
-                    className="bg-black/10 rounded-[18px] border-0 shadow-none p-2.5 sm:p-3.5 space-y-2.5 flex flex-col justify-between min-w-0"
+                    className="bg-black/20 rounded-[18px] border-0 shadow-none p-2.5 sm:p-3.5 space-y-2.5 flex flex-col justify-between min-w-0"
                   >
                     {/* Header: League Name (in All mode) + Status & Prediction Badge */}
                     <div className="flex flex-wrap items-center justify-between gap-1">
@@ -1344,46 +1357,72 @@ export function FootballPredictionsArena({
                       </div>
                     </div>
 
-                    {/* Compact Borderless Match & Prediction Schedule Times + Countdown */}
-                    <div
-                      data-testid={`match-schedule-strip-${match.id}`}
-                      className="bg-transparent border-0 p-0 space-y-1 text-[9.5px] sm:text-[10.5px] tabular-nums"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
-                        <span className="font-bold shrink-0">بدء المباراة</span>
-                        <span className="font-extrabold text-white truncate">
-                          {schedule.kickoffShortAr}
-                        </span>
-                      </div>
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
-                        <span className="font-bold shrink-0">بدء التخمين</span>
-                        <span className="font-extrabold text-emerald-200 truncate">
-                          {schedule.predictionStartAr}
-                        </span>
-                      </div>
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
-                        <span className="font-bold shrink-0">انتهاء التخمين</span>
-                        <span className="font-extrabold text-amber-200 truncate">
-                          {schedule.predictionEndAr}
-                        </span>
-                      </div>
-
-                      <div
-                        data-testid={`match-countdown-${match.id}`}
-                        className={`pt-0.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-1 tabular-nums ${
-                          schedule.countdown.expired
-                            ? 'text-sky-100/70'
-                            : 'text-cyan-200'
-                        }`}
+                    {/* Toggleable Match & Prediction Schedule Times + Countdown (Hidden by Default) */}
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        aria-expanded={isScheduleExpanded}
+                        aria-controls={`match-schedule-panel-${match.id}`}
+                        data-testid={`toggle-match-schedule-btn-${match.id}`}
+                        onClick={() => toggleMatchScheduleDetails(match.id)}
+                        className="w-full min-h-[30px] sm:min-h-[34px] px-2 py-1 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[9.5px] sm:text-[10.5px] font-bold text-sky-100/90 flex items-center justify-between gap-1.5 cursor-pointer transition-colors"
                       >
-                        <span className="inline-flex items-center gap-1 font-bold truncate">
-                          <Timer className="w-3 h-3 shrink-0" />
-                          <span className="truncate">عداد انتهاء التخمين:</span>
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <CalendarClock className="w-3 h-3 text-cyan-200 shrink-0" />
+                          <span className="truncate">
+                            {isScheduleExpanded ? 'إخفاء تفاصيل المواعيد' : 'تفاصيل المواعيد والعداد'}
+                          </span>
                         </span>
-                        <span className="font-black font-mono text-[9.5px] sm:text-[10.5px] whitespace-nowrap">
-                          {schedule.countdown.compactAr}
-                        </span>
-                      </div>
+                        {isScheduleExpanded ? (
+                          <ChevronUp className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+                        )}
+                      </button>
+
+                      {isScheduleExpanded && (
+                        <div
+                          id={`match-schedule-panel-${match.id}`}
+                          data-testid={`match-schedule-strip-${match.id}`}
+                          className="bg-transparent border-0 p-0 pt-0.5 space-y-1 text-[9.5px] sm:text-[10.5px] tabular-nums"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
+                            <span className="font-bold shrink-0">بدء المباراة</span>
+                            <span className="font-extrabold text-white truncate">
+                              {schedule.kickoffShortAr}
+                            </span>
+                          </div>
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
+                            <span className="font-bold shrink-0">بدء التخمين</span>
+                            <span className="font-extrabold text-emerald-200 truncate">
+                              {schedule.predictionStartAr}
+                            </span>
+                          </div>
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
+                            <span className="font-bold shrink-0">انتهاء التخمين</span>
+                            <span className="font-extrabold text-amber-200 truncate">
+                              {schedule.predictionEndAr}
+                            </span>
+                          </div>
+
+                          <div
+                            data-testid={`match-countdown-${match.id}`}
+                            className={`pt-0.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-1 tabular-nums ${
+                              schedule.countdown.expired
+                                ? 'text-sky-100/70'
+                                : 'text-cyan-200'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-1 font-bold truncate">
+                              <Timer className="w-3 h-3 shrink-0" />
+                              <span className="truncate">عداد انتهاء التخمين:</span>
+                            </span>
+                            <span className="font-black font-mono text-[9.5px] sm:text-[10.5px] whitespace-nowrap">
+                              {schedule.countdown.compactAr}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Prediction Controls + Match Details Trigger */}
@@ -1595,7 +1634,7 @@ export function FootballPredictionsArena({
                     <article
                       key={pred.id}
                       data-testid={`my-selected-prediction-${pred.eventId}`}
-                      className="rounded-2xl p-3.5 bg-black/14 border border-cyan-200/18 space-y-2.5"
+                      className="rounded-2xl p-3.5 bg-black/20 border border-cyan-200/18 space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold">
                         <span className="text-cyan-200 truncate">

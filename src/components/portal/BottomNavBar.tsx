@@ -2,6 +2,7 @@ import { motion } from 'motion/react';
 import {
   BarChart3,
   Gift,
+  Headphones,
   Home,
   LayoutDashboard,
   LayoutGrid,
@@ -43,6 +44,7 @@ interface BottomNavBarProps {
   onPreloadLogin?: () => void;
   onOpenAdminHub?: () => void;
   unreadAdminSupportCount?: number;
+  unreadSupportCount?: number;
   onOpenLogin?: () => void;
   siteName?: string;
   logoDataUrl?: string | null;
@@ -57,6 +59,7 @@ const SUBSCRIBER_NAV_ITEMS: Array<{
   { id: 'home', label: 'الرئيسية', Icon: Home },
   { id: 'usage-analytics', label: 'الاستهلاك', Icon: BarChart3 },
   { id: 'rewards', label: 'هدايا نيترو', Icon: Gift },
+  { id: 'chat', label: 'الدعم', Icon: Headphones },
   { id: 'more', label: 'المزيد', Icon: LayoutGrid },
   { id: 'settings', label: 'الإعدادات', Icon: Settings },
 ];
@@ -77,6 +80,7 @@ export function BottomNavBar({
   onPreloadLogin,
   onOpenAdminHub,
   unreadAdminSupportCount = 0,
+  unreadSupportCount = 0,
   onOpenLogin,
   isConsumptionLocked = false,
 }: BottomNavBarProps) {
@@ -89,13 +93,10 @@ export function BottomNavBar({
         aria-label="تسجيل الدخول للوصول الكامل"
         className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
         data-testid="bottom-nav-bar"
+        data-noir-scope="true"
       >
-        <div className="pointer-events-auto relative w-full max-w-[720px] mx-auto rounded-[24px] hud-glass-bar hud-glass-bar-bottom p-1.5 overflow-hidden">
-          <span aria-hidden="true" className="hud-glass-bar-sheen" />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-95"
-          />
+        <div className="pointer-events-auto relative w-full max-w-[720px] mx-auto rounded-[24px] nn-bottom-dock p-1.5 overflow-hidden">
+          <span aria-hidden="true" className="nn-specular-ridge" />
           <button
             type="button"
             data-testid="bottom-nav-guest-login-btn"
@@ -109,9 +110,9 @@ export function BottomNavBar({
                 onSelectTab('profile');
               }
             }}
-            className="relative z-10 w-full min-h-[50px] rounded-[18px] bg-gradient-to-l from-sky-500/22 via-indigo-500/14 to-violet-500/22 hover:from-sky-500/30 hover:to-violet-500/30 dark:from-[#00E5FF]/22 dark:via-[#00E5FF]/12 dark:to-[#8B5CF6]/24 dark:hover:from-[#00E5FF]/32 dark:hover:to-[#8B5CF6]/32 border border-sky-500/40 dark:border-[#00E5FF]/42 text-slate-900 dark:text-white flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_18px_-8px_rgba(2,132,199,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_0_24px_-8px_rgba(0,229,255,0.42)]"
+            className="nn-btn nn-btn-primary relative z-10 w-full min-h-[50px] rounded-[18px] text-xs sm:text-sm font-black"
           >
-            <LogIn className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+            <LogIn className="w-4 h-4 shrink-0" />
             <span className="whitespace-nowrap">قم بتسجيل الدخول</span>
           </button>
         </div>
@@ -158,13 +159,10 @@ export function BottomNavBar({
         data-testid="bottom-nav-bar"
         data-admin-nav="true"
         data-pinned-count={cleanPinned.length}
+        data-noir-scope="true"
       >
-        <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] hud-glass-bar hud-glass-bar-bottom hud-glass-bar-admin px-1.5 py-1.5 overflow-hidden">
-          <span aria-hidden="true" className="hud-glass-bar-sheen" />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-95"
-          />
+        <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] nn-bottom-dock nn-bottom-dock-admin px-1.5 py-1.5 overflow-hidden">
+          <span aria-hidden="true" className="nn-specular-ridge nn-specular-ridge-gold" />
           <div className={`relative z-10 grid ${gridColsClass} items-center gap-1`}>
             <button
               type="button"
@@ -178,10 +176,10 @@ export function BottomNavBar({
                 hasPinnedShortcuts
                   ? 'flex-col gap-1'
                   : 'flex-row gap-2 px-3'
-              } items-center justify-center transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+              } items-center justify-center transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nn-cyan)] ${
                 isHomeActive
-                  ? 'bg-gradient-to-b from-sky-500/22 to-violet-500/22 dark:from-[#00E5FF]/[0.20] dark:to-[#8B5CF6]/[0.20] border border-sky-500/50 dark:border-[#00E5FF]/48 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_16px_-6px_rgba(2,132,199,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_0_20px_-6px_rgba(0,229,255,0.45)]'
-                  : 'hud-glass-chip text-slate-700 hover:text-slate-950 dark:text-[#B4C0DC] dark:hover:text-white'
+                  ? 'nn-dock-tab-active text-slate-900 dark:text-[#F4F7FC]'
+                  : 'border border-transparent text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04] dark:text-[#94A3B8] dark:hover:text-[#F4F7FC] dark:hover:bg-white/[0.04]'
               }`}
             >
               {isHomeActive && (
@@ -189,16 +187,16 @@ export function BottomNavBar({
                   layoutId="bottom-nav-active-beam"
                   aria-hidden="true"
                   transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
+                  className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00D9F5] to-transparent"
                 />
               )}
               <Home
                 className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                   isHomeActive
-                    ? 'text-sky-700 dark:text-[#00E5FF] scale-105'
-                    : 'text-slate-500 group-hover:text-slate-800 dark:text-[#94A3B8] dark:group-hover:text-white'
+                    ? 'text-sky-700 dark:text-[#00D9F5] scale-105'
+                    : 'text-slate-500 group-hover:text-slate-800 dark:text-[#8A99B8] dark:group-hover:text-white'
                 }`}
-                strokeWidth={isHomeActive ? 2.4 : 1.9}
+                strokeWidth={isHomeActive ? 2.3 : 1.85}
               />
               <span
                 className={`${
@@ -227,10 +225,10 @@ export function BottomNavBar({
                 hasPinnedShortcuts
                   ? 'flex-col gap-1'
                   : 'flex-row gap-2 px-3'
-              } items-center justify-center transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC] ${
+              } items-center justify-center transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
                 isAdminHubActive
-                  ? 'bg-gradient-to-b from-violet-500/24 to-sky-500/18 dark:from-[#8B5CF6]/[0.28] dark:to-[#00E5FF]/[0.18] border border-violet-500/52 dark:border-[#C084FC]/58 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_16px_-6px_rgba(109,40,217,0.30)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_0_20px_-6px_rgba(168,85,247,0.52)]'
-                  : 'hud-glass-chip text-slate-700 hover:text-slate-950 dark:text-[#B4C0DC] dark:hover:text-white'
+                  ? 'nn-dock-tab-gold text-slate-900 dark:text-[#F8E7C2]'
+                  : 'border border-transparent text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04] dark:text-[#94A3B8] dark:hover:text-[#F4F7FC] dark:hover:bg-white/[0.04]'
               }`}
             >
               {isAdminHubActive && (
@@ -238,23 +236,23 @@ export function BottomNavBar({
                   layoutId="bottom-nav-active-beam"
                   aria-hidden="true"
                   transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-violet-500 dark:via-[#C084FC] to-transparent"
+                  className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#EBD29D] to-transparent"
                 />
               )}
               <span className="relative inline-flex items-center justify-center">
                 <LayoutDashboard
                   className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                     isAdminHubActive
-                      ? 'text-violet-700 dark:text-[#00E5FF] scale-105'
-                      : 'text-slate-500 group-hover:text-slate-800 dark:text-[#94A3B8] dark:group-hover:text-white'
+                      ? 'text-[#A9833C] dark:text-[#EBD29D] scale-105'
+                      : 'text-slate-500 group-hover:text-slate-800 dark:text-[#8A99B8] dark:group-hover:text-white'
                   }`}
-                  strokeWidth={isAdminHubActive ? 2.4 : 1.9}
+                  strokeWidth={isAdminHubActive ? 2.3 : 1.85}
                 />
                 {hasPinnedShortcuts && totalUnseenBadge > 0 && (
                   <span
                     data-testid="bottom-nav-admin-inbox-dot"
                     aria-label={`${totalUnseenBadge} تحديثات جديدة`}
-                    className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#0B101D]"
+                    className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#06070B]"
                   >
                     {totalUnseenBadge > 99 ? '99+' : totalUnseenBadge}
                   </span>
@@ -311,10 +309,10 @@ export function BottomNavBar({
                     AndroidBridge.haptic('light');
                     onSelectAdminShortcut?.(sectionId);
                   }}
-                  className={`group relative min-h-[50px] rounded-[16px] px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:focus-visible:ring-amber-400 ${
+                  className={`group relative min-h-[50px] rounded-[16px] px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
                     isShortcutActive
-                      ? 'bg-gradient-to-b from-amber-500/22 to-sky-500/16 dark:from-amber-400/[0.24] dark:to-[#00E5FF]/[0.16] border border-amber-500/52 dark:border-amber-400/58 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_16px_-6px_rgba(217,119,6,0.30)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_0_18px_-6px_rgba(251,191,36,0.42)]'
-                      : 'hud-glass-chip text-slate-700 hover:text-slate-950 dark:text-[#B4C0DC] dark:hover:text-white'
+                      ? 'nn-dock-tab-gold text-slate-900 dark:text-[#F8E7C2]'
+                      : 'border border-transparent text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04] dark:text-[#94A3B8] dark:hover:text-[#F4F7FC] dark:hover:bg-white/[0.04]'
                   }`}
                 >
                   {isShortcutActive && (
@@ -322,22 +320,22 @@ export function BottomNavBar({
                       layoutId="bottom-nav-active-beam"
                       aria-hidden="true"
                       transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                      className="pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent via-amber-500 dark:via-amber-300 to-transparent"
+                      className="pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#EBD29D] to-transparent"
                     />
                   )}
                   <span className="relative inline-flex items-center justify-center">
                     <ShortcutIcon
                       className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                         isShortcutActive
-                          ? 'text-amber-700 dark:text-amber-300 scale-105'
-                          : 'text-slate-500 group-hover:text-slate-800 dark:text-[#94A3B8] dark:group-hover:text-white'
+                          ? 'text-[#A9833C] dark:text-[#EBD29D] scale-105'
+                          : 'text-slate-500 group-hover:text-slate-800 dark:text-[#8A99B8] dark:group-hover:text-white'
                       }`}
-                      strokeWidth={isShortcutActive ? 2.4 : 1.9}
+                      strokeWidth={isShortcutActive ? 2.3 : 1.85}
                     />
                     {badgeCount > 0 && (
                       <span
                         data-testid={`bottom-nav-pinned-badge-${sectionId}`}
-                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#0B101D]"
+                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#06070B]"
                       >
                         {badgeCount > 99 ? '99+' : badgeCount}
                       </span>
@@ -367,7 +365,7 @@ export function BottomNavBar({
       ? 'rewards'
       : activeRoute === 'voucher-vault' || activeRoute === 'admin'
       ? 'home'
-      : activeRoute === 'profile' || activeRoute === 'chat'
+      : activeRoute === 'profile'
       ? null
       : activeRoute;
 
@@ -378,6 +376,7 @@ export function BottomNavBar({
   }) => {
     const isActive = effectiveTab === tab.id;
     const isLockedTab = tab.id === 'usage-analytics' && isConsumptionLocked;
+    const isRewardsTab = tab.id === 'rewards';
     const Icon = tab.Icon;
 
     return (
@@ -393,10 +392,12 @@ export function BottomNavBar({
           AndroidBridge.haptic('light');
           onSelectTab(tab.id);
         }}
-        className={`group relative min-w-0 min-h-[52px] rounded-[16px] px-0.5 sm:px-2 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+        className={`group relative min-w-0 min-h-[54px] rounded-[17px] px-0.5 sm:px-2 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] ${
           isActive
-            ? 'bg-gradient-to-b from-sky-500/22 to-violet-500/22 dark:from-[#00E5FF]/[0.18] dark:to-[#8B5CF6]/[0.20] border border-sky-500/48 dark:border-[#00E5FF]/44 text-slate-900 dark:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.78),0_6px_16px_-6px_rgba(2,132,199,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_0_20px_-6px_rgba(0,229,255,0.48)]'
-            : 'border border-transparent text-slate-700 hover:text-slate-950 hover:bg-white/55 hover:border-white/65 dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/[0.07] dark:hover:border-white/[0.10]'
+            ? isRewardsTab
+              ? 'nn-dock-tab-gold text-slate-900 dark:text-[#F8E7C2]'
+              : 'nn-dock-tab-active text-slate-900 dark:text-[#F4F7FC]'
+            : 'border border-transparent text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04] dark:text-[#8E9DBB] dark:hover:text-[#F4F7FC] dark:hover:bg-white/[0.04]'
         } ${isLockedTab ? 'opacity-75' : ''}`}
       >
         {isActive && (
@@ -404,35 +405,51 @@ export function BottomNavBar({
             layoutId="bottom-nav-active-beam"
             aria-hidden="true"
             transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-            className="pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
+            className={`pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent ${
+              isRewardsTab
+                ? 'via-[#A9833C] dark:via-[#EBD29D]'
+                : 'via-sky-500 dark:via-[#00D9F5]'
+            } to-transparent`}
           />
         )}
         <span className="relative flex items-center justify-center">
           <Icon
             className={`w-[18px] h-[18px] transition-transform duration-200 ${
               isActive
-                ? 'text-sky-700 dark:text-[#00E5FF] scale-105'
-                : 'text-slate-600 group-hover:text-slate-900 dark:text-[#94A3B8] dark:group-hover:text-white'
+                ? isRewardsTab
+                  ? 'text-[#A9833C] dark:text-[#EBD29D] scale-105'
+                  : 'text-sky-700 dark:text-[#00D9F5] scale-105'
+                : 'text-slate-500 group-hover:text-slate-900 dark:text-[#8E9DBB] dark:group-hover:text-white'
             }`}
-            strokeWidth={isActive ? 2.4 : 1.85}
-            fill={isActive ? 'rgba(2, 132, 199, 0.14)' : 'none'}
+            strokeWidth={isActive ? 2.3 : 1.8}
           />
           {isLockedTab && (
             <span
               data-testid="bottom-nav-consumption-lock-badge"
               aria-label="مغلق خارج شبكة نيترو"
-              className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center ring-1 ring-white dark:ring-[#0B101D]"
+              className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-[#D4B274] text-[#06070B] flex items-center justify-center ring-1 ring-white dark:ring-[#06070B]"
             >
               <Lock className="w-2.5 h-2.5" strokeWidth={2.75} />
+            </span>
+          )}
+          {tab.id === 'chat' && unreadSupportCount > 0 && (
+            <span
+              data-testid="bottom-nav-support-unread-badge"
+              aria-label={`${unreadSupportCount} رسائل دعم غير مقروءة`}
+              className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#06070B]"
+            >
+              {unreadSupportCount > 99 ? '99+' : unreadSupportCount}
             </span>
           )}
         </span>
 
         <span
-          className={`text-[8.5px] sm:text-[10.5px] leading-none whitespace-nowrap truncate max-w-full tracking-tight ${
+          className={`text-[8px] min-[390px]:text-[8.5px] sm:text-[10.5px] leading-none whitespace-nowrap truncate max-w-full tracking-tight ${
             isActive
-              ? 'font-extrabold text-slate-900 dark:text-white'
-              : 'font-semibold text-slate-700 group-hover:text-slate-950 dark:text-[#94A3B8] dark:group-hover:text-white'
+              ? isRewardsTab
+                ? 'font-extrabold text-slate-900 dark:text-[#F8E7C2]'
+                : 'font-extrabold text-slate-900 dark:text-[#F4F7FC]'
+              : 'font-semibold text-slate-600 group-hover:text-slate-950 dark:text-[#8E9DBB] dark:group-hover:text-white'
           }`}
         >
           {tab.label}
@@ -446,14 +463,11 @@ export function BottomNavBar({
       aria-label="التنقل الرئيسي للتطبيق"
       className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
       data-testid="bottom-nav-bar"
+      data-noir-scope="true"
     >
-      <div className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-[24px] hud-glass-bar hud-glass-bar-bottom px-1 sm:px-1.5 py-1.5 overflow-hidden">
-        <span aria-hidden="true" className="hud-glass-bar-sheen" />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 top-0 h-px hud-top-hairline opacity-95"
-        />
-        <div dir="rtl" className="relative z-10 grid grid-cols-5 items-center gap-0.5 sm:gap-1">
+      <div className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-[24px] nn-bottom-dock px-1 sm:px-1.5 py-1.5 overflow-hidden">
+        <span aria-hidden="true" className="nn-specular-ridge" />
+        <div dir="rtl" className="relative z-10 grid grid-cols-6 items-center gap-0.5 sm:gap-1">
           {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}
         </div>
       </div>

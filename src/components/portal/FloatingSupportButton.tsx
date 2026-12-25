@@ -246,17 +246,18 @@ export function FloatingSupportButton({
         transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
         touchAction: 'none',
       }}
-      className={`fixed left-0 top-0 z-40 rounded-2xl flex flex-col items-center justify-center gap-0.5 select-none backdrop-blur-xl transition-shadow duration-200 cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+      data-noir-scope="true"
+      className={`fixed left-0 top-0 z-40 rounded-[18px] flex flex-col items-center justify-center gap-0.5 select-none transition-all duration-200 cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] ${
         isDragging ? 'scale-105 shadow-2xl' : 'hover:scale-[1.03]'
       } ${
         isActive
-          ? 'bg-gradient-to-br from-sky-500 to-violet-600 dark:from-[#00E5FF] dark:to-[#8B5CF6] border border-white/60 dark:border-white/40 text-white dark:text-[#070B16] shadow-[0_12px_30px_-6px_rgba(2,132,199,0.55)] dark:shadow-[0_0_28px_-4px_rgba(0,229,255,0.65)]'
-          : 'bg-white/92 dark:bg-[#0D1326]/92 border border-sky-500/40 dark:border-[#00E5FF]/45 text-sky-700 dark:text-[#00E5FF] shadow-[0_12px_28px_-8px_rgba(15,23,42,0.28)] dark:shadow-[0_12px_30px_-8px_rgba(0,0,0,0.85),0_0_20px_-8px_rgba(0,229,255,0.45)]'
+          ? 'bg-gradient-to-br from-[#0284C7] via-[#0EA5E9] to-[#7C5CFF] dark:from-[#00D9F5] dark:via-[#0EA5E9] dark:to-[#7C5CFF] border border-white/60 dark:border-white/40 text-white dark:text-[#06070B] shadow-[0_14px_30px_-6px_rgba(2,132,199,0.52)] dark:shadow-[0_0_28px_-4px_rgba(0,217,245,0.62)]'
+          : 'nn-surface-floating text-sky-700 dark:text-[#00D9F5]'
       }`}
     >
       <MessageSquareText
         className="w-[19px] h-[19px] shrink-0"
-        strokeWidth={2.2}
+        strokeWidth={2.1}
       />
       <span className="text-[9.5px] font-black leading-none tracking-tight">
         الدعم
@@ -266,7 +267,7 @@ export function FloatingSupportButton({
         <span
           data-testid="floating-support-badge"
           aria-label="رسائل جديدة من الدعم"
-          className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 dark:bg-[#A855F7] text-white text-[9.5px] font-black flex items-center justify-center border border-white dark:border-[#070B16] shadow-sm tabular-nums"
+          className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D4B274] text-[#06070B] text-[9.5px] font-black flex items-center justify-center border border-white dark:border-[#06070B] shadow-sm tabular-nums"
         >
           {unreadCount > 9 ? '9+' : unreadCount}
         </span>

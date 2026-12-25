@@ -189,12 +189,12 @@ function AdminSectionInlineFallback({ label }: { label: string }) {
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="rounded-[22px] hud-glass-panel p-5 space-y-3.5 overflow-hidden"
+      className="rounded-[22px] hud-glass-panel nn-surface-smoked p-5 space-y-3.5 overflow-hidden"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="h-4 w-36 rounded-md hud-skeleton" />
         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00D9F5]" />
           <span>جاري فتح {label}...</span>
         </div>
       </div>
@@ -630,23 +630,24 @@ export function AdminDashboardView({
     return (
       <div
         data-testid="admin-unauthorized-guard"
-        className="rounded-[24px] hud-glass-panel p-6 text-center space-y-4"
+        className="relative rounded-[24px] hud-glass-panel nn-surface-smoked p-6 text-center space-y-4 overflow-hidden"
       >
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/14 dark:bg-rose-500/20 border border-rose-500/35 dark:border-rose-400/40 flex items-center justify-center text-rose-700 dark:text-rose-300">
           <ShieldCheck className="w-6 h-6" />
         </div>
         <div className="space-y-1">
-          <h2 className="text-base font-black text-slate-900 dark:text-white">
+          <h2 className="text-base font-black text-slate-900 dark:text-[#F4F6FA]">
             صلاحية غير متوفرة
           </h2>
-          <p className="text-xs text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+          <p className="text-xs text-slate-600 dark:text-[#9AA5BC] leading-relaxed">
             لوحة الإدارة وبيانات المشتركين ومخزون الجوائز مخصصة حصرياً لحساب الإدارة العليا الموثق (MT).
           </p>
         </div>
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2 rounded-xl hud-action-tile text-xs font-bold text-violet-700 dark:text-[#C4B5FD] cursor-pointer"
+          className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2 rounded-xl nn-btn-secondary text-xs font-bold text-slate-800 dark:text-[#D9E0EC] cursor-pointer"
         >
           <ArrowRight className="w-4 h-4" />
           <span>العودة للرئيسية</span>
@@ -658,20 +659,20 @@ export function AdminDashboardView({
   return (
     <div className="space-y-4" data-testid="admin-dashboard-view">
       {/* MT Super Admin Header */}
-      <div className="relative rounded-[22px] hud-glass-panel p-4 flex items-center justify-between gap-2 overflow-hidden">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-8 top-0 h-px hud-top-hairline"
-        />
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-violet-600 dark:from-[#00E5FF]/25 dark:to-[#8B5CF6]/35 border border-sky-400/60 dark:border-[#00E5FF]/50 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-[0_6px_16px_-4px_rgba(37,99,235,0.45)] dark:shadow-[0_0_18px_-4px_rgba(0,229,255,0.5)]">
+      <div className="relative rounded-[24px] hud-glass-panel nn-admin-canopy p-4 sm:p-5 flex items-center justify-between gap-3 overflow-hidden">
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-11 h-11 rounded-2xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/40 dark:border-[#D4B274]/42 flex items-center justify-center text-amber-700 dark:text-[#E8CFA0] font-black text-sm shrink-0">
             <LayoutDashboard className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+            <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+              MT EXECUTIVE · NETWORK COMMAND
+            </span>
+            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F6FA] truncate">
               لوحة التحكم الرئيسية · MT
             </h2>
-            <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] truncate">
+            <p className="text-[11px] text-slate-600 dark:text-[#9AA5BC] truncate">
               إدارة العملاء، الفائزين، إعدادات بطائق نيترو، الجوائز، الدعم، والقاعدة
             </p>
           </div>
@@ -687,7 +688,7 @@ export function AdminDashboardView({
               onBack();
             }
           }}
-          className="min-h-[42px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hud-action-tile text-xs font-bold text-violet-700 dark:text-[#C4B5FD] cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl nn-header-chip text-xs font-bold text-slate-800 dark:text-[#E8CFA0] cursor-pointer whitespace-nowrap shrink-0"
         >
           <ArrowRight className="w-4 h-4 ltr:rotate-180" />
           <span>{isSectionView ? 'لوحة التحكم' : 'رجوع'}</span>
@@ -699,32 +700,32 @@ export function AdminDashboardView({
           {/* Top KPI Summary Strip */}
           <div
             data-testid="admin-kpi-strip"
-            className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
           >
-            <div className="rounded-2xl hud-subpanel p-3">
-              <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">إجمالي العملاء</div>
-              <div className="text-base font-black font-mono text-slate-900 dark:text-white tabular-nums">
+            <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9AA5BC]">إجمالي العملاء</div>
+              <div className="text-lg font-black font-mono text-slate-900 dark:text-[#F4F6FA] tabular-nums">
                 {kpis.totalCustomers}
               </div>
             </div>
-            <div className="rounded-2xl hud-subpanel p-3">
-              <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">مُزامَن / معلق</div>
-              <div className="text-base font-black font-mono tabular-nums">
+            <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9AA5BC]">مُزامَن / معلق</div>
+              <div className="text-lg font-black font-mono tabular-nums">
                 <span className="text-emerald-700 dark:text-emerald-300">{kpis.syncedCustomers}</span>
                 <span className="text-slate-400 dark:text-[#64748B]"> / </span>
-                <span className="text-amber-700 dark:text-amber-300">{kpis.pendingSyncCustomers}</span>
+                <span className="text-amber-700 dark:text-[#E8CFA0]">{kpis.pendingSyncCustomers}</span>
               </div>
             </div>
-            <div className="rounded-2xl hud-subpanel p-3">
-              <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">كروت الجوائز المتاحة</div>
-              <div className="text-base font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums">
+            <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9AA5BC]">كروت الجوائز المتاحة</div>
+              <div className="text-lg font-black font-mono text-sky-700 dark:text-[#00D9F5] tabular-nums">
                 {kpis.availablePrizes}
               </div>
             </div>
-            <div className="rounded-2xl hud-subpanel p-3">
-              <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">المصروفة / الفائزون</div>
-              <div className="text-base font-black font-mono tabular-nums">
-                <span className="text-violet-700 dark:text-[#E9D5FF]">{kpis.distributedPrizes}</span>
+            <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+              <div className="text-[10px] font-bold text-slate-600 dark:text-[#9AA5BC]">المصروفة / الفائزون</div>
+              <div className="text-lg font-black font-mono tabular-nums">
+                <span className="text-amber-700 dark:text-[#E8CFA0]">{kpis.distributedPrizes}</span>
                 <span className="text-slate-400 dark:text-[#64748B]"> · </span>
                 <span className="text-emerald-700 dark:text-emerald-300">{kpis.wheelWinnersCount}</span>
               </div>
@@ -753,10 +754,11 @@ export function AdminDashboardView({
             return (
               <div
                 data-testid="admin-active-section-banner"
-                className="rounded-2xl hud-subpanel border-violet-500/30 dark:border-[#C084FC]/35 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                className="relative rounded-2xl nn-surface-smoked border border-slate-200/80 dark:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2 overflow-hidden"
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+                <span aria-hidden="true" className="nn-hairline-top-cyan" />
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/30 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
                     <ActiveIcon className="w-4 h-4" />
                   </span>
                   <span
@@ -772,14 +774,14 @@ export function AdminDashboardView({
                         setBannerTapTimes(next);
                       }
                     }}
-                    className={`text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate ${
+                    className={`text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate ${
                       activeSection === 'inbox' ? 'select-none cursor-default' : ''
                     }`}
                   >
                     {meta.label}
                   </span>
                   {activeSection === 'inbox' && unreadCount > 0 && (
-                    <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#A855F7] text-white text-[10px] font-black flex items-center justify-center tabular-nums shrink-0">
+                    <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-amber-600 dark:bg-[#D4B274] text-white dark:text-[#06070B] text-[10px] font-black flex items-center justify-center tabular-nums shrink-0">
                       {unreadCount}
                     </span>
                   )}
@@ -798,8 +800,8 @@ export function AdminDashboardView({
                       onClick={() => onTogglePinSection(activeSection)}
                       className={`min-w-[36px] min-h-[34px] px-2 rounded-xl border inline-flex items-center justify-center cursor-pointer transition-colors ${
                         isSectionPinned
-                          ? 'bg-amber-500/18 dark:bg-amber-400/20 border-amber-500/40 dark:border-amber-400/45 text-amber-600 dark:text-amber-300'
-                          : 'bg-slate-100/80 hover:bg-amber-500/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border-indigo-500/15 dark:border-white/[0.1] text-slate-500 dark:text-[#94A3B8]'
+                          ? 'bg-amber-500/16 dark:bg-[#D4B274]/18 border-amber-500/40 dark:border-[#D4B274]/45 text-amber-600 dark:text-[#E8CFA0]'
+                          : 'nn-header-chip text-slate-500 dark:text-[#94A3B8]'
                       }`}
                     >
                       <Star

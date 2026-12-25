@@ -56,7 +56,7 @@ export const ADMIN_CONTROL_ICON_MAP: Record<AdminTabSection, typeof Users> = {
 };
 
 const NEUTRAL_ICON_BOX =
-  'bg-slate-100 dark:bg-white/[0.05] border-slate-200/90 dark:border-white/[0.10]';
+  'bg-slate-100 dark:bg-[#0D1322] border-slate-200/90 dark:border-white/[0.09]';
 
 const TONE_STYLES: Record<
   AdminHubAccentTone,
@@ -68,24 +68,24 @@ const TONE_STYLES: Record<
   }
 > = {
   cyan: {
-    iconBox: `${NEUTRAL_ICON_BOX} text-sky-700 dark:text-cyan-300`,
-    metricText: 'text-slate-700 dark:text-slate-200',
+    iconBox: `${NEUTRAL_ICON_BOX} text-sky-700 dark:text-[#00D9F5]`,
+    metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
-    topAccent: 'via-sky-500/35 dark:via-cyan-400/35',
+      'hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]',
+    topAccent: 'via-sky-500/35 dark:via-[#00D9F5]/40',
   },
   amber: {
-    iconBox: `${NEUTRAL_ICON_BOX} text-amber-700 dark:text-amber-300`,
-    metricText: 'text-amber-700 dark:text-amber-300',
+    iconBox: `${NEUTRAL_ICON_BOX} text-amber-700 dark:text-[#E8CFA0]`,
+    metricText: 'text-amber-700 dark:text-[#E8CFA0]',
     cardHover:
-      'hover:border-amber-500/40 dark:hover:border-amber-400/40 focus-visible:ring-amber-500 dark:focus-visible:ring-amber-400',
-    topAccent: 'via-amber-500/35 dark:via-amber-400/35',
+      'hover:border-amber-500/40 dark:hover:border-[#D4B274]/45 focus-visible:ring-amber-500 dark:focus-visible:ring-[#D4B274]',
+    topAccent: 'via-amber-500/35 dark:via-[#D4B274]/45',
   },
   violet: {
-    iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-slate-200`,
-    metricText: 'text-slate-700 dark:text-slate-200',
+    iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-[#D9E0EC]`,
+    metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
+      'hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]',
     topAccent: 'via-slate-400/30 dark:via-white/20',
   },
   emerald: {
@@ -96,18 +96,18 @@ const TONE_STYLES: Record<
     topAccent: 'via-emerald-500/35 dark:via-emerald-400/35',
   },
   sky: {
-    iconBox: `${NEUTRAL_ICON_BOX} text-sky-700 dark:text-cyan-300`,
-    metricText: 'text-slate-700 dark:text-slate-200',
+    iconBox: `${NEUTRAL_ICON_BOX} text-sky-700 dark:text-[#00D9F5]`,
+    metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
-    topAccent: 'via-sky-500/35 dark:via-cyan-400/35',
+      'hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]',
+    topAccent: 'via-sky-500/35 dark:via-[#00D9F5]/40',
   },
   fuchsia: {
-    iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-slate-200`,
-    metricText: 'text-slate-700 dark:text-slate-200',
+    iconBox: `${NEUTRAL_ICON_BOX} text-amber-700 dark:text-[#E8CFA0]`,
+    metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
-    topAccent: 'via-slate-400/30 dark:via-white/20',
+      'hover:border-amber-500/40 dark:hover:border-[#D4B274]/45 focus-visible:ring-amber-500 dark:focus-visible:ring-[#D4B274]',
+    topAccent: 'via-amber-400/30 dark:via-[#D4B274]/35',
   },
   rose: {
     iconBox: `${NEUTRAL_ICON_BOX} text-rose-700 dark:text-rose-300`,
@@ -117,10 +117,10 @@ const TONE_STYLES: Record<
     topAccent: 'via-rose-500/35 dark:via-rose-400/35',
   },
   indigo: {
-    iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-slate-200`,
-    metricText: 'text-slate-700 dark:text-slate-200',
+    iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-[#D9E0EC]`,
+    metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-cyan-400/40 focus-visible:ring-sky-500 dark:focus-visible:ring-cyan-400',
+      'hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]',
     topAccent: 'via-slate-400/30 dark:via-white/20',
   },
 };
@@ -192,21 +192,24 @@ export function AdminControlHub({
 
       <div className="flex items-center justify-between gap-2 px-1">
         <div className="min-w-0">
-          <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
+          <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+            COMMAND MATRIX
+          </span>
+          <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F6FA] tracking-tight">
             أقسام الإدارة والتحكم
           </h3>
-          <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] truncate">
+          <p className="text-[11px] text-slate-600 dark:text-[#9AA5BC] truncate">
             اضغط النجمة لتثبيت حتى {MAX_PINNED_ADMIN_SECTIONS} اختصارات بالقائمة السفلية
           </p>
         </div>
         <div className="flex items-center gap-1.5 text-[11px] font-black font-mono tabular-nums whitespace-nowrap shrink-0">
-          <span className="text-amber-600 dark:text-amber-300">
+          <span className="text-amber-700 dark:text-[#E8CFA0]">
             ★ {pinnedSections.length}/{MAX_PINNED_ADMIN_SECTIONS}
           </span>
           <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
             ·
           </span>
-          <span className="text-sky-700 dark:text-[#00E5FF]">
+          <span className="text-sky-700 dark:text-[#00D9F5]">
             {ADMIN_CONTROL_CENTER_SECTIONS.length} أقسام
           </span>
         </div>
@@ -249,16 +252,16 @@ export function AdminControlHub({
               )}
 
               <div
-                className={`group relative h-full w-full rounded-[18px] hud-glass-panel border transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 overflow-hidden ${
+                className={`group relative h-full w-full rounded-[20px] hud-glass-panel nn-admin-tile border transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 overflow-hidden ${
                   isPinned
-                    ? 'border-amber-500/45 dark:border-amber-400/45'
-                    : 'border-indigo-500/18 dark:border-white/[0.09]'
+                    ? 'border-amber-500/45 dark:border-[#D4B274]/45'
+                    : 'border-slate-200/80 dark:border-white/[0.08]'
                 } ${tone.cardHover}`}
               >
                 <span
                   aria-hidden="true"
                   className={`pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent ${
-                    isPinned ? 'via-amber-500/70 dark:via-amber-400/70' : tone.topAccent
+                    isPinned ? 'via-amber-500/75 dark:via-[#D4B274]/75' : tone.topAccent
                   } to-transparent opacity-80 group-hover:opacity-100 transition-opacity`}
                 />
 
@@ -282,10 +285,10 @@ export function AdminControlHub({
                       AndroidBridge.haptic('light');
                       onTogglePinSection(section.id);
                     }}
-                    className={`absolute top-1.5 rtl:left-1.5 ltr:right-1.5 z-10 min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                    className={`absolute top-1.5 rtl:left-1.5 ltr:right-1.5 z-10 min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
                       isPinned
-                        ? 'bg-amber-500/18 dark:bg-amber-400/20 text-amber-600 dark:text-amber-300 border border-amber-500/35 dark:border-amber-400/40'
-                        : 'text-slate-400 hover:text-amber-600 hover:bg-amber-500/10 dark:text-[#64748B] dark:hover:text-amber-300 dark:hover:bg-white/[0.06] border border-transparent'
+                        ? 'bg-amber-500/16 dark:bg-[#D4B274]/18 text-amber-600 dark:text-[#E8CFA0] border border-amber-500/35 dark:border-[#D4B274]/40'
+                        : 'text-slate-400 hover:text-amber-600 hover:bg-amber-500/10 dark:text-[#64748B] dark:hover:text-[#E8CFA0] dark:hover:bg-white/[0.06] border border-transparent'
                     }`}
                   >
                     <Star

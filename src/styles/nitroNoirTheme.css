@@ -1,0 +1,1193 @@
+/* ==========================================================================
+   NITRO NOIR | LUXURY TECHNOLOGY — Isolated Design System Layer
+   --------------------------------------------------------------------------
+   ARCHITECTURAL ISOLATION GUARANTEE:
+   - 100% additive stylesheet. Zero mutations to :root, html, body, .hud-*,
+     .cyber-*, .glass-*, .nitro-card-*, .nitro-optical-*, or NITRO logo assets.
+   - All tokens are scoped exclusively to [data-noir-scope="true"] and all
+     visual classes use the dedicated `.nn-*` namespace.
+   - Protected sections (Rewards Hub, Nitro Scratch Cards, Match Predictions)
+     remain wrapped outside [data-noir-scope="true"] (or inside
+     [data-noir-protected="true"]) and cannot inherit any Noir overrides.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Scoped Design Tokens — Light Luxury Marble & Dark Obsidian Noir
+   -------------------------------------------------------------------------- */
+
+[data-noir-scope="true"] {
+  /* Core Palette — Luxury Daylight (Alabaster / Brushed Titanium / Deep Ink) */
+  --nn-obsidian: #F4F5F9;
+  --nn-midnight: #E9ECF4;
+  --nn-surface-base: rgba(255, 255, 255, 0.86);
+  --nn-surface-smoked: rgba(248, 250, 255, 0.78);
+  --nn-surface-elevated: rgba(255, 255, 255, 0.96);
+  --nn-surface-recessed: rgba(226, 232, 245, 0.62);
+  --nn-surface-floating: rgba(255, 255, 255, 0.90);
+
+  /* Metallic & Structural Tones */
+  --nn-titanium-hi: rgba(15, 23, 42, 0.22);
+  --nn-titanium-mid: rgba(71, 85, 105, 0.16);
+  --nn-titanium-low: rgba(15, 23, 42, 0.08);
+  --nn-metallic-sheen: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(226, 232, 240, 0.26) 46%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
+
+  /* Signature Luxury Accents (Disciplined Semantic Allocation) */
+  --nn-gold: #A9833C;
+  --nn-gold-bright: #C6A054;
+  --nn-gold-soft: rgba(169, 131, 60, 0.14);
+  --nn-gold-border: rgba(169, 131, 60, 0.34);
+
+  --nn-cyan: #0284C7;
+  --nn-cyan-bright: #0EA5E9;
+  --nn-cyan-soft: rgba(2, 132, 199, 0.12);
+  --nn-cyan-border: rgba(2, 132, 199, 0.34);
+  --nn-cyan-glow: rgba(2, 132, 199, 0.24);
+
+  --nn-violet: #6D28D9;
+  --nn-violet-bright: #7C3AED;
+  --nn-violet-soft: rgba(109, 40, 217, 0.10);
+  --nn-violet-border: rgba(109, 40, 217, 0.28);
+
+  --nn-emerald: #059669;
+  --nn-emerald-soft: rgba(5, 150, 105, 0.12);
+  --nn-crimson: #E11D48;
+  --nn-crimson-soft: rgba(225, 29, 72, 0.11);
+
+  /* Ink Hierarchy */
+  --nn-ink-primary: #0A0E1A;
+  --nn-ink-secondary: #3B4661;
+  --nn-ink-muted: #64718E;
+  --nn-ink-inverted: #F8FAFC;
+
+  /* Typography System (Arabic + Latin Technical Pairing) */
+  --nn-font-display: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+  --nn-font-body: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+  --nn-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Geometry & Radii */
+  --nn-radius-xs: 10px;
+  --nn-radius-sm: 14px;
+  --nn-radius-md: 18px;
+  --nn-radius-lg: 24px;
+  --nn-radius-xl: 30px;
+
+  /* Multi-Layered Shadows & Inner Reflections */
+  --nn-shadow-smoked:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.05),
+    0 14px 34px -20px rgba(10, 14, 26, 0.18),
+    0 2px 8px -4px rgba(10, 14, 26, 0.08);
+  --nn-shadow-floating:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.06),
+    0 24px 52px -24px rgba(10, 14, 26, 0.24),
+    0 6px 18px -10px rgba(2, 132, 199, 0.14);
+  --nn-shadow-recessed:
+    inset 0 2px 5px rgba(15, 23, 42, 0.08),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.85);
+  --nn-shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 10px 24px -10px rgba(2, 132, 199, 0.44);
+  --nn-shadow-btn-gold:
+    inset 0 1px 0 rgba(255, 248, 225, 0.56),
+    0 10px 24px -10px rgba(169, 131, 60, 0.42);
+
+  /* Motion Curves & Durations */
+  --nn-ease-luxury: cubic-bezier(0.22, 1, 0.36, 1);
+  --nn-ease-tactile: cubic-bezier(0.16, 1, 0.3, 1);
+  --nn-dur-fast: 150ms;
+  --nn-dur-base: 240ms;
+  --nn-dur-slow: 420ms;
+
+  /* Ambient Canvas Lighting */
+  --nn-ambient-stage:
+    radial-gradient(ellipse 85% 42% at 50% -8%, rgba(2, 132, 199, 0.08), transparent 68%),
+    radial-gradient(ellipse 60% 34% at 88% 12%, rgba(169, 131, 60, 0.07), transparent 64%),
+    linear-gradient(180deg, #F7F8FC 0%, #EFF2F8 100%);
+}
+
+.dark [data-noir-scope="true"],
+html.dark [data-noir-scope="true"],
+html[data-theme="dark"] [data-noir-scope="true"] {
+  /* Core Palette — NITRO NOIR Obsidian & Midnight Navy */
+  --nn-obsidian: #06070B;
+  --nn-midnight: #0C1220;
+  --nn-surface-base: rgba(12, 18, 32, 0.82);
+  --nn-surface-smoked: rgba(11, 16, 28, 0.72);
+  --nn-surface-elevated: rgba(17, 25, 44, 0.90);
+  --nn-surface-recessed: rgba(5, 7, 13, 0.86);
+  --nn-surface-floating: rgba(15, 22, 39, 0.88);
+
+  /* Brushed Titanium Details */
+  --nn-titanium-hi: rgba(214, 224, 240, 0.24);
+  --nn-titanium-mid: rgba(155, 168, 188, 0.16);
+  --nn-titanium-low: rgba(155, 168, 188, 0.09);
+  --nn-metallic-sheen: linear-gradient(
+    130deg,
+    rgba(218, 228, 244, 0.11) 0%,
+    rgba(148, 163, 184, 0.03) 44%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+
+  /* Signature Luxury Accents */
+  --nn-gold: #D4B274;
+  --nn-gold-bright: #EBD29D;
+  --nn-gold-soft: rgba(212, 178, 116, 0.13);
+  --nn-gold-border: rgba(212, 178, 116, 0.36);
+
+  --nn-cyan: #00D9F5;
+  --nn-cyan-bright: #67ECFF;
+  --nn-cyan-soft: rgba(0, 217, 245, 0.13);
+  --nn-cyan-border: rgba(0, 217, 245, 0.38);
+  --nn-cyan-glow: rgba(0, 217, 245, 0.32);
+
+  --nn-violet: #7C5CFF;
+  --nn-violet-bright: #A78BFA;
+  --nn-violet-soft: rgba(124, 92, 255, 0.14);
+  --nn-violet-border: rgba(124, 92, 255, 0.34);
+
+  --nn-emerald: #10B981;
+  --nn-emerald-soft: rgba(16, 185, 129, 0.14);
+  --nn-crimson: #F43F5E;
+  --nn-crimson-soft: rgba(244, 63, 94, 0.15);
+
+  /* Ink Hierarchy */
+  --nn-ink-primary: #F4F7FC;
+  --nn-ink-secondary: #A4B2CC;
+  --nn-ink-muted: #6C7B99;
+  --nn-ink-inverted: #06070B;
+
+  /* Multi-Layered Shadows & Soft Inner Reflections */
+  --nn-shadow-smoked:
+    inset 0 1px 0 rgba(226, 236, 255, 0.13),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 20px 44px -22px rgba(0, 0, 0, 0.82),
+    0 4px 14px -6px rgba(0, 0, 0, 0.52);
+  --nn-shadow-floating:
+    inset 0 1px 0 rgba(226, 236, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 28px 60px -24px rgba(0, 0, 0, 0.88),
+    0 0 28px -12px rgba(0, 217, 245, 0.22);
+  --nn-shadow-recessed:
+    inset 0 2px 8px rgba(0, 0, 0, 0.68),
+    inset 0 -1px 0 rgba(214, 224, 240, 0.08);
+  --nn-shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 12px 28px -12px rgba(0, 217, 245, 0.48),
+    0 0 20px -10px rgba(0, 217, 245, 0.32);
+  --nn-shadow-btn-gold:
+    inset 0 1px 0 rgba(255, 246, 224, 0.44),
+    0 12px 26px -12px rgba(212, 178, 116, 0.42);
+
+  /* Ambient Noir Stage Lighting */
+  --nn-ambient-stage:
+    radial-gradient(ellipse 92% 40% at 50% -10%, rgba(0, 217, 245, 0.11), transparent 66%),
+    radial-gradient(ellipse 68% 36% at 88% 8%, rgba(124, 92, 255, 0.10), transparent 64%),
+    radial-gradient(ellipse 52% 28% at 14% 24%, rgba(212, 178, 116, 0.06), transparent 65%),
+    linear-gradient(180deg, #06070B 0%, #090D18 48%, #06080E 100%);
+}
+
+/* --------------------------------------------------------------------------
+   2. Spatial Stage & Multi-Layered Surface Architecture
+   -------------------------------------------------------------------------- */
+
+.nn-stage {
+  position: relative;
+  color: var(--nn-ink-primary);
+  font-family: var(--nn-font-body);
+  background: var(--nn-ambient-stage);
+}
+
+/* Tier A: Smoked Glass Panel — Primary architectural vessel */
+.nn-surface-smoked {
+  position: relative;
+  border-radius: var(--nn-radius-lg);
+  background-color: var(--nn-surface-smoked);
+  background-image:
+    radial-gradient(120% 72% at 50% 0%, rgba(0, 217, 245, 0.06), transparent 60%),
+    var(--nn-metallic-sheen);
+  border: 1px solid var(--nn-titanium-mid);
+  box-shadow: var(--nn-shadow-smoked);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+  transition:
+    border-color var(--nn-dur-base) var(--nn-ease-luxury),
+    box-shadow var(--nn-dur-base) var(--nn-ease-luxury),
+    transform var(--nn-dur-base) var(--nn-ease-luxury);
+}
+
+/* Tier B: Midnight Deep Vessel — Recessed high-contrast cockpit plate */
+.nn-surface-midnight {
+  position: relative;
+  border-radius: var(--nn-radius-lg);
+  background:
+    linear-gradient(165deg, rgba(16, 24, 43, 0.94) 0%, rgba(7, 10, 18, 0.96) 100%);
+  border: 1px solid var(--nn-titanium-low);
+  box-shadow: var(--nn-shadow-recessed);
+}
+
+[data-noir-scope="true"]:not(.dark) .nn-surface-midnight {
+  background: linear-gradient(165deg, #EEF2FA 0%, #E4EAF6 100%);
+}
+
+.dark [data-noir-scope="true"] .nn-surface-midnight {
+  background:
+    radial-gradient(90% 60% at 15% 0%, rgba(124, 92, 255, 0.08), transparent 62%),
+    linear-gradient(165deg, #0D1426 0%, #070A12 100%);
+}
+
+/* Tier C: Brushed Titanium Plate — Metallic hardware module */
+.nn-surface-titanium {
+  position: relative;
+  border-radius: var(--nn-radius-md);
+  background-color: var(--nn-surface-elevated);
+  background-image:
+    linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.10) 0%,
+      rgba(155, 168, 188, 0.04) 48%,
+      rgba(255, 255, 255, 0.02) 100%
+    );
+  border: 1px solid var(--nn-titanium-hi);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 12px 28px -18px rgba(0, 0, 0, 0.55);
+}
+
+/* Tier D: Floating Optical Deck — Header, Bottom Dock, Floating Overlays */
+.nn-surface-floating {
+  position: relative;
+  border-radius: var(--nn-radius-xl);
+  background-color: var(--nn-surface-floating);
+  background-image: var(--nn-metallic-sheen);
+  border: 1px solid var(--nn-titanium-hi);
+  box-shadow: var(--nn-shadow-floating);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+/* Tier E: Open Architectural Band — No box walls, depth via light & hairline */
+.nn-surface-open {
+  position: relative;
+  background: transparent;
+  border-top: 1px solid var(--nn-titanium-low);
+  border-bottom: 1px solid var(--nn-titanium-low);
+}
+
+/* Precision Metallic Hairline Ridge (Top Specular Edge) */
+.nn-specular-ridge {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 22px;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--nn-titanium-hi) 24%,
+    var(--nn-cyan) 50%,
+    var(--nn-titanium-hi) 76%,
+    transparent 100%
+  );
+  opacity: 0.72;
+}
+
+.nn-specular-ridge-gold {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--nn-titanium-hi) 22%,
+    var(--nn-gold-bright) 50%,
+    var(--nn-titanium-hi) 78%,
+    transparent 100%
+  );
+}
+
+.nn-specular-ridge-violet {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--nn-titanium-hi) 22%,
+    var(--nn-violet-bright) 50%,
+    var(--nn-titanium-hi) 78%,
+    transparent 100%
+  );
+}
+
+/* Controlled Ambient Corner Glow */
+.nn-ambient-halo {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(62% 48% at 88% 0%, var(--nn-cyan-soft), transparent 72%),
+    radial-gradient(50% 42% at 12% 100%, var(--nn-violet-soft), transparent 74%);
+  opacity: 0.7;
+}
+
+.nn-ambient-halo-gold {
+  background:
+    radial-gradient(65% 50% at 86% 0%, var(--nn-gold-soft), transparent 72%),
+    radial-gradient(52% 42% at 14% 100%, var(--nn-cyan-soft), transparent 75%);
+}
+
+/* Precision Divider */
+.nn-hairline-divider {
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--nn-titanium-mid) 18%,
+    var(--nn-titanium-hi) 50%,
+    var(--nn-titanium-mid) 82%,
+    transparent 100%
+  );
+}
+
+/* --------------------------------------------------------------------------
+   3. Typographic Hierarchy (Arabic + English Precision Scale)
+   -------------------------------------------------------------------------- */
+
+.nn-type-display {
+  font-family: var(--nn-font-display);
+  font-size: clamp(1.5rem, 3.2vw, 2.125rem);
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: -0.015em;
+  color: var(--nn-ink-primary);
+}
+
+.nn-type-headline {
+  font-family: var(--nn-font-display);
+  font-size: clamp(1.125rem, 2.2vw, 1.375rem);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--nn-ink-primary);
+}
+
+.nn-type-title {
+  font-family: var(--nn-font-body);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.38;
+  color: var(--nn-ink-primary);
+}
+
+.nn-type-body {
+  font-family: var(--nn-font-body);
+  font-size: 0.84375rem;
+  font-weight: 500;
+  line-height: 1.62;
+  color: var(--nn-ink-secondary);
+}
+
+.nn-type-caption {
+  font-family: var(--nn-font-body);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--nn-ink-muted);
+}
+
+.nn-type-eyebrow {
+  font-family: var(--nn-font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: var(--nn-gold);
+}
+
+.nn-type-telemetry {
+  font-family: var(--nn-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--nn-ink-primary);
+}
+
+/* --------------------------------------------------------------------------
+   4. Bespoke NITRO NOIR Interactive Controls
+   -------------------------------------------------------------------------- */
+
+/* 4.1 Buttons — Automotive Console / Fintech Precision Triggers */
+.nn-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding-inline: 1.125rem;
+  border-radius: var(--nn-radius-sm);
+  font-family: var(--nn-font-body);
+  font-size: 0.84375rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  overflow: hidden;
+  user-select: none;
+  transition:
+    transform var(--nn-dur-fast) var(--nn-ease-tactile),
+    border-color var(--nn-dur-base) var(--nn-ease-luxury),
+    box-shadow var(--nn-dur-base) var(--nn-ease-luxury),
+    background-color var(--nn-dur-base) var(--nn-ease-luxury),
+    color var(--nn-dur-fast) var(--nn-ease-luxury);
+}
+
+.nn-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 80%
+  );
+  transform: translateX(-125%);
+  transition: transform 520ms var(--nn-ease-luxury);
+  pointer-events: none;
+}
+
+.nn-btn:hover:not(:disabled)::before {
+  transform: translateX(125%);
+}
+
+.nn-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.nn-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.nn-btn:focus-visible {
+  outline: 2px solid var(--nn-cyan);
+  outline-offset: 2px;
+}
+
+.nn-btn-primary {
+  background: linear-gradient(135deg, #06B6D4 0%, #0284C7 55%, #1D4ED8 100%);
+  border: 1px solid rgba(103, 236, 255, 0.45);
+  color: #FFFFFF;
+  box-shadow: var(--nn-shadow-btn-primary);
+}
+
+.dark [data-noir-scope="true"] .nn-btn-primary {
+  background: linear-gradient(135deg, rgba(0, 217, 245, 0.24) 0%, rgba(14, 165, 233, 0.22) 52%, rgba(124, 92, 255, 0.26) 100%);
+  border-color: var(--nn-cyan-border);
+  color: #F4FAFF;
+}
+
+.nn-btn-gold {
+  background: linear-gradient(135deg, #C8A256 0%, #A9833C 100%);
+  border: 1px solid rgba(235, 210, 157, 0.55);
+  color: #090B12;
+  box-shadow: var(--nn-shadow-btn-gold);
+}
+
+.dark [data-noir-scope="true"] .nn-btn-gold {
+  background: linear-gradient(135deg, rgba(212, 178, 116, 0.24) 0%, rgba(184, 147, 82, 0.16) 100%);
+  border-color: var(--nn-gold-border);
+  color: #F8E7C2;
+}
+
+.nn-btn-titanium {
+  background-color: var(--nn-surface-elevated);
+  background-image: var(--nn-metallic-sheen);
+  border: 1px solid var(--nn-titanium-hi);
+  color: var(--nn-ink-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.nn-btn-titanium:hover:not(:disabled) {
+  border-color: var(--nn-cyan-border);
+}
+
+.nn-btn-ghost {
+  background: transparent;
+  border: 1px solid var(--nn-titanium-low);
+  color: var(--nn-ink-secondary);
+}
+
+.nn-btn-ghost:hover:not(:disabled) {
+  background: var(--nn-cyan-soft);
+  border-color: var(--nn-cyan-border);
+  color: var(--nn-ink-primary);
+}
+
+.nn-btn-danger {
+  background: var(--nn-crimson-soft);
+  border: 1px solid rgba(244, 63, 94, 0.38);
+  color: var(--nn-crimson);
+}
+
+.dark [data-noir-scope="true"] .nn-btn-danger {
+  color: #FDA4AF;
+}
+
+/* 4.2 Precision Switch — Automotive / Aviation Hardware Toggle */
+.nn-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 54px;
+  height: 30px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: var(--nn-surface-recessed);
+  border: 1px solid var(--nn-titanium-mid);
+  box-shadow: var(--nn-shadow-recessed);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--nn-dur-base) var(--nn-ease-luxury),
+    border-color var(--nn-dur-base) var(--nn-ease-luxury),
+    box-shadow var(--nn-dur-base) var(--nn-ease-luxury);
+}
+
+.nn-switch-track[data-checked="true"] {
+  background: linear-gradient(90deg, rgba(0, 217, 245, 0.24), rgba(124, 92, 255, 0.24));
+  border-color: var(--nn-cyan-border);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.35),
+    0 0 16px -6px var(--nn-cyan-glow);
+}
+
+.nn-switch-track[data-tone="gold"][data-checked="true"] {
+  background: linear-gradient(90deg, rgba(212, 178, 116, 0.28), rgba(169, 131, 60, 0.22));
+  border-color: var(--nn-gold-border);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.35),
+    0 0 16px -6px rgba(212, 178, 116, 0.38);
+}
+
+.nn-switch-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: linear-gradient(145deg, #FFFFFF 0%, #CBD5E1 100%);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform var(--nn-dur-base) var(--nn-ease-luxury);
+}
+
+.dark [data-noir-scope="true"] .nn-switch-thumb {
+  background: linear-gradient(145deg, #E2E8F0 0%, #94A3B8 100%);
+}
+
+.nn-switch-diode {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--nn-ink-muted);
+  transition:
+    background-color var(--nn-dur-base) var(--nn-ease-luxury),
+    box-shadow var(--nn-dur-base) var(--nn-ease-luxury);
+}
+
+.nn-switch-track[data-checked="true"] .nn-switch-diode {
+  background: var(--nn-cyan);
+  box-shadow: 0 0 8px var(--nn-cyan);
+}
+
+.nn-switch-track[data-tone="gold"][data-checked="true"] .nn-switch-diode {
+  background: var(--nn-gold-bright);
+  box-shadow: 0 0 8px var(--nn-gold-bright);
+}
+
+/* 4.3 Precision Telemetry Progress Track (Automotive Cockpit Bar) */
+.nn-meter-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--nn-surface-recessed);
+  border: 1px solid var(--nn-titanium-low);
+  box-shadow: var(--nn-shadow-recessed);
+  overflow: hidden;
+}
+
+.nn-meter-ticks {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 18px,
+    rgba(255, 255, 255, 0.08) 18px,
+    rgba(255, 255, 255, 0.08) 19px
+  );
+  z-index: 2;
+}
+
+.nn-meter-fill {
+  position: relative;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--nn-violet) 0%, var(--nn-cyan) 100%);
+  box-shadow: 0 0 14px -2px var(--nn-cyan-glow);
+  transition: width 380ms var(--nn-ease-luxury);
+}
+
+.nn-meter-fill-gold {
+  background: linear-gradient(90deg, #9F7A36 0%, #D4B274 68%, #F4DFB0 100%);
+  box-shadow: 0 0 14px -2px rgba(212, 178, 116, 0.45);
+}
+
+.nn-meter-fill-emerald {
+  background: linear-gradient(90deg, #059669 0%, #34D399 100%);
+  box-shadow: 0 0 14px -2px rgba(16, 185, 129, 0.42);
+}
+
+.nn-meter-fill-crimson {
+  background: linear-gradient(90deg, #BE123C 0%, #FB7185 100%);
+  box-shadow: 0 0 14px -2px rgba(244, 63, 94, 0.42);
+}
+
+.nn-meter-tip {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-end: 1px;
+  width: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+}
+
+/* 4.4 Segmented Selector & Floating Control Rail */
+.nn-segmented-rail {
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  padding: 4px;
+  border-radius: var(--nn-radius-md);
+  background: var(--nn-surface-recessed);
+  border: 1px solid var(--nn-titanium-mid);
+  box-shadow: var(--nn-shadow-recessed);
+}
+
+.nn-segmented-item {
+  position: relative;
+  z-index: 1;
+  min-height: 38px;
+  padding: 0.45rem 0.9rem;
+  border-radius: calc(var(--nn-radius-md) - 4px);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--nn-ink-secondary);
+  cursor: pointer;
+  transition: color var(--nn-dur-fast) var(--nn-ease-luxury);
+}
+
+.nn-segmented-item[data-active="true"] {
+  color: var(--nn-ink-primary);
+}
+
+.nn-segmented-indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--nn-surface-elevated);
+  background-image: var(--nn-metallic-sheen);
+  border: 1px solid var(--nn-cyan-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 6px 16px -8px var(--nn-cyan-glow);
+  z-index: -1;
+}
+
+/* 4.5 Precision Input Chassis */
+.nn-input-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding-inline: 0.95rem;
+  border-radius: var(--nn-radius-sm);
+  background: var(--nn-surface-recessed);
+  border: 1px solid var(--nn-titanium-mid);
+  box-shadow: var(--nn-shadow-recessed);
+  transition:
+    border-color var(--nn-dur-base) var(--nn-ease-luxury),
+    box-shadow var(--nn-dur-base) var(--nn-ease-luxury);
+}
+
+.nn-input-shell:focus-within {
+  border-color: var(--nn-cyan-border);
+  box-shadow:
+    var(--nn-shadow-recessed),
+    0 0 0 3px var(--nn-cyan-soft);
+}
+
+.nn-input-field {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--nn-ink-primary);
+  font-family: var(--nn-font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.nn-input-field::placeholder {
+  color: var(--nn-ink-muted);
+  font-weight: 500;
+}
+
+/* 4.6 Option / Menu Row (Bespoke Network Control Item) */
+.nn-option-row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 54px;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--nn-radius-sm);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--nn-ink-primary);
+  cursor: pointer;
+  transition:
+    background-color var(--nn-dur-fast) var(--nn-ease-luxury),
+    border-color var(--nn-dur-fast) var(--nn-ease-luxury),
+    transform var(--nn-dur-fast) var(--nn-ease-tactile);
+}
+
+.nn-option-row:hover {
+  background: var(--nn-surface-base);
+  border-color: var(--nn-titanium-low);
+}
+
+.nn-option-row[data-selected="true"] {
+  background: var(--nn-surface-elevated);
+  border-color: var(--nn-cyan-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 8px 22px -14px var(--nn-cyan-glow);
+}
+
+.nn-option-rail {
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, var(--nn-cyan), var(--nn-violet));
+}
+
+/* --------------------------------------------------------------------------
+   5. Refined Motion Keyframes (Restrained, Compositor-Only)
+   -------------------------------------------------------------------------- */
+
+@keyframes nnLayeredRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.nn-enter-layered {
+  animation: nnLayeredRise var(--nn-dur-slow) var(--nn-ease-luxury) both;
+}
+
+/* --------------------------------------------------------------------------
+   5b. Page-Personality Architectural Surfaces (Scoped to [data-noir-scope="true"])
+   -------------------------------------------------------------------------- */
+
+/* --- App Shell: Luxury Top Header & Floating Bottom Dock --- */
+[data-noir-scope="true"] .nn-header-deck {
+  background-color: rgba(255, 255, 255, 0.88);
+  background-image:
+    linear-gradient(120deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 241, 250, 0.52) 55%, rgba(255, 255, 255, 0.88) 100%);
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.06),
+    0 18px 40px -24px rgba(10, 14, 26, 0.24);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  backdrop-filter: blur(22px) saturate(155%);
+}
+
+.dark [data-noir-scope="true"] .nn-header-deck {
+  background-color: rgba(8, 11, 19, 0.84);
+  background-image:
+    radial-gradient(64% 120% at 12% 0%, rgba(0, 217, 245, 0.08), transparent 65%),
+    radial-gradient(50% 120% at 92% 0%, rgba(212, 178, 116, 0.07), transparent 65%),
+    linear-gradient(180deg, rgba(18, 25, 42, 0.72) 0%, rgba(7, 10, 18, 0.88) 100%);
+  border: 1px solid rgba(196, 210, 235, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 242, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    0 20px 44px -22px rgba(0, 0, 0, 0.92);
+}
+
+[data-noir-scope="true"] .nn-bottom-dock {
+  background-color: rgba(255, 255, 255, 0.90);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 244, 252, 0.92) 100%);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 22px 50px -20px rgba(10, 14, 26, 0.28);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
+}
+
+.dark [data-noir-scope="true"] .nn-bottom-dock {
+  background-color: rgba(8, 11, 19, 0.88);
+  background-image:
+    radial-gradient(72% 130% at 50% 0%, rgba(0, 217, 245, 0.09), transparent 62%),
+    linear-gradient(180deg, rgba(18, 26, 44, 0.82) 0%, rgba(6, 8, 14, 0.94) 100%);
+  border: 1px solid rgba(203, 216, 240, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 243, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 26px 56px -18px rgba(0, 0, 0, 0.95);
+}
+
+[data-noir-scope="true"] .nn-bottom-dock-admin {
+  border-color: rgba(169, 131, 60, 0.30);
+}
+
+.dark [data-noir-scope="true"] .nn-bottom-dock-admin {
+  background-image:
+    radial-gradient(72% 130% at 50% 0%, rgba(212, 178, 116, 0.12), transparent 64%),
+    linear-gradient(180deg, rgba(18, 24, 40, 0.86) 0%, rgba(6, 8, 14, 0.96) 100%);
+  border-color: rgba(212, 178, 116, 0.28);
+}
+
+[data-noir-scope="true"] .nn-header-chip {
+  background-color: rgba(244, 246, 252, 0.90);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  transition: border-color 180ms var(--nn-ease-luxury), background-color 180ms var(--nn-ease-luxury), box-shadow 180ms var(--nn-ease-luxury);
+}
+
+[data-noir-scope="true"] .nn-header-chip:hover {
+  border-color: rgba(2, 132, 199, 0.34);
+  background-color: rgba(255, 255, 255, 0.98);
+}
+
+.dark [data-noir-scope="true"] .nn-header-chip {
+  background-color: rgba(16, 23, 39, 0.74);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, transparent 100%);
+  border: 1px solid rgba(196, 210, 235, 0.13);
+  box-shadow: inset 0 1px 0 rgba(235, 243, 255, 0.09);
+}
+
+.dark [data-noir-scope="true"] .nn-header-chip:hover {
+  border-color: rgba(0, 217, 245, 0.36);
+  background-color: rgba(20, 29, 49, 0.90);
+}
+
+[data-noir-scope="true"] .nn-dock-tab-active {
+  background: linear-gradient(180deg, rgba(2, 132, 199, 0.14) 0%, rgba(2, 132, 199, 0.05) 100%);
+  border: 1px solid rgba(2, 132, 199, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 8px 18px -10px rgba(2, 132, 199, 0.34);
+}
+
+.dark [data-noir-scope="true"] .nn-dock-tab-active {
+  background: linear-gradient(180deg, rgba(0, 217, 245, 0.16) 0%, rgba(12, 18, 32, 0.65) 100%);
+  border: 1px solid rgba(0, 217, 245, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(103, 236, 255, 0.24),
+    0 10px 22px -12px rgba(0, 217, 245, 0.45);
+}
+
+[data-noir-scope="true"] .nn-dock-tab-gold {
+  background: linear-gradient(180deg, rgba(169, 131, 60, 0.16) 0%, rgba(169, 131, 60, 0.05) 100%);
+  border: 1px solid rgba(169, 131, 60, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 225, 0.82),
+    0 8px 18px -10px rgba(169, 131, 60, 0.32);
+}
+
+.dark [data-noir-scope="true"] .nn-dock-tab-gold {
+  background: linear-gradient(180deg, rgba(212, 178, 116, 0.20) 0%, rgba(14, 18, 30, 0.72) 100%);
+  border: 1px solid rgba(212, 178, 116, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 210, 157, 0.28),
+    0 10px 22px -12px rgba(212, 178, 116, 0.42);
+}
+
+/* --- Home Command Cockpit: Vault, Ignition Core, Digit Slots & Machined Keys --- */
+[data-noir-scope="true"] .nn-cockpit-vault {
+  background-color: rgba(255, 255, 255, 0.90);
+  background-image:
+    radial-gradient(95% 58% at 50% 0%, rgba(2, 132, 199, 0.07), transparent 62%),
+    linear-gradient(165deg, rgba(255, 255, 255, 0.95) 0%, rgba(241, 245, 252, 0.88) 100%);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: var(--nn-shadow-smoked);
+}
+
+.dark [data-noir-scope="true"] .nn-cockpit-vault {
+  background-color: rgba(10, 15, 27, 0.86);
+  background-image:
+    radial-gradient(92% 52% at 50% 0%, rgba(0, 217, 245, 0.10), transparent 60%),
+    radial-gradient(60% 42% at 10% 100%, rgba(212, 178, 116, 0.07), transparent 62%),
+    linear-gradient(170deg, rgba(17, 25, 44, 0.88) 0%, rgba(7, 10, 18, 0.95) 100%);
+  border: 1px solid rgba(203, 216, 240, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 243, 255, 0.15),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 24px 52px -24px rgba(0, 0, 0, 0.94);
+}
+
+[data-noir-scope="true"] .nn-ignition-core {
+  background: linear-gradient(145deg, #FFFFFF 0%, #E8EEF8 100%);
+  border: 1.5px solid rgba(2, 132, 199, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 24px -12px rgba(2, 132, 199, 0.32);
+}
+
+.dark [data-noir-scope="true"] .nn-ignition-core {
+  background:
+    radial-gradient(circle at 32% 24%, rgba(0, 217, 245, 0.18), transparent 62%),
+    linear-gradient(150deg, #162038 0%, #090D18 100%);
+  border: 1.5px solid rgba(203, 216, 240, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 243, 255, 0.18),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.65),
+    0 14px 28px -12px rgba(0, 0, 0, 0.88);
+}
+
+.dark [data-noir-scope="true"] .nn-ignition-core[data-ready="true"] {
+  background:
+    radial-gradient(circle at 35% 20%, rgba(103, 236, 255, 0.34), transparent 58%),
+    linear-gradient(145deg, rgba(0, 217, 245, 0.34) 0%, rgba(12, 26, 48, 0.94) 55%, rgba(124, 92, 255, 0.28) 100%);
+  border-color: rgba(0, 217, 245, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 0 28px -8px rgba(0, 217, 245, 0.62);
+}
+
+[data-noir-scope="true"] .nn-slot-cell {
+  background: rgba(232, 237, 247, 0.78);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.08);
+}
+
+.dark [data-noir-scope="true"] .nn-slot-cell {
+  background: rgba(5, 7, 13, 0.84);
+  border: 1px solid rgba(155, 168, 188, 0.14);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+}
+
+.dark [data-noir-scope="true"] .nn-slot-cell[data-filled="true"] {
+  background: linear-gradient(180deg, rgba(0, 217, 245, 0.12) 0%, rgba(10, 15, 27, 0.92) 100%);
+  border-color: rgba(0, 217, 245, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(103, 236, 255, 0.20),
+    0 0 14px -6px rgba(0, 217, 245, 0.34);
+}
+
+[data-noir-scope="true"] .nn-tactile-key {
+  background: linear-gradient(180deg, #FFFFFF 0%, #EEF2F9 100%);
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  color: #0A0E1A;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 2px 4px -2px rgba(15, 23, 42, 0.12);
+}
+
+.dark [data-noir-scope="true"] .nn-tactile-key {
+  background: linear-gradient(180deg, rgba(24, 33, 55, 0.86) 0%, rgba(12, 17, 30, 0.94) 100%);
+  border: 1px solid rgba(196, 210, 235, 0.13);
+  color: #F1F5F9;
+  box-shadow:
+    inset 0 1px 0 rgba(235, 243, 255, 0.12),
+    0 3px 6px -3px rgba(0, 0, 0, 0.72);
+}
+
+.dark [data-noir-scope="true"] .nn-tactile-key:hover {
+  border-color: rgba(0, 217, 245, 0.36);
+  background: linear-gradient(180deg, rgba(28, 40, 68, 0.94) 0%, rgba(14, 21, 36, 0.98) 100%);
+}
+
+/* --- Higher-Specificity Scoped Surface Elevation (Overrides legacy classes inside Noir scope cleanly) --- */
+[data-noir-scope="true"] .nn-surface-smoked {
+  background-color: var(--nn-surface-smoked);
+  background-image:
+    radial-gradient(110% 62% at 50% 0%, rgba(2, 132, 199, 0.05), transparent 58%),
+    var(--nn-metallic-sheen);
+  border: 1px solid var(--nn-titanium-mid);
+  box-shadow: var(--nn-shadow-smoked);
+}
+
+.dark [data-noir-scope="true"] .nn-surface-smoked {
+  background-color: rgba(11, 16, 28, 0.80);
+  background-image:
+    radial-gradient(105% 58% at 50% 0%, rgba(0, 217, 245, 0.08), transparent 60%),
+    linear-gradient(160deg, rgba(20, 29, 49, 0.65) 0%, rgba(8, 12, 22, 0.88) 100%);
+  border: 1px solid rgba(196, 210, 235, 0.15);
+  box-shadow: var(--nn-shadow-smoked);
+}
+
+/* --- Private Banking Membership Card (Profile & Subscription) --- */
+[data-noir-scope="true"] .nn-membership-card {
+  position: relative;
+  border-radius: 26px;
+  background:
+    radial-gradient(88% 72% at 14% 0%, rgba(169, 131, 60, 0.16), transparent 58%),
+    radial-gradient(75% 65% at 92% 100%, rgba(2, 132, 199, 0.12), transparent 62%),
+    linear-gradient(145deg, #FFFFFF 0%, #EFF3FA 55%, #E7ECF6 100%);
+  border: 1px solid rgba(169, 131, 60, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 22px 46px -24px rgba(10, 14, 26, 0.24);
+}
+
+.dark [data-noir-scope="true"] .nn-membership-card {
+  background:
+    radial-gradient(88% 72% at 14% 0%, rgba(212, 178, 116, 0.18), transparent 56%),
+    radial-gradient(70% 60% at 92% 100%, rgba(0, 217, 245, 0.12), transparent 60%),
+    linear-gradient(145deg, #121A2E 0%, #090E1B 56%, #06080F 100%);
+  border: 1px solid rgba(212, 178, 116, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 210, 157, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 26px 56px -24px rgba(0, 0, 0, 0.95);
+}
+
+/* --- Technical Console Band (Settings & Network Controls) --- */
+[data-noir-scope="true"] .nn-console-band {
+  position: relative;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+.dark [data-noir-scope="true"] .nn-console-band {
+  background: linear-gradient(180deg, rgba(14, 21, 37, 0.84) 0%, rgba(9, 13, 23, 0.92) 100%);
+  border: 1px solid rgba(196, 210, 235, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 243, 255, 0.10),
+    0 18px 36px -22px rgba(0, 0, 0, 0.85);
+}
+
+/* --- Admin Executive Command Canopy (Obsidian + Champagne Gold Authority) --- */
+[data-noir-scope="true"] .nn-admin-canopy {
+  position: relative;
+  border-radius: 26px;
+  background:
+    radial-gradient(85% 65% at 88% 0%, rgba(169, 131, 60, 0.16), transparent 60%),
+    linear-gradient(160deg, #FFFFFF 0%, #F2F4FA 100%);
+  border: 1px solid rgba(169, 131, 60, 0.32);
+  box-shadow: var(--nn-shadow-smoked);
+}
+
+.dark [data-noir-scope="true"] .nn-admin-canopy {
+  background:
+    radial-gradient(82% 60% at 86% 0%, rgba(212, 178, 116, 0.16), transparent 60%),
+    radial-gradient(64% 52% at 10% 100%, rgba(0, 217, 245, 0.08), transparent 62%),
+    linear-gradient(165deg, #11182B 0%, #080B14 100%);
+  border: 1px solid rgba(212, 178, 116, 0.30);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 210, 157, 0.20),
+    0 24px 54px -24px rgba(0, 0, 0, 0.94);
+}
+
+[data-noir-scope="true"] .nn-admin-tile {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 22px -18px rgba(10, 14, 26, 0.22);
+  transition: transform 180ms var(--nn-ease-luxury), border-color 180ms var(--nn-ease-luxury), box-shadow 180ms var(--nn-ease-luxury);
+}
+
+[data-noir-scope="true"] .nn-admin-tile:hover {
+  border-color: rgba(169, 131, 60, 0.44);
+  transform: translateY(-2px);
+}
+
+.dark [data-noir-scope="true"] .nn-admin-tile {
+  background: linear-gradient(160deg, rgba(17, 25, 44, 0.86) 0%, rgba(9, 13, 24, 0.94) 100%);
+  border: 1px solid rgba(196, 210, 235, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 243, 255, 0.11),
+    0 14px 30px -20px rgba(0, 0, 0, 0.88);
+}
+
+.dark [data-noir-scope="true"] .nn-admin-tile:hover {
+  border-color: rgba(212, 178, 116, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 210, 157, 0.18),
+    0 16px 34px -18px rgba(0, 0, 0, 0.94),
+    0 0 22px -12px rgba(212, 178, 116, 0.28);
+}
+
+/* --------------------------------------------------------------------------
+   6. Android WebView GPU Guard & Accessibility Fallbacks
+   -------------------------------------------------------------------------- */
+
+:is(.nn-surface-smoked, .nn-surface-floating)
+  :is(.nn-surface-smoked, .nn-surface-floating, .nn-surface-titanium) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  [data-noir-scope="true"] .nn-surface-smoked,
+  [data-noir-scope="true"] .nn-surface-floating {
+    background-color: rgba(255, 255, 255, 0.96);
+  }
+
+  .dark [data-noir-scope="true"] .nn-surface-smoked,
+  .dark [data-noir-scope="true"] .nn-surface-floating {
+    background-color: rgba(11, 16, 28, 0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-noir-scope="true"] .nn-enter-layered {
+    animation: none;
+  }
+
+  [data-noir-scope="true"] .nn-btn,
+  [data-noir-scope="true"] .nn-btn::before,
+  [data-noir-scope="true"] .nn-switch-track,
+  [data-noir-scope="true"] .nn-switch-thumb,
+  [data-noir-scope="true"] .nn-meter-fill,
+  [data-noir-scope="true"] .nn-option-row {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-noir-scope="true"] .nn-surface-smoked,
+  [data-noir-scope="true"] .nn-surface-floating {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--nn-surface-elevated);
+  }
+}

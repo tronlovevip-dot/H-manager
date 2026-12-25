@@ -253,16 +253,17 @@ export function UsageAnalyticsView({
       )}
 
       {/* Router Gateway Live Banner (10.0.0.1) */}
-      <section className="rounded-[22px] hud-glass-panel p-4 flex items-center justify-between gap-3 overflow-hidden">
+      <section className="relative rounded-[22px] hud-glass-panel nn-surface-smoked p-4 flex items-center justify-between gap-3 overflow-hidden">
+        <div className="nn-hairline-top-cyan" />
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/14 dark:bg-emerald-500/16 border border-emerald-600/35 dark:border-emerald-500/40 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/12 dark:bg-emerald-500/14 border border-emerald-600/35 dark:border-emerald-400/30 flex items-center justify-center shrink-0">
             <Router className="w-5 h-5 text-emerald-700 dark:text-emerald-300" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+            <div className="text-xs font-extrabold text-slate-900 dark:text-[#F4F7FB] truncate">
               بيانات آخر استهلاك
             </div>
-            <div className="text-[11px] text-violet-700 dark:text-[#C4B5FD] font-mono tabular-nums truncate">
+            <div className="text-[11px] text-sky-700 dark:text-[#00D9F5] font-mono tabular-nums truncate">
               {activeVoucherCode
                 ? `الكرت النشط · ${maskUsedVoucherCode(activeVoucherCode)}`
                 : 'لا توجد جلسة كرت نشطة حالياً'}
@@ -292,7 +293,7 @@ export function UsageAnalyticsView({
             onRefresh();
           }}
           aria-label="تحديث قراءات الاستهلاك"
-          className="min-w-[42px] min-h-[42px] rounded-xl hud-action-tile flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0 disabled:opacity-70"
+          className="min-w-[42px] min-h-[42px] rounded-xl nn-header-chip flex items-center justify-center text-sky-700 dark:text-[#00D9F5] hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0 disabled:opacity-70"
         >
           <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
         </button>
@@ -303,58 +304,59 @@ export function UsageAnalyticsView({
         <section
           data-testid="usage-smart-forecast-card"
           aria-label="توقع الاستهلاك والباقة الأنسب"
-          className="rounded-[24px] hud-glass-panel border border-violet-500/25 dark:border-[#00E5FF]/28 p-4 space-y-3 overflow-hidden"
+          className="relative rounded-[24px] hud-glass-panel nn-membership-card p-4 space-y-3 overflow-hidden"
         >
+          <div className="nn-hairline-top-gold" />
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-violet-500/12 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/40 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-8 h-8 rounded-xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/35 flex items-center justify-center text-amber-700 dark:text-[#EAD2A2] shrink-0">
                 <Sparkles className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F7FB] truncate">
                   توقّع الاستهلاك والباقة الأنسب
                 </h3>
-                <p className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] truncate">
+                <p className="text-[10.5px] text-slate-600 dark:text-[#8E9BB0] truncate">
                   تحليل ذكي مبني على آخر {forecast.activeDaysCount} أيام نشاط فعلي
                 </p>
               </div>
             </div>
 
             {forecast.recommendedPackage && (
-              <span className="px-2.5 py-1 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/35 dark:border-[#00E5FF]/35 text-[10.5px] font-black text-sky-700 dark:text-[#00E5FF] whitespace-nowrap shrink-0">
+              <span className="px-2.5 py-1 rounded-xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/35 text-[10.5px] font-black text-amber-800 dark:text-[#EAD2A2] whitespace-nowrap shrink-0">
                 {forecast.recommendedPackage.title}
               </span>
             )}
           </div>
 
-          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">
+          <p className="text-xs font-semibold text-slate-700 dark:text-[#CBD5E1] leading-relaxed">
             {forecast.recommendationReasonAr}
           </p>
 
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl hud-subpanel p-2.5 text-center">
-              <div className="text-[10px] text-slate-500 dark:text-[#94A3B8]">
+            <div className="rounded-xl nn-surface-midnight p-2.5 text-center">
+              <div className="text-[10px] text-slate-500 dark:text-[#8E9BB0]">
                 المتوسط اليومي
               </div>
-              <div className="text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white tabular-nums mt-0.5">
+              <div className="text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-[#F4F7FB] tabular-nums mt-0.5">
                 {forecast.avgDailyMb} MB
               </div>
             </div>
-            <div className="rounded-xl hud-subpanel p-2.5 text-center">
-              <div className="text-[10px] text-slate-500 dark:text-[#94A3B8]">
+            <div className="rounded-xl nn-surface-midnight p-2.5 text-center">
+              <div className="text-[10px] text-slate-500 dark:text-[#8E9BB0]">
                 توقّع 7 أيام
               </div>
-              <div className="text-xs sm:text-sm font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums mt-0.5">
+              <div className="text-xs sm:text-sm font-black font-mono text-sky-700 dark:text-[#00D9F5] tabular-nums mt-0.5">
                 {forecast.projectedWeeklyMb >= 1024
                   ? `${(forecast.projectedWeeklyMb / 1024).toFixed(1)} GB`
                   : `${forecast.projectedWeeklyMb} MB`}
               </div>
             </div>
-            <div className="rounded-xl hud-subpanel p-2.5 text-center">
-              <div className="text-[10px] text-slate-500 dark:text-[#94A3B8]">
+            <div className="rounded-xl nn-surface-midnight p-2.5 text-center">
+              <div className="text-[10px] text-slate-500 dark:text-[#8E9BB0]">
                 أعلى يوم ذروة
               </div>
-              <div className="text-xs sm:text-sm font-black font-mono text-violet-700 dark:text-[#C4B5FD] tabular-nums mt-0.5">
+              <div className="text-xs sm:text-sm font-black font-mono text-amber-700 dark:text-[#EAD2A2] tabular-nums mt-0.5">
                 {forecast.peakDayMb} MB
               </div>
             </div>
@@ -367,19 +369,20 @@ export function UsageAnalyticsView({
       {/* ================================================================= */}
       <section
         data-testid="usage-summary-section"
-        className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4 overflow-hidden"
+        className="relative rounded-[26px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 space-y-4 overflow-hidden"
       >
+        <div className="nn-hairline-top-cyan" />
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
-            <h3 className="text-sm font-black text-slate-900 dark:text-white">ملخص الاستهلاك</h3>
+            <BarChart3 className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
+            <h3 className="text-sm font-black text-slate-900 dark:text-[#F4F7FB]">ملخص الاستهلاك</h3>
           </div>
           {summary.deltaPercent !== null && (
             <span
               className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-black border inline-flex items-center gap-1 tabular-nums ${
                 summary.deltaBytes <= 0
-                  ? 'bg-emerald-500/15 border-emerald-500/40 dark:border-emerald-400/40 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/15 border-amber-500/40 dark:border-amber-400/40 text-amber-700 dark:text-amber-300'
+                  ? 'bg-emerald-500/14 border-emerald-500/35 dark:border-emerald-400/35 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-amber-500/14 border-amber-500/35 dark:border-[#D4B274]/40 text-amber-700 dark:text-[#EAD2A2]'
               }`}
             >
               {summary.deltaBytes <= 0 ? (
@@ -397,7 +400,7 @@ export function UsageAnalyticsView({
         <div
           role="tablist"
           aria-label="نطاق ملخص الاستهلاك"
-          className="grid grid-cols-3 gap-2"
+          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl nn-surface-midnight"
         >
           {SUMMARY_PERIOD_OPTIONS.map((opt) => {
             const active = selectedPeriod === opt.id;
@@ -409,8 +412,10 @@ export function UsageAnalyticsView({
                 aria-selected={active}
                 data-testid={`usage-summary-tab-${opt.id}`}
                 onClick={() => onSelectPeriod(opt.id)}
-                className={`min-h-[42px] px-2 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
-                  active ? 'hud-tab-active' : 'hud-action-tile text-slate-600 dark:text-[#9CA8C7]'
+                className={`min-h-[40px] px-2 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                  active
+                    ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border border-sky-500/45 dark:border-[#00D9F5]/40 shadow-[0_4px_12px_rgba(0,217,245,0.16)]'
+                    : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB] border border-transparent'
                 }`}
               >
                 {opt.label}
@@ -421,71 +426,71 @@ export function UsageAnalyticsView({
 
         {/* KPI Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          <div className="rounded-2xl hud-subpanel p-3.5 space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-              <Gauge className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+          <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#8E9BB0]">
+              <Gauge className="w-3.5 h-3.5 text-sky-600 dark:text-[#00D9F5]" />
               <span>إجمالي المستهلك</span>
             </div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
               {toArabicBytes(summary.totalBytes)}
             </div>
           </div>
 
-          <div className="rounded-2xl hud-subpanel p-3.5 space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-              <ArrowDown className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+          <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#8E9BB0]">
+              <ArrowDown className="w-3.5 h-3.5 text-sky-600 dark:text-[#00D9F5]" />
               <span>التحميل</span>
             </div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
               {toArabicBytes(summary.downloadBytes)}
             </div>
           </div>
 
-          <div className="rounded-2xl hud-subpanel p-3.5 space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-              <ArrowUp className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC]" />
+          <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#8E9BB0]">
+              <ArrowUp className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4B274]" />
               <span>الرفع</span>
             </div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
               {toArabicBytes(summary.uploadBytes)}
             </div>
           </div>
 
-          <div className="rounded-2xl hud-subpanel p-3.5 space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
+          <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#8E9BB0]">
               <CreditCard className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
               <span>الكروت المستخدمة</span>
             </div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
               {summary.vouchersCount} كرت
             </div>
           </div>
 
-          <div className="rounded-2xl hud-subpanel p-3.5 space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-              <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-[#93C5FD]" />
+          <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#8E9BB0]">
+              <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-[#38BDF8]" />
               <span>متوسط الاستهلاك اليومي</span>
             </div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
               {toArabicBytes(summary.averageDailyBytes)}
             </div>
           </div>
 
-          <div className="rounded-2xl hud-subpanel p-3.5 space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-              <Clock className="w-3.5 h-3.5 text-violet-600 dark:text-[#C4B5FD]" />
+          <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#8E9BB0]">
+              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4B274]" />
               <span>الوقت المستهلك</span>
             </div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
               {formatCompactArabicDuration(summary.totalSeconds)}
             </div>
           </div>
         </div>
 
         {/* Real Consumption Bars / Timeline */}
-        <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.08] space-y-2">
+        <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.07] space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-black text-slate-900 dark:text-white">
+            <span className="font-black text-slate-900 dark:text-[#F4F7FB]">
               تفاصيل الأيام المسجلة ({summary.points.length})
             </span>
             <span className="text-[10.5px] text-emerald-700 dark:text-emerald-300 font-bold">
@@ -494,7 +499,7 @@ export function UsageAnalyticsView({
           </div>
 
           {summary.points.length === 0 ? (
-            <div className="rounded-2xl hud-subpanel p-4 text-center text-xs text-slate-600 dark:text-[#9CA8C7]">
+            <div className="rounded-2xl nn-surface-midnight p-4 text-center text-xs text-slate-600 dark:text-[#8E9BB0]">
               لا توجد بيانات استهلاك مسجلة لهذه الفترة حتى الآن. عند تسجيل الدخول بكرت وبدء الاستخدام سيتم تسجيل القراءات الحقيقية تلقائياً.
             </div>
           ) : (
@@ -504,20 +509,20 @@ export function UsageAnalyticsView({
                 return (
                   <div
                     key={`${row.date}-${row.voucherCode}`}
-                    className="rounded-xl hud-subpanel p-3 space-y-1.5"
+                    className="rounded-xl nn-surface-midnight p-3 space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-mono font-bold text-violet-700 dark:text-[#C4B5FD] tabular-nums">
+                      <span className="font-mono font-bold text-sky-700 dark:text-[#00D9F5] tabular-nums">
                         {row.date}
                         {row.voucherCode ? ` · ${maskUsedVoucherCode(row.voucherCode)}` : ''}
                       </span>
-                      <span className="font-black text-slate-900 dark:text-white tabular-nums">
+                      <span className="font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
                         {toArabicBytes(row.bytesUsed)}
                       </span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.07] overflow-hidden">
+                    <div className="w-full h-1.5 nn-meter-track">
                       <div
-                        className="h-full rounded-full bg-gradient-to-l from-[#0284C7] to-[#7C3AED] dark:from-[#00E5FF] dark:to-[#8B5CF6]"
+                        className="h-full nn-meter-fill-cyan"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -527,8 +532,8 @@ export function UsageAnalyticsView({
             </div>
           )}
 
-          <div className="rounded-xl bg-slate-100/80 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.06] px-3 py-2 flex items-center gap-2 text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
-            <Info className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+          <div className="rounded-xl bg-slate-100/80 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.06] px-3 py-2 flex items-center gap-2 text-[10.5px] text-slate-600 dark:text-[#8E9BB0]">
+            <Info className="w-3.5 h-3.5 text-sky-600 dark:text-[#00D9F5] shrink-0" />
             <span>{APP_STATS_ESTIMATE_NOTICE_AR}</span>
           </div>
         </div>
@@ -546,19 +551,20 @@ export function UsageAnalyticsView({
       {/* ================================================================= */}
       <section
         data-testid="usage-comparison-section"
-        className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4 overflow-hidden"
+        className="relative rounded-[26px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 space-y-4 overflow-hidden"
       >
-        <div className="flex items-center gap-2">
-          <ArrowLeftRight className="w-4 h-4 text-violet-600 dark:text-[#C084FC]" />
+        <div className="nn-hairline-top-gold" />
+        <div className="flex items-center gap-2.5">
+          <ArrowLeftRight className="w-4 h-4 text-amber-600 dark:text-[#D4B274]" />
           <div>
-            <h3 className="text-sm font-black text-slate-900 dark:text-white">مقارنة الاستهلاك</h3>
-            <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
+            <h3 className="text-sm font-black text-slate-900 dark:text-[#F4F7FB]">مقارنة الاستهلاك</h3>
+            <p className="text-[11px] text-slate-600 dark:text-[#8E9BB0]">
               قارن استهلاكك بين يومين أو أسبوعين أو شهرين أو فترتين محددتين
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl nn-surface-midnight">
           {COMPARISON_MODES.map((m) => {
             const active = compareMode === m.id;
             return (
@@ -568,7 +574,9 @@ export function UsageAnalyticsView({
                 data-testid={`compare-mode-${m.id}`}
                 onClick={() => setCompareMode(m.id)}
                 className={`min-h-[38px] px-2 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition-all ${
-                  active ? 'hud-tab-active' : 'hud-action-tile text-slate-600 dark:text-[#9CA8C7]'
+                  active
+                    ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border border-sky-500/45 dark:border-[#00D9F5]/40'
+                    : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB] border border-transparent'
                 }`}
               >
                 {m.label}
@@ -580,22 +588,22 @@ export function UsageAnalyticsView({
         {/* Dynamic Inputs per Mode */}
         {compareMode === 'day-vs-day' && (
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="rounded-xl hud-subpanel p-2.5 block">
-              <span className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] block mb-1">اليوم الأول</span>
+            <label className="rounded-xl nn-surface-midnight p-2.5 block">
+              <span className="text-[10.5px] text-slate-600 dark:text-[#8E9BB0] block mb-1">اليوم الأول</span>
               <input
                 type="date"
                 value={dayA}
                 onChange={(e) => setDayA(e.target.value)}
-                className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-white"
+                className="w-full h-8 px-2 rounded-lg nn-input-shell text-xs font-mono text-slate-900 dark:text-[#F4F7FB]"
               />
             </label>
-            <label className="rounded-xl hud-subpanel p-2.5 block">
-              <span className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] block mb-1">اليوم الثاني</span>
+            <label className="rounded-xl nn-surface-midnight p-2.5 block">
+              <span className="text-[10.5px] text-slate-600 dark:text-[#8E9BB0] block mb-1">اليوم الثاني</span>
               <input
                 type="date"
                 value={dayB}
                 onChange={(e) => setDayB(e.target.value)}
-                className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-white"
+                className="w-full h-8 px-2 rounded-lg nn-input-shell text-xs font-mono text-slate-900 dark:text-[#F4F7FB]"
               />
             </label>
           </div>
@@ -603,22 +611,22 @@ export function UsageAnalyticsView({
 
         {compareMode === 'week-vs-week' && (
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="rounded-xl hud-subpanel p-2.5 block">
-              <span className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] block mb-1">بداية الأسبوع الأول</span>
+            <label className="rounded-xl nn-surface-midnight p-2.5 block">
+              <span className="text-[10.5px] text-slate-600 dark:text-[#8E9BB0] block mb-1">بداية الأسبوع الأول</span>
               <input
                 type="date"
                 value={weekStartA}
                 onChange={(e) => setWeekStartA(e.target.value)}
-                className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-white"
+                className="w-full h-8 px-2 rounded-lg nn-input-shell text-xs font-mono text-slate-900 dark:text-[#F4F7FB]"
               />
             </label>
-            <label className="rounded-xl hud-subpanel p-2.5 block">
-              <span className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] block mb-1">بداية الأسبوع الثاني</span>
+            <label className="rounded-xl nn-surface-midnight p-2.5 block">
+              <span className="text-[10.5px] text-slate-600 dark:text-[#8E9BB0] block mb-1">بداية الأسبوع الثاني</span>
               <input
                 type="date"
                 value={weekStartB}
                 onChange={(e) => setWeekStartB(e.target.value)}
-                className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-white"
+                className="w-full h-8 px-2 rounded-lg nn-input-shell text-xs font-mono text-slate-900 dark:text-[#F4F7FB]"
               />
             </label>
           </div>
@@ -626,22 +634,22 @@ export function UsageAnalyticsView({
 
         {compareMode === 'month-vs-month' && (
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="rounded-xl hud-subpanel p-2.5 block">
-              <span className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] block mb-1">الشهر الأول</span>
+            <label className="rounded-xl nn-surface-midnight p-2.5 block">
+              <span className="text-[10.5px] text-slate-600 dark:text-[#8E9BB0] block mb-1">الشهر الأول</span>
               <input
                 type="month"
                 value={monthA}
                 onChange={(e) => setMonthA(e.target.value)}
-                className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-white"
+                className="w-full h-8 px-2 rounded-lg nn-input-shell text-xs font-mono text-slate-900 dark:text-[#F4F7FB]"
               />
             </label>
-            <label className="rounded-xl hud-subpanel p-2.5 block">
-              <span className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] block mb-1">الشهر الثاني</span>
+            <label className="rounded-xl nn-surface-midnight p-2.5 block">
+              <span className="text-[10.5px] text-slate-600 dark:text-[#8E9BB0] block mb-1">الشهر الثاني</span>
               <input
                 type="month"
                 value={monthB}
                 onChange={(e) => setMonthB(e.target.value)}
-                className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-white"
+                className="w-full h-8 px-2 rounded-lg nn-input-shell text-xs font-mono text-slate-900 dark:text-[#F4F7FB]"
               />
             </label>
           </div>
@@ -649,37 +657,37 @@ export function UsageAnalyticsView({
 
         {compareMode === 'custom' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="rounded-xl hud-subpanel p-2.5 space-y-2">
-              <div className="text-[11px] font-black text-sky-700 dark:text-[#00E5FF]">الفترة الأولى</div>
+            <div className="rounded-xl nn-surface-midnight p-2.5 space-y-2">
+              <div className="text-[11px] font-black text-sky-700 dark:text-[#00D9F5]">الفترة الأولى</div>
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="date"
                   value={rangeStartA}
                   onChange={(e) => setRangeStartA(e.target.value)}
-                  className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-[11px] font-mono text-slate-900 dark:text-white"
+                  className="w-full h-8 px-2 rounded-lg nn-input-shell text-[11px] font-mono text-slate-900 dark:text-[#F4F7FB]"
                 />
                 <input
                   type="date"
                   value={rangeEndA}
                   onChange={(e) => setRangeEndA(e.target.value)}
-                  className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-[11px] font-mono text-slate-900 dark:text-white"
+                  className="w-full h-8 px-2 rounded-lg nn-input-shell text-[11px] font-mono text-slate-900 dark:text-[#F4F7FB]"
                 />
               </div>
             </div>
-            <div className="rounded-xl hud-subpanel p-2.5 space-y-2">
-              <div className="text-[11px] font-black text-violet-700 dark:text-[#C084FC]">الفترة الثانية</div>
+            <div className="rounded-xl nn-surface-midnight p-2.5 space-y-2">
+              <div className="text-[11px] font-black text-amber-700 dark:text-[#EAD2A2]">الفترة الثانية</div>
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="date"
                   value={rangeStartB}
                   onChange={(e) => setRangeStartB(e.target.value)}
-                  className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-[11px] font-mono text-slate-900 dark:text-white"
+                  className="w-full h-8 px-2 rounded-lg nn-input-shell text-[11px] font-mono text-slate-900 dark:text-[#F4F7FB]"
                 />
                 <input
                   type="date"
                   value={rangeEndB}
                   onChange={(e) => setRangeEndB(e.target.value)}
-                  className="w-full h-8 px-2 rounded-lg bg-white dark:bg-[#070A19] border border-slate-200 dark:border-white/[0.12] text-[11px] font-mono text-slate-900 dark:text-white"
+                  className="w-full h-8 px-2 rounded-lg nn-input-shell text-[11px] font-mono text-slate-900 dark:text-[#F4F7FB]"
                 />
               </div>
             </div>
@@ -687,17 +695,17 @@ export function UsageAnalyticsView({
         )}
 
         {/* Comparison Visual Bars & Summary */}
-        <div className="rounded-2xl hud-subpanel p-3.5 space-y-3">
+        <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-3">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-mono text-sky-700 dark:text-[#00E5FF]">{comparison.labelA}</span>
-              <span className="font-black text-slate-900 dark:text-white tabular-nums">
+              <span className="font-mono text-sky-700 dark:text-[#00D9F5]">{comparison.labelA}</span>
+              <span className="font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
                 {toArabicBytes(comparison.bytesA)}
               </span>
             </div>
-            <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/[0.06] overflow-hidden">
+            <div className="w-full h-2 nn-meter-track">
               <div
-                className="h-full rounded-full bg-sky-500 dark:bg-[#00E5FF]"
+                className="h-full nn-meter-fill-cyan"
                 style={{ width: `${comparison.ratioBarA}%` }}
               />
             </div>
@@ -705,14 +713,14 @@ export function UsageAnalyticsView({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-mono text-violet-700 dark:text-[#C084FC]">{comparison.labelB}</span>
-              <span className="font-black text-slate-900 dark:text-white tabular-nums">
+              <span className="font-mono text-amber-700 dark:text-[#EAD2A2]">{comparison.labelB}</span>
+              <span className="font-black text-slate-900 dark:text-[#F4F7FB] tabular-nums">
                 {toArabicBytes(comparison.bytesB)}
               </span>
             </div>
-            <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-white/[0.06] overflow-hidden">
+            <div className="w-full h-2 nn-meter-track">
               <div
-                className="h-full rounded-full bg-violet-600 dark:bg-[#8B5CF6]"
+                className="h-full rounded-full bg-gradient-to-l from-[#EAD2A2] to-[#B08A47]"
                 style={{ width: `${comparison.ratioBarB}%` }}
               />
             </div>
@@ -722,7 +730,7 @@ export function UsageAnalyticsView({
             className={`rounded-xl px-3 py-2 text-xs font-extrabold border flex items-center justify-between gap-2 ${
               comparison.isSavingBytes
                 ? 'bg-emerald-500/12 border-emerald-500/35 dark:border-emerald-400/35 text-emerald-700 dark:text-emerald-300'
-                : 'bg-amber-500/12 border-amber-500/35 dark:border-amber-400/35 text-amber-700 dark:text-amber-200'
+                : 'bg-amber-500/12 border-amber-500/35 dark:border-[#D4B274]/35 text-amber-700 dark:text-[#EAD2A2]'
             }`}
           >
             <span>{comparison.summaryTextAr}</span>
@@ -740,16 +748,17 @@ export function UsageAnalyticsView({
       {/* ================================================================= */}
       <section
         data-testid="used-vouchers-section"
-        className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-3.5 overflow-hidden"
+        className="relative rounded-[26px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 space-y-3.5 overflow-hidden"
       >
+        <div className="nn-hairline-top-cyan" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CreditCard className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
             <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+              <h3 className="text-sm font-black text-slate-900 dark:text-[#F4F7FB]">
                 كروتي المستخدمة ({usedVouchers.length})
               </h3>
-              <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">
+              <p className="text-[11px] text-slate-600 dark:text-[#8E9BB0]">
                 تُسجل تلقائياً عند نجاح تسجيل الدخول بالنظام فقط
               </p>
             </div>
@@ -766,10 +775,10 @@ export function UsageAnalyticsView({
                 key={s.id}
                 type="button"
                 onClick={() => setVoucherSort(s.id)}
-                className={`h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold border cursor-pointer ${
+                className={`h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold border cursor-pointer transition-colors ${
                   voucherSort === s.id
-                    ? 'bg-violet-600/16 dark:bg-[#8B5CF6]/25 border-violet-500/55 dark:border-[#C084FC]/60 text-violet-800 dark:text-white'
-                    : 'bg-slate-100/80 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
+                    ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border-sky-500/45 dark:border-[#00D9F5]/40'
+                    : 'bg-slate-100/80 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#8E9BB0]'
                 }`}
               >
                 {s.label}
@@ -779,19 +788,19 @@ export function UsageAnalyticsView({
         </div>
 
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 dark:text-[#9CA8C7] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-slate-400 dark:text-[#8E9BB0] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={voucherSearch}
             onChange={(e) => setVoucherSearch(e.target.value)}
             placeholder="ابحث برقم الكرت أو الباقة..."
             aria-label="البحث في كروتي المستخدمة"
-            className="w-full h-9 pr-9 pl-3 rounded-xl hud-input-chassis text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none focus:border-sky-500 dark:focus:border-[#00E5FF]"
+            className="w-full h-9 pr-9 pl-3 rounded-xl nn-input-shell text-xs text-slate-900 dark:text-[#F4F7FB] placeholder:text-slate-400 dark:placeholder:text-[#64748B]"
           />
         </div>
 
         {visibleUsedVouchers.length === 0 ? (
-          <div className="rounded-2xl hud-subpanel p-6 text-center text-xs text-slate-600 dark:text-[#9CA8C7]">
+          <div className="rounded-2xl nn-surface-midnight p-6 text-center text-xs text-slate-600 dark:text-[#8E9BB0]">
             لم يتم تسجيل أي كرت مستخدم بعد. عند نجاح دخولك بكرت في النظام سيظهر هنا تلقائياً مع تاريخ الاستخدام والاستهلاك.
           </div>
         ) : (
@@ -812,7 +821,7 @@ export function UsageAnalyticsView({
                 <div
                   key={v.id}
                   data-testid={`used-voucher-card-${v.voucherCode}`}
-                  className="rounded-2xl hud-subpanel border border-slate-200/85 dark:border-white/[0.09] p-3.5 space-y-2.5"
+                  className="rounded-2xl nn-surface-midnight p-3.5 space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 space-y-1">

@@ -169,24 +169,26 @@ export function LiveSessionTelemetry({
       className="space-y-3.5"
       data-testid="live-session-telemetry"
     >
-      {/* 1. Active Voucher Number Top Banner */}
+      {/* 1. Active Voucher Number Top Banner — Private Banking Obsidian-Gold Card */}
       <section
         aria-label="رقم الكرت المستخدم"
         data-testid="status-active-voucher-banner"
-        className="rounded-[22px] hud-glass-panel px-4 py-3 flex items-center justify-between gap-3"
+        className="relative rounded-[24px] hud-glass-panel nn-membership-card px-4 py-3.5 flex items-center justify-between gap-3 overflow-hidden"
       >
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex items-center gap-3 min-w-0">
-          <span className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+          <span className="w-10 h-10 rounded-xl bg-[#D4B274]/14 border border-[#D4B274]/38 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0">
             <CreditCard className="w-5 h-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[11px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+            <div className="nn-eyebrow text-[9px]">ACTIVE NITRO PASS</div>
+            <div className="text-[11px] font-bold text-slate-600 dark:text-[#9AA3B5] truncate">
               رقم الكرت المستخدم · {sessionSpeedOption?.name || 'السرعة الافتراضية'}
             </div>
             <div
               dir="ltr"
               data-testid="status-active-voucher-code"
-              className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white tracking-wide tabular-nums truncate text-right"
+              className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-[#F6F8FC] tracking-wider tabular-nums truncate text-right"
             >
               {session.username || '—'}
             </div>
@@ -194,14 +196,14 @@ export function LiveSessionTelemetry({
         </div>
 
         <div className="text-left shrink-0">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/12 dark:bg-emerald-500/18 border border-emerald-500/35 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/12 border border-emerald-500/35 text-[11px] font-extrabold text-emerald-700 dark:text-[#2FE3A7]">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#2FE3A7] animate-pulse" />
             <span>متصل</span>
           </div>
           {session.ip && session.ip.trim() !== '10.0.0.1' && (
             <div
               dir="ltr"
-              className="text-[10px] font-mono text-slate-500 dark:text-[#94A3B8] mt-1 tabular-nums"
+              className="text-[10px] font-mono text-slate-500 dark:text-[#7E8799] mt-1 tabular-nums"
             >
               {session.ip}
             </div>
@@ -211,21 +213,24 @@ export function LiveSessionTelemetry({
 
       {/* 2. Remaining Balance & Daily Consumption Chart */}
       <div>
-        {/* Remaining Balance & Daily Consumption Chart */}
         <section
           aria-label="الرصيد المتبقي ومعدل الاستهلاك"
-          className="relative rounded-[24px] hud-glass-panel p-4 sm:p-5 overflow-hidden flex flex-col justify-between gap-3"
+          className="relative rounded-[26px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 overflow-hidden flex flex-col justify-between gap-3"
           data-testid="balance-chart-card"
         >
+          <span aria-hidden="true" className="nn-hairline-top-cyan" />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full bg-gradient-to-r from-[#0284C7]/10 via-[#7C3AED]/10 dark:from-[#00E5FF]/10 dark:via-[#8B5CF6]/12 to-transparent blur-3xl"
+            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full bg-gradient-to-r from-[#00D9F5]/8 via-[#D4B274]/6 to-transparent blur-3xl"
           />
 
           <div className="relative z-10 flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-              الرصيد والوقت المتبقي
-            </span>
+            <div className="min-w-0">
+              <div className="nn-eyebrow text-[9px]">LIVE TELEMETRY</div>
+              <span className="text-xs font-extrabold text-slate-900 dark:text-[#F6F8FC] truncate">
+                الرصيد والوقت المتبقي
+              </span>
+            </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
               {onRefreshTelemetry && (
@@ -237,16 +242,16 @@ export function LiveSessionTelemetry({
                     onRefreshTelemetry();
                   }}
                   aria-label="تحديث الرصيد والوقت والاستهلاك"
-                  className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-center text-sky-700 dark:text-[#00E5FF] cursor-pointer disabled:opacity-65 transition-colors"
+                  className="w-8 h-8 rounded-xl nn-header-chip flex items-center justify-center text-sky-700 dark:text-[#00D9F5] cursor-pointer disabled:opacity-65 transition-colors"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                 </button>
               )}
               <div
                 data-testid="hero-balance-status-badge"
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 dark:bg-emerald-500/[0.10] border border-emerald-500/35 dark:border-emerald-400/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#00D9F5]/10 border border-[#00D9F5]/30 text-sky-700 dark:text-[#00D9F5] text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_#34D399]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#00A8CC] dark:bg-[#00D9F5] shadow-[0_0_8px_#00D9F5]" />
                 <span>
                   {isOpenUnlimitedBalance
                     ? '∞ • غير محدود'
@@ -264,7 +269,7 @@ export function LiveSessionTelemetry({
             {/* Gauge 1: Remaining Balance */}
             <div
               data-testid="balance-gauge-bay"
-              className="rounded-2xl hud-subpanel px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
+              className="rounded-2xl nn-surface-midnight px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
             >
               <div className="w-full flex items-center justify-between gap-1 px-1">
                 <span className="text-[10.5px] sm:text-[11px] font-extrabold text-slate-700 dark:text-slate-200 truncate">
@@ -288,9 +293,9 @@ export function LiveSessionTelemetry({
                 >
                   <defs>
                     <linearGradient id="nitroCyanVioletArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#0284C7" />
-                      <stop offset="52%" stopColor="#38BDF8" />
-                      <stop offset="100%" stopColor="#8B5CF6" />
+                      <stop offset="0%" stopColor="#00A8CC" />
+                      <stop offset="56%" stopColor="#00D9F5" />
+                      <stop offset="100%" stopColor="#D4B274" />
                     </linearGradient>
                     <filter id="nitroArcGlow" x="-20%" y="-20%" width="140%" height="140%">
                       <feGaussianBlur stdDeviation="2.8" result="blur" />
@@ -385,10 +390,10 @@ export function LiveSessionTelemetry({
             {/* Gauge 2: Remaining Time (Matched Instrument Style) */}
             <div
               data-testid="bento-remaining-time-card"
-              className="rounded-2xl hud-subpanel px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
+              className="rounded-2xl nn-surface-midnight px-2 pt-2.5 pb-2.5 flex flex-col items-center justify-between"
             >
               <div className="w-full flex items-center justify-between gap-1 px-1">
-                <span className="text-[10.5px] sm:text-[11px] font-extrabold text-slate-700 dark:text-slate-200 truncate">
+                <span className="text-[10.5px] sm:text-[11px] font-extrabold text-slate-700 dark:text-[#D5DCE8] truncate">
                   الوقت المتبقي
                 </span>
                 <span
@@ -414,14 +419,14 @@ export function LiveSessionTelemetry({
                         </>
                       ) : timeGaugeStats.tone === 'watch' ? (
                         <>
-                          <stop offset="0%" stopColor="#D97706" />
-                          <stop offset="100%" stopColor="#FBBF24" />
+                          <stop offset="0%" stopColor="#B68D40" />
+                          <stop offset="100%" stopColor="#E8C98F" />
                         </>
                       ) : (
                         <>
-                          <stop offset="0%" stopColor="#8B5CF6" />
-                          <stop offset="52%" stopColor="#38BDF8" />
-                          <stop offset="100%" stopColor="#10B981" />
+                          <stop offset="0%" stopColor="#D4B274" />
+                          <stop offset="55%" stopColor="#00D9F5" />
+                          <stop offset="100%" stopColor="#2FE3A7" />
                         </>
                       )}
                     </linearGradient>
@@ -521,20 +526,20 @@ export function LiveSessionTelemetry({
           <div
             data-testid="bento-uptime-card"
             aria-label="وقت الاتصال"
-            className="relative z-10 rounded-2xl hud-subpanel px-3.5 py-2.5 flex items-center justify-between gap-3"
+            className="relative z-10 rounded-2xl nn-surface-midnight px-3.5 py-2.5 flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-violet-500/12 dark:bg-[#8B5CF6]/15 border border-violet-500/30 dark:border-[#8B5CF6]/35 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-[#D4B274]/14 border border-[#D4B274]/32 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0">
                 <Timer className="w-4 h-4" strokeWidth={2} />
               </span>
-              <span className="text-xs sm:text-[13px] font-extrabold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              <span className="text-xs sm:text-[13px] font-extrabold text-slate-700 dark:text-[#D5DCE8] whitespace-nowrap">
                 وقت الاتصال
               </span>
             </div>
 
             <div
               data-testid="connection-time-value"
-              className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums tracking-tight whitespace-nowrap"
+              className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F6F8FC] tabular-nums tracking-tight whitespace-nowrap"
               style={{ fontVariantNumeric: 'tabular-nums' }}
             >
               {toArabicTime(session.uptime) || '0 ثانية'}
@@ -543,19 +548,19 @@ export function LiveSessionTelemetry({
 
           {/* Transfer strip */}
           <div
-            className="relative z-10 pt-2.5 border-t border-slate-200/80 dark:border-white/[0.08] grid grid-cols-2 gap-2"
+            className="relative z-10 pt-2.5 border-t border-slate-200/80 dark:border-[#9CA7B8]/14 grid grid-cols-2 gap-2"
             data-testid="hero-transfer-strip"
           >
-            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl hud-subpanel">
-              <span className="w-7 h-7 rounded-lg bg-sky-500/12 dark:bg-[#00E5FF]/12 border border-sky-500/30 dark:border-[#00E5FF]/30 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl nn-surface-midnight">
+              <span className="w-7 h-7 rounded-lg bg-[#00D9F5]/12 border border-[#00D9F5]/30 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
                 <ArrowDown className="w-3.5 h-3.5" />
               </span>
               <div className="min-w-0">
-                <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
+                <div className="text-[10px] font-semibold text-slate-500 dark:text-[#9AA3B5] leading-tight">
                   التحميل
                 </div>
                 <div
-                  className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums whitespace-nowrap mt-0.5"
+                  className="text-xs font-extrabold text-slate-900 dark:text-[#F6F8FC] tabular-nums whitespace-nowrap mt-0.5"
                   data-testid="hero-download-value"
                 >
                   {toArabicBytes(cumulativeUsage.effectiveBytesOut)}
@@ -563,16 +568,16 @@ export function LiveSessionTelemetry({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl hud-subpanel">
-              <span className="w-7 h-7 rounded-lg bg-violet-500/12 dark:bg-[#8B5CF6]/15 border border-violet-500/30 dark:border-[#8B5CF6]/35 flex items-center justify-center text-violet-700 dark:text-[#A78BFA] shrink-0">
+            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl nn-surface-midnight">
+              <span className="w-7 h-7 rounded-lg bg-[#D4B274]/14 border border-[#D4B274]/32 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0">
                 <ArrowUp className="w-3.5 h-3.5" />
               </span>
               <div className="min-w-0">
-                <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
+                <div className="text-[10px] font-semibold text-slate-500 dark:text-[#9AA3B5] leading-tight">
                   الرفع
                 </div>
                 <div
-                  className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums whitespace-nowrap mt-0.5"
+                  className="text-xs font-extrabold text-slate-900 dark:text-[#F6F8FC] tabular-nums whitespace-nowrap mt-0.5"
                   data-testid="hero-upload-value"
                 >
                   {toArabicBytes(cumulativeUsage.effectiveBytesIn)}
@@ -751,23 +756,24 @@ export function LiveSessionTelemetry({
         <section
           aria-label="تغيير سرعة الباقة أثناء الاتصال"
           data-testid="status-speed-switcher"
-          className="rounded-[22px] hud-glass-panel px-4 py-3.5 space-y-2.5"
+          className="relative rounded-[24px] hud-glass-panel nn-surface-smoked px-4 py-3.5 space-y-3 overflow-hidden"
         >
+          <span aria-hidden="true" className="nn-hairline-top-gold" />
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100">
-              <Gauge className="w-4 h-4 text-violet-600 dark:text-[#A78BFA] shrink-0" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-[#F6F8FC]">
+              <Gauge className="w-4 h-4 text-[#B68D40] dark:text-[#D4B274] shrink-0" />
               <span>تغيير سرعة الإنترنت</span>
             </div>
             {isSwitchingSpeedOrUpdates ? (
               <span
                 data-testid="status-speed-switching-indicator"
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-violet-700 dark:text-[#C4B5FD]"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-[#00D9F5]"
               >
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 <span>جاري التبديل...</span>
               </span>
             ) : (
-              <span className="text-[11px] font-bold text-sky-700 dark:text-[#60A5FA] truncate max-w-[55%]">
+              <span className="text-[11px] font-bold text-[#9E7835] dark:text-[#E8C98F] truncate max-w-[55%]">
                 {sessionSpeedOption?.name || session.speedValue || 'Manager'}
               </span>
             )}
@@ -778,6 +784,7 @@ export function LiveSessionTelemetry({
               const isActive = opt.value === session.speedValue;
               const shortLabel = opt.name.split('/').pop() || opt.name;
               const rateBadge = opt.value || 'VIP';
+              const isVip = !opt.value;
               return (
                 <button
                   key={`${opt.value || 'manager'}-${opt.name}`}
@@ -792,14 +799,16 @@ export function LiveSessionTelemetry({
                     AndroidBridge.haptic('medium');
                     onChangeSessionSpeed(opt.value);
                   }}
-                  className={`min-h-[44px] rounded-xl px-2.5 py-2 border text-right flex items-center justify-between gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                  className={`min-h-[46px] rounded-xl px-2.5 py-2 border text-right flex items-center justify-between gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                     isSwitchingSpeedOrUpdates
                       ? 'opacity-60 cursor-wait'
                       : 'cursor-pointer active:scale-[0.98]'
                   } ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#4F46E5] text-white border-violet-300 dark:border-[#E9D5FF]/70 shadow-[0_6px_16px_rgba(109,40,217,0.35)]'
-                      : 'hud-glass-chip text-slate-700 dark:text-slate-200 hover:border-violet-500/50 dark:hover:border-[#A855F7]/60'
+                      ? isVip
+                        ? 'nn-btn-gold shadow-[0_6px_18px_-6px_rgba(212,178,116,0.45)]'
+                        : 'bg-[#00D9F5]/16 text-sky-900 dark:text-[#F6F8FC] border-[#00D9F5]/65 shadow-[0_8px_20px_-8px_rgba(0,217,245,0.45)]'
+                      : 'hud-glass-chip nn-header-chip text-slate-700 dark:text-[#D5DCE8]'
                   }`}
                 >
                   <span className="min-w-0">
@@ -810,14 +819,16 @@ export function LiveSessionTelemetry({
                       dir="ltr"
                       className={`block text-[10px] font-mono font-bold tabular-nums ${
                         isActive
-                          ? 'text-violet-100 dark:text-[#E9D5FF]'
-                          : 'text-sky-700 dark:text-[#60A5FA]'
+                          ? isVip
+                            ? 'text-current opacity-85'
+                            : 'text-sky-700 dark:text-[#00D9F5]'
+                          : 'text-slate-500 dark:text-[#9AA3B5]'
                       }`}
                     >
                       {rateBadge}
                     </span>
                   </span>
-                  {isActive && <Check className="w-3.5 h-3.5 shrink-0 text-white" />}
+                  {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
                 </button>
               );
             })}
@@ -825,7 +836,7 @@ export function LiveSessionTelemetry({
         </section>
       )}
 
-      {/* 4. Session Google Updates Control (Unified Copy & Real MikroTik Re-Login) */}
+      {/* 4. Session Google Updates Control (Machined NITRO NOIR Console Band) */}
       <motion.button
         type="button"
         role="switch"
@@ -839,18 +850,18 @@ export function LiveSessionTelemetry({
           AndroidBridge.haptic(session.blockGoogleUpdates ? 'light' : 'success');
           onToggleSessionDataSaver();
         }}
-        className={`group hud-control-unit w-full min-h-[64px] rounded-[22px] px-4 py-3 flex items-center justify-between gap-3 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+        className={`group nn-console-band w-full min-h-[64px] rounded-[22px] px-4 py-3 flex items-center justify-between gap-3 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
           isSwitchingSpeedOrUpdates ? 'opacity-65 cursor-wait' : 'cursor-pointer'
         } ${
-          session.blockGoogleUpdates ? 'hud-control-unit-armed' : ''
+          session.blockGoogleUpdates ? 'border-[#00D9F5]/45' : ''
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <div
-            className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 transition-all duration-300 ${
+            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-all duration-300 ${
               session.blockGoogleUpdates
-                ? 'bg-sky-500/12 dark:bg-[#00E5FF]/14 border-sky-500/40 dark:border-[#00E5FF]/45 text-sky-700 dark:text-[#00E5FF]'
-                : 'bg-slate-900/5 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-slate-400'
+                ? 'bg-[#00D9F5]/14 border-[#00D9F5]/40 text-sky-700 dark:text-[#00D9F5]'
+                : 'bg-slate-900/5 dark:bg-white/[0.04] border-slate-200 dark:border-[#9CA7B8]/16 text-slate-500 dark:text-[#9AA3B5]'
             }`}
           >
             {isSwitchingSpeedOrUpdates ? (
@@ -862,15 +873,15 @@ export function LiveSessionTelemetry({
             )}
           </div>
           <div className="min-w-0 space-y-0.5">
-            <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+            <div className="text-xs font-semibold text-slate-600 dark:text-[#9AA3B5]">
               {updatesCopy.titleAr}
             </div>
             <div
               data-testid="status-google-updates-state-label"
               className={`text-sm font-black ${
                 session.blockGoogleUpdates
-                  ? 'text-sky-700 dark:text-[#00E5FF]'
-                  : 'text-slate-900 dark:text-slate-200'
+                  ? 'text-sky-700 dark:text-[#00D9F5]'
+                  : 'text-slate-900 dark:text-[#F6F8FC]'
               }`}
             >
               {isSwitchingSpeedOrUpdates
@@ -881,21 +892,13 @@ export function LiveSessionTelemetry({
         </div>
 
         <div dir="ltr" aria-hidden="true" className="shrink-0">
-          <div
-            className={`w-12 h-7 rounded-full border p-1 transition-all duration-300 flex items-center ${
-              session.blockGoogleUpdates
-                ? 'bg-gradient-to-r from-[#0284C7] to-[#7C3AED] dark:from-[#00E5FF] dark:to-[#8B5CF6] border-sky-500/60 dark:border-[#00E5FF]/60 justify-end'
-                : 'bg-slate-200 dark:bg-[#0B0F1A] border-slate-300 dark:border-white/[0.12] justify-start'
+          <span
+            className={`nn-switch-track ${
+              session.blockGoogleUpdates ? 'nn-switch-track-on' : ''
             }`}
           >
-            <span
-              className={`block w-5 h-5 rounded-full transition-colors ${
-                session.blockGoogleUpdates
-                  ? 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.25)]'
-                  : 'bg-slate-500 dark:bg-[#64748B]'
-              }`}
-            />
-          </div>
+            <span className="nn-switch-thumb" />
+          </span>
         </div>
       </motion.button>
 

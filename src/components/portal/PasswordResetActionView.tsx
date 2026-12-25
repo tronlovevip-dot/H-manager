@@ -93,18 +93,23 @@ export function PasswordResetActionView({
     <div
       dir="rtl"
       data-testid="password-reset-action-view"
+      data-noir-scope="true"
       className={`min-h-screen flex items-center justify-center p-5 ${
         isLight
           ? 'bg-[#F3F5FC] text-[#0F172A]'
-          : 'bg-[#050712] text-[#F1F5FF]'
+          : 'bg-[#06070B] text-[#F4F6FA]'
       }`}
     >
-      <div className="w-full max-w-md rounded-3xl hud-glass-panel border-cyan-500/25 p-6 space-y-5">
+      <div className="relative w-full max-w-md rounded-3xl hud-glass-panel nn-surface-floating p-6 space-y-5 overflow-hidden">
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25 shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/40 dark:border-[#D4B274]/42 flex items-center justify-center text-amber-700 dark:text-[#E8CFA0] shrink-0">
             <KeyRound className="w-6 h-6" />
           </div>
           <div>
+            <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+              NITRO SECURITY VAULT
+            </span>
             <h1 className="text-lg font-extrabold tracking-tight">
               إعادة تعيين كلمة المرور
             </h1>
@@ -117,9 +122,9 @@ export function PasswordResetActionView({
         {stage === 'verifying' && (
           <div
             role="status"
-            className="rounded-2xl border border-cyan-500/25 bg-cyan-500/10 p-5 flex flex-col items-center text-center gap-3"
+            className="rounded-2xl nn-surface-midnight border-sky-500/25 dark:border-[#00D9F5]/25 p-5 flex flex-col items-center text-center gap-3"
           >
-            <Loader2 className="w-7 h-7 animate-spin text-cyan-400" />
+            <Loader2 className="w-7 h-7 animate-spin text-sky-600 dark:text-[#00D9F5]" />
             <p className="text-sm font-bold">
               جارٍ التحقق من صلاحية رابط إعادة التعيين...
             </p>
@@ -145,7 +150,7 @@ export function PasswordResetActionView({
             <button
               type="button"
               onClick={onReturnToPortal}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
+              className="w-full py-3.5 px-4 rounded-2xl nn-btn-primary font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
             >
               <ArrowRight className="w-4 h-4" />
               <span>العودة إلى نظام نيترو</span>
@@ -156,7 +161,7 @@ export function PasswordResetActionView({
         {stage === 'ready' && (
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {verifiedEmail && (
-              <div className="rounded-2xl hud-subpanel px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300">
+              <div className="rounded-2xl nn-surface-midnight px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>الحساب:</span>
                 <span dir="ltr" className="font-mono font-bold truncate">
@@ -172,8 +177,8 @@ export function PasswordResetActionView({
               >
                 كلمة المرور الجديدة
               </label>
-              <div className="rounded-2xl hud-input-chassis flex items-center px-3 focus-within:border-cyan-500 dark:focus-within:border-cyan-400">
-                <Lock className="w-4 h-4 text-cyan-500 shrink-0" />
+              <div className="rounded-2xl nn-input-shell flex items-center px-3">
+                <Lock className="w-4 h-4 text-sky-600 dark:text-[#00D9F5] shrink-0" />
                 <input
                   id="nitro-new-password"
                   type={showNewPassword ? 'text' : 'password'}
@@ -206,8 +211,8 @@ export function PasswordResetActionView({
               >
                 تأكيد كلمة المرور الجديدة
               </label>
-              <div className="rounded-2xl hud-input-chassis flex items-center px-3 focus-within:border-cyan-500 dark:focus-within:border-cyan-400">
-                <Lock className="w-4 h-4 text-violet-500 shrink-0" />
+              <div className="rounded-2xl nn-input-shell flex items-center px-3">
+                <Lock className="w-4 h-4 text-amber-600 dark:text-[#D4B274] shrink-0" />
                 <input
                   id="nitro-confirm-password"
                   type={showConfirmPassword ? 'text' : 'password'}
@@ -250,7 +255,7 @@ export function PasswordResetActionView({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 cursor-pointer transition-all"
+              className="w-full py-3.5 px-4 rounded-2xl nn-btn-primary disabled:opacity-60 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
             >
               {submitting ? (
                 <>
@@ -268,11 +273,7 @@ export function PasswordResetActionView({
             <button
               type="button"
               onClick={onReturnToPortal}
-              className={`w-full py-3 px-4 rounded-2xl border text-xs font-semibold transition-all cursor-pointer ${
-                isLight
-                  ? 'border-slate-300 text-slate-700 hover:bg-slate-100'
-                  : 'border-white/15 text-slate-300 hover:bg-white/5'
-              }`}
+              className="w-full py-3 px-4 rounded-2xl nn-btn-secondary text-xs font-semibold transition-all cursor-pointer"
             >
               إلغاء والعودة إلى النظام
             </button>

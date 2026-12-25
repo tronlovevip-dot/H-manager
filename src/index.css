@@ -2,6 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 @import "./styles/localFonts.css";
 @import "./styles/hudTheme.css";
+@import "./styles/nitroNoirTheme.css";
 
 @layer base {
   :root,
@@ -1306,17 +1307,17 @@ a.glass-pill:hover,
   animation-play-state: paused;
 }
 
-/* ====================== FLAGSHIP 4-SECOND SPLASH SCREEN ====================== */
+/* ====================== FLAGSHIP SPLASH SCREEN ====================== */
 
 @keyframes nitro-splash-aurora-drift-a {
   0%,
   100% {
     transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.78;
+    opacity: 0.72;
   }
   50% {
-    transform: translate3d(-26px, 22px, 0) scale(1.08);
-    opacity: 1;
+    transform: translate3d(-22px, 18px, 0) scale(1.06);
+    opacity: 0.96;
   }
 }
 
@@ -1324,64 +1325,81 @@ a.glass-pill:hover,
   0%,
   100% {
     transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.76;
+    opacity: 0.7;
   }
   50% {
-    transform: translate3d(26px, -20px, 0) scale(1.1);
-    opacity: 1;
+    transform: translate3d(22px, -16px, 0) scale(1.07);
+    opacity: 0.94;
+  }
+}
+
+@keyframes nitro-splash-circuit-pulse {
+  0% {
+    stroke-dashoffset: 320;
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.75;
+  }
+  78% {
+    opacity: 0.65;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0;
   }
 }
 
 @keyframes nitro-splash-orbit-rotate-cw {
   0% {
-    transform: rotate(0deg) scale(0.92);
+    transform: rotate(0deg) scale(0.94);
     opacity: 0;
   }
   18% {
     opacity: 1;
   }
   100% {
-    transform: rotate(95deg) scale(1.03);
-    opacity: 0.92;
+    transform: rotate(92deg) scale(1.02);
+    opacity: 0.9;
   }
 }
 
 @keyframes nitro-splash-orbit-rotate-ccw {
   0% {
-    transform: rotate(0deg) scale(1.08);
+    transform: rotate(0deg) scale(1.06);
     opacity: 0;
   }
   20% {
-    opacity: 0.9;
+    opacity: 0.88;
   }
   100% {
-    transform: rotate(-110deg) scale(0.98);
-    opacity: 0.85;
+    transform: rotate(-105deg) scale(0.98);
+    opacity: 0.82;
   }
 }
 
 @keyframes nitro-splash-halo-breathe {
   0% {
-    transform: scale(0.75);
+    transform: scale(0.8);
     opacity: 0;
   }
   35% {
-    transform: scale(1.06);
-    opacity: 1;
+    transform: scale(1.04);
+    opacity: 0.95;
   }
   100% {
-    transform: scale(1.18);
-    opacity: 0.75;
+    transform: scale(1.14);
+    opacity: 0.72;
   }
 }
 
 @keyframes nitro-splash-logo-reveal {
   0% {
     opacity: 0;
-    transform: translate3d(0, 20px, 0) scale(0.82);
-    filter: blur(12px);
+    transform: translate3d(0, 16px, 0) scale(0.88);
+    filter: blur(8px);
   }
-  65% {
+  62% {
     opacity: 1;
     filter: blur(0px);
   }
@@ -1397,11 +1415,11 @@ a.glass-pill:hover,
     transform: translate3d(-120%, 0, 0) skewX(-20deg);
     opacity: 0;
   }
-  20% {
-    opacity: 0.9;
+  22% {
+    opacity: 0.75;
   }
-  80% {
-    opacity: 0.7;
+  78% {
+    opacity: 0.55;
   }
   100% {
     transform: translate3d(380%, 0, 0) skewX(-20deg);
@@ -1412,7 +1430,7 @@ a.glass-pill:hover,
 @keyframes nitro-splash-text-rise {
   0% {
     opacity: 0;
-    transform: translate3d(0, 105%, 0);
+    transform: translate3d(0, 88%, 0);
   }
   100% {
     opacity: 1;
@@ -1423,7 +1441,7 @@ a.glass-pill:hover,
 @keyframes nitro-splash-feature-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 16px, 0);
+    transform: translate3d(0, 14px, 0);
   }
   100% {
     opacity: 1;
@@ -1448,8 +1466,8 @@ a.glass-pill:hover,
   }
   100% {
     opacity: 0;
-    transform: scale(1.035);
-    filter: blur(6px);
+    transform: scale(1.03);
+    filter: blur(5px);
   }
 }
 
@@ -1461,6 +1479,16 @@ a.glass-pill:hover,
 .nitro-splash-aurora-magenta {
   will-change: transform, opacity;
   animation: nitro-splash-aurora-drift-b var(--nitro-splash-total-ms, 8000ms) ease-in-out both;
+}
+
+.nitro-splash-trace-pulse-cyan {
+  stroke-dasharray: 54 360;
+  animation: nitro-splash-circuit-pulse 4.8s cubic-bezier(0.22, 1, 0.36, 1) 0.4s infinite;
+}
+
+.nitro-splash-trace-pulse-magenta {
+  stroke-dasharray: 48 360;
+  animation: nitro-splash-circuit-pulse 5.4s cubic-bezier(0.22, 1, 0.36, 1) 1.5s infinite;
 }
 
 .nitro-splash-orbit-cw {
@@ -1484,42 +1512,42 @@ a.glass-pill:hover,
 
 .nitro-splash-logo-reveal {
   will-change: transform, opacity, filter;
-  animation: nitro-splash-logo-reveal 920ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+  animation: nitro-splash-logo-reveal 860ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
 }
 
 .nitro-splash-sheen-sweep {
   will-change: transform, opacity;
-  animation: nitro-splash-sheen-sweep 1100ms cubic-bezier(0.22, 1, 0.36, 1) 920ms both;
+  animation: nitro-splash-sheen-sweep 1050ms cubic-bezier(0.22, 1, 0.36, 1) 860ms both;
 }
 
 .nitro-splash-text-rise-1 {
   will-change: transform, opacity;
-  animation: nitro-splash-text-rise 680ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
+  animation: nitro-splash-text-rise 640ms cubic-bezier(0.16, 1, 0.3, 1) 340ms both;
 }
 
 .nitro-splash-text-rise-2 {
   will-change: transform, opacity;
-  animation: nitro-splash-text-rise 760ms cubic-bezier(0.16, 1, 0.3, 1) 540ms both;
+  animation: nitro-splash-text-rise 720ms cubic-bezier(0.16, 1, 0.3, 1) 460ms both;
 }
 
 .nitro-splash-text-rise-3 {
   will-change: transform, opacity;
-  animation: nitro-splash-text-rise 780ms cubic-bezier(0.16, 1, 0.3, 1) 700ms both;
+  animation: nitro-splash-text-rise 740ms cubic-bezier(0.16, 1, 0.3, 1) 590ms both;
 }
 
 .nitro-splash-feature-1 {
   will-change: transform, opacity;
-  animation: nitro-splash-feature-enter 640ms cubic-bezier(0.16, 1, 0.3, 1) 880ms both;
+  animation: nitro-splash-feature-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 740ms both;
 }
 
 .nitro-splash-feature-2 {
   will-change: transform, opacity;
-  animation: nitro-splash-feature-enter 640ms cubic-bezier(0.16, 1, 0.3, 1) 1040ms both;
+  animation: nitro-splash-feature-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 880ms both;
 }
 
 .nitro-splash-feature-3 {
   will-change: transform, opacity;
-  animation: nitro-splash-feature-enter 640ms cubic-bezier(0.16, 1, 0.3, 1) 1200ms both;
+  animation: nitro-splash-feature-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 1020ms both;
 }
 
 .nitro-splash-progress-fill {
@@ -1532,9 +1560,30 @@ a.glass-pill:hover,
   animation: nitro-splash-curtain-out var(--nitro-splash-exit-ms, 480ms) cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
+.nitro-splash-scroll-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.nitro-splash-scroll-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.nitro-splash-pillar-vrule {
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .nitro-splash-pillar-vrule {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nitro-splash-aurora-cyan,
   .nitro-splash-aurora-magenta,
+  .nitro-splash-trace-pulse-cyan,
+  .nitro-splash-trace-pulse-magenta,
   .nitro-splash-orbit-cw,
   .nitro-splash-orbit-ccw,
   .nitro-splash-halo-pulse,
@@ -1552,7 +1601,9 @@ a.glass-pill:hover,
     filter: none !important;
   }
 
-  .nitro-splash-sheen-sweep {
+  .nitro-splash-sheen-sweep,
+  .nitro-splash-trace-pulse-cyan,
+  .nitro-splash-trace-pulse-magenta {
     display: none !important;
   }
 }

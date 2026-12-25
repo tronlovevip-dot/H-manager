@@ -49,7 +49,7 @@ test('Floating support button clamping & drag threshold logic', () => {
 test('Subscriber UI & Navigation restructuring matches all 7 requirements', () => {
   const srcRoot = path.resolve(process.cwd(), 'src');
 
-  // 1 & 3 & 5 & 6: BottomNavBar keeps 5 subscriber tabs (home, usage-analytics ['الاستهلاك'], rewards ['هدايا نيترو'], more, settings)
+  // 1 & 3 & 5 & 6: BottomNavBar keeps 6 subscriber tabs (home, usage-analytics ['الاستهلاك'], rewards ['هدايا نيترو'], chat ['الدعم'], more, settings)
   const bottomNav = fs.readFileSync(
     path.join(srcRoot, 'components/portal/BottomNavBar.tsx'),
     'utf8'
@@ -59,12 +59,15 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(bottomNav.includes("label: 'الاستهلاك'"));
   assert.ok(bottomNav.includes("id: 'rewards'"));
   assert.ok(bottomNav.includes("label: 'هدايا نيترو'"));
+  assert.ok(bottomNav.includes("id: 'chat'"));
+  assert.ok(bottomNav.includes("label: 'الدعم'"));
+  assert.ok(bottomNav.includes('bottom-nav-support-unread-badge'));
+  assert.ok(bottomNav.includes('grid-cols-6'));
   assert.ok(!bottomNav.includes("id: 'games'"));
   assert.ok(bottomNav.includes("id: 'more'"));
   assert.ok(bottomNav.includes("id: 'settings'"));
   assert.ok(!bottomNav.includes('bottom-nav-live-broadcast'));
   assert.ok(!bottomNav.includes("id: 'app-usage'"));
-  assert.ok(!bottomNav.includes("id: 'chat'"));
   assert.ok(!bottomNav.includes("id: 'profile'"));
 
   // 2: SubscriberMoreView keeps Live Broadcast only (Lounge & APK uploads removed)
@@ -161,19 +164,13 @@ test('Subscriber UI & Navigation restructuring matches all 7 requirements', () =
   assert.ok(!topHeaderBlock.includes('حسابي'));
   assert.ok(!topHeaderBlock.includes('theme-mode-toggle-btn'));
 
-  // 6: Draggable FloatingSupportButton exists & wired in PortalPreview
-  const floatingSupport = fs.readFileSync(
-    path.join(srcRoot, 'components/portal/FloatingSupportButton.tsx'),
-    'utf8'
-  );
-  assert.ok(floatingSupport.includes('data-testid="floating-support-btn"'));
-  assert.ok(floatingSupport.includes('onPointerDown'));
-  assert.ok(floatingSupport.includes('onPointerMove'));
+  // 6: Support button is fixed inside BottomNavBar (no floating support button rendered in PortalPreview)
   const portalPreview = fs.readFileSync(
     path.join(srcRoot, 'components/PortalPreview.tsx'),
     'utf8'
   );
-  assert.ok(portalPreview.includes('<FloatingSupportButton'));
+  assert.ok(!portalPreview.includes('<FloatingSupportButton'));
+  assert.ok(portalPreview.includes('unreadSupportCount={'));
 
   // 1 & 7: LiveSessionTelemetry removes Local Break card & legacy status action icons
   const statusView = fs.readFileSync(

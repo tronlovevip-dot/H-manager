@@ -71,7 +71,7 @@ function LiveToggleRow({
 }: LiveToggleRowProps) {
   return (
     <div
-      className={`rounded-2xl hud-subpanel px-3.5 py-3 flex items-center justify-between gap-3 border border-slate-200/80 dark:border-white/[0.08] transition-opacity ${
+      className={`rounded-2xl nn-surface-midnight px-3.5 py-3 flex items-center justify-between gap-3 border border-slate-200/80 dark:border-white/[0.07] transition-opacity ${
         disabled ? 'opacity-55' : ''
       }`}
     >
@@ -82,10 +82,10 @@ function LiveToggleRow({
           {icon}
         </span>
         <div className="min-w-0">
-          <div className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white leading-snug">
+          <div className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-[#F4F7FB] leading-snug">
             {title}
           </div>
-          <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] mt-0.5 leading-snug">
+          <div className="text-[10.5px] text-slate-600 dark:text-[#8E9BB0] mt-0.5 leading-snug">
             {subtitle}
           </div>
         </div>
@@ -99,13 +99,13 @@ function LiveToggleRow({
         disabled={disabled}
         data-testid={testId}
         onClick={onToggle}
-        className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+        className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]"
       >
         <span
           className={`text-[11px] font-black transition-colors ${
             checked && !disabled
-              ? 'text-sky-700 dark:text-[#00E5FF]'
-              : 'text-slate-500 dark:text-[#9CA8C7]'
+              ? 'text-sky-700 dark:text-[#00D9F5]'
+              : 'text-slate-500 dark:text-[#8E9BB0]'
           }`}
         >
           {checked ? 'مفعّل' : 'مخفي'}
@@ -113,13 +113,11 @@ function LiveToggleRow({
         <span
           aria-hidden="true"
           dir="ltr"
-          className={`relative inline-flex items-center w-11 h-6 p-0.5 rounded-full border transition-colors duration-200 ${
-            checked && !disabled
-              ? 'bg-sky-600 dark:bg-[#00B8D4] border-sky-500/70 dark:border-[#00E5FF]/80 justify-end'
-              : 'bg-slate-200 dark:bg-white/[0.10] border-slate-300 dark:border-white/[0.16] justify-start'
+          className={`nn-switch-track ${
+            checked && !disabled ? 'nn-switch-track-on justify-end' : 'justify-start'
           }`}
         >
-          <span className="inline-block w-4 h-4 rounded-full bg-white shadow-sm transition-all duration-200" />
+          <span className="nn-switch-thumb" />
         </span>
       </button>
     </div>
@@ -365,13 +363,10 @@ export function SmartLiveNotificationCard({
     <section
       data-testid="smart-live-notification-section"
       data-locked={isNetworkLocked ? 'true' : undefined}
-      className="relative rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-4 overflow-hidden"
+      className="relative rounded-[26px] nn-console-band p-4 sm:p-5 space-y-4 overflow-hidden"
     >
       {settings.enabled && !isNetworkLocked && resolvedRuntimeState !== 'PERMISSION_DENIED' && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-8 top-0 h-[2px] bg-gradient-to-l from-transparent via-sky-500 dark:via-[#00E5FF] to-transparent"
-        />
+        <div className="nn-hairline-top-cyan" />
       )}
 
       {/* Header + Master Toggle */}
@@ -380,27 +375,30 @@ export function SmartLiveNotificationCard({
           <span
             className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 transition-colors ${
               isNetworkLocked
-                ? 'bg-amber-500/14 dark:bg-amber-500/18 border-amber-500/40 dark:border-amber-400/40 text-amber-700 dark:text-amber-300'
+                ? 'bg-amber-500/14 dark:bg-[#D4B274]/14 border-amber-500/40 dark:border-[#D4B274]/35 text-amber-700 dark:text-[#EAD2A2]'
                 : settings.enabled && resolvedRuntimeState !== 'PERMISSION_DENIED'
-                ? 'bg-sky-500/14 dark:bg-[#00E5FF]/15 border-sky-500/40 dark:border-[#00E5FF]/40 text-sky-700 dark:text-[#00E5FF]'
-                : 'bg-slate-200/70 dark:bg-white/[0.06] border-slate-300 dark:border-white/[0.12] text-slate-500 dark:text-[#9CA8C7]'
+                ? 'bg-sky-500/12 dark:bg-[#00D9F5]/12 border-sky-500/35 dark:border-[#00D9F5]/30 text-sky-700 dark:text-[#00D9F5]'
+                : 'bg-slate-200/70 dark:bg-white/[0.06] border-slate-300 dark:border-white/[0.12] text-slate-500 dark:text-[#8E9BB0]'
             }`}
           >
             {isNetworkLocked ? <Lock className="w-5 h-5" /> : <Radio className="w-5 h-5" />}
           </span>
           <div className="min-w-0">
+            <div className="nn-eyebrow text-sky-700/80 dark:text-[#00D9F5]/80 mb-0.5">
+              LIVE TELEMETRY MONITOR
+            </div>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] leading-snug">
                 إشعار معلومات الاتصال الذكي
               </h3>
               {isNetworkLocked && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-[#EAD2A2]">
                   <Lock className="w-3 h-3 shrink-0" />
                   <span>{networkLock?.badgeLabelAr ?? 'مغلق خارج الشبكة'}</span>
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] mt-0.5">
+            <p className="text-[11px] text-slate-600 dark:text-[#8E9BB0] mt-0.5">
               إشعار مستمر وصامت يعرض حالة الشبكة وقياس Ping والرصيد والوقت والصلاحية
             </p>
           </div>
@@ -414,13 +412,13 @@ export function SmartLiveNotificationCard({
           disabled={isNetworkLocked}
           data-testid="smart-live-notif-master-toggle"
           onClick={() => updateSettings({ enabled: !settings.enabled })}
-          className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+          className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]"
         >
           <span
             className={`text-[11px] font-black transition-colors ${
               settings.enabled
                 ? 'text-emerald-700 dark:text-emerald-300'
-                : 'text-slate-500 dark:text-[#9CA8C7]'
+                : 'text-slate-500 dark:text-[#8E9BB0]'
             }`}
           >
             {settings.enabled ? 'مفعّل' : 'متوقف'}
@@ -428,13 +426,11 @@ export function SmartLiveNotificationCard({
           <span
             aria-hidden="true"
             dir="ltr"
-            className={`relative inline-flex items-center w-11 h-6 p-0.5 rounded-full border transition-colors duration-200 ${
-              settings.enabled
-                ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-500/70 dark:border-emerald-300/80 justify-end'
-                : 'bg-slate-200 dark:bg-white/[0.10] border-slate-300 dark:border-white/[0.16] justify-start'
+            className={`nn-switch-track ${
+              settings.enabled ? 'nn-switch-track-on justify-end' : 'justify-start'
             }`}
           >
-            <span className="inline-block w-4 h-4 rounded-full bg-white shadow-sm transition-all duration-200" />
+            <span className="nn-switch-thumb" />
           </span>
         </button>
       </div>
@@ -528,69 +524,69 @@ export function SmartLiveNotificationCard({
 
             <div className="grid grid-cols-2 gap-2">
               {settings.pingEnabled && (
-                <div className="rounded-xl hud-subpanel border border-slate-200/90 dark:border-white/10 px-2.5 py-2">
-                  <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                <div className="rounded-xl nn-surface-midnight px-2.5 py-2">
+                  <div className="text-[10px] font-bold text-slate-600 dark:text-[#8E9BB0]">
                     البنق (Ping)
                   </div>
                   <div
                     dir={runtime.supported && isLtrMetric(pingReadout) ? 'ltr' : 'rtl'}
-                    className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 text-right"
+                    className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-[#F4F7FB] mt-0.5 text-right"
                   >
                     {runtime.supported ? pingReadout : 'عبر Android'}
                   </div>
                 </div>
               )}
               {settings.showBalance && (
-                <div className="rounded-xl hud-subpanel border border-slate-200/90 dark:border-white/10 px-2.5 py-2">
-                  <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                <div className="rounded-xl nn-surface-midnight px-2.5 py-2">
+                  <div className="text-[10px] font-bold text-slate-600 dark:text-[#8E9BB0]">
                     الرصيد المتبقي
                   </div>
                   <div
                     dir={isLtrMetric(balanceReadout) ? 'ltr' : 'rtl'}
-                    className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 text-right"
+                    className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-[#F4F7FB] mt-0.5 text-right"
                   >
                     {balanceReadout}
                   </div>
                 </div>
               )}
               {settings.showTimeLeft && (
-                <div className="rounded-xl hud-subpanel border border-slate-200/90 dark:border-white/10 px-2.5 py-2">
-                  <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                <div className="rounded-xl nn-surface-midnight px-2.5 py-2">
+                  <div className="text-[10px] font-bold text-slate-600 dark:text-[#8E9BB0]">
                     الوقت المتبقي
                   </div>
                   <div
                     dir={isLtrMetric(timeLeftReadout) ? 'ltr' : 'rtl'}
-                    className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 text-right"
+                    className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-[#F4F7FB] mt-0.5 text-right"
                   >
                     {timeLeftReadout}
                   </div>
                 </div>
               )}
               {settings.showValidity && (
-                <div className="rounded-xl hud-subpanel border border-slate-200/90 dark:border-white/10 px-2.5 py-2">
-                  <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                <div className="rounded-xl nn-surface-midnight px-2.5 py-2">
+                  <div className="text-[10px] font-bold text-slate-600 dark:text-[#8E9BB0]">
                     صلاحية الكرت
                   </div>
-                  <div className="text-xs font-black text-slate-900 dark:text-white mt-0.5">
+                  <div className="text-xs font-black text-slate-900 dark:text-[#F4F7FB] mt-0.5">
                     {effectiveValidity}
                   </div>
                 </div>
               )}
-              <div className="rounded-xl hud-subpanel border border-slate-200/90 dark:border-white/10 px-2.5 py-2">
-                <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+              <div className="rounded-xl nn-surface-midnight px-2.5 py-2">
+                <div className="text-[10px] font-bold text-slate-600 dark:text-[#8E9BB0]">
                   نوع السرعة
                 </div>
-                <div className="text-xs font-black text-slate-900 dark:text-white mt-0.5">
+                <div className="text-xs font-black text-slate-900 dark:text-[#F4F7FB] mt-0.5">
                   {speedReadout}
                 </div>
               </div>
-              <div className="rounded-xl hud-subpanel border border-slate-200/90 dark:border-white/10 px-2.5 py-2">
-                <div className="text-[10px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+              <div className="rounded-xl nn-surface-midnight px-2.5 py-2">
+                <div className="text-[10px] font-bold text-slate-600 dark:text-[#8E9BB0]">
                   الرصيد المستهلك
                 </div>
                 <div
                   dir={isLtrMetric(consumedPercentReadout) ? 'ltr' : 'rtl'}
-                  className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 text-right"
+                  className="text-xs font-black font-mono tabular-nums text-slate-900 dark:text-[#F4F7FB] mt-0.5 text-right"
                 >
                   {consumedPercentReadout}
                 </div>

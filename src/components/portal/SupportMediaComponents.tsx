@@ -1,11 +1,26 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   ImagePlus,
   Loader2,
   Mic,
+  Pause,
+  Play,
   Send,
   Square,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { ChatMessage } from '../../types/nitroFeatures';
@@ -19,6 +34,592 @@ import {
   type SupportMediaAttachment,
   validateSupportMediaAttachment,
 } from '../../utils/supportMediaLogic';
+import {
+  computeSeekTimeFromClientX,
+  createSingleActiveAudioCoordinator,
+  DEFAULT_RECORDING_VISUALIZER_BARS,
+  DEFAULT_VOICE_WAVEFORM_BARS,
+  extractPeaksFromAudioSamples,
+  formatPlaybackRateLabel,
+  generateDeterministicWaveformPeaks,
+  generateIdleRecordingBars,
+  getNextPlaybackRate,
+  isWaveformBarPlayed,
+  resolveSafeAudioDuration,
+  sampleAnalyserLevelsToBars,
+  type VoicePlaybackRate,
+} from '../../utils/voicePlayerLogic';
+
+const globalVoiceAudioCoordinator = createSingleActiveAudioCoordinator();
+const decodedWaveformCache = new Map<string, number[]>();
+
+type WindowWithWebkitAudio = Window & {
+  webkitAudioContext?: typeof AudioContext;
+};
+
+function createAudioContextSafe(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctor =
+    window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext;
+  if (!Ctor) return null;
+  try {
+    return new Ctor();
+  } catch {
+    return null;
+  }
+}
+
+interface LuxuryVoiceAudioPlayerProps {
+  audioId: string;
+  src: string;
+  fallbackDurationSeconds?: number | null;
+  showHeader?: boolean;
+  compact?: boolean;
+  testId?: string;
+}
+
+function LuxuryVoiceAudioPlayer({
+  audioId,
+  src,
+  fallbackDurationSeconds,
+  showHeader = true,
+  compact = false,
+  testId,
+}: LuxuryVoiceAudioPlayerProps) {
+  const instanceId = useId();
+  const coordinatorKey = `${audioId}_${instanceId}`;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const waveformTrackRef = useRef<HTMLDivElement | null>(null);
+  const scrubbingRef = useRef(false);
+
+  const barCount = compact ? 24 : DEFAULT_VOICE_WAVEFORM_BARS;
+  const fallbackPeaks = useMemo(
+    () => generateDeterministicWaveformPeaks(`${audioId}:${src.slice(0, 96)}`, barCount),
+    [audioId, src, barCount]
+  );
+
+  const [peaks, setPeaks] = useState<number[]>(() => {
+    const cached = decodedWaveformCache.get(`${src}:${barCount}`);
+    return cached ?? fallbackPeaks;
+  });
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState<number>(() =>
+    resolveSafeAudioDuration(0, fallbackDurationSeconds)
+  );
+  const [playbackRate, setPlaybackRate] = useState<VoicePlaybackRate>(1);
+  const [isMuted, setIsMuted] = useState(false);
+
+  // Sync fallback peaks when source or message changes
+  useEffect(() => {
+    const cacheKey = `${src}:${barCount}`;
+    const cached = decodedWaveformCache.get(cacheKey);
+    if (cached) {
+      setPeaks(cached);
+      return;
+    }
+    setPeaks(fallbackPeaks);
+
+    // Attempt real PCM waveform extraction gracefully (fallback if CORS or decode fails)
+    if (!src || typeof fetch === 'undefined') return;
+    let cancelled = false;
+    let decodeCtx: AudioContext | null = null;
+
+    void (async () => {
+      try {
+        const res = await fetch(src);
+        if (!res.ok || cancelled) return;
+        const buffer = await res.arrayBuffer();
+        if (cancelled || buffer.byteLength === 0) return;
+
+        decodeCtx = createAudioContextSafe();
+        if (!decodeCtx) return;
+
+        const audioBuffer = await decodeCtx.decodeAudioData(buffer.slice(0));
+        if (cancelled) return;
+
+        const channelData = audioBuffer.getChannelData(0);
+        const extracted = extractPeaksFromAudioSamples(channelData, barCount);
+        decodedWaveformCache.set(cacheKey, extracted);
+        setPeaks(extracted);
+
+        if (Number.isFinite(audioBuffer.duration) && audioBuffer.duration > 0) {
+          setDuration((prev) => (prev > 0 ? prev : audioBuffer.duration));
+        }
+      } catch {
+        // Gracefully retain deterministic waveform fallback
+      } finally {
+        if (decodeCtx && decodeCtx.state !== 'closed') {
+          void decodeCtx.close().catch(() => undefined);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (decodeCtx && decodeCtx.state !== 'closed') {
+        void decodeCtx.close().catch(() => undefined);
+      }
+    };
+  }, [src, barCount, fallbackPeaks]);
+
+  // Register with single-active coordinator so only one voice message plays at a time
+  useEffect(() => {
+    return globalVoiceAudioCoordinator.register(coordinatorKey, () => {
+      const el = audioRef.current;
+      if (el && !el.paused) {
+        el.pause();
+      }
+      setIsPlaying(false);
+    });
+  }, [coordinatorKey]);
+
+  // Keep audio element playbackRate & muted synchronized
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.playbackRate = playbackRate;
+    el.muted = isMuted;
+  }, [playbackRate, isMuted]);
+
+  const effectiveDuration = resolveSafeAudioDuration(duration, fallbackDurationSeconds);
+  const progressRatio =
+    effectiveDuration > 0 ? Math.max(0, Math.min(1, currentTime / effectiveDuration)) : 0;
+
+  const togglePlay = useCallback(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (!el.paused) {
+      el.pause();
+      globalVoiceAudioCoordinator.release(coordinatorKey);
+      setIsPlaying(false);
+      return;
+    }
+    globalVoiceAudioCoordinator.claim(coordinatorKey);
+    el.playbackRate = playbackRate;
+    el.muted = isMuted;
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          setIsPlaying(true);
+        })
+        .catch(() => {
+          globalVoiceAudioCoordinator.release(coordinatorKey);
+          setIsPlaying(false);
+        });
+    } else {
+      setIsPlaying(true);
+    }
+  }, [coordinatorKey, playbackRate, isMuted]);
+
+  const seekFromClientX = useCallback(
+    (clientX: number) => {
+      const track = waveformTrackRef.current;
+      const el = audioRef.current;
+      if (!track || !el) return;
+      const rect = track.getBoundingClientRect();
+      const targetDuration = resolveSafeAudioDuration(el.duration, effectiveDuration);
+      if (targetDuration <= 0) return;
+      const nextTime = computeSeekTimeFromClientX(
+        clientX,
+        rect.left,
+        rect.width,
+        targetDuration
+      );
+      try {
+        el.currentTime = nextTime;
+      } catch {
+        // Ignore seek errors before metadata loads
+      }
+      setCurrentTime(nextTime);
+    },
+    [effectiveDuration]
+  );
+
+  const handleTrackPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    scrubbingRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture quirks
+    }
+    seekFromClientX(e.clientX);
+  };
+
+  const handleTrackPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!scrubbingRef.current) return;
+    seekFromClientX(e.clientX);
+  };
+
+  const handleTrackPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!scrubbingRef.current) return;
+    scrubbingRef.current = false;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore pointer release quirks
+    }
+  };
+
+  const handleTrackKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const el = audioRef.current;
+    if (!el || effectiveDuration <= 0) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = Math.min(effectiveDuration, currentTime + 2);
+      el.currentTime = next;
+      setCurrentTime(next);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = Math.max(0, currentTime - 2);
+      el.currentTime = next;
+      setCurrentTime(next);
+    }
+  };
+
+  const handleCycleSpeed = () => {
+    setPlaybackRate((prev) => getNextPlaybackRate(prev));
+  };
+
+  const handleToggleMute = () => {
+    setIsMuted((prev) => !prev);
+  };
+
+  return (
+    <div
+      data-testid={testId}
+      className={`flex flex-col gap-1.5 ${
+        compact ? 'min-w-0 flex-1' : 'min-w-[238px] max-w-[295px] w-full'
+      }`}
+    >
+      {showHeader && (
+        <div className="flex items-center justify-between gap-2 px-1 text-[10.5px] font-semibold text-slate-200/85">
+          <div className="inline-flex items-center gap-1.5 min-w-0">
+            <Mic className="w-3 h-3 text-cyan-300/90 shrink-0" strokeWidth={1.8} />
+            <span>رسالة صوتية</span>
+            {effectiveDuration > 0 && (
+              <>
+                <span aria-hidden="true" className="text-slate-400/70">
+                  •
+                </span>
+                <span className="font-mono text-[10.5px] text-slate-300/80 tabular-nums">
+                  {formatAudioDuration(effectiveDuration)}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Hidden native audio element driven strictly by custom Luxury Technology controls */}
+      <audio
+        ref={audioRef}
+        preload="metadata"
+        src={src}
+        className="hidden"
+        onLoadedMetadata={(e) => {
+          const el = e.currentTarget;
+          const resolved = resolveSafeAudioDuration(el.duration, fallbackDurationSeconds);
+          if (resolved > 0) setDuration(resolved);
+        }}
+        onDurationChange={(e) => {
+          const el = e.currentTarget;
+          const resolved = resolveSafeAudioDuration(el.duration, fallbackDurationSeconds);
+          if (resolved > 0) setDuration(resolved);
+        }}
+        onTimeUpdate={(e) => {
+          if (!scrubbingRef.current) {
+            setCurrentTime(e.currentTarget.currentTime || 0);
+          }
+        }}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => {
+          setIsPlaying(false);
+          globalVoiceAudioCoordinator.release(coordinatorKey);
+        }}
+        onEnded={() => {
+          setIsPlaying(false);
+          setCurrentTime(0);
+          globalVoiceAudioCoordinator.release(coordinatorKey);
+        }}
+      />
+
+      {/* Smoked Obsidian Glass Audio Capsule */}
+      <div
+        dir="ltr"
+        className={`relative flex items-center rounded-2xl bg-[#0f1322]/75 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_28px_-14px_rgba(3,5,14,0.85)] ${
+          compact ? 'gap-1.5 px-2 py-1.5' : 'gap-2 px-2.5 py-2'
+        }`}
+      >
+        {/* Circular Dark-Glass Play/Pause Button with Cyan-to-Violet Gradient Ring */}
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={isPlaying ? 'إيقاف مؤقت للرسالة الصوتية' : 'تشغيل الرسالة الصوتية'}
+          data-testid={testId ? `${testId}-play-btn` : undefined}
+          className={`relative shrink-0 rounded-full p-[1.5px] bg-gradient-to-br from-cyan-400 via-indigo-400 to-purple-500 transition-all duration-200 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70 ${
+            compact ? 'w-8 h-8' : 'w-9 h-9'
+          } ${
+            isPlaying
+              ? 'shadow-[0_0_18px_rgba(34,211,238,0.45),0_0_26px_rgba(168,85,247,0.3)]'
+              : 'shadow-[0_4px_14px_-4px_rgba(34,211,238,0.28)] hover:shadow-[0_0_14px_rgba(99,102,241,0.42)]'
+          }`}
+        >
+          <span className="w-full h-full rounded-full bg-[#0c1020]/95 flex items-center justify-center text-white">
+            {isPlaying ? (
+              <Pause className="w-3.5 h-3.5 fill-white text-white" strokeWidth={1.8} />
+            ) : (
+              <Play
+                className="w-3.5 h-3.5 fill-white text-white translate-x-[1px]"
+                strokeWidth={1.8}
+              />
+            )}
+          </span>
+        </button>
+
+        {/* Current Playback Time */}
+        <span
+          data-testid={testId ? `${testId}-time` : undefined}
+          className="text-xs font-medium text-slate-200 tabular-nums shrink-0 min-w-[30px] text-center select-none"
+        >
+          {formatAudioDuration(currentTime)}
+        </span>
+
+        {/* Interactive Seekable Waveform Progress Bar */}
+        <div
+          ref={waveformTrackRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="شريط تقدم الرسالة الصوتية"
+          aria-valuemin={0}
+          aria-valuemax={Math.max(1, Math.round(effectiveDuration))}
+          aria-valuenow={Math.round(currentTime)}
+          aria-valuetext={`${formatAudioDuration(currentTime)} من ${formatAudioDuration(effectiveDuration)}`}
+          onPointerDown={handleTrackPointerDown}
+          onPointerMove={handleTrackPointerMove}
+          onPointerUp={handleTrackPointerUp}
+          onPointerCancel={handleTrackPointerUp}
+          onKeyDown={handleTrackKeyDown}
+          className={`relative flex-1 h-8 flex items-center justify-between gap-[2px] cursor-pointer touch-none select-none px-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 rounded-lg overflow-hidden ${
+            compact ? 'min-w-[44px]' : 'min-w-[68px]'
+          }`}
+        >
+          {peaks.map((peak, idx) => {
+            const played = isWaveformBarPlayed(idx, peaks.length, progressRatio);
+            const barHeightPx = Math.max(4, Math.round(peak * 24));
+            return (
+              <span
+                key={idx}
+                aria-hidden="true"
+                style={{ height: `${barHeightPx}px` }}
+                className={`w-[2.5px] shrink-0 rounded-full transition-colors duration-150 ${
+                  played
+                    ? 'bg-gradient-to-t from-cyan-400 via-indigo-400 to-purple-400 shadow-[0_0_8px_rgba(34,211,238,0.45)]'
+                    : 'bg-white/15'
+                }`}
+              />
+            );
+          })}
+        </div>
+
+        {/* Speed Toggle Pill (1x -> 1.5x -> 2x) */}
+        <button
+          type="button"
+          onClick={handleCycleSpeed}
+          aria-label={`سرعة التشغيل ${formatPlaybackRateLabel(playbackRate)}`}
+          data-testid={testId ? `${testId}-speed-btn` : undefined}
+          className="shrink-0 min-w-[34px] h-6 px-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-medium text-slate-200 tabular-nums inline-flex items-center justify-center cursor-pointer transition-colors"
+        >
+          {formatPlaybackRateLabel(playbackRate)}
+        </button>
+
+        {/* Refined Thin-Stroke Mute/Volume Toggle */}
+        <button
+          type="button"
+          onClick={handleToggleMute}
+          aria-label={isMuted ? 'إلغاء كتم الصوت' : 'كتم الصوت'}
+          data-testid={testId ? `${testId}-mute-btn` : undefined}
+          className="shrink-0 w-7 h-7 rounded-full hover:bg-white/[0.08] text-slate-300 hover:text-white inline-flex items-center justify-center cursor-pointer transition-colors"
+        >
+          {isMuted ? (
+            <VolumeX className="w-4 h-4 text-rose-300" strokeWidth={1.6} />
+          ) : (
+            <Volume2 className="w-4 h-4" strokeWidth={1.6} />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface LuxuryVoiceRecordingBarProps {
+  stream: MediaStream | null;
+  recordSeconds: number;
+  onCancel: () => void;
+  onAttach: () => void;
+}
+
+function LuxuryVoiceRecordingBar({
+  stream,
+  recordSeconds,
+  onCancel,
+  onAttach,
+}: LuxuryVoiceRecordingBarProps) {
+  const [bars, setBars] = useState<number[]>(() =>
+    generateIdleRecordingBars(0, DEFAULT_RECORDING_VISUALIZER_BARS)
+  );
+
+  useEffect(() => {
+    let rafId: number | null = null;
+    let audioCtx: AudioContext | null = null;
+    let sourceNode: MediaStreamAudioSourceNode | null = null;
+    let analyser: AnalyserNode | null = null;
+    let freqBuffer: Uint8Array<ArrayBuffer> | null = null;
+    let cancelled = false;
+
+    if (stream) {
+      audioCtx = createAudioContextSafe();
+      if (audioCtx) {
+        try {
+          if (audioCtx.state === 'suspended') {
+            void audioCtx.resume().catch(() => undefined);
+          }
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 128;
+          analyser.smoothingTimeConstant = 0.78;
+          sourceNode = audioCtx.createMediaStreamSource(stream);
+          sourceNode.connect(analyser);
+          freqBuffer = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+        } catch {
+          analyser = null;
+          freqBuffer = null;
+        }
+      }
+    }
+
+    const startTime = performance.now();
+    let lastDraw = 0;
+
+    const tick = (now: number) => {
+      if (cancelled) return;
+      // Throttle React bar updates to ~24fps for smooth luxury motion with low CPU cost
+      if (now - lastDraw >= 42) {
+        lastDraw = now;
+        if (analyser && freqBuffer) {
+          analyser.getByteFrequencyData(freqBuffer);
+          const nextBars = sampleAnalyserLevelsToBars(
+            freqBuffer,
+            DEFAULT_RECORDING_VISUALIZER_BARS
+          );
+          setBars(nextBars);
+        } else {
+          const phaseSec = (now - startTime) / 1000;
+          setBars(generateIdleRecordingBars(phaseSec, DEFAULT_RECORDING_VISUALIZER_BARS));
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      try {
+        sourceNode?.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      try {
+        analyser?.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      if (audioCtx && audioCtx.state !== 'closed') {
+        void audioCtx.close().catch(() => undefined);
+      }
+    };
+  }, [stream]);
+
+  return (
+    <div
+      data-testid="support-voice-recording-bar"
+      className="relative overflow-hidden rounded-2xl bg-[#10121f]/80 backdrop-blur-xl border border-rose-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_14px_34px_-14px_rgba(4,6,14,0.9)] px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2.5"
+    >
+      {/* Subtle ambient radial ruby glow along the RTL right edge near live indicator */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_48%_120%_at_96%_50%,rgba(225,29,72,0.20)_0%,rgba(139,92,246,0.07)_42%,transparent_72%)]"
+      />
+
+      {/* Right side (RTL start): Live indicator + Status text + Timer */}
+      <div className="relative z-10 flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <span className="relative flex h-3 w-3 items-center justify-center shrink-0">
+          <span className="absolute inline-flex h-full w-full rounded-full bg-rose-500/55 animate-ping" />
+          <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-rose-500/30" />
+          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.95)]" />
+        </span>
+
+        <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs whitespace-nowrap">
+          <span className="font-bold text-white">جاري التسجيل</span>
+          <span aria-hidden="true" className="text-rose-300/60">
+            ·
+          </span>
+          <span className="font-mono font-semibold text-slate-200 tabular-nums">
+            {formatAudioDuration(recordSeconds)}
+          </span>
+        </div>
+      </div>
+
+      {/* Center: Live Audio Waveform Visualizer */}
+      <div
+        dir="ltr"
+        aria-hidden="true"
+        data-testid="support-voice-recording-visualizer"
+        className="relative z-10 flex-1 min-w-0 max-w-[168px] h-7 flex items-center justify-center gap-[2px] sm:gap-[2.5px] overflow-hidden"
+      >
+        {bars.map((level, idx) => {
+          const heightPx = Math.max(4, Math.round(level * 24));
+          return (
+            <span
+              key={idx}
+              style={{ height: `${heightPx}px` }}
+              className="w-[2.5px] shrink-0 rounded-full bg-gradient-to-t from-rose-500 via-pink-500/85 to-violet-400/75 shadow-[0_0_8px_rgba(244,63,94,0.35)] transition-[height] duration-75"
+            />
+          );
+        })}
+      </div>
+
+      {/* Left side (RTL end): Balanced Cancel & Attach pill buttons */}
+      <div className="relative z-10 flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label="إلغاء التسجيل الصوتي"
+          className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-colors active:scale-95 whitespace-nowrap"
+        >
+          <Trash2 className="w-3.5 h-3.5 text-slate-300 shrink-0" strokeWidth={1.6} />
+          <span>إلغاء</span>
+        </button>
+        <button
+          type="button"
+          onClick={onAttach}
+          aria-label="إيقاف وإرفاق التسجيل الصوتي"
+          data-testid="support-voice-stop-btn"
+          className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full bg-gradient-to-r from-[#8f1d3f] via-[#b82552] to-[#7c1d4c] hover:brightness-110 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_20px_rgba(190,35,85,0.3)] text-white text-[11px] font-bold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+        >
+          <Square className="w-2.5 h-2.5 fill-white text-white rounded-[2px] shrink-0" strokeWidth={1.8} />
+          <span>إرفاق</span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 interface SupportMessageMediaViewProps {
   message: ChatMessage;
@@ -51,27 +652,13 @@ export function SupportMessageMediaView({
   }
 
   return (
-    <div
-      data-testid={`support-msg-audio-${message.id}`}
-      className="flex flex-col gap-1.5 min-w-[210px] max-w-[260px]"
-    >
-      <div className="flex items-center gap-1.5 text-[10px] font-bold opacity-85">
-        <Mic className="w-3 h-3 shrink-0" />
-        <span>رسالة صوتية</span>
-        {typeof message.mediaDurationSeconds === 'number' &&
-          message.mediaDurationSeconds > 0 && (
-            <span className="font-mono tabular-nums">
-              · {formatAudioDuration(message.mediaDurationSeconds)}
-            </span>
-          )}
-      </div>
-      <audio
-        controls
-        preload="metadata"
-        src={message.mediaDataUrl}
-        className="w-full h-9 rounded-lg"
-      />
-    </div>
+    <LuxuryVoiceAudioPlayer
+      audioId={message.id}
+      src={message.mediaDataUrl}
+      fallbackDurationSeconds={message.mediaDurationSeconds}
+      showHeader={true}
+      testId={`support-msg-audio-${message.id}`}
+    />
   );
 }
 
@@ -171,6 +758,7 @@ export function SupportMediaComposer({
   const [pendingMedia, setPendingMedia] = useState<SupportMediaAttachment | null>(null);
   const [processingImage, setProcessingImage] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [activeRecordingStream, setActiveRecordingStream] = useState<MediaStream | null>(null);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
@@ -179,6 +767,7 @@ export function SupportMediaComposer({
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
+    setActiveRecordingStream(null);
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) {
         try {
@@ -242,6 +831,7 @@ export function SupportMediaComposer({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      setActiveRecordingStream(stream);
       const mimeType = pickSupportedAudioRecorderMimeType();
       const recorderOptions: MediaRecorderOptions = {
         audioBitsPerSecond: 20000,
@@ -390,7 +980,7 @@ export function SupportMediaComposer({
       {pendingMedia && (
         <div
           data-testid="support-pending-media-preview"
-          className="rounded-xl hud-subpanel px-3 py-2 flex items-center justify-between gap-2.5"
+          className="rounded-2xl hud-subpanel px-2.5 py-2 flex items-center justify-between gap-2"
         >
           {pendingMedia.mediaType === 'IMAGE' ? (
             <div className="flex items-center gap-2.5 min-w-0">
@@ -404,26 +994,22 @@ export function SupportMediaComposer({
               </span>
             </div>
           ) : (
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <Mic className="w-4 h-4 text-rose-500 shrink-0" />
-              <audio
-                controls
-                preload="metadata"
-                src={pendingMedia.mediaDataUrl}
-                className="h-8 flex-1 min-w-[140px]"
-              />
-              <span className="text-[10px] font-mono text-slate-600 dark:text-[#9CA8C7] shrink-0 tabular-nums">
-                {formatAudioDuration(pendingMedia.mediaDurationSeconds)}
-              </span>
-            </div>
+            <LuxuryVoiceAudioPlayer
+              audioId={pendingMedia.mediaFileName || 'pending-voice-preview'}
+              src={pendingMedia.mediaDataUrl}
+              fallbackDurationSeconds={pendingMedia.mediaDurationSeconds}
+              showHeader={false}
+              compact={true}
+              testId="support-pending-audio-player"
+            />
           )}
           <button
             type="button"
             onClick={() => setPendingMedia(null)}
             aria-label="إزالة المرفق"
-            className="w-8 h-8 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-rose-500/20 border border-white/10 text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
         </div>
       )}
@@ -438,38 +1024,12 @@ export function SupportMediaComposer({
       />
 
       {isRecording ? (
-        <div
-          data-testid="support-voice-recording-bar"
-          className="rounded-xl bg-rose-500/12 dark:bg-rose-500/16 border border-rose-500/40 px-3 py-2 flex items-center justify-between gap-2"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
-            <span className="text-xs font-black text-rose-700 dark:text-rose-200 tabular-nums">
-              جاري التسجيل · {formatAudioDuration(recordSeconds)}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => stopRecording(true)}
-              aria-label="إلغاء التسجيل الصوتي"
-              className="h-9 px-2.5 rounded-lg bg-slate-900/10 dark:bg-white/10 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>إلغاء</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => stopRecording(false)}
-              aria-label="إيقاف وإرفاق التسجيل الصوتي"
-              data-testid="support-voice-stop-btn"
-              className="h-9 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Square className="w-3 h-3 fill-current" />
-              <span>إرفاق</span>
-            </button>
-          </div>
-        </div>
+        <LuxuryVoiceRecordingBar
+          stream={activeRecordingStream}
+          recordSeconds={recordSeconds}
+          onCancel={() => stopRecording(true)}
+          onAttach={() => stopRecording(false)}
+        />
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} className="flex items-center gap-1.5 sm:gap-2">
           <button

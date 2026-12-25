@@ -38,37 +38,38 @@ export function WeeklyWinnerHomeBanner({ showcase }: WeeklyWinnerHomeBannerProps
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="mt-2.5 mx-auto w-full max-w-md rounded-2xl hud-glass-panel border-amber-500/35 dark:border-amber-400/35 px-4 py-3"
+      className="relative mt-2.5 mx-auto w-full max-w-md rounded-2xl hud-glass-panel nn-membership-card px-4 py-3 overflow-hidden"
     >
+      <span aria-hidden="true" className="nn-hairline-top-gold" />
       <div className="flex items-center gap-3">
         <div
           aria-hidden="true"
-          className="w-10 h-10 rounded-xl bg-amber-500/15 dark:bg-amber-400/15 border border-amber-500/35 dark:border-amber-400/35 flex items-center justify-center shrink-0 text-amber-600 dark:text-amber-300"
+          className="w-10 h-10 rounded-xl bg-[#D4B274]/16 border border-[#D4B274]/42 flex items-center justify-center shrink-0 text-[#9E7835] dark:text-[#E8C98F]"
         >
           <Trophy className="w-5 h-5" strokeWidth={2.2} />
         </div>
 
         <div className="min-w-0 flex-1 text-right">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#9E7835] dark:text-[#E8C98F]">
             <span>{isJointTie ? 'فائزا الأسبوع المشتركان' : 'الفائز الأسبوعي'}</span>
-            <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
+            <span aria-hidden="true" className="text-slate-400 dark:text-[#7E8799]">
               ·
             </span>
-            <span className="text-slate-500 dark:text-slate-400 font-medium truncate">
+            <span className="text-slate-500 dark:text-[#9AA3B5] font-medium truncate">
               {weekLabel}
             </span>
           </div>
 
-          <p className="mt-0.5 text-sm font-black text-slate-900 dark:text-white truncate">
+          <p className="mt-0.5 text-sm font-black text-slate-900 dark:text-[#F6F8FC] truncate">
             {winnerNames}
           </p>
 
-          <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+          <p className="mt-0.5 text-[11px] text-slate-600 dark:text-[#9AA3B5] flex items-center gap-1.5">
             <span>الأعلى استهلاكاً</span>
             <span aria-hidden="true">·</span>
             <span
               dir="ltr"
-              className="font-mono tabular-nums font-extrabold text-amber-700 dark:text-amber-300"
+              className="font-mono tabular-nums font-extrabold text-[#9E7835] dark:text-[#E8C98F]"
             >
               {formatDataVolumeMbGb(topBytes)}
             </span>
@@ -128,22 +129,23 @@ export function WinnerPrizeNoticeCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="mt-2.5 mx-auto w-full max-w-md rounded-2xl hud-glass-panel border-emerald-500/40 dark:border-emerald-400/38 p-4"
+      className="relative mt-2.5 mx-auto w-full max-w-md rounded-2xl hud-glass-panel nn-membership-card p-4 overflow-hidden"
     >
+      <span aria-hidden="true" className="nn-hairline-top-gold" />
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
             aria-hidden="true"
-            className="w-10 h-10 rounded-xl bg-emerald-500/15 dark:bg-emerald-400/15 border border-emerald-500/35 flex items-center justify-center text-emerald-600 dark:text-emerald-300 shrink-0"
+            className="w-10 h-10 rounded-xl bg-[#D4B274]/18 border border-[#D4B274]/45 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0"
           >
             <Gift className="w-5 h-5" strokeWidth={2.2} />
           </div>
           <div className="min-w-0 text-right">
-            <p className="text-xs font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+            <p className="text-xs font-black text-[#9E7835] dark:text-[#E8C98F] flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>تهانينا! فزت بجائزة الفائز الأسبوعي</span>
             </p>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5">
+            <p className="text-[11px] text-slate-600 dark:text-[#9AA3B5] truncate mt-0.5">
               {delivery.giftLabel} · {weekLabel}
             </p>
           </div>
@@ -155,19 +157,19 @@ export function WinnerPrizeNoticeCard({
           disabled={ackBusy}
           aria-label="تم الاستلام وإغلاق الإشعار"
           title="تم الاستلام"
-          className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          className="min-w-[40px] min-h-[40px] rounded-xl nn-header-chip flex items-center justify-center text-slate-500 dark:text-[#9AA3B5] hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl hud-subpanel px-3.5 py-2.5">
-        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl nn-surface-midnight px-3.5 py-2.5">
+        <span className="text-[11px] font-bold text-slate-500 dark:text-[#9AA3B5]">
           كود الجائزة
         </span>
         <span
           dir="ltr"
-          className="font-mono tabular-nums text-base font-black tracking-wider text-slate-900 dark:text-emerald-300 select-all"
+          className="font-mono tabular-nums text-base font-black tracking-wider text-slate-900 dark:text-[#E8C98F] select-all"
         >
           {delivery.prizeCode}
         </span>
@@ -177,11 +179,11 @@ export function WinnerPrizeNoticeCard({
         <button
           type="button"
           onClick={handleCopy}
-          className="min-h-[44px] rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.06] text-slate-800 dark:text-slate-100 text-xs font-extrabold px-3 py-2 flex items-center justify-center gap-1.5 hover:bg-slate-50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          className="min-h-[44px] rounded-xl nn-btn-secondary text-xs font-extrabold px-3 py-2 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           {copied ? (
             <>
-              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <Check className="w-4 h-4 text-emerald-600 dark:text-[#2FE3A7]" />
               <span>تم النسخ</span>
             </>
           ) : (
@@ -198,7 +200,7 @@ export function WinnerPrizeNoticeCard({
             AndroidBridge.haptic('success');
             onUsePrizeCode(delivery.prizeCode);
           }}
-          className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-black px-3 py-2 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+          className="min-h-[44px] rounded-xl nn-btn-gold text-xs font-black px-3 py-2 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <span>استخدام الكرت الآن</span>
         </button>

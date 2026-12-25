@@ -288,37 +288,38 @@ export function ConsumingAppsChart({
       data-testid="usage-summary-consuming-apps-chart"
       className="pt-3 border-t border-slate-200/80 dark:border-white/[0.08]"
     >
-      {/* Unified Frosted Crystal Chart Surface */}
-      <div className="relative rounded-[24px] overflow-hidden hud-glass-panel border-sky-200/80 dark:border-sky-400/28 p-3.5 sm:p-5 space-y-4">
-        {/* Ambient Top Illumination */}
+      {/* Unified Smoked Obsidian Telemetry Chart Surface */}
+      <div className="relative rounded-[24px] overflow-hidden hud-glass-panel nn-surface-smoked p-3.5 sm:p-5 space-y-4">
+        <div className="nn-hairline-top-cyan" />
+        {/* Precision Ambient Horizon Glow */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 inset-x-10 h-44 rounded-full bg-sky-400/15 dark:bg-sky-500/20 blur-3xl"
+          className="pointer-events-none absolute -top-24 inset-x-10 h-44 rounded-full bg-sky-400/12 dark:bg-[#00D9F5]/10 blur-3xl"
         />
 
-        {/* 1. Header Row: Glowing Icon + Title + Segmented Period Switcher */}
+        {/* 1. Header Row: Telemetry Icon + Title + Segmented Period Switcher */}
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-11 h-11 rounded-2xl border border-sky-400/45 dark:border-sky-400/55 bg-sky-500/12 dark:bg-[linear-gradient(145deg,rgba(14,165,233,0.22),rgba(15,23,42,0.75))] shadow-[0_0_22px_rgba(14,165,233,0.28)] dark:shadow-[0_0_24px_rgba(0,229,255,0.34),inset_0_1px_0_rgba(186,230,253,0.3)] flex items-center justify-center shrink-0">
+            <span className="w-11 h-11 rounded-2xl border border-sky-400/40 dark:border-[#00D9F5]/35 bg-sky-500/10 dark:bg-[linear-gradient(145deg,rgba(0,217,245,0.16),rgba(12,18,32,0.9))] shadow-[0_0_20px_rgba(0,217,245,0.2)] flex items-center justify-center shrink-0">
               <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
                 <rect x="4" y="13" width="3.6" height="7" rx="1.4" fill="#38BDF8" />
-                <rect x="10.2" y="9" width="3.6" height="11" rx="1.4" fill="#0EA5E9" />
-                <rect x="16.4" y="4.5" width="3.6" height="15.5" rx="1.4" fill="#00E5FF" />
+                <rect x="10.2" y="9" width="3.6" height="11" rx="1.4" fill="#00D9F5" />
+                <rect x="16.4" y="4.5" width="3.6" height="15.5" rx="1.4" fill="#D4B274" />
               </svg>
             </span>
 
             <div className="min-w-0">
-              <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight truncate">
+              <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] tracking-tight truncate">
                 التطبيقات الأكثر استهلاكاً
               </h4>
-              <div className="mt-0.5 flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-sky-200/75">
+              <div className="mt-0.5 flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-[#8E9BB0]">
                 <span className="truncate">استهلاك البيانات خلال الفترة المحددة</span>
                 <span
                   aria-hidden="true"
                   className="hidden sm:inline-flex items-center gap-1 shrink-0"
                 >
-                  <span className="w-10 h-px bg-gradient-to-l from-sky-400/70 to-transparent" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38BDF8]" />
+                  <span className="w-10 h-px bg-gradient-to-l from-[#00D9F5]/65 to-transparent" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#00D9F5] shadow-[0_0_8px_#00D9F5]" />
                 </span>
               </div>
             </div>
@@ -329,7 +330,7 @@ export function ConsumingAppsChart({
             <div
               role="tablist"
               aria-label="الفترة الزمنية للرسم البياني"
-              className="inline-flex items-center p-1 rounded-2xl hud-subpanel"
+              className="inline-flex items-center p-1 rounded-2xl nn-surface-midnight"
             >
               {PERIOD_SWITCHER_ITEMS.map(({ id, label, Icon }) => {
                 const isActive = selectedPeriod === id;
@@ -346,8 +347,8 @@ export function ConsumingAppsChart({
                       interactive ? 'cursor-pointer' : 'cursor-default'
                     } ${
                       isActive
-                        ? 'bg-gradient-to-b from-sky-400 via-sky-500 to-blue-600 text-white shadow-[0_0_20px_rgba(14,165,233,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] border border-sky-300/60'
-                        : 'text-slate-600 dark:text-sky-100/70 hover:text-slate-900 dark:hover:text-white border border-transparent'
+                        ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border border-sky-400/50 dark:border-[#00D9F5]/45 shadow-[0_4px_14px_rgba(0,217,245,0.2)]'
+                        : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB] border border-transparent'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -365,7 +366,7 @@ export function ConsumingAppsChart({
                 void loadApps();
               }}
               aria-label="تحديث الرسم البياني للتطبيقات"
-              className="w-10 h-10 rounded-xl hud-action-tile flex items-center justify-center text-sky-700 dark:text-[#00E5FF] cursor-pointer shrink-0 disabled:opacity-60"
+              className="w-10 h-10 rounded-xl nn-header-chip flex items-center justify-center text-sky-700 dark:text-[#00D9F5] cursor-pointer shrink-0 disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -374,17 +375,17 @@ export function ConsumingAppsChart({
 
         {/* 2. Body States */}
         {isLoading ? (
-          <div className="relative z-10 rounded-2xl hud-subpanel p-7 flex flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-sky-200/80">
-            <Loader2 className="w-5 h-5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+          <div className="relative z-10 rounded-2xl nn-surface-midnight p-7 flex flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-[#8E9BB0]">
+            <Loader2 className="w-5 h-5 animate-spin text-sky-600 dark:text-[#00D9F5]" />
             <span>جاري تحليل استهلاك التطبيقات للواي فاي...</span>
           </div>
         ) : !usageResult.isNativePlatform ? (
-          /* State 2: Web Browser Preview (Zero Fake Data, New Wave Silhouette) */
+          /* State 2: Web Browser Preview (Zero Fake Data, Wave Silhouette) */
           <div
             data-testid="consuming-apps-chart-web-notice"
-            className="relative z-10 rounded-2xl hud-subpanel p-4 flex flex-col sm:flex-row items-center gap-4"
+            className="relative z-10 rounded-2xl nn-surface-midnight p-4 flex flex-col sm:flex-row items-center gap-4"
           >
-            <div className="relative w-full sm:w-[190px] h-[96px] shrink-0 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-slate-50/90 dark:bg-[#040C24]/80 overflow-hidden flex items-center justify-center">
+            <div className="relative w-full sm:w-[190px] h-[96px] shrink-0 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#06070B]/85 overflow-hidden flex items-center justify-center">
               <svg viewBox="0 0 200 96" className="w-full h-full" aria-hidden="true">
                 <defs>
                   <linearGradient id={`previewWave-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -449,7 +450,7 @@ export function ConsumingAppsChart({
               type="button"
               disabled={isOpeningSettings}
               onClick={() => void handleGrantPermission()}
-              className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
+              className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl nn-btn-primary text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
             >
               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               <span>تفعيل الإذن</span>
@@ -459,7 +460,7 @@ export function ConsumingAppsChart({
           /* State 4: Android with permission, zero bytes in this window */
           <div
             data-testid="consuming-apps-chart-empty"
-            className="relative z-10 rounded-2xl hud-subpanel p-5 text-center text-xs text-slate-600 dark:text-sky-200/80"
+            className="relative z-10 rounded-2xl nn-surface-midnight p-5 text-center text-xs text-slate-600 dark:text-[#8E9BB0]"
           >
             لا يوجد استهلاك مسجل للتطبيقات عبر الواي فاي خلال {periodLabelAr} حتى الآن.
           </div>
@@ -722,7 +723,7 @@ export function ConsumingAppsChart({
             {activeSlice && (
               <div
                 data-testid="consuming-apps-selected-inspector"
-                className="rounded-2xl hud-subpanel border-sky-300/45 dark:border-sky-400/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                className="rounded-2xl nn-surface-midnight border-sky-300/45 dark:border-[#00D9F5]/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
@@ -732,26 +733,26 @@ export function ConsumingAppsChart({
                       boxShadow: `0 0 10px ${activeSlice.color}`,
                     }}
                   />
-                  <span className="font-black text-slate-900 dark:text-white truncate">
+                  <span className="font-black text-slate-900 dark:text-[#F4F7FB] truncate">
                     {activeSlice.appName}
                   </span>
                   <span
                     dir="ltr"
-                    className="font-mono font-bold text-slate-600 dark:text-sky-200 tabular-nums whitespace-nowrap"
+                    className="font-mono font-bold text-slate-600 dark:text-[#EAD2A2] tabular-nums whitespace-nowrap"
                   >
                     {activeSlice.formattedTotal} · {activeSlice.sharePercent}%
                   </span>
                 </div>
 
                 <div className="flex items-center gap-3 text-[11px] font-bold tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#00E5FF]">
+                  <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#00D9F5]">
                     <ArrowDown className="w-3.5 h-3.5" />
                     <span>تحميل:</span>
                     <span dir="ltr" className="font-mono">
                       {activeSlice.formattedRx}
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 text-violet-700 dark:text-[#C4B5FD]">
+                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-[#D4B274]">
                     <ArrowUp className="w-3.5 h-3.5" />
                     <span>رفع:</span>
                     <span dir="ltr" className="font-mono">

@@ -299,17 +299,21 @@ export function WeeklyWinnerRewardsPanel({
   return (
     <section
       aria-label="التحكم في عرض الفائز وصندوق أكواد الجوائز"
-      className="rounded-2xl hud-glass-panel p-4 sm:p-5 space-y-5"
+      className="relative rounded-2xl hud-glass-panel nn-surface-smoked p-4 sm:p-5 space-y-5 overflow-hidden"
     >
+      <span aria-hidden="true" className="nn-hairline-top-gold" />
       {/* 1. Home Display Toggle + Auto-Send Prize Toggle */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+              WEEKLY CHAMPION VAULT
+            </span>
+            <h3 className="text-sm font-black text-slate-900 dark:text-[#F4F6FA] flex items-center gap-2">
+              <Gift className="w-4 h-4 text-amber-600 dark:text-[#E8CFA0]" />
               <span>عرض الفائز بالرئيسية وجائزة الكود التلقائية</span>
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-[#9AA5BC] mt-0.5">
               تحكّم بظهور اسم الفائز تحت زر «إيقاف تحديثات جوجل» وأتمتة إرسال أكواد الجوائز.
             </p>
           </div>
@@ -317,13 +321,13 @@ export function WeeklyWinnerRewardsPanel({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {/* Toggle A: Show / Hide Winner on Home */}
-          <div className="rounded-xl hud-subpanel p-3.5 flex items-center justify-between gap-3">
+          <div className="rounded-xl nn-surface-midnight p-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <p className="text-xs font-extrabold text-slate-900 dark:text-[#F4F6FA] flex items-center gap-1.5">
+                <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-[#E8CFA0] shrink-0" />
                 <span>عرض الفائز في الصفحة الرئيسية</span>
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+              <p className="text-[11px] text-slate-500 dark:text-[#9AA5BC] mt-1 truncate">
                 {showcase.isVisible
                   ? latestWinnerNames
                     ? `يظهر حالياً: ${latestWinnerNames}`
@@ -340,8 +344,8 @@ export function WeeklyWinnerRewardsPanel({
               data-testid="toggle-home-winner-visibility"
               className={`min-h-[44px] px-3.5 rounded-xl text-xs font-black transition-colors shrink-0 cursor-pointer border ${
                 showcase.isVisible
-                  ? 'bg-amber-500/15 dark:bg-amber-400/15 border-amber-500/40 text-amber-800 dark:text-amber-200'
-                  : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                  ? 'bg-amber-500/15 dark:bg-[#D4B274]/16 border-amber-500/40 dark:border-[#D4B274]/45 text-amber-800 dark:text-[#E8CFA0]'
+                  : 'nn-btn-secondary text-slate-600 dark:text-slate-300'
               }`}
             >
               {showcase.isVisible ? 'ظاهر بالرئيسية' : 'مخفي'}
@@ -349,13 +353,13 @@ export function WeeklyWinnerRewardsPanel({
           </div>
 
           {/* Toggle B: Auto-Send Prize Code */}
-          <div className="rounded-xl hud-subpanel p-3.5 flex items-center justify-between gap-3">
+          <div className="rounded-xl nn-surface-midnight p-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <p className="text-xs font-extrabold text-slate-900 dark:text-[#F4F6FA] flex items-center gap-1.5">
                 <Send className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>إرسال كود جائزة تلقائياً للفائز</span>
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+              <p className="text-[11px] text-slate-500 dark:text-[#9AA5BC] mt-1 truncate">
                 {rewardConfig.autoSendEnabled
                   ? `مفعّل · متاح ${availableCount} كود للإرسال التلقائي`
                   : 'متوقف — يمكنك التفعيل أو الإرسال يدوياً من الصندوق'}
@@ -371,7 +375,7 @@ export function WeeklyWinnerRewardsPanel({
               className={`min-h-[44px] px-3.5 rounded-xl text-xs font-black transition-colors shrink-0 cursor-pointer border ${
                 rewardConfig.autoSendEnabled
                   ? 'bg-emerald-500/15 dark:bg-emerald-400/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
-                  : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                  : 'nn-btn-secondary text-slate-600 dark:text-slate-300'
               }`}
             >
               {rewardConfig.autoSendEnabled ? 'إرسال تلقائي مفعّل' : 'متوقف'}
@@ -381,12 +385,12 @@ export function WeeklyWinnerRewardsPanel({
 
         {/* Pending Undelivered Finalized Winner Bar */}
         {latestFinalizedArchive && pendingLatestWinners.length > 0 && (
-          <div className="rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-amber-500/35 dark:border-[#D4B274]/35 bg-amber-50/70 dark:bg-[#D4B274]/10 p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 text-xs">
-              <p className="font-extrabold text-amber-900 dark:text-amber-200">
+              <p className="font-extrabold text-amber-900 dark:text-[#E8CFA0]">
                 فائز أسبوع {latestWeekLabel} لم يستلم كود جائزة بعد ({pendingLatestWinners.map((w) => w.customerName).join(' • ')})
               </p>
-              <p className="text-[11px] text-amber-800/80 dark:text-amber-200/75 mt-0.5">
+              <p className="text-[11px] text-amber-800/80 dark:text-[#D4B274]/85 mt-0.5">
                 الاستهلاك:{' '}
                 <span dir="ltr" className="font-mono tabular-nums font-bold">
                   {formatDataVolumeMbGb(pendingLatestWinners[0].totalBytes)}
@@ -399,7 +403,7 @@ export function WeeklyWinnerRewardsPanel({
               type="button"
               disabled={availableCount === 0 || busyAction === 'manual-send'}
               onClick={handleManualSendLatest}
-              className="min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="min-h-[44px] px-4 rounded-xl nn-btn-gold disabled:opacity-50 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
               <span>إرسال كود الجائزة الآن</span>

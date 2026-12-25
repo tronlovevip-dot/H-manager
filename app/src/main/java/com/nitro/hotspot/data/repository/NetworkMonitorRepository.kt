@@ -41,13 +41,37 @@ class NetworkMonitorRepository(private val context: Context) {
     @Volatile
     private var latestCallbackWifiInfo: WifiInfo? = null
 
+    private fun hasUsableInternet(capabilities: NetworkCapabilities): Boolean {
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            return false
+        }
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+    }
+
     fun isCurrentlyConnected(): Boolean {
-        val activeNetwork = connectivityManager.activeNetwork ?: return false
-        val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        val activeNetwork = connectivityManager.activeNetwork
+        if (activeNetwork != null) {
+            val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork)
+            if (capabilities != null && hasUsableInternet(capabilities)) {
+                return true
+            }
+        }
+        // When a local VPN (such as NitroAppFirewallVpnService) or third-party VPN is active,
+        // some Android ROMs report only TRANSPORT_VPN on activeNetwork without propagating the
+        // underlying Wi-Fi/Cellular transport flag. Fall back to scanning all available networks.
+        return try {
+            @Suppress("DEPRECATION")
+            connectivityManager.allNetworks.any { network ->
+                val caps = connectivityManager.getNetworkCapabilities(network) ?: return@any false
+                hasUsableInternet(caps)
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun getCurrentWifiSnapshot(): WifiConnectionEventSnapshot {
@@ -76,10 +100,7 @@ class NetworkMonitorRepository(private val context: Context) {
                 network: Network,
                 networkCapabilities: NetworkCapabilities
             ) {
-                val hasInternet = networkCapabilities.hasCapability(
-                    NetworkCapabilities.NET_CAPABILITY_INTERNET
-                )
-                trySend(hasInternet)
+                trySend(hasUsableInternet(networkCapabilities) || isCurrentlyConnected())
             }
 
             override fun onLost(network: Network) {
@@ -87,7 +108,7 @@ class NetworkMonitorRepository(private val context: Context) {
             }
 
             override fun onUnavailable() {
-                trySend(false)
+                trySend(isCurrentlyConnected())
             }
         }
 

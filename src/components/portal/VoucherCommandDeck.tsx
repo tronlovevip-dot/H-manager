@@ -306,18 +306,18 @@ export function VoucherCommandDeck({
 
   const unifiedBorderClass =
     glowState === 'error'
-      ? 'border-rose-500/75 shadow-[0_0_26px_-8px_rgba(244,63,94,0.55)]'
+      ? 'border-rose-500/75 shadow-[0_0_26px_-8px_rgba(244,63,94,0.5)]'
       : glowState === 'valid'
-      ? 'border-[#C084FC]/80 shadow-[0_0_30px_-10px_rgba(168,85,247,0.65)]'
+      ? 'border-[#00D9F5]/60 shadow-[0_0_28px_-10px_rgba(0,217,245,0.45)]'
       : glowState === 'typing' || glowState === 'focused'
-      ? 'border-[#A855F7]/55'
-      : 'border-[#A78BFA]/25';
+      ? 'border-[#9CA7B8]/38'
+      : 'border-[#9CA7B8]/24';
 
   const ignitionClass =
     ignitionState.mode === 'igniting'
-      ? 'hud-ignition-engaging'
+      ? 'hud-ignition-engaging nn-ignition-armed'
       : ignitionState.mode === 'armed'
-      ? 'hud-ignition-armed'
+      ? 'hud-ignition-armed nn-ignition-armed'
       : ignitionState.mode === 'charging'
       ? 'hud-ignition-charging'
       : ignitionState.mode === 'fault'
@@ -326,11 +326,11 @@ export function VoucherCommandDeck({
 
   return (
     <div className="space-y-2.5" data-testid="voucher-command-deck">
-      {/* Unified Form Container: 10% Black Transparency + 15px Blur housing Slots, Keypad & +20% Soft-Square Fingerprint Button */}
+      {/* Unified Form Container: NITRO NOIR Obsidian-Titanium Cockpit Vault */}
       <div
         data-testid="voucher-unified-form"
         data-glow-state={glowState}
-        className={`hud-unified-command-form rounded-[24px] p-3 space-y-2.5 overflow-hidden ${
+        className={`relative hud-unified-command-form nn-cockpit-vault rounded-[26px] p-3.5 space-y-3 overflow-hidden ${
           isShaking ? 'animate-shake ' : ''
         }${unifiedBorderClass}`}
       >
@@ -338,17 +338,19 @@ export function VoucherCommandDeck({
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-8 top-0 h-px transition-opacity duration-200 ${
-            glowState === 'idle' ? 'opacity-50' : 'opacity-100'
+            glowState === 'idle' ? 'opacity-65' : 'opacity-100'
           } ${
             glowState === 'error'
               ? 'bg-gradient-to-r from-transparent via-rose-500 to-transparent'
-              : 'hud-top-hairline'
+              : glowState === 'valid'
+              ? 'bg-gradient-to-r from-transparent via-[#00D9F5] to-transparent'
+              : 'bg-gradient-to-r from-transparent via-[#D4B274]/75 to-transparent'
           }`}
         />
 
-        {/* Upper Section inside Unified Form: Frameless Soft-Square Fingerprint Trigger + Segmented Digital Slots */}
+        {/* Upper Section inside Unified Form: Biometric Ignition Core + Machined Digital Slots */}
         <div className="flex items-center gap-3">
-          {/* NITRO IGNITION TRIGGER (Frameless inside unified form: +20% Larger Soft-Square Fingerprint Unit) */}
+          {/* NITRO IGNITION TRIGGER (Obsidian-Titanium Biometric Squircle) */}
           <motion.button
             type="submit"
             disabled={isConnecting}
@@ -359,34 +361,38 @@ export function VoucherCommandDeck({
             }
             data-testid="fingerprint-login-btn"
             data-ignition-mode={ignitionState.mode}
-            className="group relative bg-transparent border-0 shadow-none px-1.5 py-1 flex flex-col items-center justify-center gap-2 shrink-0 cursor-pointer disabled:cursor-wait focus-visible:outline-none"
+            className="group relative bg-transparent border-0 shadow-none px-1 py-1 flex flex-col items-center justify-center gap-2 shrink-0 cursor-pointer disabled:cursor-wait focus-visible:outline-none"
           >
-            {/* Central Biometric + Power Ignition Soft-Square Core (+20% Larger Squircle) */}
+            {/* Central Biometric + Power Ignition Soft-Square Core */}
             <div className="relative flex items-center justify-center">
               {(ignitionState.isReady || ignitionState.mode === 'igniting') && (
                 <span
                   aria-hidden="true"
-                  className="animate-sonar-ring pointer-events-none absolute -inset-1.5 rounded-[24px] border border-[#E879F9]/65"
+                  className="animate-sonar-ring pointer-events-none absolute -inset-1.5 rounded-[24px] border border-[#00D9F5]/60"
                 />
               )}
 
               {/* Soft-Square Fingerprint Button (74x74px mobile, 82x82px desktop) */}
               <span
                 aria-hidden="true"
-                className={`hud-ignition-trigger ${ignitionClass} relative w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] rounded-[22px] flex items-center justify-center overflow-hidden transition-all duration-300`}
+                className={`hud-ignition-trigger nn-ignition-core ${ignitionClass} relative w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] rounded-[22px] flex items-center justify-center overflow-hidden transition-all duration-300`}
               >
-                {/* Top Specular Hairline */}
+                {/* Top Metallic Specular Hairline */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-3 top-0 h-px hud-top-hairline"
+                  className={`pointer-events-none absolute inset-x-3 top-0 h-px ${
+                    ignitionState.isReady
+                      ? 'bg-gradient-to-r from-transparent via-[#00D9F5] to-transparent'
+                      : 'bg-gradient-to-r from-transparent via-[#D4B274]/60 to-transparent'
+                  }`}
                 />
 
                 {/* Biometric Laser Scan Line */}
                 <span
-                  className={`animate-bio-scan absolute inset-x-2 h-[2px] rounded-full ${
+                  className={`animate-bio-scan absolute inset-x-2.5 h-[2px] rounded-full ${
                     ignitionState.isReady
-                      ? 'bg-[#F0ABFC] shadow-[0_0_10px_#F0ABFC]'
-                      : 'bg-[#A855F7]/55'
+                      ? 'bg-[#00D9F5] shadow-[0_0_10px_#00D9F5]'
+                      : 'bg-[#D4B274]/55'
                   }`}
                 />
 
@@ -394,24 +400,24 @@ export function VoucherCommandDeck({
                   <Loader2
                     className={`relative z-10 w-8 h-8 animate-spin ${
                       ignitionState.isReady
-                        ? 'text-white'
-                        : 'text-violet-700 dark:text-white'
+                        ? 'text-[#00D9F5]'
+                        : 'text-sky-700 dark:text-[#E8C98F]'
                     }`}
                   />
                 ) : (
                   <div className="relative z-10 flex items-center justify-center">
                     <Fingerprint
-                      className={`w-9 h-9 sm:w-10 sm:h-10 transition-transform duration-200 group-hover:scale-110 ${
+                      className={`w-9 h-9 sm:w-10 sm:h-10 transition-transform duration-200 group-hover:scale-105 ${
                         ignitionState.isReady
-                          ? 'text-white drop-shadow-[0_0_12px_rgba(233,213,255,0.95)]'
-                          : 'text-violet-700 dark:text-[#C4B5FD]/85'
+                          ? 'text-[#00D9F5] drop-shadow-[0_0_12px_rgba(0,217,245,0.75)]'
+                          : 'text-slate-700 dark:text-[#D5DCE8]'
                       }`}
                     />
                     <Power
-                      className={`w-3.5 h-3.5 absolute -bottom-1 -right-1 rounded-full bg-white dark:bg-[#090D1E] p-[1.5px] shadow-sm ${
+                      className={`w-3.5 h-3.5 absolute -bottom-1 -right-1 rounded-full bg-white dark:bg-[#0B0E17] p-[1.5px] shadow-sm ${
                         ignitionState.isReady
-                          ? 'text-emerald-600 dark:text-emerald-300'
-                          : 'text-slate-500 dark:text-[#94A3B8]'
+                          ? 'text-emerald-600 dark:text-[#2FE3A7]'
+                          : 'text-slate-400 dark:text-[#7E8799]'
                       }`}
                     />
                   </div>
@@ -423,8 +429,8 @@ export function VoucherCommandDeck({
             <span
               className={`text-[11px] sm:text-xs font-black leading-none whitespace-nowrap transition-colors ${
                 ignitionState.isReady
-                  ? 'text-violet-700 dark:text-white dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.65)]'
-                  : 'text-slate-700 dark:text-[#CBD5E1]'
+                  ? 'text-sky-700 dark:text-[#00D9F5]'
+                  : 'text-slate-700 dark:text-[#D5DCE8]'
               }`}
             >
               {ignitionState.labelAr}
@@ -449,11 +455,11 @@ export function VoucherCommandDeck({
               className="sr-only"
             />
 
-            {/* Header Bar: Status Label + Uniform Action Icon Buttons (QR, Keyboard, History, Clear) */}
+            {/* Header Bar: Status Label + Uniform Machined Action Icon Buttons */}
             <div className="relative z-10 flex items-center justify-between gap-1 sm:gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-extrabold text-violet-800 dark:text-[#E9D5FF] whitespace-nowrap min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-slate-800 dark:text-[#E8C98F] whitespace-nowrap min-w-0">
                 {showCardSuccess && (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-[#2FE3A7] shrink-0" />
                 )}
                 <span className="truncate">
                   {pasteFeedback ? (
@@ -475,7 +481,7 @@ export function VoucherCommandDeck({
                     aria-label="تصفير الكرت"
                     title="تصفير الكرت"
                     data-testid="tactical-key-clear"
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-500/12 dark:bg-rose-500/15 border border-rose-500/35 dark:border-rose-400/40 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 dark:hover:text-white flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-500/12 border border-rose-500/35 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                   >
                     <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
@@ -492,7 +498,7 @@ export function VoucherCommandDeck({
                   aria-label="مسح رمز QR"
                   title="مسح رمز QR"
                   data-testid="open-qr-scanner-btn"
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-500/12 dark:bg-[#3B82F6]/18 border border-sky-500/40 dark:border-[#60A5FA]/50 text-sky-700 dark:text-[#93C5FD] hover:bg-sky-500/20 dark:hover:text-white dark:hover:border-[#60A5FA] shadow-[0_4px_12px_-4px_rgba(2,132,199,0.28)] dark:shadow-[0_0_14px_-4px_rgba(96,165,250,0.55)] flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl nn-header-chip text-sky-700 dark:text-[#00D9F5] flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5]"
                 >
                   <QrCode className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </motion.button>
@@ -509,10 +515,10 @@ export function VoucherCommandDeck({
                   aria-label="لوحة الأرقام التكتيكية"
                   title="لوحة الأرقام التكتيكية"
                   data-testid="toggle-tactical-keypad-btn"
-                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC] ${
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                     keypadExpanded
-                      ? 'bg-violet-500/16 dark:bg-[#8B5CF6]/25 border-violet-500/50 dark:border-[#C084FC]/65 text-violet-700 dark:text-[#E9D5FF] shadow-[0_4px_12px_-4px_rgba(109,40,217,0.28)] dark:shadow-[0_0_14px_-4px_rgba(168,85,247,0.65)]'
-                      : 'bg-slate-100 dark:bg-white/[0.05] border-indigo-500/18 dark:border-white/[0.12] text-slate-600 dark:text-[#9CA8C7] hover:text-slate-950 dark:hover:text-white hover:border-violet-500/45 dark:hover:border-[#A78BFA]/45'
+                      ? 'bg-[#00D9F5]/14 border-[#00D9F5]/45 text-sky-700 dark:text-[#00D9F5]'
+                      : 'nn-header-chip text-slate-600 dark:text-[#9AA3B5]'
                   }`}
                 >
                   <Keyboard className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -531,10 +537,10 @@ export function VoucherCommandDeck({
                     setHistoryOpenedAtMillis(Date.now());
                     setShowHistoryTray((prev) => !prev);
                   }}
-                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC] ${
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
                     showHistoryTray
-                      ? 'bg-violet-500/18 dark:bg-[#8B5CF6]/28 text-violet-700 dark:text-[#E9D5FF] border-violet-500/55 dark:border-[#C084FC]/65 shadow-[0_4px_12px_-4px_rgba(109,40,217,0.28)] dark:shadow-[0_0_14px_-4px_rgba(168,85,247,0.65)]'
-                      : 'bg-slate-100 dark:bg-white/[0.05] border-indigo-500/18 dark:border-white/[0.12] text-slate-600 dark:text-[#CBD5E1] hover:border-violet-500/45 dark:hover:border-[#A78BFA]/45 hover:text-violet-700 dark:hover:text-[#E9D5FF]'
+                      ? 'bg-[#D4B274]/18 text-[#9E7835] dark:text-[#E8C98F] border-[#D4B274]/50'
+                      : 'nn-header-chip text-slate-600 dark:text-[#D5DCE8]'
                   }`}
                 >
                   <History className="w-4 h-4" />
@@ -558,31 +564,31 @@ export function VoucherCommandDeck({
             >
               {slots.map((slot) => {
                 const slotClass = slot.isFilled
-                  ? 'hud-digital-slot-filled text-violet-900 dark:text-white'
+                  ? 'nn-slot-cell-filled text-slate-900 dark:text-[#F6F8FC]'
                   : slot.isCursor
-                  ? 'hud-digital-slot-cursor text-sky-700 dark:text-[#93C5FD]'
-                  : 'text-slate-400 dark:text-[#475569]';
+                  ? 'nn-slot-cell-cursor text-sky-700 dark:text-[#00D9F5]'
+                  : 'text-slate-400 dark:text-[#5B6478]';
 
                 return (
                   <div
                     key={`${slot.index}-${slot.isPulsing ? pulseNonce : 'idle'}`}
                     data-testid={`voucher-slot-${slot.index}`}
                     data-filled={slot.isFilled}
-                    className={`hud-digital-slot ${slotClass} ${
+                    className={`nn-slot-cell ${slotClass} ${
                       slot.isPulsing ? 'hud-digital-slot-pulse' : ''
                     } h-10 sm:h-11 rounded-xl flex flex-col items-center justify-center font-mono font-black text-sm sm:text-base tabular-nums`}
                   >
                     {slot.isFilled ? (
-                      <span className="dark:drop-shadow-[0_0_8px_rgba(233,213,255,0.75)]">
+                      <span className="dark:drop-shadow-[0_0_8px_rgba(0,217,245,0.45)]">
                         {slot.char}
                       </span>
                     ) : slot.isCursor ? (
                       <span
                         aria-hidden="true"
-                        className="hud-slot-cursor-bar w-2.5 h-0.5 rounded-full bg-sky-600 dark:bg-[#60A5FA] shadow-[0_0_8px_rgba(2,132,199,0.65)] dark:shadow-[0_0_8px_#60A5FA]"
+                        className="hud-slot-cursor-bar w-2.5 h-0.5 rounded-full bg-sky-600 dark:bg-[#00D9F5] shadow-[0_0_8px_rgba(0,217,245,0.7)]"
                       />
                     ) : (
-                      <span aria-hidden="true" className="text-[11px] opacity-55 dark:opacity-35">
+                      <span aria-hidden="true" className="text-[11px] opacity-50 dark:opacity-35">
                         ·
                       </span>
                     )}
@@ -592,9 +598,9 @@ export function VoucherCommandDeck({
                       aria-hidden="true"
                       className={`mt-0.5 w-1 h-1 rounded-full transition-all ${
                         slot.isFilled
-                          ? 'bg-violet-600 dark:bg-[#C084FC] shadow-[0_0_6px_rgba(109,40,217,0.65)] dark:shadow-[0_0_6px_#C084FC]'
+                          ? 'bg-[#00A8CC] dark:bg-[#00D9F5] shadow-[0_0_6px_rgba(0,217,245,0.65)]'
                           : slot.isCursor
-                          ? 'bg-sky-600 dark:bg-[#60A5FA]'
+                          ? 'bg-[#C49E5C] dark:bg-[#D4B274]'
                           : 'bg-slate-300 dark:bg-white/[0.12]'
                       }`}
                     />
@@ -604,7 +610,7 @@ export function VoucherCommandDeck({
             </div>
 
             {/* Bottom Slot Telemetry Caption + Relocated Compact Mode Switch (ABC <-> 123) */}
-            <div className="relative z-10 flex items-center justify-between gap-1.5 text-[9.5px] font-mono text-slate-600 dark:text-[#9CA8C7]">
+            <div className="relative z-10 flex items-center justify-between gap-1.5 text-[9.5px] font-mono text-slate-600 dark:text-[#9AA3B5]">
               <span className="truncate min-w-0">
                 {cardInput.length === 0
                   ? 'اضغط أو الصق'
@@ -625,10 +631,10 @@ export function VoucherCommandDeck({
                         ? 'إخفاء الأرقام وإظهار الحروف'
                         : 'إخفاء الحروف وإظهار الأرقام'
                     }
-                    className={`h-[26px] px-2.5 rounded-lg border inline-flex items-center gap-1 text-[10px] font-extrabold cursor-pointer select-none whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#C084FC] ${
+                    className={`h-[26px] px-2.5 rounded-lg border inline-flex items-center gap-1 text-[10px] font-extrabold cursor-pointer select-none whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                       keypadMode === 'letters'
-                        ? 'bg-violet-500/18 dark:bg-[#8B5CF6]/28 border-violet-500/55 dark:border-[#C084FC]/65 text-violet-800 dark:text-[#E9D5FF]'
-                        : 'bg-slate-100/90 dark:bg-white/[0.06] border-indigo-500/20 dark:border-white/[0.12] text-violet-700 dark:text-[#C4B5FD] hover:border-violet-500/45'
+                        ? 'bg-[#00D9F5]/16 border-[#00D9F5]/45 text-sky-800 dark:text-[#00D9F5]'
+                        : 'nn-header-chip text-slate-700 dark:text-[#D5DCE8]'
                     }`}
                   >
                     {keypadMode === 'numbers' ? (
@@ -646,7 +652,7 @@ export function VoucherCommandDeck({
                     )}
                   </button>
                 )}
-                <span dir="ltr" className="text-violet-700 dark:text-[#C4B5FD] font-bold tabular-nums shrink-0">
+                <span dir="ltr" className="text-[#9E7835] dark:text-[#E8C98F] font-bold tabular-nums shrink-0">
                   {cardInput.length} / {slots.length}
                 </span>
               </div>
@@ -665,14 +671,14 @@ export function VoucherCommandDeck({
               data-testid="tactical-hud-keypad"
               data-keypad-mode={keypadMode}
               data-letter-case={letterCase}
-              className="pt-1.5 border-t border-indigo-500/15 dark:border-white/[0.08]"
+              className="pt-2 border-t border-slate-200/80 dark:border-[#9CA7B8]/14"
             >
               {keypadMode === 'numbers' ? (
-                <div className="space-y-1" data-testid="tactical-numbers-pad">
+                <div className="space-y-1.5" data-testid="tactical-numbers-pad">
                   {/* Compact Tactile 6x2 Matrix: Row 1 (1-5 + Paste), Row 2 (6-0 + Backspace) */}
                   <div
                     dir="ltr"
-                    className="grid grid-cols-6 gap-1 select-none"
+                    className="grid grid-cols-6 gap-1.5 select-none"
                   >
                     {COMPACT_ROW_TOP.map((digit) => {
                       const isJustPressed = lastPressedKey === digit;
@@ -684,13 +690,11 @@ export function VoucherCommandDeck({
                             triggerKeypadUpdate({ type: 'digit', digit }, digit)
                           }
                           data-testid={`tactical-key-${digit}`}
-                          className={`hud-keypad-key h-[35px] sm:h-[37px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                          className={`nn-tactile-key h-[36px] sm:h-[38px] rounded-xl flex items-center justify-center font-mono text-xs sm:text-sm font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                             isJustPressed ? 'hud-digital-slot-pulse' : ''
                           }`}
                         >
-                          <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
-                            {digit}
-                          </span>
+                          <span>{digit}</span>
                         </button>
                       );
                     })}
@@ -701,9 +705,9 @@ export function VoucherCommandDeck({
                       onClick={() => void handleQuickPaste()}
                       data-testid="tactical-key-paste"
                       title="لصق سريع من الحافظة"
-                      className="hud-keypad-key h-[35px] sm:h-[37px] rounded-lg flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                      className="nn-tactile-key h-[36px] sm:h-[38px] rounded-xl flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-sky-700 dark:text-[#00D9F5] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5]"
                     >
-                      <ClipboardPaste className="w-3 h-3 text-sky-600 dark:text-[#60A5FA] shrink-0" />
+                      <ClipboardPaste className="w-3 h-3 shrink-0" />
                       <span>لصق</span>
                     </button>
 
@@ -717,13 +721,11 @@ export function VoucherCommandDeck({
                             triggerKeypadUpdate({ type: 'digit', digit }, digit)
                           }
                           data-testid={`tactical-key-${digit}`}
-                          className={`hud-keypad-key h-[35px] sm:h-[37px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                          className={`nn-tactile-key h-[36px] sm:h-[38px] rounded-xl flex items-center justify-center font-mono text-xs sm:text-sm font-black tabular-nums cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                             isJustPressed ? 'hud-digital-slot-pulse' : ''
                           }`}
                         >
-                          <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
-                            {digit}
-                          </span>
+                          <span>{digit}</span>
                         </button>
                       );
                     })}
@@ -737,7 +739,7 @@ export function VoucherCommandDeck({
                       disabled={cardInput.length === 0}
                       aria-label="حذف آخر رقم"
                       data-testid="tactical-key-backspace"
-                      className="hud-keypad-key h-[35px] sm:h-[37px] rounded-lg flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                      className="nn-tactile-key h-[36px] sm:h-[38px] rounded-xl flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                     >
                       <Delete className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                       <span>مسح</span>
@@ -747,7 +749,7 @@ export function VoucherCommandDeck({
               ) : (
                 <div
                   dir="ltr"
-                  className="space-y-1 select-none"
+                  className="space-y-1.5 select-none"
                   data-testid="tactical-letters-pad"
                 >
                   {/* QWERTY Row 1 (10 keys) */}
@@ -762,13 +764,11 @@ export function VoucherCommandDeck({
                             triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
                           }
                           data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
-                          className={`hud-keypad-key h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                          className={`nn-tactile-key h-[34px] sm:h-[36px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                             isJustPressed ? 'hud-digital-slot-pulse' : ''
                           }`}
                         >
-                          <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
-                            {ch}
-                          </span>
+                          <span>{ch}</span>
                         </button>
                       );
                     })}
@@ -786,13 +786,11 @@ export function VoucherCommandDeck({
                             triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
                           }
                           data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
-                          className={`hud-keypad-key h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                          className={`nn-tactile-key h-[34px] sm:h-[36px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                             isJustPressed ? 'hud-digital-slot-pulse' : ''
                           }`}
                         >
-                          <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
-                            {ch}
-                          </span>
+                          <span>{ch}</span>
                         </button>
                       );
                     })}
@@ -819,10 +817,10 @@ export function VoucherCommandDeck({
                           : 'الحروف صغيرة (small) — اضغط للتحويل إلى كبيرة'
                       }
                       data-testid="tactical-key-case-toggle"
-                      className={`hud-keypad-key min-w-[38px] sm:min-w-[42px] h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                      className={`nn-tactile-key min-w-[38px] sm:min-w-[42px] h-[34px] sm:h-[36px] rounded-lg flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                         letterCase === 'upper'
-                          ? 'border-violet-500/75 dark:border-[#C084FC]/80 bg-violet-500/20 dark:bg-[#8B5CF6]/30 text-violet-800 dark:text-white shadow-[0_0_12px_-3px_rgba(168,85,247,0.65)]'
-                          : 'text-slate-600 dark:text-[#9CA8C7]'
+                          ? 'border-[#00D9F5]/75 bg-[#00D9F5]/20 text-sky-800 dark:text-[#00D9F5]'
+                          : 'text-slate-600 dark:text-[#9AA3B5]'
                       }`}
                     >
                       <ArrowBigUp
@@ -843,13 +841,11 @@ export function VoucherCommandDeck({
                               triggerKeypadUpdate({ type: 'digit', digit: ch }, ch)
                             }
                             data-testid={`tactical-key-letter-${ch.toLowerCase()}`}
-                            className={`hud-keypad-key h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#00E5FF] ${
+                            className={`nn-tactile-key h-[34px] sm:h-[36px] rounded-lg flex items-center justify-center font-mono text-xs sm:text-sm font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                               isJustPressed ? 'hud-digital-slot-pulse' : ''
                             }`}
                           >
-                            <span className="dark:drop-shadow-[0_0_8px_rgba(192,132,252,0.55)]">
-                              {ch}
-                            </span>
+                            <span>{ch}</span>
                           </button>
                         );
                       })}
@@ -863,21 +859,21 @@ export function VoucherCommandDeck({
                       disabled={cardInput.length === 0}
                       aria-label="حذف آخر حرف"
                       data-testid="tactical-key-backspace"
-                      className="hud-keypad-key min-w-[38px] sm:min-w-[42px] h-[33px] sm:h-[35px] rounded-lg flex items-center justify-center text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                      className="nn-tactile-key min-w-[38px] sm:min-w-[42px] h-[34px] sm:h-[36px] rounded-lg flex items-center justify-center text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                     >
                       <Delete className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                     </button>
                   </div>
 
-                  {/* Slim Paste Action Strip (no duplicate mode or case buttons) */}
+                  {/* Slim Paste Action Strip */}
                   <button
                     type="button"
                     onClick={() => void handleQuickPaste()}
                     data-testid="tactical-key-paste"
                     title="لصق سريع من الحافظة"
-                    className="hud-keypad-key w-full h-[30px] sm:h-[32px] rounded-lg flex items-center justify-center gap-1.5 text-[10.5px] font-extrabold text-sky-700 dark:text-[#93C5FD] hover:text-sky-900 dark:hover:text-white cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                    className="nn-tactile-key w-full h-[32px] sm:h-[34px] rounded-lg flex items-center justify-center gap-1.5 text-[10.5px] font-extrabold text-sky-700 dark:text-[#00D9F5] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5]"
                   >
-                    <ClipboardPaste className="w-3.5 h-3.5 text-sky-600 dark:text-[#60A5FA] shrink-0" />
+                    <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
                     <span dir="rtl">لصق سريع</span>
                   </button>
                 </div>
@@ -896,20 +892,17 @@ export function VoucherCommandDeck({
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 420, damping: 30 }}
             data-testid="recent-vouchers-tray"
-            className="rounded-2xl hud-glass-panel p-3.5 space-y-2.5 overflow-hidden"
+            className="relative rounded-2xl nn-surface-floating p-3.5 space-y-2.5 overflow-hidden"
           >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-6 top-0 h-px hud-top-hairline"
-            />
-            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700 dark:text-[#CBD5E1]">
+            <span aria-hidden="true" className="nn-hairline-top-gold" />
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700 dark:text-[#D5DCE8]">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="truncate">الكروت الأخيرة المحفوظة</span>
                 {recentVoucherItems.length > 0 && (
                   <span
                     data-testid="recent-vouchers-count"
                     dir="ltr"
-                    className="px-1.5 py-0.5 rounded-md bg-violet-500/12 dark:bg-[#8B5CF6]/20 border border-violet-500/25 dark:border-[#C084FC]/35 text-[10px] font-mono font-bold text-violet-700 dark:text-[#E9D5FF] shrink-0"
+                    className="px-1.5 py-0.5 rounded-md bg-[#D4B274]/14 border border-[#D4B274]/35 text-[10px] font-mono font-bold text-[#9E7835] dark:text-[#E8C98F] shrink-0"
                   >
                     {recentVoucherItems.length} / {MAX_RECENT_VOUCHERS}
                   </span>
@@ -918,14 +911,14 @@ export function VoucherCommandDeck({
               <button
                 type="button"
                 onClick={() => setShowHistoryTray(false)}
-                className="text-violet-700 dark:text-[#C4B5FD] px-2.5 py-1 rounded-lg hover:bg-violet-500/10 dark:hover:bg-white/10 cursor-pointer transition-colors shrink-0"
+                className="text-sky-700 dark:text-[#00D9F5] px-2.5 py-1 rounded-lg hover:bg-[#00D9F5]/10 cursor-pointer transition-colors shrink-0"
               >
                 إغلاق
               </button>
             </div>
 
             {recentVoucherItems.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-2">
+              <p className="text-xs text-slate-500 dark:text-[#9AA3B5] text-center py-2">
                 لا توجد كروت محفوظة بعد
               </p>
             ) : (
@@ -936,16 +929,16 @@ export function VoucherCommandDeck({
                 {recentVoucherItems.map((item) => {
                   const statusBadgeClass =
                     item.statusTone === 'active'
-                      ? 'bg-emerald-500/12 dark:bg-emerald-400/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-[#2FE3A7]'
                       : item.statusTone === 'exhausted'
-                      ? 'bg-rose-500/12 dark:bg-rose-400/15 border-rose-500/35 text-rose-700 dark:text-rose-300'
-                      : 'bg-amber-500/12 dark:bg-amber-400/15 border-amber-500/35 text-amber-700 dark:text-amber-300';
+                      ? 'bg-rose-500/12 border-rose-500/35 text-rose-700 dark:text-rose-300'
+                      : 'bg-[#D4B274]/14 border-[#D4B274]/35 text-[#9E7835] dark:text-[#E8C98F]';
 
                   return (
                     <div
                       key={item.card.username}
                       data-testid={`recent-voucher-item-${item.rank}`}
-                      className="flex items-center rounded-xl hud-action-tile overflow-hidden border border-indigo-500/20 dark:border-[#A78BFA]/28"
+                      className="flex items-center rounded-xl nn-surface-midnight overflow-hidden"
                     >
                       <button
                         type="button"
@@ -956,7 +949,7 @@ export function VoucherCommandDeck({
                           setPulseNonce((n) => n + 1);
                           setShowHistoryTray(false);
                         }}
-                        className="flex-1 min-w-0 min-h-[46px] px-2.5 py-1.5 flex items-center gap-2.5 text-right cursor-pointer hover:bg-violet-500/[0.06] dark:hover:bg-white/[0.04] transition-colors"
+                        className="flex-1 min-w-0 min-h-[46px] px-2.5 py-1.5 flex items-center gap-2.5 text-right cursor-pointer hover:bg-[#00D9F5]/[0.06] transition-colors"
                       >
                         {/* Rank number badge (1 = latest saved voucher) */}
                         <span
@@ -965,8 +958,8 @@ export function VoucherCommandDeck({
                           dir="ltr"
                           className={`w-6 h-6 rounded-lg border text-[11px] font-mono font-black flex items-center justify-center shrink-0 tabular-nums ${
                             item.rank === 1
-                              ? 'bg-violet-600 dark:bg-[#8B5CF6] border-violet-400/70 text-white shadow-[0_0_10px_-2px_rgba(139,92,246,0.6)]'
-                              : 'bg-slate-100/90 dark:bg-white/[0.06] border-indigo-500/20 dark:border-white/[0.12] text-slate-700 dark:text-[#CBD5E1]'
+                              ? 'bg-[#D4B274]/22 border-[#D4B274]/55 text-[#8D6A2A] dark:text-[#F0D59C]'
+                              : 'bg-slate-100/90 dark:bg-white/[0.05] border-slate-200 dark:border-[#9CA7B8]/18 text-slate-700 dark:text-[#D5DCE8]'
                           }`}
                         >
                           {item.rank}
@@ -977,7 +970,7 @@ export function VoucherCommandDeck({
                           <div className="flex items-center justify-between gap-2 min-w-0">
                             <span
                               dir="ltr"
-                              className="text-xs font-mono font-extrabold text-slate-900 dark:text-slate-100 truncate tabular-nums"
+                              className="text-xs font-mono font-extrabold text-slate-900 dark:text-[#F6F8FC] truncate tabular-nums"
                             >
                               {item.card.username}
                             </span>
@@ -993,7 +986,7 @@ export function VoucherCommandDeck({
                           {item.relativeTimeAr && (
                             <span
                               data-testid={`recent-voucher-time-${item.rank}`}
-                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-[#9CA8C7] leading-none"
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-[#9AA3B5] leading-none"
                             >
                               <Clock className="w-3 h-3 shrink-0 opacity-75" />
                               <span className="truncate">{item.relativeTimeAr}</span>
@@ -1009,7 +1002,7 @@ export function VoucherCommandDeck({
                           AndroidBridge.haptic('light');
                           onRemoveSavedCard(item.card.username);
                         }}
-                        className="w-9 self-stretch flex items-center justify-center text-slate-400 hover:text-rose-500 border-r border-slate-200/60 dark:border-white/10 cursor-pointer shrink-0 transition-colors"
+                        className="w-9 self-stretch flex items-center justify-center text-slate-400 hover:text-rose-500 border-r border-slate-200/60 dark:border-[#9CA7B8]/14 cursor-pointer shrink-0 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1038,18 +1031,18 @@ export function VoucherCommandDeck({
               triggerKeypadUpdate({ type: 'paste', text: quickSuggestion.code }, 'SUGGEST');
               onSelectSavedCard(quickSuggestion.code);
             }}
-            className={`w-full min-h-[46px] rounded-[18px] px-3.5 py-2 border flex items-center justify-between gap-2.5 text-right cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 ${
+            className={`w-full min-h-[48px] rounded-[18px] px-3.5 py-2 border flex items-center justify-between gap-2.5 text-right cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 ${
               quickSuggestion.source === 'gift'
-                ? 'bg-gradient-to-l from-amber-500/12 via-violet-500/10 to-sky-500/10 dark:from-amber-400/14 dark:via-[#8B5CF6]/14 dark:to-[#00E5FF]/10 border-amber-500/40 dark:border-amber-400/45 hover:border-amber-500/65 focus-visible:ring-amber-400'
-                : 'hud-subpanel border-indigo-500/20 dark:border-white/[0.10] hover:border-violet-500/45 dark:hover:border-[#00E5FF]/45 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]'
+                ? 'nn-membership-card focus-visible:ring-[#D4B274]'
+                : 'nn-surface-midnight hover:border-[#00D9F5]/40 focus-visible:ring-[#00D9F5]'
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <span
                 className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
                   quickSuggestion.source === 'gift'
-                    ? 'bg-amber-500/15 border-amber-400/50 text-amber-600 dark:text-amber-300'
-                    : 'bg-sky-500/12 dark:bg-[#00E5FF]/14 border-sky-500/35 dark:border-[#00E5FF]/40 text-sky-700 dark:text-[#00E5FF]'
+                    ? 'bg-[#D4B274]/16 border-[#D4B274]/45 text-[#9E7835] dark:text-[#E8C98F]'
+                    : 'bg-[#00D9F5]/12 border-[#00D9F5]/35 text-sky-700 dark:text-[#00D9F5]'
                 }`}
               >
                 {quickSuggestion.source === 'gift' ? (
@@ -1059,10 +1052,10 @@ export function VoucherCommandDeck({
                 )}
               </span>
               <div className="min-w-0">
-                <div className="text-[11px] font-black text-slate-900 dark:text-white truncate">
+                <div className="text-[11px] font-black text-slate-900 dark:text-[#F6F8FC] truncate">
                   {quickSuggestion.titleAr}
                 </div>
-                <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7] truncate">
+                <div className="text-[10px] text-slate-600 dark:text-[#9AA3B5] truncate">
                   {quickSuggestion.subtitleAr}
                 </div>
               </div>
@@ -1071,11 +1064,11 @@ export function VoucherCommandDeck({
             <div className="flex items-center gap-2 shrink-0">
               <span
                 dir="ltr"
-                className="font-mono text-xs font-black text-violet-800 dark:text-[#00E5FF] tabular-nums"
+                className="font-mono text-xs font-black text-sky-700 dark:text-[#00D9F5] tabular-nums"
               >
                 {quickSuggestion.code}
               </span>
-              <span className="px-2 py-1 rounded-lg bg-violet-600/15 dark:bg-white/[0.08] text-[10px] font-extrabold text-violet-800 dark:text-white whitespace-nowrap">
+              <span className="px-2.5 py-1 rounded-lg bg-[#D4B274]/16 border border-[#D4B274]/30 text-[10px] font-extrabold text-[#9E7835] dark:text-[#E8C98F] whitespace-nowrap">
                 تعبئة
               </span>
             </div>

@@ -220,8 +220,11 @@ import {
 import { LiveSessionTelemetry } from './portal/LiveSessionTelemetry';
 import type { BottomSheetKind } from './portal/InfoBottomSheets';
 import { BottomNavBar } from './portal/BottomNavBar';
-import { FloatingSupportButton } from './portal/FloatingSupportButton';
 import { HudToastStack } from './portal/HudToastStack';
+import {
+  isProtectedNoirRoute,
+  NoirProtectedBoundary,
+} from '../design-system';
 import { DisableNotificationsGuideModal } from './portal/DisableNotificationsGuideModal';
 import { RejectedVoucherNoticeModal } from './portal/RejectedVoucherNoticeModal';
 import { MultiUseAlertModal } from './portal/MultiUseAlertModal';
@@ -1393,6 +1396,8 @@ export function PortalPreview({
         preloadPortalTarget('consumption');
       } else if (tab === 'rewards') {
         preloadPortalTarget('rewards');
+      } else if (tab === 'chat') {
+        preloadPortalTarget('chat');
       } else if (tab === 'more') {
         preloadPortalTarget('more');
       } else if (tab === 'settings') {
@@ -2164,9 +2169,16 @@ export function PortalPreview({
     [setGiftBoxModalOpen, setCardInput, setCardTouched, setActiveRoute, setScreen, showBriefNotice]
   );
 
+  const isNoirProtectedActive = isProtectedNoirRoute(activeRoute);
+
   return (
-    <div className="relative w-full min-h-screen flex flex-col">
-      {(activeRoute === 'home' || activeRoute === 'games' || activeRoute === 'rewards') && (
+    <div
+      data-noir-scope={isNoirProtectedActive ? undefined : 'true'}
+      className={`relative w-full min-h-screen flex flex-col ${
+        isNoirProtectedActive ? '' : 'nn-stage'
+      }`}
+    >
+      {(activeRoute === 'games' || activeRoute === 'rewards') && (
         <NeonParticleField themeMode={themeMode} />
       )}
 
@@ -2761,110 +2773,114 @@ export function PortalPreview({
           )}
 
         {isVerifiedSession && activeRoute === 'games' && (
-          <ErrorBoundary
-            scopeLabel="بطائق نيترو"
-            compact
-            resetKey={activeRoute}
-          >
-            <Suspense
-              fallback={<SectionLoadingFallback label="جاري تجهيز بطائق نيترو..." />}
+          <NoirProtectedBoundary domain="nitro-scratch-cards">
+            <ErrorBoundary
+              scopeLabel="بطائق نيترو"
+              compact
+              resetKey={activeRoute}
             >
-              <LuckGamesView
-                userUid={localActorUid}
-                activeVoucher={session.loggedIn ? session.username || '' : ''}
-                isActiveVoucherLive={session.loggedIn}
-                verifiedUsedVouchers={usedVouchers}
-                activeProfile={sessionSpeedObj?.name ?? 'السرعة الافتراضية'}
-                winners={getLatestTenWinners(publicWinnersList, 10)}
-                remainingAttemptsOverride={
-                  userProfile?.remainingGameAttempts ??
-                  adminCustomers.find((c) => c.uid === localActorUid)
-                    ?.remainingAttempts ??
-                  0
-                }
-                onRemainingAttemptsChange={stableOnRemainingAttemptsChange}
-                onCheckedVoucherChange={setCheckedWheelVoucher}
-                activeWheelAd={activeWheelAd}
-                wheelAdSessionId={wheelAdSessionId}
-                onWheelAdClose={stableCloseWheelAd}
-                onWheelAdRewardClaimed={handleAdRewardClaimed}
-                onWheelAdDailyLimitReached={showBriefNotice}
-                onRequestNextWheelAd={handleRequestNextWheelAd}
-                eligibleWheelAdsCount={eligibleWheelAds.length}
-                wheelAdsConfiguredCount={wheelAdsConfigured.length}
-                nextWheelAdRewardAttempts={nextWheelAdPreview?.rewardAttempts ?? 0}
-                dailyWheelLimitReached={dailyWheelLimitReached}
-                gameEnabled={effectiveWheelGovernance.gameEnabled !== false}
-                revealThreshold={
-                  clampRevealThresholdPercent(
-                    effectiveWheelGovernance.revealThresholdPercent
-                  ) / 100
-                }
-                savedGifts={customerMyPrizes}
-                onGiftsChanged={setCustomerMyPrizes}
-                onOpenGiftBox={stableOpenGiftBox}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-
-        {isVerifiedSession && activeRoute === 'rewards' && (
-          <ErrorBoundary
-            scopeLabel="هدايا نيترو"
-            compact
-            resetKey={activeRoute}
-          >
-            <Suspense
-              fallback={<SectionLoadingFallback label="جاري تجهيز هدايا نيترو..." />}
-            >
-              <RewardsHubView
-                userUid={localActorUid}
-                isAdmin={isCloudAdmin}
-                remainingAttempts={
-                  userProfile?.remainingGameAttempts ??
-                  adminCustomers.find((c) => c.uid === localActorUid)
-                    ?.remainingAttempts ??
-                  0
-                }
-                onNitroPointsChange={stableOnRemainingAttemptsChange}
-                resetSignal={rewardsHubResetSignal}
-                luckGamesProps={{
-                  userUid: localActorUid,
-                  activeVoucher: session.loggedIn ? session.username || '' : '',
-                  isActiveVoucherLive: session.loggedIn,
-                  verifiedUsedVouchers: usedVouchers,
-                  activeProfile: sessionSpeedObj?.name ?? 'السرعة الافتراضية',
-                  winners: getLatestTenWinners(publicWinnersList, 10),
-                  remainingAttemptsOverride:
+              <Suspense
+                fallback={<SectionLoadingFallback label="جاري تجهيز بطائق نيترو..." />}
+              >
+                <LuckGamesView
+                  userUid={localActorUid}
+                  activeVoucher={session.loggedIn ? session.username || '' : ''}
+                  isActiveVoucherLive={session.loggedIn}
+                  verifiedUsedVouchers={usedVouchers}
+                  activeProfile={sessionSpeedObj?.name ?? 'السرعة الافتراضية'}
+                  winners={getLatestTenWinners(publicWinnersList, 10)}
+                  remainingAttemptsOverride={
                     userProfile?.remainingGameAttempts ??
                     adminCustomers.find((c) => c.uid === localActorUid)
                       ?.remainingAttempts ??
-                    0,
-                  onRemainingAttemptsChange: stableOnRemainingAttemptsChange,
-                  onCheckedVoucherChange: setCheckedWheelVoucher,
-                  activeWheelAd,
-                  wheelAdSessionId,
-                  onWheelAdClose: stableCloseWheelAd,
-                  onWheelAdRewardClaimed: handleAdRewardClaimed,
-                  onWheelAdDailyLimitReached: showBriefNotice,
-                  onRequestNextWheelAd: handleRequestNextWheelAd,
-                  eligibleWheelAdsCount: eligibleWheelAds.length,
-                  wheelAdsConfiguredCount: wheelAdsConfigured.length,
-                  nextWheelAdRewardAttempts:
-                    nextWheelAdPreview?.rewardAttempts ?? 0,
-                  dailyWheelLimitReached,
-                  gameEnabled: effectiveWheelGovernance.gameEnabled !== false,
-                  revealThreshold:
+                    0
+                  }
+                  onRemainingAttemptsChange={stableOnRemainingAttemptsChange}
+                  onCheckedVoucherChange={setCheckedWheelVoucher}
+                  activeWheelAd={activeWheelAd}
+                  wheelAdSessionId={wheelAdSessionId}
+                  onWheelAdClose={stableCloseWheelAd}
+                  onWheelAdRewardClaimed={handleAdRewardClaimed}
+                  onWheelAdDailyLimitReached={showBriefNotice}
+                  onRequestNextWheelAd={handleRequestNextWheelAd}
+                  eligibleWheelAdsCount={eligibleWheelAds.length}
+                  wheelAdsConfiguredCount={wheelAdsConfigured.length}
+                  nextWheelAdRewardAttempts={nextWheelAdPreview?.rewardAttempts ?? 0}
+                  dailyWheelLimitReached={dailyWheelLimitReached}
+                  gameEnabled={effectiveWheelGovernance.gameEnabled !== false}
+                  revealThreshold={
                     clampRevealThresholdPercent(
                       effectiveWheelGovernance.revealThresholdPercent
-                    ) / 100,
-                  savedGifts: customerMyPrizes,
-                  onGiftsChanged: setCustomerMyPrizes,
-                  onOpenGiftBox: stableOpenGiftBox,
-                }}
-              />
-            </Suspense>
-          </ErrorBoundary>
+                    ) / 100
+                  }
+                  savedGifts={customerMyPrizes}
+                  onGiftsChanged={setCustomerMyPrizes}
+                  onOpenGiftBox={stableOpenGiftBox}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </NoirProtectedBoundary>
+        )}
+
+        {isVerifiedSession && activeRoute === 'rewards' && (
+          <NoirProtectedBoundary domain="rewards-hub">
+            <ErrorBoundary
+              scopeLabel="هدايا نيترو"
+              compact
+              resetKey={activeRoute}
+            >
+              <Suspense
+                fallback={<SectionLoadingFallback label="جاري تجهيز هدايا نيترو..." />}
+              >
+                <RewardsHubView
+                  userUid={localActorUid}
+                  isAdmin={isCloudAdmin}
+                  remainingAttempts={
+                    userProfile?.remainingGameAttempts ??
+                    adminCustomers.find((c) => c.uid === localActorUid)
+                      ?.remainingAttempts ??
+                    0
+                  }
+                  onNitroPointsChange={stableOnRemainingAttemptsChange}
+                  resetSignal={rewardsHubResetSignal}
+                  luckGamesProps={{
+                    userUid: localActorUid,
+                    activeVoucher: session.loggedIn ? session.username || '' : '',
+                    isActiveVoucherLive: session.loggedIn,
+                    verifiedUsedVouchers: usedVouchers,
+                    activeProfile: sessionSpeedObj?.name ?? 'السرعة الافتراضية',
+                    winners: getLatestTenWinners(publicWinnersList, 10),
+                    remainingAttemptsOverride:
+                      userProfile?.remainingGameAttempts ??
+                      adminCustomers.find((c) => c.uid === localActorUid)
+                        ?.remainingAttempts ??
+                      0,
+                    onRemainingAttemptsChange: stableOnRemainingAttemptsChange,
+                    onCheckedVoucherChange: setCheckedWheelVoucher,
+                    activeWheelAd,
+                    wheelAdSessionId,
+                    onWheelAdClose: stableCloseWheelAd,
+                    onWheelAdRewardClaimed: handleAdRewardClaimed,
+                    onWheelAdDailyLimitReached: showBriefNotice,
+                    onRequestNextWheelAd: handleRequestNextWheelAd,
+                    eligibleWheelAdsCount: eligibleWheelAds.length,
+                    wheelAdsConfiguredCount: wheelAdsConfigured.length,
+                    nextWheelAdRewardAttempts:
+                      nextWheelAdPreview?.rewardAttempts ?? 0,
+                    dailyWheelLimitReached,
+                    gameEnabled: effectiveWheelGovernance.gameEnabled !== false,
+                    revealThreshold:
+                      clampRevealThresholdPercent(
+                        effectiveWheelGovernance.revealThresholdPercent
+                      ) / 100,
+                    savedGifts: customerMyPrizes,
+                    onGiftsChanged: setCustomerMyPrizes,
+                    onOpenGiftBox: stableOpenGiftBox,
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </NoirProtectedBoundary>
         )}
 
         {isVerifiedSession && activeRoute === 'chat' && (
@@ -3362,25 +3378,6 @@ export function PortalPreview({
           </Suspense>
         )}
 
-      {isVerifiedSession && !isCloudAdmin && (
-        <FloatingSupportButton
-          isActive={activeRoute === 'chat'}
-          unreadCount={
-            activeRoute === 'chat'
-              ? 0
-              : countUnreadAdminSupportMessages(
-                  subscriberChatMessages,
-                  supportChatLastReadMillis
-                ) + supportInboxNotices.filter((n) => !n.isRead).length
-          }
-          onToggleChat={() => {
-            setActiveRoute((prev) => (prev === 'chat' ? 'home' : 'chat'));
-            scrollToTopInstant();
-          }}
-          onPreloadChat={() => preloadPortalTarget('chat')}
-        />
-      )}
-
       <BottomNavBar
         activeRoute={activeRoute}
         onSelectTab={handleSelectBottomTab}
@@ -3403,6 +3400,14 @@ export function PortalPreview({
         }}
         unreadAdminSupportCount={
           isCloudAdmin ? getTotalUnreadSupportCount(adminThreads) : 0
+        }
+        unreadSupportCount={
+          !isVerifiedSession || isCloudAdmin || activeRoute === 'chat'
+            ? 0
+            : countUnreadAdminSupportMessages(
+                subscriberChatMessages,
+                supportChatLastReadMillis
+              ) + supportInboxNotices.filter((n) => !n.isRead).length
         }
         onOpenLogin={() => {
           setProfileAuthMode('login');

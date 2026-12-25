@@ -514,7 +514,7 @@ export function ProfileAuthView({
               AndroidBridge.haptic('light');
               onBackToVoucherEntry();
             }}
-            className="w-full min-h-[44px] px-4 rounded-2xl hud-action-tile flex items-center justify-center gap-2 text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] cursor-pointer"
+            className="w-full min-h-[44px] px-4 rounded-2xl nn-btn-secondary flex items-center justify-center gap-2 text-xs font-extrabold text-sky-700 dark:text-[#00D9F5] cursor-pointer"
           >
             <ArrowRight className="w-4 h-4 shrink-0" />
             <span>العودة إلى صفحة إدخال الكرت</span>
@@ -526,48 +526,18 @@ export function ProfileAuthView({
       {/* TOP: ACCOUNT CARD + AVATAR + EDIT PROFILE & PASSWORD FORMS         */}
       {/* ================================================================= */}
       {authState !== 'unauthenticated' && (
-      <section className="rounded-[26px] hud-glass-panel p-4 sm:p-5 space-y-3.5 overflow-hidden">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <AccountAvatarBadge
-              avatarData={editPanelOpen ? editAvatarData : userProfile?.avatarData}
-              fullName={resolvedOwnerName}
-              size="lg"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
-                  {resolvedOwnerName || 'مشترك نيترو'}
-                </h2>
-                {isAdmin && (
-                  <span
-                    data-testid="mt-admin-badge"
-                    className="px-2 py-0.5 rounded-lg bg-violet-600/14 dark:bg-[#8B5CF6]/25 border border-violet-500/45 dark:border-[#C084FC]/60 text-[10px] font-black text-violet-800 dark:text-[#E9D5FF]"
-                  >
-                    MT · الإدارة العليا
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] sm:text-xs text-slate-600 dark:text-[#9CA8C7] leading-relaxed truncate">
-                {userEmail || 'سجل الدخول لحفظ ملفك واستلام الردود والهدايا'}
-              </p>
-              {userProfile?.phone && (
-                <p
-                  dir="ltr"
-                  className="text-[11px] font-mono font-bold text-blue-700 dark:text-[#93C5FD] tabular-nums text-right"
-                >
-                  {userProfile.phone}
-                </p>
-              )}
-            </div>
-          </div>
-
+      <section className="relative rounded-[26px] hud-glass-panel nn-membership-card p-4 sm:p-5 space-y-3.5 overflow-hidden">
+        <span aria-hidden="true" className="nn-hairline-top-gold" />
+        <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-200/70 dark:border-white/[0.06]">
+          <span className="nn-eyebrow text-[10px] text-amber-700 dark:text-[#D4B274]">
+            {isAdmin ? 'MT EXECUTIVE · COMMAND ID' : 'NITRO PRIVATE MEMBER'}
+          </span>
           <span
-            className={`text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+            className={`text-[10.5px] font-extrabold whitespace-nowrap shrink-0 ${
               authState === 'verified'
                 ? 'text-emerald-700 dark:text-emerald-300'
                 : authState === 'unverified'
-                ? 'text-violet-700 dark:text-[#C4B5FD]'
+                ? 'text-amber-700 dark:text-[#E5C88F]'
                 : 'text-slate-500 dark:text-[#9CA8C7]'
             }`}
           >
@@ -579,6 +549,42 @@ export function ProfileAuthView({
               ? 'جاري التحميل...'
               : 'غير مسجل'}
           </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <AccountAvatarBadge
+              avatarData={editPanelOpen ? editAvatarData : userProfile?.avatarData}
+              fullName={resolvedOwnerName}
+              size="lg"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F6FA] leading-snug">
+                  {resolvedOwnerName || 'مشترك نيترو'}
+                </h2>
+                {isAdmin && (
+                  <span
+                    data-testid="mt-admin-badge"
+                    className="px-2 py-0.5 rounded-lg bg-amber-500/14 dark:bg-[#D4B274]/16 border border-amber-500/40 dark:border-[#D4B274]/45 text-[10px] font-black text-amber-800 dark:text-[#E8CFA0]"
+                  >
+                    MT · الإدارة العليا
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] sm:text-xs text-slate-600 dark:text-[#9AA5BC] leading-relaxed truncate">
+                {userEmail || 'سجل الدخول لحفظ ملفك واستلام الردود والهدايا'}
+              </p>
+              {userProfile?.phone && (
+                <p
+                  dir="ltr"
+                  className="text-[11px] font-mono font-bold text-sky-700 dark:text-[#00D9F5] tabular-nums text-right"
+                >
+                  {userProfile.phone}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Account Actions: Edit Profile + Avatar Studio & Change Password */}
@@ -594,8 +600,8 @@ export function ProfileAuthView({
               }}
               className={`min-h-[42px] px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer border transition-all ${
                 editPanelOpen
-                  ? 'bg-sky-500/14 dark:bg-[#00E5FF]/16 border-sky-500/50 dark:border-[#00E5FF]/55 text-sky-700 dark:text-[#00E5FF]'
-                  : 'hud-action-tile text-violet-700 dark:text-[#E9D5FF]'
+                  ? 'bg-sky-500/14 dark:bg-[#00D9F5]/14 border-sky-500/50 dark:border-[#00D9F5]/50 text-sky-700 dark:text-[#00D9F5]'
+                  : 'nn-btn-secondary text-slate-800 dark:text-[#D9E0EC]'
               }`}
             >
               <Edit3 className="w-3.5 h-3.5" />
@@ -612,8 +618,8 @@ export function ProfileAuthView({
               }}
               className={`min-h-[42px] px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer border transition-all ${
                 passwordPanelOpen
-                  ? 'bg-violet-600/18 dark:bg-[#8B5CF6]/25 border-violet-500/55 dark:border-[#C084FC]/60 text-violet-900 dark:text-white'
-                  : 'hud-action-tile hud-action-tile-blue text-blue-700 dark:text-[#93C5FD]'
+                  ? 'bg-amber-500/16 dark:bg-[#D4B274]/16 border-amber-500/45 dark:border-[#D4B274]/50 text-amber-900 dark:text-[#E8CFA0]'
+                  : 'nn-btn-secondary text-slate-800 dark:text-[#D9E0EC]'
               }`}
             >
               <Lock className="w-3.5 h-3.5" />
@@ -626,11 +632,11 @@ export function ProfileAuthView({
         {editPanelOpen && (
           <form
             onSubmit={handleSaveProfileForm}
-            className="rounded-2xl hud-subpanel border-sky-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-3"
+            className="rounded-2xl nn-surface-midnight border-sky-500/30 dark:border-[#00D9F5]/25 p-3.5 space-y-3"
             data-testid="profile-edit-form"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5">
+              <span className="text-xs font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1.5">
                 <Palette className="w-3.5 h-3.5" />
                 <span>تعديل الاسم والهاتف واستوديو الصورة</span>
               </span>
@@ -644,7 +650,7 @@ export function ProfileAuthView({
               <button
                 type="button"
                 onClick={() => avatarFileRef.current?.click()}
-                className="h-8 px-2.5 rounded-lg bg-violet-600/14 dark:bg-[#8B5CF6]/25 border border-violet-500/45 dark:border-[#C084FC]/50 text-[10.5px] font-extrabold text-violet-800 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                className="h-8 px-2.5 rounded-lg nn-header-chip text-[10.5px] font-extrabold text-amber-800 dark:text-[#E8CFA0] inline-flex items-center gap-1 cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>رفع صورة مضغوطة</span>
@@ -653,7 +659,7 @@ export function ProfileAuthView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <label className="space-y-1 block">
-                <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9AA5BC]">
                   اسم المستخدم
                 </span>
                 <input
@@ -661,12 +667,12 @@ export function ProfileAuthView({
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   aria-label="تعديل اسم المستخدم"
-                  className="w-full min-h-[42px] rounded-xl hud-input-chassis px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
+                  className="w-full min-h-[42px] rounded-xl nn-input-shell px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
                 />
               </label>
 
               <label className="space-y-1 block">
-                <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
+                <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9AA5BC]">
                   رقم الهاتف (77xxxxxxx)
                 </span>
                 <input
@@ -675,7 +681,7 @@ export function ProfileAuthView({
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
                   aria-label="تعديل رقم الهاتف"
-                  className="w-full min-h-[42px] rounded-xl hud-input-chassis px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none"
+                  className="w-full min-h-[42px] rounded-xl nn-input-shell px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none"
                 />
               </label>
             </div>
@@ -726,14 +732,14 @@ export function ProfileAuthView({
                 type="submit"
                 disabled={profileBusy}
                 data-testid="save-profile-edit-btn"
-                className="min-h-[42px] px-4 rounded-xl hud-cta-primary text-xs font-black cursor-pointer"
+                className="min-h-[42px] px-4 rounded-xl nn-btn-primary text-xs font-black cursor-pointer"
               >
                 {profileBusy ? 'جاري الحفظ...' : 'حفظ التعديلات'}
               </button>
               <button
                 type="button"
                 onClick={() => setEditPanelOpen(false)}
-                className="min-h-[42px] px-3 rounded-xl hud-action-tile text-xs font-bold text-slate-600 dark:text-[#9CA8C7] cursor-pointer"
+                className="min-h-[42px] px-3 rounded-xl nn-btn-secondary text-xs font-bold text-slate-600 dark:text-[#9AA5BC] cursor-pointer"
               >
                 إلغاء
               </button>
@@ -745,10 +751,10 @@ export function ProfileAuthView({
         {passwordPanelOpen && (
           <form
             onSubmit={handleSavePasswordForm}
-            className="rounded-2xl hud-subpanel border-violet-500/35 dark:border-[#C084FC]/40 p-3.5 space-y-2.5"
+            className="rounded-2xl nn-surface-midnight border-amber-500/30 dark:border-[#D4B274]/30 p-3.5 space-y-2.5"
             data-testid="change-password-form"
           >
-            <div className="text-xs font-black text-violet-700 dark:text-[#E9D5FF]">
+            <div className="text-xs font-black text-amber-800 dark:text-[#E8CFA0]">
               تحديث كلمة السر (يتطلب كلمة السر الحالية)
             </div>
             <input
@@ -758,7 +764,7 @@ export function ProfileAuthView({
               onChange={(e) => setCurrentPasswordInput(e.target.value)}
               placeholder="كلمة السر الحالية"
               aria-label="كلمة السر الحالية"
-              className="w-full min-h-[42px] rounded-xl hud-input-chassis px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
+              className="w-full min-h-[42px] rounded-xl nn-input-shell px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
             />
             <input
               type="password"
@@ -767,21 +773,21 @@ export function ProfileAuthView({
               onChange={(e) => setNewPasswordInput(e.target.value)}
               placeholder="كلمة السر الجديدة (6 أحرف فأكثر)"
               aria-label="كلمة السر الجديدة"
-              className="w-full min-h-[42px] rounded-xl hud-input-chassis px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
+              className="w-full min-h-[42px] rounded-xl nn-input-shell px-3 text-xs text-slate-900 dark:text-white focus:outline-none"
             />
             <div className="flex items-center gap-2">
               <button
                 type="submit"
                 disabled={profileBusy}
                 data-testid="submit-change-password-btn"
-                className="min-h-[42px] px-4 rounded-xl hud-cta-primary text-xs font-black cursor-pointer"
+                className="min-h-[42px] px-4 rounded-xl nn-btn-primary text-xs font-black cursor-pointer"
               >
                 {profileBusy ? 'جاري التحديث...' : 'تغيير كلمة السر'}
               </button>
               <button
                 type="button"
                 onClick={() => setPasswordPanelOpen(false)}
-                className="min-h-[42px] px-3 rounded-xl hud-action-tile text-xs font-bold text-slate-600 dark:text-[#9CA8C7] cursor-pointer"
+                className="min-h-[42px] px-3 rounded-xl nn-btn-secondary text-xs font-bold text-slate-600 dark:text-[#9AA5BC] cursor-pointer"
               >
                 إلغاء
               </button>
@@ -809,20 +815,20 @@ export function ProfileAuthView({
             <form
               onSubmit={handleCompleteGoogleProfileSubmit}
               data-testid="google-profile-completion-card"
-              className="rounded-2xl hud-subpanel border-amber-500/45 dark:border-amber-400/50 p-4 space-y-3"
+              className="rounded-2xl nn-surface-midnight border-amber-500/40 dark:border-[#D4B274]/40 p-4 space-y-3"
               noValidate
             >
               <div className="space-y-1">
                 <div className="text-sm font-black text-slate-900 dark:text-white">
                   إكمال بيانات التسجيل الحقيقية
                 </div>
-                <p className="text-xs text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-[#9AA5BC] leading-relaxed">
                   يرجى إدخال اسمك الكامل ورقم هاتفك (يمن موبايل 77xxxxxxx) وبريدك الإلكتروني الحقيقي لإتمام التسجيل.
                 </p>
               </div>
 
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <User className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
+              <div className="rounded-xl nn-input-shell flex items-center px-3">
+                <User className="w-4 h-4 text-amber-600 dark:text-[#D4B274] shrink-0" />
                 <input
                   type="text"
                   value={completeName}
@@ -833,8 +839,8 @@ export function ProfileAuthView({
                 />
               </div>
 
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <Phone className="w-4 h-4 text-blue-600 dark:text-[#93C5FD] shrink-0" />
+              <div className="rounded-xl nn-input-shell flex items-center px-3">
+                <Phone className="w-4 h-4 text-sky-600 dark:text-[#00D9F5] shrink-0" />
                 <input
                   type="tel"
                   dir="ltr"
@@ -846,8 +852,8 @@ export function ProfileAuthView({
                 />
               </div>
 
-              <div className="rounded-xl hud-input-chassis flex items-center px-3">
-                <Mail className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
+              <div className="rounded-xl nn-input-shell flex items-center px-3">
+                <Mail className="w-4 h-4 text-amber-600 dark:text-[#D4B274] shrink-0" />
                 <input
                   type="email"
                   dir="ltr"
@@ -863,7 +869,7 @@ export function ProfileAuthView({
                 type="submit"
                 disabled={profileBusy}
                 data-testid="submit-complete-google-profile-btn"
-                className="w-full min-h-[46px] rounded-xl hud-cta-primary text-xs font-black cursor-pointer disabled:opacity-50"
+                className="w-full min-h-[46px] rounded-xl nn-btn-primary text-xs font-black cursor-pointer disabled:opacity-50"
               >
                 {profileBusy ? 'جاري التحقق والحفظ...' : 'حفظ البيانات وإكمال التسجيل'}
               </button>
@@ -871,9 +877,9 @@ export function ProfileAuthView({
           )}
 
         {authState === 'unverified' && (
-          <div className="rounded-2xl hud-subpanel border-violet-500/45 dark:border-[#C084FC]/55 p-4 space-y-3">
+          <div className="rounded-2xl nn-surface-midnight border-amber-500/40 dark:border-[#D4B274]/40 p-4 space-y-3">
             <div className="flex items-start gap-2.5">
-              <MailCheck className="w-5 h-5 text-violet-700 dark:text-[#E9D5FF] shrink-0 mt-0.5" />
+              <MailCheck className="w-5 h-5 text-amber-700 dark:text-[#D4B274] shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <div className="text-sm font-black text-slate-900 dark:text-white">
                   تأكيد البريد الإلكتروني مطلوب
@@ -888,7 +894,7 @@ export function ProfileAuthView({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleVerifyRefresh()}
-                className="min-h-[42px] rounded-xl hud-cta-primary text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] rounded-xl nn-btn-primary text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>تحقق من التفعيل</span>
@@ -897,7 +903,7 @@ export function ProfileAuthView({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleResendEmail()}
-                className="min-h-[42px] rounded-xl hud-action-tile text-xs font-bold text-violet-700 dark:text-[#C4B5FD] flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] rounded-xl nn-btn-secondary text-xs font-bold text-amber-700 dark:text-[#E8CFA0] flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Mail className="w-4 h-4" />
                 <span>إعادة إرسال الرابط</span>
@@ -924,20 +930,26 @@ export function ProfileAuthView({
       {authState === 'unauthenticated' && (
         <section
           data-testid="auth-login-card"
-          className="w-full max-w-[400px] mx-auto rounded-[36px] hud-glass-panel px-6 py-8 sm:px-8 sm:py-9 space-y-6 overflow-hidden"
+          className="relative w-full max-w-[400px] mx-auto rounded-[32px] hud-glass-panel nn-surface-floating px-6 py-8 sm:px-8 sm:py-9 space-y-6 overflow-hidden"
         >
-          <h2 className="text-[28px] sm:text-[32px] font-black tracking-tight text-center leading-tight bg-gradient-to-l from-violet-700 via-indigo-600 to-sky-600 dark:from-[#00E5FF] dark:via-[#C4B5FD] dark:to-[#A78BFA] bg-clip-text text-transparent">
-            {mode === 'login'
-              ? 'تسجيل الدخول'
-              : mode === 'register'
-              ? 'إنشاء حساب'
-              : 'استعادة كلمة المرور'}
-          </h2>
+          <span aria-hidden="true" className="nn-hairline-top-gold" />
+          <div className="space-y-1.5 text-center">
+            <span className="nn-eyebrow text-[10px] text-amber-700 dark:text-[#D4B274] block">
+              NITRO PRIVATE ACCESS
+            </span>
+            <h2 className="text-[26px] sm:text-[30px] font-black tracking-tight text-center leading-tight bg-gradient-to-l from-slate-900 via-sky-800 to-amber-700 dark:from-[#F4F6FA] dark:via-[#E8CFA0] dark:to-[#00D9F5] bg-clip-text text-transparent">
+              {mode === 'login'
+                ? 'تسجيل الدخول'
+                : mode === 'register'
+                ? 'إنشاء حساب'
+                : 'استعادة كلمة المرور'}
+            </h2>
+          </div>
 
           {mode === 'login' && (
             <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
               <div className="space-y-3.5">
-                <div className="rounded-[20px] hud-input-chassis flex items-center">
+                <div className="rounded-[18px] nn-input-shell flex items-center">
                   <input
                     type="email"
                     dir="ltr"
@@ -946,12 +958,12 @@ export function ProfileAuthView({
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="البريد الإلكتروني"
                     aria-label="البريد الإلكتروني"
-                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <div className="rounded-[20px] hud-input-chassis flex items-center">
+                  <div className="rounded-[18px] nn-input-shell flex items-center">
                     <input
                       type="password"
                       dir="ltr"
@@ -960,7 +972,7 @@ export function ProfileAuthView({
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="كلمة المرور"
                       aria-label="كلمة المرور"
-                      className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                      className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
                     />
                   </div>
 
@@ -971,7 +983,7 @@ export function ProfileAuthView({
                         setMode('forgot');
                         setFeedback(null);
                       }}
-                      className="text-xs font-bold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer"
+                      className="text-xs font-bold text-sky-700 dark:text-[#00D9F5] hover:underline cursor-pointer"
                     >
                       نسيت كلمة المرور؟
                     </button>
@@ -982,7 +994,7 @@ export function ProfileAuthView({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[54px] rounded-[20px] hud-cta-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[54px] rounded-[18px] nn-btn-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
               >
                 <span>{busy ? 'جاري الدخول...' : 'تسجيل الدخول'}</span>
               </button>
@@ -992,7 +1004,7 @@ export function ProfileAuthView({
           {mode === 'register' && (
             <form onSubmit={handleRegisterSubmit} className="space-y-4" noValidate>
               <div className="space-y-3.5">
-                <div className="rounded-[20px] hud-input-chassis flex items-center">
+                <div className="rounded-[18px] nn-input-shell flex items-center">
                   <input
                     type="text"
                     autoComplete="name"
@@ -1000,12 +1012,12 @@ export function ProfileAuthView({
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="الاسم الكامل"
                     aria-label="الاسم الكامل"
-                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="rounded-[20px] hud-input-chassis flex items-center">
+                  <div className="rounded-[18px] nn-input-shell flex items-center">
                     <input
                       type="tel"
                       dir="ltr"
@@ -1014,7 +1026,7 @@ export function ProfileAuthView({
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="رقم يمن موبايل (77xxxxxxx)"
                       aria-label="رقم يمن موبايل"
-                      className="w-full min-h-[52px] bg-transparent px-5 text-sm font-mono font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                      className="w-full min-h-[52px] bg-transparent px-5 text-sm font-mono font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
                     />
                   </div>
                   {phoneCheck && (
@@ -1040,7 +1052,7 @@ export function ProfileAuthView({
                   )}
                 </div>
 
-                <div className="rounded-[20px] hud-input-chassis flex items-center">
+                <div className="rounded-[18px] nn-input-shell flex items-center">
                   <input
                     type="email"
                     dir="ltr"
@@ -1049,11 +1061,11 @@ export function ProfileAuthView({
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="البريد الإلكتروني"
                     aria-label="البريد الإلكتروني للتسجيل"
-                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
                   />
                 </div>
 
-                <div className="rounded-[20px] hud-input-chassis flex items-center">
+                <div className="rounded-[18px] nn-input-shell flex items-center">
                   <input
                     type="password"
                     dir="ltr"
@@ -1062,7 +1074,7 @@ export function ProfileAuthView({
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="كلمة المرور (6 أحرف فأكثر)"
                     aria-label="كلمة المرور للتسجيل"
-                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
                   />
                 </div>
               </div>
@@ -1070,7 +1082,7 @@ export function ProfileAuthView({
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[54px] rounded-[20px] hud-cta-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[54px] rounded-[18px] nn-btn-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
               >
                 <span>{busy ? 'جاري التحقق والإنشاء...' : 'إنشاء حساب والتحقق'}</span>
               </button>
@@ -1079,7 +1091,7 @@ export function ProfileAuthView({
 
           {mode === 'forgot' && (
             <form onSubmit={handleForgotSubmit} className="space-y-4" noValidate>
-              <div className="rounded-[20px] hud-input-chassis flex items-center">
+              <div className="rounded-[18px] nn-input-shell flex items-center">
                 <input
                   type="email"
                   dir="ltr"
@@ -1088,19 +1100,19 @@ export function ProfileAuthView({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="أدخل بريدك المسجل"
                   aria-label="البريد الإلكتروني للاستعادة"
-                  className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none text-right"
+                  className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[54px] rounded-[20px] hud-cta-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[54px] rounded-[18px] nn-btn-primary text-sm sm:text-[15px] font-black flex items-center justify-center cursor-pointer disabled:opacity-60"
               >
                 <span>{busy ? 'جاري الإرسال...' : 'إرسال رابط استعادة كلمة المرور'}</span>
               </button>
 
-              <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed text-center px-1">
+              <p className="text-[11px] text-slate-600 dark:text-[#9AA5BC] leading-relaxed text-center px-1">
                 سيتم إرسال رابط إعادة التعيين مباشرة إلى بريدك الإلكتروني عبر Firebase؛ تأكد من فحص مجلد الرسائل غير المرغوب فيها (Spam / Junk) إذا لم يظهر في صندوق الوارد. إذا سجّلت مسبقاً عبر حساب Google يمكنك الدخول مباشرة بزر Google دون الحاجة لكلمة مرور.
               </p>
             </form>
@@ -1121,7 +1133,7 @@ export function ProfileAuthView({
 
           {(mode === 'login' || mode === 'register') && (
             <div className="space-y-3.5 pt-1">
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-[#9CA8C7] text-center">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-[#9AA5BC] text-center">
                 أو سجل الدخول بواسطة
               </p>
               <div className="flex items-center justify-center">
@@ -1131,7 +1143,7 @@ export function ProfileAuthView({
                   onClick={() => void handleGoogleClick()}
                   aria-label="الدخول السريع بحساب Google"
                   title="الدخول السريع بحساب Google"
-                  className="w-12 h-12 rounded-full hud-action-tile hud-action-tile-blue flex items-center justify-center text-slate-900 dark:text-white ring-[3px] ring-white/85 dark:ring-white/15 cursor-pointer disabled:opacity-55"
+                  className="w-12 h-12 rounded-full nn-header-chip flex items-center justify-center text-slate-900 dark:text-[#F4F6FA] ring-1 ring-amber-500/20 dark:ring-[#D4B274]/30 cursor-pointer disabled:opacity-55"
                 >
                   <svg
                     className="w-5 h-5"
@@ -1157,7 +1169,7 @@ export function ProfileAuthView({
                   setMode('register');
                   setFeedback(null);
                 }}
-                className="text-xs font-bold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer"
+                className="text-xs font-bold text-sky-700 dark:text-[#00D9F5] hover:underline cursor-pointer"
               >
                 ليس لديك حساب؟ إنشاء حساب جديد
               </button>
@@ -1168,7 +1180,7 @@ export function ProfileAuthView({
                   setMode('login');
                   setFeedback(null);
                 }}
-                className="text-xs font-bold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer"
+                className="text-xs font-bold text-sky-700 dark:text-[#00D9F5] hover:underline cursor-pointer"
               >
                 لديك حساب بالفعل؟ تسجيل الدخول
               </button>
@@ -1183,8 +1195,9 @@ export function ProfileAuthView({
       {authState === 'verified' && !isAdmin && onOpenGiftBox && (
         <section
           data-testid="profile-gift-box-card"
-          className="rounded-[22px] hud-glass-panel border-amber-500/35 dark:border-amber-400/35 p-4 overflow-hidden"
+          className="relative rounded-[22px] hud-glass-panel nn-membership-card p-4 overflow-hidden"
         >
+          <span aria-hidden="true" className="nn-hairline-top-gold" />
           <button
             type="button"
             data-testid="profile-open-gift-box-btn"
@@ -1192,17 +1205,17 @@ export function ProfileAuthView({
               AndroidBridge.haptic('light');
               onOpenGiftBox();
             }}
-            className="w-full flex items-center justify-between gap-3 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-xl"
+            className="w-full flex items-center justify-between gap-3 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] rounded-xl"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400/25 via-violet-500/20 to-cyan-400/20 border border-amber-400/55 flex items-center justify-center text-amber-600 dark:text-amber-300 shadow-[0_6px_18px_-6px_rgba(251,191,36,0.45)] shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/40 dark:border-[#D4B274]/40 flex items-center justify-center text-amber-700 dark:text-[#E8CFA0] shrink-0">
                 <Gift className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-black text-slate-900 dark:text-white">
+                <div className="text-sm font-black text-slate-900 dark:text-[#F4F6FA]">
                   الهدايا
                 </div>
-                <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed truncate">
+                <p className="text-[11px] text-slate-600 dark:text-[#9AA5BC] leading-relaxed truncate">
                   صندوق الهدايا المحفوظة وأكواد الجوائز الخاصة بحسابك
                 </p>
               </div>
@@ -1213,13 +1226,13 @@ export function ProfileAuthView({
                 data-testid="profile-gift-box-counter"
                 className={`min-w-[32px] h-8 px-2.5 rounded-xl border font-mono text-xs font-black flex items-center justify-center tabular-nums ${
                   visibleGiftsCount > 0
-                    ? 'bg-amber-500/18 dark:bg-amber-400/20 border-amber-500/45 text-amber-800 dark:text-amber-200'
+                    ? 'bg-amber-500/16 dark:bg-[#D4B274]/18 border-amber-500/40 dark:border-[#D4B274]/45 text-amber-800 dark:text-[#E8CFA0]'
                     : 'bg-slate-100 dark:bg-white/[0.06] border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 {visibleGiftsCount}
               </span>
-              <span className="px-2.5 py-1.5 rounded-xl hud-action-tile text-[11px] font-extrabold text-amber-700 dark:text-amber-200">
+              <span className="px-2.5 py-1.5 rounded-xl nn-btn-gold text-[11px] font-extrabold">
                 فتح
               </span>
             </div>
@@ -1233,17 +1246,18 @@ export function ProfileAuthView({
       {authState === 'verified' && isAdmin && (
         <section
           data-testid="profile-admin-hub-card"
-          className="rounded-[22px] hud-glass-panel border-violet-500/40 dark:border-[#C084FC]/45 p-4 space-y-2.5 overflow-hidden"
+          className="relative rounded-[22px] hud-glass-panel nn-admin-canopy p-4 space-y-2.5 overflow-hidden"
         >
+          <span aria-hidden="true" className="nn-hairline-top-gold" />
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/40 dark:border-[#C084FC]/50 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+            <div className="w-9 h-9 rounded-xl bg-amber-500/14 dark:bg-[#D4B274]/16 border border-amber-500/40 dark:border-[#D4B274]/45 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4 text-amber-700 dark:text-[#E8CFA0]" />
             </div>
             <div>
-              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA]">
                 الإدارة العليا MT
               </h3>
-              <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-relaxed">
+              <p className="text-[11px] text-slate-600 dark:text-[#9AA5BC] leading-relaxed">
                 للوصول إلى إدارة العملاء، الفائزين، الجوائز، الدعم، الإعلانات، والقاعدة استخدم القائمة السفلية الأفقية.
               </p>
             </div>
@@ -1255,7 +1269,7 @@ export function ProfileAuthView({
       {/* ACTIVE VOUCHER LOGOUT (Subscribers when voucher is connected)     */}
       {/* ================================================================= */}
       {authState === 'verified' && !isAdmin && isVoucherLoggedIn && onVoucherLogout && (
-        <section className="rounded-[22px] hud-glass-panel p-4 overflow-hidden">
+        <section className="rounded-[22px] hud-glass-panel nn-surface-smoked p-4 overflow-hidden">
           <button
             type="button"
             data-testid="profile-voucher-logout-btn"

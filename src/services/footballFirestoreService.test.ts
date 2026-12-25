@@ -555,10 +555,12 @@ test('Club match forms are borderless/colorless in a 2-column grid and My Predic
     path.join(process.cwd(), 'src/components/football/FootballPredictionsArena.tsx'),
     'utf8'
   );
-  // 1. Borderless 10% black translucent club cards, 2 per row
+  // 1. Borderless 20% black translucent club cards, 2 per row, with collapsible timing details button
   assert.ok(arenaSrc.includes('data-testid="matches-club-grid"'));
   assert.ok(arenaSrc.includes('grid grid-cols-2'));
-  assert.ok(arenaSrc.includes('bg-black/10 rounded-[18px] border-0 shadow-none'));
+  assert.ok(arenaSrc.includes('bg-black/20 rounded-[18px] border-0 shadow-none'));
+  assert.ok(arenaSrc.includes('data-testid={`toggle-match-schedule-btn-${match.id}`}'));
+  assert.ok(arenaSrc.includes('isScheduleExpanded &&'));
 
   // 2. My Predictions tab with selected above won & lost
   assert.ok(arenaSrc.includes('data-testid="predictions-tab-my-predictions"'));

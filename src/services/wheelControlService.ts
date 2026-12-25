@@ -18,6 +18,7 @@ import {
   filterOutSpeedProfileCardTiers,
   validateWheelGovernanceConfig,
 } from '../utils/wheelControlLogic';
+import { isBundledAndroidWebView } from '../utils/apiBaseUrl';
 import { tryFetchNitroJsonApi } from '../utils/nitroApiTransport';
 import { claimFirstLoginCardAttemptsDirect } from './nitroCardsDirectFirestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
@@ -189,6 +190,10 @@ export async function claimFirstLoginCardAttempts(params: {
       nextRemainingAttempts: 0,
       messageAr: 'سجّل دخولك بحساب التطبيق أولاً لربط نقاط نيترو للكرت برصيدك التراكمي.',
     };
+  }
+
+  if (isBundledAndroidWebView()) {
+    return claimFirstLoginCardAttemptsDirect(params);
   }
 
   try {
