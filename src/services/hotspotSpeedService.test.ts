@@ -372,7 +372,7 @@ test('Android network_security_config.xml and NitroWebBridge.kt enforce strict h
   assert.ok(bridgeKt.includes('normalizedPath == "/login"'));
   assert.ok(bridgeKt.includes('normalizedPath == "/logout"'));
   assert.ok(bridgeKt.includes('normalizedPath == "/status"'));
-  assert.ok(bridgeKt.includes('HOTSPOT_HTTP_TIMEOUT_MS = 5000'));
+  assert.ok(bridgeKt.includes('HOTSPOT_HTTP_TIMEOUT_MS = 3500'));
   assert.ok(bridgeKt.includes('JSONObject.quote'));
 });
 
