@@ -23,6 +23,10 @@ import type {
 } from '../types/nitroFeatures';
 import { normalizeCardInput, validateCardCode } from './hotspotLogic';
 import { SUPER_ADMIN_EMAIL } from './adminAuthLogic';
+import {
+  getEffectiveThreadUnreadByAdmin,
+  getTotalUnreadSupportCount,
+} from './adminManagementLogic';
 
 export function isAdminAccountRecord(rec: {
   role?: string | null;
@@ -710,7 +714,14 @@ export function filterAdminSupportThreads(params: {
   return params.threads
     .filter((t) => {
       if (!params.includeHidden && t.isHidden) return false;
-      if (params.statusFilter === 'UNREAD' && t.unreadByAdmin <= 0) return false;
+      if (
+        params.statusFilter === 'UNREAD' &&
+        getEffectiveThreadUnreadByAdmin(t, {
+          includeHidden: params.includeHidden,
+        }) <= 0
+      ) {
+        return false;
+      }
       if (params.statusFilter === 'RESOLVED' && t.status !== 'RESOLVED') return false;
       if (
         params.statusFilter === 'PENDING' &&
@@ -728,8 +739,18 @@ export function filterAdminSupportThreads(params: {
       );
     })
     .sort((a, b) => {
-      const aUnread = a.unreadByAdmin > 0 ? 1 : 0;
-      const bUnread = b.unreadByAdmin > 0 ? 1 : 0;
+      const aUnread =
+        getEffectiveThreadUnreadByAdmin(a, {
+          includeHidden: params.includeHidden,
+        }) > 0
+          ? 1
+          : 0;
+      const bUnread =
+        getEffectiveThreadUnreadByAdmin(b, {
+          includeHidden: params.includeHidden,
+        }) > 0
+          ? 1
+          : 0;
       if (aUnread !== bUnread) return bUnread - aUnread;
       return b.updatedAtMillis - a.updatedAtMillis;
     });
@@ -764,9 +785,7 @@ export function computeAdminDashboardKpis(params: {
   const wheelWinnersCount = params.winners.filter(
     (w) => w.gameType === 'NITRO_CARDS' || w.gameType === 'WHEEL'
   ).length;
-  const unreadMessagesCount = params.threads
-    .filter((t) => !t.isHidden)
-    .reduce((sum, t) => sum + Math.max(0, Math.floor(t.unreadByAdmin)), 0);
+  const unreadMessagesCount = getTotalUnreadSupportCount(params.threads);
 
   return {
     totalCustomers: activeCustomers.length,

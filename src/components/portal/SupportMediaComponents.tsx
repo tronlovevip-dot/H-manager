@@ -36,6 +36,7 @@ import {
 } from '../../utils/supportMediaLogic';
 import {
   computeSeekTimeFromClientX,
+  createPlayableAudioSource,
   createSingleActiveAudioCoordinator,
   DEFAULT_RECORDING_VISUALIZER_BARS,
   DEFAULT_VOICE_WAVEFORM_BARS,
@@ -92,6 +93,21 @@ function LuxuryVoiceAudioPlayer({
   const waveformTrackRef = useRef<HTMLDivElement | null>(null);
   const scrubbingRef = useRef(false);
 
+  // Blob Object URL + raw decoded bytes (avoids Android WebView data: URI failures)
+  const playableSource = useMemo(() => createPlayableAudioSource(src), [src]);
+  const rawBytesRef = useRef<Uint8Array | null>(playableSource.bytes);
+  rawBytesRef.current = playableSource.bytes;
+
+  // Web Audio API fallback engine refs (used seamlessly if native <audio> rejects playback)
+  const webAudioCtxRef = useRef<AudioContext | null>(null);
+  const webAudioBufferRef = useRef<AudioBuffer | null>(null);
+  const webAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const webAudioGainRef = useRef<GainNode | null>(null);
+  const webAudioRafRef = useRef<number | null>(null);
+  const webAudioStartCtxTimeRef = useRef<number>(0);
+  const webAudioOffsetSecRef = useRef<number>(0);
+  const usingWebAudioRef = useRef<boolean>(false);
+
   const barCount = compact ? 24 : DEFAULT_VOICE_WAVEFORM_BARS;
   const fallbackPeaks = useMemo(
     () => generateDeterministicWaveformPeaks(`${audioId}:${src.slice(0, 96)}`, barCount),
@@ -109,8 +125,57 @@ function LuxuryVoiceAudioPlayer({
   );
   const [playbackRate, setPlaybackRate] = useState<VoicePlaybackRate>(1);
   const [isMuted, setIsMuted] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
 
-  // Sync fallback peaks when source or message changes
+  const playbackRateRef = useRef<VoicePlaybackRate>(playbackRate);
+  playbackRateRef.current = playbackRate;
+  const isMutedRef = useRef<boolean>(isMuted);
+  isMutedRef.current = isMuted;
+
+  const stopWebAudioPlayback = useCallback((resetOffset: boolean) => {
+    if (webAudioRafRef.current !== null) {
+      window.cancelAnimationFrame(webAudioRafRef.current);
+      webAudioRafRef.current = null;
+    }
+    const activeNode = webAudioSourceRef.current;
+    if (activeNode) {
+      activeNode.onended = null;
+      try {
+        activeNode.stop();
+      } catch {
+        // Ignore already-stopped source
+      }
+      try {
+        activeNode.disconnect();
+      } catch {
+        // Ignore disconnect error
+      }
+      webAudioSourceRef.current = null;
+    }
+    if (resetOffset) {
+      webAudioOffsetSecRef.current = 0;
+    }
+    usingWebAudioRef.current = false;
+  }, []);
+
+  // Revoke previous Blob Object URL & reset Web Audio buffer when source changes or unmounts
+  useEffect(() => {
+    webAudioBufferRef.current = null;
+    setPlaybackError(null);
+    setCurrentTime(0);
+    setIsPlaying(false);
+    stopWebAudioPlayback(true);
+    return () => {
+      stopWebAudioPlayback(true);
+      playableSource.revoke();
+      if (webAudioCtxRef.current && webAudioCtxRef.current.state !== 'closed') {
+        void webAudioCtxRef.current.close().catch(() => undefined);
+        webAudioCtxRef.current = null;
+      }
+    };
+  }, [playableSource, stopWebAudioPlayback]);
+
+  // Extract real PCM waveform peaks directly from decoded bytes (works offline & in Android WebView)
   useEffect(() => {
     const cacheKey = `${src}:${barCount}`;
     const cached = decodedWaveformCache.get(cacheKey);
@@ -120,22 +185,28 @@ function LuxuryVoiceAudioPlayer({
     }
     setPeaks(fallbackPeaks);
 
-    // Attempt real PCM waveform extraction gracefully (fallback if CORS or decode fails)
-    if (!src || typeof fetch === 'undefined') return;
+    if (!src) return;
     let cancelled = false;
     let decodeCtx: AudioContext | null = null;
 
     void (async () => {
       try {
-        const res = await fetch(src);
-        if (!res.ok || cancelled) return;
-        const buffer = await res.arrayBuffer();
-        if (cancelled || buffer.byteLength === 0) return;
+        let arrayBuffer: ArrayBuffer | null = null;
+        if (playableSource.bytes && playableSource.bytes.byteLength > 0) {
+          const copy = new Uint8Array(playableSource.bytes.byteLength);
+          copy.set(playableSource.bytes);
+          arrayBuffer = copy.buffer;
+        } else if (typeof fetch !== 'undefined') {
+          const res = await fetch(playableSource.url);
+          if (!res.ok || cancelled) return;
+          arrayBuffer = await res.arrayBuffer();
+        }
+        if (cancelled || !arrayBuffer || arrayBuffer.byteLength === 0) return;
 
         decodeCtx = createAudioContextSafe();
         if (!decodeCtx) return;
 
-        const audioBuffer = await decodeCtx.decodeAudioData(buffer.slice(0));
+        const audioBuffer = await decodeCtx.decodeAudioData(arrayBuffer.slice(0));
         if (cancelled) return;
 
         const channelData = audioBuffer.getChannelData(0);
@@ -161,7 +232,7 @@ function LuxuryVoiceAudioPlayer({
         void decodeCtx.close().catch(() => undefined);
       }
     };
-  }, [src, barCount, fallbackPeaks]);
+  }, [src, playableSource, barCount, fallbackPeaks]);
 
   // Register with single-active coordinator so only one voice message plays at a time
   useEffect(() => {
@@ -170,56 +241,242 @@ function LuxuryVoiceAudioPlayer({
       if (el && !el.paused) {
         el.pause();
       }
+      if (usingWebAudioRef.current && webAudioCtxRef.current) {
+        const elapsed =
+          (webAudioCtxRef.current.currentTime - webAudioStartCtxTimeRef.current) *
+          playbackRateRef.current;
+        webAudioOffsetSecRef.current = Math.max(0, webAudioOffsetSecRef.current + elapsed);
+        stopWebAudioPlayback(false);
+      }
       setIsPlaying(false);
     });
-  }, [coordinatorKey]);
+  }, [coordinatorKey, stopWebAudioPlayback]);
 
-  // Keep audio element playbackRate & muted synchronized
+  // Keep both HTML5 <audio> and active Web Audio fallback synchronized on rate & mute changes
   useEffect(() => {
     const el = audioRef.current;
-    if (!el) return;
-    el.playbackRate = playbackRate;
-    el.muted = isMuted;
+    if (el) {
+      el.playbackRate = playbackRate;
+      el.muted = isMuted;
+    }
+    if (usingWebAudioRef.current && webAudioSourceRef.current && webAudioCtxRef.current) {
+      const nowCtx = webAudioCtxRef.current.currentTime;
+      // Preserve position smoothly when changing playbackRate mid-stream
+      webAudioOffsetSecRef.current = Math.max(
+        0,
+        webAudioOffsetSecRef.current +
+          (nowCtx - webAudioStartCtxTimeRef.current) *
+            webAudioSourceRef.current.playbackRate.value
+      );
+      webAudioStartCtxTimeRef.current = nowCtx;
+      webAudioSourceRef.current.playbackRate.value = playbackRate;
+    }
+    if (webAudioGainRef.current) {
+      webAudioGainRef.current.gain.value = isMuted ? 0 : 1;
+    }
   }, [playbackRate, isMuted]);
 
   const effectiveDuration = resolveSafeAudioDuration(duration, fallbackDurationSeconds);
   const progressRatio =
     effectiveDuration > 0 ? Math.max(0, Math.min(1, currentTime / effectiveDuration)) : 0;
 
+  const startWebAudioFromOffset = useCallback(
+    async (startSec: number): Promise<boolean> => {
+      try {
+        let ctx = webAudioCtxRef.current;
+        if (!ctx || ctx.state === 'closed') {
+          ctx = createAudioContextSafe();
+          webAudioCtxRef.current = ctx;
+        }
+        if (!ctx) return false;
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+        }
+
+        let audioBuffer = webAudioBufferRef.current;
+        if (!audioBuffer) {
+          let rawBuf: ArrayBuffer | null = null;
+          if (rawBytesRef.current && rawBytesRef.current.byteLength > 0) {
+            const copy = new Uint8Array(rawBytesRef.current.byteLength);
+            copy.set(rawBytesRef.current);
+            rawBuf = copy.buffer;
+          } else if (typeof fetch !== 'undefined') {
+            const res = await fetch(playableSource.url);
+            if (res.ok) {
+              rawBuf = await res.arrayBuffer();
+            }
+          }
+          if (!rawBuf || rawBuf.byteLength === 0) return false;
+          audioBuffer = await ctx.decodeAudioData(rawBuf.slice(0));
+          webAudioBufferRef.current = audioBuffer;
+          if (Number.isFinite(audioBuffer.duration) && audioBuffer.duration > 0) {
+            setDuration(audioBuffer.duration);
+          }
+        }
+
+        stopWebAudioPlayback(false);
+
+        const safeOffset =
+          startSec >= audioBuffer.duration - 0.08 ? 0 : Math.max(0, startSec);
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.playbackRate.value = playbackRateRef.current;
+
+        const gainNode = ctx.createGain();
+        gainNode.gain.value = isMutedRef.current ? 0 : 1;
+        source.connect(gainNode);
+        gainNode.connect(ctx.destination);
+
+        webAudioSourceRef.current = source;
+        webAudioGainRef.current = gainNode;
+        webAudioOffsetSecRef.current = safeOffset;
+        webAudioStartCtxTimeRef.current = ctx.currentTime;
+        usingWebAudioRef.current = true;
+
+        source.onended = () => {
+          if (webAudioSourceRef.current !== source) return;
+          stopWebAudioPlayback(true);
+          setIsPlaying(false);
+          setCurrentTime(0);
+          globalVoiceAudioCoordinator.release(coordinatorKey);
+        };
+
+        source.start(0, safeOffset);
+        setIsPlaying(true);
+        setPlaybackError(null);
+
+        const trackDuration = audioBuffer.duration;
+        const tick = () => {
+          if (!usingWebAudioRef.current || !webAudioCtxRef.current) return;
+          const elapsed =
+            (webAudioCtxRef.current.currentTime - webAudioStartCtxTimeRef.current) *
+            playbackRateRef.current;
+          const pos = Math.min(trackDuration, webAudioOffsetSecRef.current + elapsed);
+          if (!scrubbingRef.current) {
+            setCurrentTime(pos);
+          }
+          webAudioRafRef.current = window.requestAnimationFrame(tick);
+        };
+        webAudioRafRef.current = window.requestAnimationFrame(tick);
+        return true;
+      } catch {
+        stopWebAudioPlayback(false);
+        return false;
+      }
+    },
+    [coordinatorKey, playableSource.url, stopWebAudioPlayback]
+  );
+
   const togglePlay = useCallback(() => {
+    setPlaybackError(null);
+
+    // Pause active Web Audio fallback playback if running
+    if (usingWebAudioRef.current && webAudioCtxRef.current) {
+      const elapsed =
+        (webAudioCtxRef.current.currentTime - webAudioStartCtxTimeRef.current) *
+        playbackRateRef.current;
+      const pausedAt = Math.max(0, webAudioOffsetSecRef.current + elapsed);
+      stopWebAudioPlayback(false);
+      webAudioOffsetSecRef.current = pausedAt;
+      setCurrentTime(pausedAt);
+      globalVoiceAudioCoordinator.release(coordinatorKey);
+      setIsPlaying(false);
+      return;
+    }
+
     const el = audioRef.current;
-    if (!el) return;
-    if (!el.paused) {
+    if (el && !el.paused) {
       el.pause();
       globalVoiceAudioCoordinator.release(coordinatorKey);
       setIsPlaying(false);
       return;
     }
+
     globalVoiceAudioCoordinator.claim(coordinatorKey);
-    el.playbackRate = playbackRate;
-    el.muted = isMuted;
-    const playPromise = el.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise
-        .then(() => {
-          setIsPlaying(true);
-        })
-        .catch(() => {
+
+    const runFallback = () => {
+      const resumeOffset =
+        webAudioOffsetSecRef.current > 0 ? webAudioOffsetSecRef.current : currentTime;
+      void startWebAudioFromOffset(resumeOffset).then((ok) => {
+        if (!ok) {
           globalVoiceAudioCoordinator.release(coordinatorKey);
           setIsPlaying(false);
-        });
-    } else {
-      setIsPlaying(true);
+          setPlaybackError('تعذر تشغيل التسجيل الصوتي');
+        }
+      });
+    };
+
+    if (!el) {
+      runFallback();
+      return;
     }
-  }, [coordinatorKey, playbackRate, isMuted]);
+
+    try {
+      if (el.ended || (effectiveDuration > 0 && el.currentTime >= effectiveDuration - 0.08)) {
+        el.currentTime = 0;
+        setCurrentTime(0);
+      }
+      el.playbackRate = playbackRate;
+      el.muted = isMuted;
+      if (el.error || el.readyState === 0) {
+        el.load();
+      }
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            setIsPlaying(true);
+            setPlaybackError(null);
+          })
+          .catch(() => {
+            // Retry once after explicit reload if element hadn't finished buffering metadata
+            if (el.readyState < 2) {
+              try {
+                el.load();
+              } catch {
+                // Ignore load errors
+              }
+              const retryPromise = el.play();
+              if (retryPromise && typeof retryPromise.then === 'function') {
+                retryPromise
+                  .then(() => {
+                    setIsPlaying(true);
+                    setPlaybackError(null);
+                  })
+                  .catch(() => {
+                    runFallback();
+                  });
+                return;
+              }
+            }
+            runFallback();
+          });
+      } else {
+        setIsPlaying(true);
+      }
+    } catch {
+      runFallback();
+    }
+  }, [
+    coordinatorKey,
+    currentTime,
+    effectiveDuration,
+    isMuted,
+    playbackRate,
+    startWebAudioFromOffset,
+    stopWebAudioPlayback,
+  ]);
 
   const seekFromClientX = useCallback(
     (clientX: number) => {
       const track = waveformTrackRef.current;
       const el = audioRef.current;
-      if (!track || !el) return;
+      if (!track) return;
       const rect = track.getBoundingClientRect();
-      const targetDuration = resolveSafeAudioDuration(el.duration, effectiveDuration);
+      const targetDuration = resolveSafeAudioDuration(
+        el ? el.duration : 0,
+        effectiveDuration
+      );
       if (targetDuration <= 0) return;
       const nextTime = computeSeekTimeFromClientX(
         clientX,
@@ -227,14 +484,23 @@ function LuxuryVoiceAudioPlayer({
         rect.width,
         targetDuration
       );
-      try {
-        el.currentTime = nextTime;
-      } catch {
-        // Ignore seek errors before metadata loads
+      if (usingWebAudioRef.current) {
+        webAudioOffsetSecRef.current = nextTime;
+        setCurrentTime(nextTime);
+        void startWebAudioFromOffset(nextTime);
+        return;
       }
+      if (el) {
+        try {
+          el.currentTime = nextTime;
+        } catch {
+          // Ignore seek errors before metadata loads
+        }
+      }
+      webAudioOffsetSecRef.current = nextTime;
       setCurrentTime(nextTime);
     },
-    [effectiveDuration]
+    [effectiveDuration, startWebAudioFromOffset]
   );
 
   const handleTrackPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -266,18 +532,31 @@ function LuxuryVoiceAudioPlayer({
 
   const handleTrackKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const el = audioRef.current;
-    if (!el || effectiveDuration <= 0) return;
+    if (effectiveDuration <= 0) return;
+    let next: number | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
       e.preventDefault();
-      const next = Math.min(effectiveDuration, currentTime + 2);
-      el.currentTime = next;
-      setCurrentTime(next);
+      next = Math.min(effectiveDuration, currentTime + 2);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
       e.preventDefault();
-      const next = Math.max(0, currentTime - 2);
-      el.currentTime = next;
-      setCurrentTime(next);
+      next = Math.max(0, currentTime - 2);
     }
+    if (next === null) return;
+    if (usingWebAudioRef.current) {
+      webAudioOffsetSecRef.current = next;
+      setCurrentTime(next);
+      void startWebAudioFromOffset(next);
+      return;
+    }
+    if (el) {
+      try {
+        el.currentTime = next;
+      } catch {
+        // Ignore seek errors
+      }
+    }
+    webAudioOffsetSecRef.current = next;
+    setCurrentTime(next);
   };
 
   const handleCycleSpeed = () => {
@@ -314,12 +593,13 @@ function LuxuryVoiceAudioPlayer({
         </div>
       )}
 
-      {/* Hidden native audio element driven strictly by custom Luxury Technology controls */}
+      {/* Visually hidden native audio element backed by Blob Object URL (no display:none so WebView loads reliably) */}
       <audio
         ref={audioRef}
-        preload="metadata"
-        src={src}
-        className="hidden"
+        preload="auto"
+        playsInline
+        src={playableSource.url}
+        className="sr-only"
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;
           const resolved = resolveSafeAudioDuration(el.duration, fallbackDurationSeconds);
@@ -331,19 +611,26 @@ function LuxuryVoiceAudioPlayer({
           if (resolved > 0) setDuration(resolved);
         }}
         onTimeUpdate={(e) => {
-          if (!scrubbingRef.current) {
+          if (!scrubbingRef.current && !usingWebAudioRef.current) {
             setCurrentTime(e.currentTarget.currentTime || 0);
           }
         }}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => {
+          setIsPlaying(true);
+          setPlaybackError(null);
+        }}
         onPause={() => {
-          setIsPlaying(false);
-          globalVoiceAudioCoordinator.release(coordinatorKey);
+          if (!usingWebAudioRef.current) {
+            setIsPlaying(false);
+            globalVoiceAudioCoordinator.release(coordinatorKey);
+          }
         }}
         onEnded={() => {
-          setIsPlaying(false);
-          setCurrentTime(0);
-          globalVoiceAudioCoordinator.release(coordinatorKey);
+          if (!usingWebAudioRef.current) {
+            setIsPlaying(false);
+            setCurrentTime(0);
+            globalVoiceAudioCoordinator.release(coordinatorKey);
+          }
         }}
       />
 
@@ -360,7 +647,7 @@ function LuxuryVoiceAudioPlayer({
           onClick={togglePlay}
           aria-label={isPlaying ? 'إيقاف مؤقت للرسالة الصوتية' : 'تشغيل الرسالة الصوتية'}
           data-testid={testId ? `${testId}-play-btn` : undefined}
-          className={`relative shrink-0 rounded-full p-[1.5px] bg-gradient-to-br from-cyan-400 via-indigo-400 to-purple-500 transition-all duration-200 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70 ${
+          className={`relative shrink-0 rounded-full p-[1.5px] bg-gradient-to-br from-cyan-400 via-indigo-400 to-purple-500 transition-all duration-200 cursor-pointer touch-manipulation active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70 ${
             compact ? 'w-8 h-8' : 'w-9 h-9'
           } ${
             isPlaying
@@ -451,6 +738,15 @@ function LuxuryVoiceAudioPlayer({
           )}
         </button>
       </div>
+
+      {playbackError && (
+        <span
+          role="alert"
+          className="px-1 text-[10px] font-semibold text-rose-300"
+        >
+          {playbackError}
+        </span>
+      )}
     </div>
   );
 }

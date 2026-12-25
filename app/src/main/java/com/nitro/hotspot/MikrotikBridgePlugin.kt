@@ -387,9 +387,10 @@ class MikrotikBridgePlugin(
         statusTimeout: Int
     ): ConfirmedGatewayStatus {
         val ts = System.currentTimeMillis()
+        // Probe /status?var=callBack first so NITRO routers confirm login + full telemetry in 1 single request
         var statusResp = executeOverWifi(
             method = "GET",
-            targetUrl = "$baseUrl/status?t=$ts",
+            targetUrl = "$baseUrl/status?var=callBack&t=$ts",
             formBody = null,
             timeoutMs = statusTimeout
         )
@@ -398,12 +399,29 @@ class MikrotikBridgePlugin(
         var statusEval = HotspotLogic.evaluateMikrotikStatusBody(statusBody, statusHttpCode)
         var bestScore = telemetryRichnessScore(statusBody)
 
-        val needsEnrichment = statusEval.isRedirectStub ||
-            (statusEval.routerError == null && !statusEval.hasLoginForm && (!statusEval.verifiedLoggedIn || bestScore < 5))
+        // If already verified logged in on first probe, return immediately without extra blocking round-trips
+        if (statusEval.verifiedLoggedIn && statusEval.routerError == null && bestScore >= 3) {
+            return ConfirmedGatewayStatus(
+                resp = statusResp,
+                httpCode = statusHttpCode,
+                body = statusBody,
+                eval = statusEval
+            )
+        }
 
-        if (needsEnrichment) {
+        // If RouterOS has not yet committed the active session into /status (common 100-250ms race
+        // right after POST /login), wait briefly and retry once before declaring login failed.
+        if (!statusEval.verifiedLoggedIn && statusEval.routerError == null) {
+            runCatching { Thread.sleep(220L) }
+        }
+
+        val needsFollowUp = statusEval.isRedirectStub ||
+            (statusEval.routerError == null && (!statusEval.verifiedLoggedIn || bestScore < 3))
+
+        if (needsFollowUp) {
             val extraPaths = listOf(
                 "$baseUrl/status?var=callBack&t=${System.currentTimeMillis()}",
+                "$baseUrl/status?t=${System.currentTimeMillis()}",
                 "$baseUrl/api_status.html?t=${System.currentTimeMillis()}"
             )
             for (extraUrl in extraPaths) {
@@ -435,7 +453,7 @@ class MikrotikBridgePlugin(
                     statusEval = extraEval
                     bestScore = extraScore
                 }
-                if (statusEval.verifiedLoggedIn && bestScore >= 5) {
+                if (statusEval.verifiedLoggedIn && bestScore >= 3) {
                     break
                 }
             }

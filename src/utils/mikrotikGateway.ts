@@ -843,7 +843,7 @@ export async function authenticateWithMikrotikGateway(params: {
       username: params.username,
       password: params.password,
       domain: formattedDomain,
-      timeoutMs: params.timeoutMs ?? 6000,
+      timeoutMs: params.timeoutMs ?? 4200,
     });
 
     if (nativeRes) {
@@ -893,7 +893,7 @@ export async function authenticateWithMikrotikGateway(params: {
       let statusCode = nativeRes.statusCode;
 
       if (statusBody === undefined) {
-        const statusRes = await nativeMikrotikStatus(directStatusUrl, 4000);
+        const statusRes = await nativeMikrotikStatus(directStatusUrl, 2800);
         if (!statusRes || !statusRes.wifiConnected || statusRes.statusCode === 0) {
           return {
             ok: false,
@@ -912,14 +912,17 @@ export async function authenticateWithMikrotikGateway(params: {
       let winningStatusPath: MikrotikStatusEndpointPath = '/status';
       let mergedSnapshot = statusEval.snapshot;
 
+      // Only run secondary probe when login isn't confirmed yet (e.g. redirect stub or RouterOS
+      // session table propagation delay). Once verifiedLoggedIn is true, enter status immediately
+      // and let the live poller fill any optional fields without delaying login.
       const needsSecondaryProbe =
-        (statusEval.isRedirectStub && !statusEval.routerError) ||
-        (statusEval.verifiedLoggedIn &&
-          !statusEval.routerError &&
-          !isSnapshotTelemetryComplete(mergedSnapshot));
+        !statusEval.verifiedLoggedIn && !statusEval.routerError;
 
       if (needsSecondaryProbe) {
-        const varRes = await nativeMikrotikStatus(`${directStatusUrl}?var=callBack`, 3500);
+        if (!statusEval.isRedirectStub) {
+          await new Promise((r) => setTimeout(r, 220));
+        }
+        const varRes = await nativeMikrotikStatus(`${directStatusUrl}?var=callBack`, 2600);
         if (varRes?.wifiConnected && varRes.statusCode >= 200 && varRes.statusCode < 400) {
           const varEval = evaluateMikrotikStatusBody(varRes.body, varRes.statusCode);
           if (varEval.routerError && !statusEval.verifiedLoggedIn) {
@@ -936,10 +939,10 @@ export async function authenticateWithMikrotikGateway(params: {
         }
         if (
           !statusEval.routerError &&
-          !statusEval.hasLoginForm &&
-          (!statusEval.verifiedLoggedIn || !isSnapshotTelemetryComplete(mergedSnapshot))
+          !statusEval.verifiedLoggedIn &&
+          !statusEval.hasLoginForm
         ) {
-          const apiRes = await nativeMikrotikStatus(urls.statusApiUrl, 3500);
+          const apiRes = await nativeMikrotikStatus(urls.statusApiUrl, 2400);
           if (apiRes?.wifiConnected && apiRes.statusCode >= 200 && apiRes.statusCode < 400) {
             const apiEval = evaluateMikrotikStatusBody(apiRes.body, apiRes.statusCode);
             if (apiEval.routerError && !statusEval.verifiedLoggedIn) {
@@ -967,7 +970,9 @@ export async function authenticateWithMikrotikGateway(params: {
 
       if (
         statusEval.verifiedLoggedIn &&
-        (nativeRes.loggedIn === undefined || nativeRes.loggedIn === true)
+        (nativeRes.loggedIn === undefined ||
+          nativeRes.loggedIn === true ||
+          needsSecondaryProbe)
       ) {
         if (mergedSnapshot?.hasTelemetryMetrics) {
           workingStatusEndpointByBaseUrl.set(urls.baseUrl, winningStatusPath);
@@ -999,7 +1004,7 @@ export async function authenticateWithMikrotikGateway(params: {
   }
 
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), params.timeoutMs ?? 3000);
+  const timer = window.setTimeout(() => controller.abort(), params.timeoutMs ?? 3500);
 
   try {
     const buildPostBody = (pwd: string) =>
@@ -1072,12 +1077,12 @@ export async function authenticateWithMikrotikGateway(params: {
     let mergedSnapshot = statusEval.snapshot;
 
     const needsSecondaryWebProbe =
-      (statusEval.isRedirectStub && !statusEval.routerError) ||
-      (statusEval.verifiedLoggedIn &&
-        !statusEval.routerError &&
-        !isSnapshotTelemetryComplete(mergedSnapshot));
+      !statusEval.verifiedLoggedIn && !statusEval.routerError;
 
     if (needsSecondaryWebProbe) {
+      if (!statusEval.isRedirectStub) {
+        await new Promise((r) => setTimeout(r, 220));
+      }
       try {
         const varStatusRes = await fetch(`${directStatusUrl}?var=callBack`, {
           method: 'GET',
@@ -1103,8 +1108,8 @@ export async function authenticateWithMikrotikGateway(params: {
       }
       if (
         !statusEval.routerError &&
-        !statusEval.hasLoginForm &&
-        (!statusEval.verifiedLoggedIn || !isSnapshotTelemetryComplete(mergedSnapshot))
+        !statusEval.verifiedLoggedIn &&
+        !statusEval.hasLoginForm
       ) {
         try {
           const apiStatusRes = await fetch(urls.statusApiUrl, {

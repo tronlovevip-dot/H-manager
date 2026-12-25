@@ -7,7 +7,10 @@ import type {
   GameWinnerRecord,
   PrizeVoucherRecord,
 } from '../types/nitroFeatures';
-import { getTotalUnreadSupportCount } from './adminManagementLogic';
+import {
+  getEffectiveThreadUnreadByAdmin,
+  getTotalUnreadSupportCount,
+} from './adminManagementLogic';
 import { ADMIN_SECTION_META_MAP } from './adminControlHubLogic';
 
 export type AdminSectionUnseenCounts = Record<AdminTabSection, number>;
@@ -285,7 +288,7 @@ function buildBaseline(
   > = {};
   for (const t of input.threads) {
     threadStates[t.uid] = {
-      unreadByAdmin: Math.max(0, t.unreadByAdmin || 0),
+      unreadByAdmin: getEffectiveThreadUnreadByAdmin(t),
       updatedAtMillis: Math.max(0, t.updatedAtMillis || 0),
     };
   }
@@ -367,7 +370,7 @@ export function diffAdminSectionActivity(params: {
 
   // 1. Inbox (Support Messages)
   const incomingThreads = params.input.threads.filter((t) => {
-    const unread = Math.max(0, t.unreadByAdmin || 0);
+    const unread = getEffectiveThreadUnreadByAdmin(t);
     if (unread <= 0) return false;
     const oldState = prev.threadStates[t.uid];
     if (!oldState) return true;

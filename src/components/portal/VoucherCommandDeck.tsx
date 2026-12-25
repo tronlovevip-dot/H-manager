@@ -351,17 +351,15 @@ export function VoucherCommandDeck({
         {/* Upper Section inside Unified Form: Biometric Ignition Core + Machined Digital Slots */}
         <div className="flex items-center gap-3">
           {/* NITRO IGNITION TRIGGER (Obsidian-Titanium Biometric Squircle) */}
-          <motion.button
+          <button
             type="submit"
             disabled={isConnecting}
-            whileTap={{ scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 24 }}
             aria-label={
               isConnecting ? 'جاري التحقق وتسجيل الدخول' : 'تسجيل الدخول بالبصمة'
             }
             data-testid="fingerprint-login-btn"
             data-ignition-mode={ignitionState.mode}
-            className="group relative bg-transparent border-0 shadow-none px-1 py-1 flex flex-col items-center justify-center gap-2 shrink-0 cursor-pointer disabled:cursor-wait focus-visible:outline-none"
+            className="group relative bg-transparent border-0 shadow-none px-1 py-1 flex flex-col items-center justify-center gap-2 shrink-0 cursor-pointer touch-manipulation select-none active:scale-95 transition-transform duration-150 disabled:cursor-wait disabled:active:scale-100 focus-visible:outline-none"
           >
             {/* Central Biometric + Power Ignition Soft-Square Core */}
             <div className="relative flex items-center justify-center">
@@ -435,7 +433,7 @@ export function VoucherCommandDeck({
             >
               {ignitionState.labelAr}
             </span>
-          </motion.button>
+          </button>
 
           {/* Segmented Digital Slots Area directly integrated inside Unified Form */}
           <div className="flex-1 min-w-0 py-0.5 flex flex-col justify-between gap-2">

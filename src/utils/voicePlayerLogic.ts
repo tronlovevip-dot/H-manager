@@ -230,3 +230,118 @@ export function createSingleActiveAudioCoordinator() {
     },
   };
 }
+
+export interface ParsedBase64Audio {
+  mimeType: string;
+  bytes: Uint8Array;
+}
+
+/**
+ * Decodes a `data:audio/...;base64,...` (or audio-only `data:video/webm;base64,...`) URL
+ * synchronously into raw bytes without relying on `fetch("data:...")`, which can fail
+ * in Android WebView or strict CSP contexts.
+ */
+export function parseBase64AudioDataUrl(rawSrc: string): ParsedBase64Audio | null {
+  const trimmed = (rawSrc || '').trim();
+  if (!trimmed.toLowerCase().startsWith('data:')) return null;
+
+  const commaIdx = trimmed.indexOf(',');
+  if (commaIdx === -1) return null;
+
+  const header = trimmed.slice(5, commaIdx).trim();
+  if (!/;base64$/i.test(header) && !/;base64;/i.test(header)) {
+    return null;
+  }
+
+  const rawMime = header.split(';')[0]?.trim().toLowerCase() || 'audio/webm';
+  const normalizedMime = rawMime.startsWith('video/webm')
+    ? 'audio/webm'
+    : rawMime.startsWith('audio/')
+      ? rawMime
+      : 'audio/webm';
+
+  const base64Body = trimmed.slice(commaIdx + 1).replace(/\s+/g, '');
+  if (!base64Body) return null;
+
+  try {
+    if (typeof atob === 'function') {
+      const binary = atob(base64Body);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return { mimeType: normalizedMime, bytes };
+    }
+    if (typeof Buffer !== 'undefined') {
+      const buf = Buffer.from(base64Body, 'base64');
+      return { mimeType: normalizedMime, bytes: new Uint8Array(buf) };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export interface PlayableAudioSource {
+  url: string;
+  bytes: Uint8Array | null;
+  mimeType: string;
+  isObjectUrl: boolean;
+  revoke: () => void;
+}
+
+/**
+ * Converts large `data:audio/...` URLs into in-memory `Blob` Object URLs so
+ * Android WebView, mobile Chrome, and Safari play voice recordings reliably.
+ */
+export function createPlayableAudioSource(rawSrc: string): PlayableAudioSource {
+  const trimmed = (rawSrc || '').trim();
+  const parsed = parseBase64AudioDataUrl(trimmed);
+  if (!parsed) {
+    return {
+      url: trimmed,
+      bytes: null,
+      mimeType: 'audio/webm',
+      isObjectUrl: false,
+      revoke: () => undefined,
+    };
+  }
+
+  if (
+    typeof Blob !== 'undefined' &&
+    typeof URL !== 'undefined' &&
+    typeof URL.createObjectURL === 'function'
+  ) {
+    try {
+      const copy = new Uint8Array(parsed.bytes.byteLength);
+      copy.set(parsed.bytes);
+      const blob = new Blob([copy.buffer], { type: parsed.mimeType });
+      const objectUrl = URL.createObjectURL(blob);
+      return {
+        url: objectUrl,
+        bytes: parsed.bytes,
+        mimeType: parsed.mimeType,
+        isObjectUrl: true,
+        revoke: () => {
+          try {
+            URL.revokeObjectURL(objectUrl);
+          } catch {
+            // Ignore revoke errors
+          }
+        },
+      };
+    } catch {
+      // Fall back to original data URL if Blob/ObjectURL fails
+    }
+  }
+
+  return {
+    url: trimmed,
+    bytes: parsed.bytes,
+    mimeType: parsed.mimeType,
+    isObjectUrl: false,
+    revoke: () => undefined,
+  };
+}
+

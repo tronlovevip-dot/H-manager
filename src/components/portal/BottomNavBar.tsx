@@ -291,10 +291,7 @@ export function BottomNavBar({
                 activeAdminSection === sectionId;
               const badgeCount =
                 sectionId === 'inbox'
-                  ? Math.max(
-                      unreadAdminSupportCount,
-                      effectiveCounts.inbox || 0
-                    )
+                  ? Math.max(0, unreadAdminSupportCount)
                   : Math.max(0, effectiveCounts[sectionId] || 0);
 
               return (

@@ -234,7 +234,26 @@ class NitroWebBridge(
         }
         val activeWifiNetwork = findActiveWifiNetwork()
         val activeGatewayIp = detectActiveWifiGatewayIp(activeWifiNetwork)
-        val initialUrl = validateAllowedHotspotUrl(rawUrl, activeGatewayIp)
+        val effectiveRawUrl = if (
+            !activeGatewayIp.isNullOrBlank() &&
+            !activeGatewayIp.equals("10.0.0.1", ignoreCase = true) &&
+            isPrivateIpv4(activeGatewayIp)
+        ) {
+            runCatching {
+                val parsed = URL(rawUrl)
+                if (parsed.host.equals("10.0.0.1", ignoreCase = true)) {
+                    val pathPart = if (parsed.path.isNullOrBlank()) "/login" else parsed.path
+                    val queryPart = if (parsed.query.isNullOrBlank()) "" else "?${parsed.query}"
+                    "${parsed.protocol}://$activeGatewayIp$pathPart$queryPart"
+                } else {
+                    rawUrl
+                }
+            }.getOrDefault(rawUrl)
+        } else {
+            rawUrl
+        }
+        val initialUrl = validateAllowedHotspotUrl(effectiveRawUrl, activeGatewayIp)
+            ?: validateAllowedHotspotUrl(rawUrl, activeGatewayIp)
             ?: return JSONObject().apply {
                 put("ok", false)
                 put("statusCode", 0)
@@ -1166,6 +1185,22 @@ class NitroWebBridge(
     }
 
     @JavascriptInterface
+    fun showSupportMessageNotification(
+        messageId: String,
+        title: String,
+        body: String,
+        actorName: String
+    ): Boolean {
+        return NitroNotificationHelper.notifySupportMessage(
+            context = appContext,
+            messageId = messageId,
+            title = title,
+            body = body,
+            actorName = actorName
+        )
+    }
+
+    @JavascriptInterface
     fun clearSupportNotifications(): Boolean {
         return NitroNotificationHelper.cancelSupportNotifications(appContext)
     }
@@ -1407,7 +1442,7 @@ class NitroWebBridge(
         private const val KEY_DATA_SAVER = "data_saver_enabled"
         private const val KEY_DATA_SAVER_PLAY_BLOCK_OWNED = "data_saver_play_block_owned"
         private const val PLAY_STORE_PACKAGE = "com.android.vending"
-        private const val HOTSPOT_HTTP_TIMEOUT_MS = 5000
+        private const val HOTSPOT_HTTP_TIMEOUT_MS = 3500
         private const val MAX_HOTSPOT_REDIRECTS = 4
         private const val MAX_HOTSPOT_BODY_CHARS = 131_072
         private const val MAX_EXPORT_FILE_BYTES = 20 * 1024 * 1024

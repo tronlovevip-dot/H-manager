@@ -31,6 +31,11 @@ import {
 import { sha256Hex16WebCrypto } from '../utils/nitroCardsCrypto';
 import { maskUsedVoucherCode } from '../utils/usageReorgLogic';
 import { AndroidBridge } from '../utils/androidBridge';
+import {
+  PRE_LOGIN_CLOUD_BLOCK_TIMEOUT_MS,
+  REJECTED_VOUCHER_CLOUD_ANALYSIS_TIMEOUT_MS,
+  withFastTimeout,
+} from '../utils/hotspotLoginFlowLogic';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 import {
   deleteLocalSupportInboxNotice,
@@ -247,33 +252,52 @@ export async function checkPreLoginVoucherBlock(params: {
       unblockedAtMillis: null,
     }));
 
-  let cloudBlocks: VoucherGuardBlockRecord[] = [];
-  if (auth.currentUser && auth.currentUser.emailVerified) {
+  // 1) Instant offline check against local IndexedDB + native SharedPreferences FCM blocks (<5ms)
+  const instantLocalMatch = findMatchingActiveBlock({
+    blocks: [...localBlocks, ...nativeBlocks],
+    voucherHash,
+    actorUid: params.actorUid,
+    deviceId,
+  });
+
+  let matched = instantLocalMatch;
+
+  // 2) Best-effort bounded cloud block check (capped so captive portals without WAN never stall login)
+  if (
+    !matched &&
+    auth.currentUser &&
+    auth.currentUser.emailVerified &&
+    (typeof navigator === 'undefined' || navigator.onLine !== false)
+  ) {
     try {
-      const snap = await getDocs(
-        query(
-          collection(db, VOUCHER_GUARDS_COLLECTION, voucherHash, 'blocks'),
-          limit(20)
-        )
+      const snap = await withFastTimeout(
+        getDocs(
+          query(
+            collection(db, VOUCHER_GUARDS_COLLECTION, voucherHash, 'blocks'),
+            limit(20)
+          )
+        ),
+        PRE_LOGIN_CLOUD_BLOCK_TIMEOUT_MS,
+        null
       );
-      cloudBlocks = snap.docs.map((d) =>
-        mapGuardBlockDoc(d.data() as Record<string, unknown>, d.id)
-      );
-      for (const blk of cloudBlocks) {
-        await saveLocalMultiUseBlock(blk);
+      if (snap) {
+        const cloudBlocks: VoucherGuardBlockRecord[] = snap.docs.map((d) =>
+          mapGuardBlockDoc(d.data() as Record<string, unknown>, d.id)
+        );
+        for (const blk of cloudBlocks) {
+          void saveLocalMultiUseBlock(blk);
+        }
+        matched = findMatchingActiveBlock({
+          blocks: [...cloudBlocks, ...localBlocks, ...nativeBlocks],
+          voucherHash,
+          actorUid: params.actorUid,
+          deviceId,
+        });
       }
     } catch {
       // Offline or unowned/unavailable; rely on local & native blocks cache
     }
   }
-
-  const combined = [...cloudBlocks, ...localBlocks, ...nativeBlocks];
-  const matched = findMatchingActiveBlock({
-    blocks: combined,
-    voucherHash,
-    actorUid: params.actorUid,
-    deviceId,
-  });
 
   if (!matched) {
     return {
@@ -454,20 +478,33 @@ export async function fetchVoucherGuardContextByHash(
   accountUsages: VoucherGuardAccountUsageRecord[];
 }> {
   const cleanHash = (voucherHash || '').trim().toLowerCase();
-  if (!cleanHash || !auth.currentUser || !auth.currentUser.emailVerified) {
+  if (
+    !cleanHash ||
+    !auth.currentUser ||
+    !auth.currentUser.emailVerified ||
+    (typeof navigator !== 'undefined' && navigator.onLine === false)
+  ) {
     return { voucherHash: cleanHash, guard: null, accountUsages: [] };
   }
 
   try {
-    const [guardSnap, usagesSnap] = await Promise.all([
-      getDoc(doc(db, VOUCHER_GUARDS_COLLECTION, cleanHash)),
-      getDocs(
-        query(
-          collection(db, VOUCHER_GUARDS_COLLECTION, cleanHash, 'usages'),
-          limit(20)
-        )
-      ),
-    ]);
+    const fetched = await withFastTimeout(
+      Promise.all([
+        getDoc(doc(db, VOUCHER_GUARDS_COLLECTION, cleanHash)),
+        getDocs(
+          query(
+            collection(db, VOUCHER_GUARDS_COLLECTION, cleanHash, 'usages'),
+            limit(20)
+          )
+        ),
+      ]),
+      REJECTED_VOUCHER_CLOUD_ANALYSIS_TIMEOUT_MS,
+      null
+    );
+    if (!fetched) {
+      return { voucherHash: cleanHash, guard: null, accountUsages: [] };
+    }
+    const [guardSnap, usagesSnap] = fetched;
 
     return {
       voucherHash: cleanHash,

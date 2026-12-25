@@ -46,6 +46,7 @@ import {
   isAdminAccountRecord,
   mergeCloudUserDocIntoAdminCustomer,
 } from '../utils/adminHubLogic';
+import { reconcileCloudThreadUnreadByAdmin } from '../utils/adminManagementLogic';
 import {
   compactRelayPayloadJson,
   estimateJsonUtf8Bytes,
@@ -794,16 +795,21 @@ async function applyIncomingRelayEventLocally(
       const userPhone = String(parsed.userPhone ?? '');
       const message = parsed.message as ChatMessage | undefined;
       if (!message?.id || !message?.text) return false;
+      const localReadMs = getLocalAdminThreadLastReadMillis(threadUid);
+      const msgTs = Math.max(0, Number(message.timestampMillis) || 0);
+      const alreadyReadByAdmin =
+        !message.isAdmin && localReadMs > 0 && msgTs > 0 && msgTs <= localReadMs;
       await saveLocalSupportMessage({
         threadUid,
         userName,
         userPhone,
         message: {
           ...message,
-          deliveryStatus: 'DELIVERED',
+          deliveryStatus: alreadyReadByAdmin ? 'READ' : 'DELIVERED',
           syncState: 'SYNCED',
         },
-        incrementUnreadForAdmin: !message.isAdmin && currentUserUid !== threadUid,
+        incrementUnreadForAdmin:
+          !message.isAdmin && currentUserUid !== threadUid && !alreadyReadByAdmin,
         queueForSync: false,
       });
       return true;
@@ -1378,15 +1384,67 @@ export async function setCloudSupportThreadHidden(params: {
   }
 }
 
+const ADMIN_THREAD_READ_MAP_STORAGE_KEY = 'nitro_admin_thread_last_read_ms';
+
+function readLocalAdminThreadLastReadMap(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(ADMIN_THREAD_READ_MAP_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      const num = Number(val);
+      if (key && Number.isFinite(num) && num > 0) {
+        out[key] = Math.floor(num);
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function getLocalAdminThreadLastReadMillis(threadUid: string): number {
+  const clean = (threadUid || '').trim();
+  if (!clean) return 0;
+  return readLocalAdminThreadLastReadMap()[clean] ?? 0;
+}
+
+export function recordLocalAdminThreadReadMillis(
+  threadUid: string,
+  readAtMillis: number = Date.now()
+): void {
+  const clean = (threadUid || '').trim();
+  if (!clean || typeof window === 'undefined') return;
+  try {
+    const map = readLocalAdminThreadLastReadMap();
+    const nextMs = Math.max(map[clean] ?? 0, Math.floor(readAtMillis || Date.now()));
+    map[clean] = nextMs;
+    const entries = Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 300);
+    window.localStorage.setItem(
+      ADMIN_THREAD_READ_MAP_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(entries))
+    );
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
+
 /**
  * Resets `unread_by_admin` to `0` on `/chats/{threadUid}` in Firestore when MT Admin reads a thread.
- * Skips no-op writes if `unread_by_admin` is already 0 to conserve Firestore write quota.
+ * Records a local read watermark immediately and writes a schema-compliant document so legacy
+ * docs missing fields can never fail `isValidChatThread` validation silently.
  */
 export async function markCloudSupportThreadReadByAdmin(
   threadUid: string
 ): Promise<boolean> {
   const cleanThreadUid = (threadUid || '').trim();
   if (!cleanThreadUid) return false;
+  recordLocalAdminThreadReadMillis(cleanThreadUid, Date.now());
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
   if (!auth.currentUser) return false;
 
@@ -1394,16 +1452,36 @@ export async function markCloudSupportThreadReadByAdmin(
   try {
     const existing = await getDoc(threadRef);
     if (!existing.exists()) return false;
-    const currentUnread = Number(existing.data()?.unread_by_admin ?? 0);
+    const data = existing.data() as Record<string, unknown>;
+    const currentUnread = Number(data?.unread_by_admin ?? 0);
     if (!Number.isFinite(currentUnread) || currentUnread <= 0) {
       return true;
     }
-    await updateDoc(threadRef, {
-      unread_by_admin: 0,
+    const safeUserName =
+      typeof data.user_name === 'string' && data.user_name.trim().length > 0
+        ? data.user_name.trim().slice(0, 120)
+        : 'مشترك نيترو';
+    const safeUserPhone =
+      typeof data.user_phone === 'string' ? data.user_phone.trim().slice(0, 20) : '';
+    const safeLastMessage =
+      typeof data.last_message === 'string'
+        ? data.last_message.slice(0, 2000)
+        : '';
+    const sanitizedPayload: Record<string, unknown> = {
+      uid: cleanThreadUid,
+      user_name: safeUserName,
+      user_phone: safeUserPhone,
+      last_message: safeLastMessage,
       updated_at: serverTimestamp(),
-    });
+      unread_by_admin: 0,
+    };
+    if (typeof data.is_hidden === 'boolean') {
+      sanitizedPayload.is_hidden = data.is_hidden;
+    }
+    await setDoc(threadRef, sanitizedPayload);
     return true;
-  } catch {
+  } catch (err) {
+    console.warn('[SUPPORT_CHAT] Failed to reset unread_by_admin in cloud:', err);
     return false;
   }
 }
@@ -1597,60 +1675,106 @@ export function subscribeRealtimeSupportChats(params: {
                 )
               );
               const orderedDocs = [...msgsSnap.docs].reverse();
+              const existingLocal = localThreadByUid.get(threadUid);
+              const existingReadMsgIds = new Set<string>(
+                (existingLocal?.messages ?? [])
+                  .filter((m) => !m.isAdmin && m.deliveryStatus === 'READ')
+                  .map((m) => m.id)
+              );
+
+              const parsedCloudMessages = orderedDocs
+                .map((msgDoc) => {
+                  const md = msgDoc.data() as Record<string, unknown>;
+                  const text = String(md.text ?? '').trim();
+                  if (!text) return null;
+                  const tsMillis =
+                    ((md.timestamp as { toMillis?: () => number } | undefined)?.toMillis?.() ??
+                      updatedMs) ||
+                    Date.now();
+                  const isFromAdmin = Boolean(md.is_admin);
+                  const mediaType: 'IMAGE' | 'AUDIO' | undefined =
+                    md.media_type === 'IMAGE'
+                      ? 'IMAGE'
+                      : md.media_type === 'AUDIO'
+                      ? 'AUDIO'
+                      : undefined;
+                  const mediaDataUrl =
+                    mediaType && typeof md.media_data_url === 'string'
+                      ? md.media_data_url
+                      : undefined;
+                  const mediaMimeType =
+                    mediaType && typeof md.media_mime_type === 'string'
+                      ? md.media_mime_type
+                      : undefined;
+                  const mediaDurationSeconds =
+                    mediaType && typeof md.media_duration_seconds === 'number'
+                      ? md.media_duration_seconds
+                      : undefined;
+                  const mediaFileName =
+                    mediaType && typeof md.media_file_name === 'string'
+                      ? md.media_file_name
+                      : undefined;
+                  return {
+                    id: msgDoc.id,
+                    senderId: String(
+                      md.sender_id ?? (isFromAdmin ? 'mt_admin' : threadUid)
+                    ),
+                    isAdmin: isFromAdmin,
+                    text,
+                    timestampMillis: tsMillis,
+                    mediaType,
+                    mediaDataUrl,
+                    mediaMimeType,
+                    mediaDurationSeconds,
+                    mediaFileName,
+                  };
+                })
+                .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+              const reconciled = reconcileCloudThreadUnreadByAdmin({
+                cloudUnread,
+                messages: parsedCloudMessages,
+                localLastReadMillis: getLocalAdminThreadLastReadMillis(threadUid),
+                existingReadMessageIds: existingReadMsgIds,
+              });
+
               let insertedForThread = false;
-              for (const msgDoc of orderedDocs) {
-                if (knownMsgIds.has(msgDoc.id)) continue;
-                const md = msgDoc.data() as Record<string, unknown>;
-                const text = String(md.text ?? '').trim();
-                if (!text) continue;
-                knownMsgIds.add(msgDoc.id);
-                const tsMillis =
-                  ((md.timestamp as { toMillis?: () => number } | undefined)?.toMillis?.() ??
-                    updatedMs) ||
-                  Date.now();
-                const isFromAdmin = Boolean(md.is_admin);
-                const mediaType =
-                  md.media_type === 'IMAGE' || md.media_type === 'AUDIO'
-                    ? md.media_type
-                    : undefined;
-                const mediaDataUrl =
-                  mediaType && typeof md.media_data_url === 'string'
-                    ? md.media_data_url
-                    : undefined;
-                const mediaMimeType =
-                  mediaType && typeof md.media_mime_type === 'string'
-                    ? md.media_mime_type
-                    : undefined;
-                const mediaDurationSeconds =
-                  mediaType && typeof md.media_duration_seconds === 'number'
-                    ? md.media_duration_seconds
-                    : undefined;
-                const mediaFileName =
-                  mediaType && typeof md.media_file_name === 'string'
-                    ? md.media_file_name
-                    : undefined;
+              for (const parsedMsg of parsedCloudMessages) {
+                if (knownMsgIds.has(parsedMsg.id)) continue;
+                knownMsgIds.add(parsedMsg.id);
+                const isUnreadCustomerMsg =
+                  !parsedMsg.isAdmin &&
+                  reconciled.unreadCustomerMessageIds.has(parsedMsg.id);
                 await saveLocalSupportMessage({
                   threadUid,
                   userName: String(td.user_name ?? 'مشترك نيترو'),
                   userPhone: String(td.user_phone ?? ''),
                   isHidden: cloudHidden,
                   message: {
-                    id: msgDoc.id,
-                    senderId: String(md.sender_id ?? (isFromAdmin ? 'mt_admin' : threadUid)),
-                    isAdmin: isFromAdmin,
-                    text,
-                    timestampMillis: tsMillis,
-                    deliveryStatus: cloudUnread === 0 && !isFromAdmin ? 'READ' : 'DELIVERED',
+                    id: parsedMsg.id,
+                    senderId: parsedMsg.senderId,
+                    isAdmin: parsedMsg.isAdmin,
+                    text: parsedMsg.text,
+                    timestampMillis: parsedMsg.timestampMillis,
+                    deliveryStatus: parsedMsg.isAdmin
+                      ? 'DELIVERED'
+                      : isUnreadCustomerMsg
+                      ? 'DELIVERED'
+                      : 'READ',
                     syncState: 'SYNCED',
-                    ...(mediaType && mediaDataUrl
+                    ...(parsedMsg.mediaType && parsedMsg.mediaDataUrl
                       ? {
-                          mediaType,
-                          mediaDataUrl,
-                          ...(mediaMimeType ? { mediaMimeType } : {}),
-                          ...(typeof mediaDurationSeconds === 'number'
-                            ? { mediaDurationSeconds }
+                          mediaType: parsedMsg.mediaType,
+                          mediaDataUrl: parsedMsg.mediaDataUrl,
+                          ...(parsedMsg.mediaMimeType
+                            ? { mediaMimeType: parsedMsg.mediaMimeType }
                             : {}),
-                          ...(mediaFileName ? { mediaFileName } : {}),
+                          ...(typeof parsedMsg.mediaDurationSeconds === 'number'
+                            ? { mediaDurationSeconds: parsedMsg.mediaDurationSeconds }
+                            : {}),
+                          ...(parsedMsg.mediaFileName
+                            ? { mediaFileName: parsedMsg.mediaFileName }
+                            : {}),
                         }
                       : {}),
                   },
@@ -1661,7 +1785,6 @@ export function subscribeRealtimeSupportChats(params: {
                 changed = true;
               }
 
-              const existingLocal = localThreadByUid.get(threadUid);
               if (Boolean(existingLocal?.isHidden) !== cloudHidden) {
                 await setLocalThreadHiddenState({
                   threadUid,
@@ -1672,17 +1795,23 @@ export function subscribeRealtimeSupportChats(params: {
                 changed = true;
               }
 
-              // Keep local unread counter strictly synchronized with Firestore's authoritative unread_by_admin
-              // so read threads never resurrect badges on refresh, reconnect, or across devices.
-              if (cloudUnread === 0) {
-                if (insertedForThread || (existingLocal && existingLocal.unreadByAdmin > 0)) {
+              // Keep local unread counter strictly synchronized with reconciled unread messages
+              // so read/answered/historical messages never inflate the Support Messages badge.
+              if (reconciled.effectiveUnread === 0) {
+                if (
+                  insertedForThread ||
+                  (existingLocal && existingLocal.unreadByAdmin > 0)
+                ) {
                   await updateLocalThreadReadStatus(threadUid);
                   changed = true;
+                }
+                if (reconciled.shouldSelfHealCloudZero && cloudUnread > 0) {
+                  void markCloudSupportThreadReadByAdmin(threadUid);
                 }
               } else {
                 const updatedUnread = await setLocalThreadUnreadByAdmin(
                   threadUid,
-                  cloudUnread
+                  reconciled.effectiveUnread
                 );
                 if (updatedUnread) {
                   changed = true;

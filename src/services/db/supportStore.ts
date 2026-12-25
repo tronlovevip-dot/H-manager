@@ -1,4 +1,5 @@
 import type { AdminSupportThread, ChatMessage } from '../../types/nitroFeatures';
+import { isAutomatedSystemSupportMessage } from '../../utils/adminManagementLogic';
 import {
   getAllFromStore,
   getOneFromStore,
@@ -58,12 +59,22 @@ export async function saveLocalSupportMessage(params: {
   queueForSync?: boolean;
   isHidden?: boolean;
 }): Promise<AdminSupportThread[]> {
-  const existingThread = await getOneFromStore<AdminSupportThread>(
-    'support_threads',
-    params.threadUid
-  );
+  const [existingThread, existingMsg] = await Promise.all([
+    getOneFromStore<AdminSupportThread>('support_threads', params.threadUid),
+    getOneFromStore<ChatMessage & { threadUid?: string }>(
+      'support_messages',
+      params.message.id
+    ),
+  ]);
+
+  const preservedDeliveryStatus =
+    existingMsg?.deliveryStatus === 'READ' && !params.message.isAdmin
+      ? 'READ'
+      : params.message.deliveryStatus;
+
   const msgWithThread = {
     ...params.message,
+    ...(preservedDeliveryStatus ? { deliveryStatus: preservedDeliveryStatus } : {}),
     threadUid: params.threadUid,
   };
   await putOneInStore('support_messages', msgWithThread);
@@ -73,20 +84,46 @@ export async function saveLocalSupportMessage(params: {
       ? params.isHidden
       : Boolean(existingThread?.isHidden);
 
+  const isDuplicateMessage = Boolean(existingMsg);
+  const incomingTs = Math.max(0, Number(params.message.timestampMillis) || 0);
+  const isAutomatedSystem =
+    params.message.isAdmin && isAutomatedSystemSupportMessage(params.message);
+  const isRealAdminReply = params.message.isAdmin && !isAutomatedSystem;
+
+  let nextUnreadByAdmin = 0;
+  if (existingThread) {
+    const currentUnread = Math.max(0, Math.floor(existingThread.unreadByAdmin || 0));
+    if (isRealAdminReply) {
+      nextUnreadByAdmin = 0;
+    } else if (isAutomatedSystem || isDuplicateMessage) {
+      nextUnreadByAdmin = currentUnread;
+    } else if (params.incrementUnreadForAdmin) {
+      nextUnreadByAdmin = currentUnread + 1;
+    } else {
+      nextUnreadByAdmin = currentUnread;
+    }
+  } else {
+    nextUnreadByAdmin =
+      params.incrementUnreadForAdmin && !params.message.isAdmin ? 1 : 0;
+  }
+
+  const isNewerThanThread =
+    !existingThread || incomingTs >= (existingThread.updatedAtMillis || 0);
+
   const nextThread: AdminSupportThread = existingThread
     ? {
         ...existingThread,
         userName: params.userName || existingThread.userName,
         userPhone: params.userPhone || existingThread.userPhone,
-        lastMessage: params.message.text,
-        updatedAtMillis: params.message.timestampMillis,
-        unreadByAdmin: params.incrementUnreadForAdmin
-          ? existingThread.unreadByAdmin + 1
-          : 0,
+        lastMessage: isNewerThanThread
+          ? params.message.text
+          : existingThread.lastMessage,
+        updatedAtMillis: Math.max(existingThread.updatedAtMillis || 0, incomingTs),
+        unreadByAdmin: nextUnreadByAdmin,
         status:
           params.message.deliveryStatus === 'PENDING_SEND'
             ? 'PENDING_SYNC'
-            : 'OPEN',
+            : existingThread.status || 'OPEN',
         isHidden: resolvedHidden,
         messages: [],
       }
@@ -95,8 +132,8 @@ export async function saveLocalSupportMessage(params: {
         userName: params.userName || 'مشترك نيترو',
         userPhone: params.userPhone || '',
         lastMessage: params.message.text,
-        updatedAtMillis: params.message.timestampMillis,
-        unreadByAdmin: params.incrementUnreadForAdmin ? 1 : 0,
+        updatedAtMillis: incomingTs,
+        unreadByAdmin: nextUnreadByAdmin,
         status:
           params.message.deliveryStatus === 'PENDING_SEND'
             ? 'PENDING_SYNC'

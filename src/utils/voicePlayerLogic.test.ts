@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   computeSeekTimeFromClientX,
+  createPlayableAudioSource,
   createSingleActiveAudioCoordinator,
   extractPeaksFromAudioSamples,
   formatPlaybackRateLabel,
@@ -11,6 +12,7 @@ import {
   generateIdleRecordingBars,
   getNextPlaybackRate,
   isWaveformBarPlayed,
+  parseBase64AudioDataUrl,
   resolveSafeAudioDuration,
   sampleAnalyserLevelsToBars,
 } from './voicePlayerLogic';
@@ -132,4 +134,54 @@ test('SupportMediaComponents implements Luxury Voice Player & Recording Capsule 
   assert.ok(src.includes('tabular-nums'));
   assert.ok(src.includes('from-[#8f1d3f] via-[#b82552] to-[#7c1d4c]'));
   assert.ok(src.includes('createAnalyser'));
+  // Hardened playback: Blob Object URL + playsInline + Web Audio fallback + inline error state
+  assert.ok(src.includes('createPlayableAudioSource'));
+  assert.ok(src.includes('playsInline'));
+  assert.ok(src.includes('decodeAudioData'));
+  assert.ok(src.includes('تعذر تشغيل التسجيل الصوتي'));
 });
+
+test('parseBase64AudioDataUrl decodes standard, spaced-codec, video/webm, and whitespace payloads', () => {
+  const sampleBytes = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42]);
+  const b64 = Buffer.from(sampleBytes).toString('base64');
+
+  const standard = parseBase64AudioDataUrl(`data:audio/webm;base64,${b64}`);
+  assert.ok(standard);
+  assert.equal(standard.mimeType, 'audio/webm');
+  assert.deepEqual(Array.from(standard.bytes), Array.from(sampleBytes));
+
+  const spacedCodec = parseBase64AudioDataUrl(
+    `data:audio/webm; codecs=opus;base64,${b64.slice(0, 4)}\n${b64.slice(4)}`
+  );
+  assert.ok(spacedCodec);
+  assert.equal(spacedCodec.mimeType, 'audio/webm');
+  assert.deepEqual(Array.from(spacedCodec.bytes), Array.from(sampleBytes));
+
+  const videoWebm = parseBase64AudioDataUrl(`data:video/webm;codecs=opus;base64,${b64}`);
+  assert.ok(videoWebm);
+  assert.equal(videoWebm.mimeType, 'audio/webm');
+  assert.deepEqual(Array.from(videoWebm.bytes), Array.from(sampleBytes));
+
+  assert.equal(parseBase64AudioDataUrl('https://example.com/voice.webm'), null);
+  assert.equal(parseBase64AudioDataUrl('data:audio/webm,not-base64'), null);
+  assert.equal(parseBase64AudioDataUrl(''), null);
+});
+
+test('createPlayableAudioSource creates revocable Blob Object URL for data URIs and passes through http URLs', () => {
+  const b64 = Buffer.from([1, 2, 3, 4]).toString('base64');
+  const source = createPlayableAudioSource(`data:audio/ogg;codecs=opus;base64,${b64}`);
+  assert.equal(source.mimeType, 'audio/ogg');
+  assert.ok(source.bytes);
+  assert.equal(source.bytes.byteLength, 4);
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    assert.equal(source.isObjectUrl, true);
+    assert.ok(source.url.startsWith('blob:'));
+  }
+  assert.doesNotThrow(() => source.revoke());
+
+  const remote = createPlayableAudioSource('https://cdn.example.com/audio.mp3');
+  assert.equal(remote.isObjectUrl, false);
+  assert.equal(remote.url, 'https://cdn.example.com/audio.mp3');
+  assert.equal(remote.bytes, null);
+});
+

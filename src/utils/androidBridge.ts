@@ -125,6 +125,12 @@ export interface NativeAndroidBridge {
     body: string,
     targetRoute: string
   ) => boolean;
+  showSupportMessageNotification?: (
+    messageId: string,
+    title: string,
+    body: string,
+    actorName: string
+  ) => boolean;
   clearSupportNotifications?: () => boolean;
   showSessionAlertNotification?: (
     alertType: string,
@@ -1139,6 +1145,118 @@ export const AndroidBridge = {
     } catch {
       return false;
     }
+  },
+
+  showSupportMessageNotification(
+    messageId: string,
+    title: string,
+    body: string,
+    actorName = ''
+  ): boolean {
+    if (typeof window === 'undefined') return false;
+    if (this.isNotificationsSnoozed()) return false;
+    const cleanId = (messageId || '').trim();
+    const cleanBody = (body || '').trim();
+    if (!cleanId || !cleanBody) return false;
+    const cleanTitle = (title || 'رسالة جديدة من الدعم الفني').trim();
+    const cleanActor = (actorName || '').trim();
+
+    if (window.AndroidBridge?.showSupportMessageNotification) {
+      try {
+        return Boolean(
+          window.AndroidBridge.showSupportMessageNotification(
+            cleanId,
+            cleanTitle,
+            cleanBody,
+            cleanActor
+          )
+        );
+      } catch {
+        return false;
+      }
+    }
+
+    // Fallback to native Broadcast bridge on older APKs that don't expose showSupportMessageNotification yet
+    if (window.AndroidBridge?.showBroadcastNotification) {
+      try {
+        return Boolean(
+          window.AndroidBridge.showBroadcastNotification(
+            `support_${cleanId}`,
+            cleanTitle,
+            cleanBody,
+            'chat'
+          )
+        );
+      } catch {
+        return false;
+      }
+    }
+
+    if (
+      typeof window.Notification === 'function' &&
+      window.Notification.permission === 'granted'
+    ) {
+      const formattedBody =
+        cleanTitle && cleanTitle !== NITRO_NOTIFICATION_BRAND_TITLE_AR
+          ? `${cleanTitle}\n${cleanBody}`
+          : cleanBody;
+      const options: NotificationOptions = {
+        body: formattedBody,
+        tag: `nitro_support_${cleanId}`,
+        icon: './assets/aistudio/Picsart_26-12-21_09-25-05-899_e9e4125c.webp',
+        data: {
+          route: 'chat',
+          type: 'support_message',
+          messageId: cleanId,
+        },
+      };
+      try {
+        const notif = new window.Notification(
+          NITRO_NOTIFICATION_BRAND_TITLE_AR,
+          options
+        );
+        notif.onclick = () => {
+          try {
+            window.focus();
+            window.dispatchEvent(
+              new CustomEvent('nitro:deep-link', {
+                detail: {
+                  route: 'chat',
+                  type: 'support_message',
+                  messageId: cleanId,
+                },
+              })
+            );
+            notif.close();
+          } catch {
+            // Ignore notification click error
+          }
+        };
+        return true;
+      } catch {
+        if (
+          typeof navigator !== 'undefined' &&
+          'serviceWorker' in navigator &&
+          navigator.serviceWorker.controller
+        ) {
+          void navigator.serviceWorker.ready
+            .then((reg) => {
+              if (reg && typeof reg.showNotification === 'function') {
+                return reg.showNotification(
+                  NITRO_NOTIFICATION_BRAND_TITLE_AR,
+                  options
+                );
+              }
+              return undefined;
+            })
+            .catch(() => undefined);
+          return true;
+        }
+        return false;
+      }
+    }
+
+    return false;
   },
 
   clearSupportNotifications(): boolean {

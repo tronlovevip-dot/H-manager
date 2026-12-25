@@ -11,7 +11,7 @@ export const TRIPLE_TAP_WINDOW_MS = 900;
 export const SUPPORT_IMAGE_DATA_URL_REGEX =
   /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 export const SUPPORT_AUDIO_DATA_URL_REGEX =
-  /^data:audio\/(webm|ogg|mp4|mpeg|wav|aac|x-m4a|3gpp)(;codecs=[a-zA-Z0-9._-]+)?;base64,[A-Za-z0-9+/=]+$/;
+  /^data:audio\/(webm|ogg|mp4|mpeg|wav|aac|x-m4a|3gpp)(;\s*codecs=[a-zA-Z0-9._-]+)?;base64,[A-Za-z0-9+/=]+$/;
 
 export interface SupportMediaAttachment {
   mediaType: SupportMessageMediaType;
@@ -246,15 +246,15 @@ export function normalizeAudioDataUrlMime(rawDataUrl: string, fallbackMime: stri
   dataUrl: string;
   mimeType: string;
 } {
-  const match = /^data:([^;,]+)(;codecs=[^;,]+)?;base64,([A-Za-z0-9+/=]+)$/.exec(
+  const match = /^data:([^;,]+)(?:;\s*codecs=[^;,]+)?;base64,([A-Za-z0-9+/=\s]+)$/i.exec(
     rawDataUrl.trim()
   );
   if (!match) {
     return { dataUrl: rawDataUrl.trim(), mimeType: fallbackMime };
   }
-  const baseMime = match[1].toLowerCase();
-  const base64Body = match[3];
-  // Normalize audio/webm;codecs=opus -> keep valid codecs param stripped if extra params exist
+  const rawBaseMime = match[1].toLowerCase().trim();
+  const baseMime = rawBaseMime === 'video/webm' ? 'audio/webm' : rawBaseMime;
+  const base64Body = match[2].replace(/\s+/g, '');
   const cleanDataUrl = `data:${baseMime};base64,${base64Body}`;
   return {
     dataUrl: cleanDataUrl,

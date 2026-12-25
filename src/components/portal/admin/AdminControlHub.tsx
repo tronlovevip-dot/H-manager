@@ -227,10 +227,7 @@ export function AdminControlHub({
           const isPinned = pinnedSections.includes(section.id);
           const rawNewCount =
             section.id === 'inbox'
-              ? Math.max(
-                  metrics.unreadThreadsCount,
-                  effectiveUnseen.inbox || 0
-                )
+              ? Math.max(0, metrics.unreadThreadsCount)
               : section.id === 'notifications'
               ? Math.max(
                   metrics.unreadNotificationsCount ?? 0,

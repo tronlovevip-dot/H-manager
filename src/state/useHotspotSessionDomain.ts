@@ -114,6 +114,10 @@ import {
   formatLiveSpeedProfileLabel,
   sanitizeNotificationVoucherCode,
 } from '../utils/liveNotificationLogic';
+import {
+  FAST_DIRECT_LOGIN_TIMEOUT_MS,
+  interpretDirectGetLoginOutcome,
+} from '../utils/hotspotLoginFlowLogic';
 
 export interface UseHotspotSessionDomainParams {
   config: HotspotConfig;
@@ -228,6 +232,8 @@ export function useHotspotSessionDomain({
   const userProfileRef = useRef(userProfile);
   userProfileRef.current = userProfile;
   const localActorUidRef = useRef(localActorUid);
+  const loginInFlightRef = useRef(false);
+  const quickLoginInFlightRef = useRef(false);
   localActorUidRef.current = localActorUid;
   const dailyUsageRecordsRef = useRef(dailyUsageRecords);
   dailyUsageRecordsRef.current = dailyUsageRecords;
@@ -1506,42 +1512,51 @@ export function useHotspotSessionDomain({
         !actorIsAdminAccount &&
         (totalCardBytesForTier > 0 || totalCardSecondsForTier > 0)
       ) {
-        const grantRes = await claimFirstLoginCardAttempts({
-          cardCode: verifiedCode,
-          totalCardBytes: totalCardBytesForTier,
-          totalCardSeconds: totalCardSecondsForTier,
-          speedProfile: speedLabel,
-        });
-        if (grantRes.ok && grantRes.grantedAttempts > 0) {
-          setUserProfile((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  remainingGameAttempts: grantRes.nextRemainingAttempts,
-                }
-              : prev
-          );
-          const refreshedCust = nextCustomers.find(
-            (c) => c.uid === localActorUid
-          );
-          if (refreshedCust) {
-            const updatedCustList = await upsertLocalCustomer(
-              {
-                ...refreshedCust,
-                remainingAttempts: grantRes.nextRemainingAttempts,
-                totalAttempts: Math.max(
-                  refreshedCust.totalAttempts,
-                  grantRes.nextRemainingAttempts
-                ),
-              },
-              true
-            );
-            setAdminCustomers(updatedCustList);
+        // Run cloud first-login attempt grant asynchronously so Firestore latency
+        // right after hotspot login never delays entering the connected status screen.
+        const customersSnapshotForReward = nextCustomers;
+        void (async () => {
+          try {
+            const grantRes = await claimFirstLoginCardAttempts({
+              cardCode: verifiedCode,
+              totalCardBytes: totalCardBytesForTier,
+              totalCardSeconds: totalCardSecondsForTier,
+              speedProfile: speedLabel,
+            });
+            if (grantRes.ok && grantRes.grantedAttempts > 0) {
+              setUserProfile((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      remainingGameAttempts: grantRes.nextRemainingAttempts,
+                    }
+                  : prev
+              );
+              const refreshedCust = customersSnapshotForReward.find(
+                (c) => c.uid === localActorUid
+              );
+              if (refreshedCust) {
+                const updatedCustList = await upsertLocalCustomer(
+                  {
+                    ...refreshedCust,
+                    remainingAttempts: grantRes.nextRemainingAttempts,
+                    totalAttempts: Math.max(
+                      refreshedCust.totalAttempts,
+                      grantRes.nextRemainingAttempts
+                    ),
+                  },
+                  true
+                );
+                setAdminCustomers(updatedCustList);
+              }
+              if (grantRes.messageAr) {
+                onBriefNotice(grantRes.messageAr);
+              }
+            }
+          } catch {
+            // Non-fatal; retryable on next session if offline right after login
           }
-          if (grantRes.messageAr) {
-            onBriefNotice(grantRes.messageAr);
-          }
-        }
+        })();
       }
     }
 
@@ -1574,7 +1589,7 @@ export function useHotspotSessionDomain({
     if (liveRouterConnected && !loginTelemetryKnown) {
       window.setTimeout(() => {
         void syncLiveGatewayTelemetry();
-      }, 350);
+      }, 180);
     }
   }
 
@@ -1635,6 +1650,7 @@ export function useHotspotSessionDomain({
 
   async function handleLoginSubmit(e?: FormEvent) {
     if (e) e.preventDefault();
+    if (loginInFlightRef.current) return;
     if (isNetworkLocked) {
       AndroidBridge.haptic('error');
       onBriefNotice('أنت غير متصل بشبكة نيترو — اتصل بشبكة نيترو أولاً لتسجيل دخول الكرت.');
@@ -1658,57 +1674,66 @@ export function useHotspotSessionDomain({
       return;
     }
 
+    loginInFlightRef.current = true;
     logoutCooldownUntilRef.current = 0;
     const creds = buildUniformCardCredentials(cardInput);
     AndroidBridge.haptic('medium');
     setIsConnecting(true);
 
-    // 1. Check active Multi-Use block BEFORE MikroTik authentication
-    const blockCheck = await checkPreLoginVoucherBlock({
-      voucherCode: creds.username,
-      actorUid: localActorUid,
-      actorName: userProfile?.fullName || 'مشترك نيترو',
-    });
-    if (blockCheck.blocked) {
-      setIsConnecting(false);
-      AndroidBridge.haptic('error');
-      setPopup({
-        open: true,
-        message:
-          blockCheck.denialMessageAr ||
-          'تم رفض تسجيل الدخول لأن صاحب هذه البطاقة قام بحظرك من استخدامها.',
-        isError: true,
+    try {
+      // 1. Fast pre-login Multi-Use block check (instant local/native + bounded 650ms cloud timeout)
+      const blockCheck = await checkPreLoginVoucherBlock({
+        voucherCode: creds.username,
+        actorUid: localActorUid,
+        actorName: userProfile?.fullName || 'مشترك نيترو',
       });
-      return;
-    }
+      if (blockCheck.blocked) {
+        AndroidBridge.haptic('error');
+        setPopup({
+          open: true,
+          message:
+            blockCheck.denialMessageAr ||
+            'تم رفض تسجيل الدخول لأن صاحب هذه البطاقة قام بحظرك من استخدامها.',
+          isError: true,
+        });
+        return;
+      }
 
-    const updatesValue = updatesBooleanToProtocolValue(blockGoogleUpdates);
-    let authResult: Awaited<ReturnType<typeof authenticateWithMikrotikGateway>>;
+      const updatesValue = updatesBooleanToProtocolValue(blockGoogleUpdates);
+      let authResult: Awaited<ReturnType<typeof authenticateWithMikrotikGateway>>;
 
-    if (hasAndroidHotspotHttpBridge()) {
-      const directGetResult = await userLogin({
-        card: creds.username,
-        speedValue: selectedSpeedValue,
-        updatesValue,
-        baseUrl: config.loginEndpoint,
-      });
+      if (hasAndroidHotspotHttpBridge()) {
+        const directGetResult = await userLogin({
+          card: creds.username,
+          speedValue: selectedSpeedValue,
+          updatesValue,
+          baseUrl: config.loginEndpoint,
+          timeoutMs: FAST_DIRECT_LOGIN_TIMEOUT_MS,
+        });
 
-      if (directGetResult.ok && directGetResult.loggedIn) {
-        const verifiedStatus = await pollMikrotikGatewayStatus(
-          config.loginEndpoint
-        );
-        authResult = {
-          ok: true,
-          liveRouterConnected: true,
-          statusSnapshot: verifiedStatus ?? undefined,
-        };
-      } else if (directGetResult.routerError) {
-        authResult = {
-          ok: false,
-          liveRouterConnected: true,
-          rejectedByRouter: true,
-          errorMessage: directGetResult.routerError,
-        };
+        const directOutcome = interpretDirectGetLoginOutcome(directGetResult);
+        if (directOutcome.decision === 'logged-in') {
+          authResult = {
+            ok: true,
+            liveRouterConnected: true,
+            statusSnapshot: directOutcome.snapshot,
+          };
+        } else if (directOutcome.decision === 'router-rejected') {
+          authResult = {
+            ok: false,
+            liveRouterConnected: true,
+            rejectedByRouter: true,
+            errorMessage: directOutcome.errorMessage,
+          };
+        } else {
+          authResult = await authenticateWithMikrotikGateway({
+            username: creds.username,
+            password: creds.password,
+            speedValue: selectedSpeedValue,
+            blockGoogleUpdates,
+            loginEndpoint: config.loginEndpoint,
+          });
+        }
       } else {
         authResult = await authenticateWithMikrotikGateway({
           username: creds.username,
@@ -1718,53 +1743,50 @@ export function useHotspotSessionDomain({
           loginEndpoint: config.loginEndpoint,
         });
       }
-    } else {
-      authResult = await authenticateWithMikrotikGateway({
-        username: creds.username,
-        password: creds.password,
-        speedValue: selectedSpeedValue,
-        blockGoogleUpdates,
-        loginEndpoint: config.loginEndpoint,
-      });
-    }
 
-    if (!authResult.ok || !authResult.liveRouterConnected) {
-      // 2. Before displaying generic rejection error, verify if customer or other accounts used this card
-      const analysis = await inspectAndHandleRejectedVoucher(
-        creds.username,
-        authResult.errorMessage
-      );
-      setIsConnecting(false);
-      AndroidBridge.haptic('error');
-      if (analysis) {
+      if (!authResult.ok || !authResult.liveRouterConnected) {
+        // 2. Bounded rejected-voucher analysis (instant local + capped 1.2s cloud lookup)
+        const analysis = await inspectAndHandleRejectedVoucher(
+          creds.username,
+          authResult.errorMessage
+        );
+        AndroidBridge.haptic('error');
+        if (analysis) {
+          return;
+        }
+        setPopup({
+          open: true,
+          message:
+            authResult.errorMessage ||
+            'تعذر تسجيل الدخول في النظام حالياً. تأكد من اتصالك بشبكة نيترو وأن الكرت صالح.',
+          isError: true,
+        });
         return;
       }
-      setPopup({
-        open: true,
-        message:
-          authResult.errorMessage ||
-          'تعذر تسجيل الدخول في النظام حالياً. تأكد من اتصالك بشبكة نيترو وأن الكرت صالح.',
-        isError: true,
-      });
-      return;
+
+      persistActiveCardAndSpeed(creds.username, selectedSpeedValue, updatesValue);
+      // Use snapshot returned during login immediately; avoid duplicate blocking /status polls
+      const liveStatus =
+        authResult.statusSnapshot ??
+        (await pollMikrotikGatewayStatus(config.loginEndpoint));
+
+      await finalizeSuccessfulVoucherLogin(
+        creds.username,
+        liveStatus,
+        authResult.liveRouterConnected
+      );
+    } finally {
+      loginInFlightRef.current = false;
+      setIsConnecting(false);
     }
-
-    persistActiveCardAndSpeed(creds.username, selectedSpeedValue, updatesValue);
-    const liveStatus =
-      authResult.statusSnapshot ??
-      (await pollMikrotikGatewayStatus(config.loginEndpoint));
-
-    setIsConnecting(false);
-    await finalizeSuccessfulVoucherLogin(
-      creds.username,
-      liveStatus,
-      authResult.liveRouterConnected
-    );
   }
 
   async function handleQuickLoginSubmit(
     rawCode: string
   ): Promise<{ ok: boolean; errorMessage?: string }> {
+    if (quickLoginInFlightRef.current) {
+      return { ok: false };
+    }
     if (isNetworkLocked) {
       AndroidBridge.haptic('error');
       return {
@@ -1785,6 +1807,7 @@ export function useHotspotSessionDomain({
       };
     }
 
+    quickLoginInFlightRef.current = true;
     logoutCooldownUntilRef.current = 0;
     const creds = buildUniformCardCredentials(normalized);
     AndroidBridge.haptic('medium');
@@ -1815,23 +1838,22 @@ export function useHotspotSessionDomain({
           speedValue: selectedSpeedValue,
           updatesValue,
           baseUrl: config.loginEndpoint,
+          timeoutMs: FAST_DIRECT_LOGIN_TIMEOUT_MS,
         });
 
-        if (directGetResult.ok && directGetResult.loggedIn) {
-          const verifiedStatus = await pollMikrotikGatewayStatus(
-            config.loginEndpoint
-          );
+        const directOutcome = interpretDirectGetLoginOutcome(directGetResult);
+        if (directOutcome.decision === 'logged-in') {
           authResult = {
             ok: true,
             liveRouterConnected: true,
-            statusSnapshot: verifiedStatus ?? undefined,
+            statusSnapshot: directOutcome.snapshot,
           };
-        } else if (directGetResult.routerError) {
+        } else if (directOutcome.decision === 'router-rejected') {
           authResult = {
             ok: false,
             liveRouterConnected: true,
             rejectedByRouter: true,
-            errorMessage: directGetResult.routerError,
+            errorMessage: directOutcome.errorMessage,
           };
         } else {
           authResult = await authenticateWithMikrotikGateway({
@@ -1888,6 +1910,7 @@ export function useHotspotSessionDomain({
       onBriefNotice('تم تجديد الباقة والدخول بالكرت الجديد بنجاح');
       return { ok: true };
     } finally {
+      quickLoginInFlightRef.current = false;
       setIsQuickLoginConnecting(false);
     }
   }

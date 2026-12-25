@@ -69,8 +69,14 @@ import {
   publishResetEpochToCloud,
   pullRemoteWinnerTombstones,
   pushPendingOutboxToRelay,
+  recordLocalAdminThreadReadMillis,
   setCloudSupportThreadHidden,
 } from '../services/relaySyncService';
+import {
+  loadPersistedNotifiedSupportIds,
+  persistNotifiedSupportIds,
+  selectCustomerSupportNotificationsToDispatch,
+} from '../utils/customerSupportNotificationLogic';
 import {
   buildSupportMessagePreviewText,
   type SupportMediaAttachment,
@@ -1302,6 +1308,107 @@ export function PortalPreview({
     });
   }, [activeRoute, subscriberChatMessages, localActorUid, isCloudAdmin]);
 
+  // Customer phone notifications for newly arrived NITRO system messages and MT support replies
+  const customerNotifiedSupportIdsRef = useRef<Set<string>>(new Set());
+  const customerNotifiedUidRef = useRef<string>('');
+  const customerSupportBaselineReadyRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const cleanUid = (localActorUid || '').trim();
+    if (!cleanUid || !isVerifiedSession || isCloudAdmin) {
+      customerNotifiedUidRef.current = '';
+      customerNotifiedSupportIdsRef.current = new Set();
+      customerSupportBaselineReadyRef.current = false;
+      return;
+    }
+
+    if (customerNotifiedUidRef.current !== cleanUid) {
+      customerNotifiedUidRef.current = cleanUid;
+      customerNotifiedSupportIdsRef.current =
+        loadPersistedNotifiedSupportIds(cleanUid);
+      customerSupportBaselineReadyRef.current = false;
+    }
+
+    if (!localStoreHydrated) return;
+
+    const isChatActivelyVisible =
+      activeRoute === 'chat' &&
+      (typeof document === 'undefined' ||
+        document.visibilityState === 'visible');
+
+    const selection = selectCustomerSupportNotificationsToDispatch({
+      isVerifiedCustomer: isVerifiedSession && !isCloudAdmin,
+      isChatActivelyVisible,
+      hasHydratedBaseline: customerSupportBaselineReadyRef.current,
+      chatMessages: subscriberChatMessages,
+      supportInboxNotices,
+      lastReadMillis: supportChatLastReadMillis,
+      alreadyNotifiedIds: customerNotifiedSupportIdsRef.current,
+    });
+
+    let idsChanged = false;
+    for (const id of selection.allCandidateIds) {
+      if (!customerNotifiedSupportIdsRef.current.has(id)) {
+        customerNotifiedSupportIdsRef.current.add(id);
+        idsChanged = true;
+      }
+    }
+    if (idsChanged) {
+      persistNotifiedSupportIds(cleanUid, customerNotifiedSupportIdsRef.current);
+    }
+
+    if (!customerSupportBaselineReadyRef.current) {
+      customerSupportBaselineReadyRef.current = true;
+    }
+
+    if (selection.toNotify.length === 0) return;
+    if (AndroidBridge.isNotificationsSnoozed()) return;
+
+    let lastNotified = selection.toNotify[selection.toNotify.length - 1];
+    for (const item of selection.toNotify) {
+      AndroidBridge.showSupportMessageNotification(
+        item.id,
+        item.title,
+        item.body,
+        item.actorName
+      );
+      lastNotified = item;
+    }
+
+    AndroidBridge.haptic('medium');
+    const bannerId = `support_live_${lastNotified.id}`;
+    setForegroundPushNotice({
+      id: bannerId,
+      title: lastNotified.title,
+      body: lastNotified.body,
+      receivedAtMillis: Date.now(),
+      data: {
+        type: 'support_message',
+        route: 'chat',
+        messageId: lastNotified.id,
+        messageKind: lastNotified.kind,
+      },
+    });
+  }, [
+    localActorUid,
+    isVerifiedSession,
+    isCloudAdmin,
+    localStoreHydrated,
+    activeRoute,
+    subscriberChatMessages,
+    supportInboxNotices,
+    supportChatLastReadMillis,
+  ]);
+
+  useEffect(() => {
+    const id = foregroundPushNotice?.id;
+    if (!id || !id.startsWith('support_live_')) return;
+    const timer = window.setTimeout(() => {
+      setForegroundPushNotice((prev) => (prev?.id === id ? null : prev));
+    }, 10500);
+    return () => window.clearTimeout(timer);
+  }, [foregroundPushNotice?.id]);
+
   // Track visited routes for phone hardware/gesture Back navigation
   const routeHistoryRef = useRef<PortalSubRoute[]>([]);
   const prevRouteRef = useRef<PortalSubRoute>(activeRoute);
@@ -1842,6 +1949,7 @@ export function PortalPreview({
         });
         return changed ? next : prev;
       });
+      recordLocalAdminThreadReadMillis(cleanUid, Date.now());
       void updateLocalThreadReadStatus(cleanUid).then(setAdminThreads);
       if (firebaseUser && isCloudAdmin) {
         void markCloudSupportThreadReadByAdmin(cleanUid);
@@ -1941,6 +2049,7 @@ export function PortalPreview({
       incrementUnreadForAdmin: false,
       queueForSync: !params.media,
     });
+    recordLocalAdminThreadReadMillis(params.customerUid, Date.now());
     setAdminThreads(nextThreads);
     AndroidBridge.clearSupportNotifications();
     if (firebaseUser) {

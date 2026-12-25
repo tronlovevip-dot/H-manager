@@ -475,10 +475,20 @@ export function useWeeklyRewardsDomain({
     adminSection,
   ]);
 
-  // Reconcile support inbox alerts whenever unread support count reaches 0 or Inbox is active
+  // Reconcile support inbox alerts and unseen counter continuously against true unread count
   useEffect(() => {
     if (!isCloudAdmin || !isVerifiedSession || !firebaseUser) return;
     const unreadSupportTotal = getTotalUnreadSupportCount(adminThreads);
+    setSectionUnseenCounts((prev) => {
+      if (prev.inbox === unreadSupportTotal) return prev;
+      const synced: AdminSectionUnseenCounts = {
+        ...prev,
+        inbox: unreadSupportTotal,
+      };
+      persistLocalSectionUnseenCounts(firebaseUser.uid, synced);
+      return synced;
+    });
+
     const isViewingInbox =
       activeRoute === 'admin' &&
       adminHubViewMode === 'section' &&
@@ -504,12 +514,6 @@ export function useWeeklyRewardsDomain({
     });
 
     if (unreadSupportTotal === 0) {
-      setSectionUnseenCounts((prev) => {
-        if (prev.inbox === 0) return prev;
-        const cleared: AdminSectionUnseenCounts = { ...prev, inbox: 0 };
-        persistLocalSectionUnseenCounts(firebaseUser.uid, cleared);
-        return cleared;
-      });
       AndroidBridge.clearSupportNotifications();
     }
   }, [

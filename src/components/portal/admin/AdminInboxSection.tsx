@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   CheckCheck,
@@ -23,6 +24,7 @@ import {
   resolveAdminInboxTargetThread,
   supportDeliveryStatusLabelAr,
 } from '../../../utils/adminHubLogic';
+import { getEffectiveThreadUnreadByAdmin } from '../../../utils/adminManagementLogic';
 import {
   buildSupportMessagePreviewText,
   evaluateTripleTap,
@@ -34,6 +36,16 @@ import {
   SupportMediaComposer,
   SupportMessageMediaView,
 } from '../SupportMediaComponents';
+import {
+  computeAdminChatViewportFrame,
+  isMobileChatViewportWidth,
+  shouldAutoScrollChatToBottom,
+  type AdminChatViewportFrame,
+} from '../../../utils/adminInboxViewportLogic';
+import {
+  BACK_PRIORITY_MODAL,
+  useHardwareBackHandler,
+} from '../../../utils/hardwareBackNavigation';
 
 interface AdminInboxSectionProps {
   threads: AdminSupportThread[];
@@ -120,6 +132,37 @@ export function AdminInboxSection({
   const [customHiddenName, setCustomHiddenName] = useState('');
   const [customHiddenPhone, setCustomHiddenPhone] = useState('');
   const [customHiddenError, setCustomHiddenError] = useState<string | null>(null);
+
+  // Mobile keyboard & visualViewport synchronization for active conversation
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const composerFocusedRef = useRef(false);
+  const baselineHeightRef = useRef<number>(
+    typeof window !== 'undefined' ? window.innerHeight : 844
+  );
+  const prevKeyboardOpenRef = useRef(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isMobileChatViewportWidth(window.innerWidth) : false
+  );
+  const [viewportFrame, setViewportFrame] = useState<AdminChatViewportFrame>(() => {
+    if (typeof window === 'undefined') {
+      return {
+        isKeyboardOpen: false,
+        keyboardInsetPx: 0,
+        topPx: 0,
+        heightPx: 640,
+        bottomSafeAreaActive: true,
+      };
+    }
+    const vv = window.visualViewport;
+    return computeAdminChatViewportFrame({
+      layoutHeight: window.innerHeight,
+      viewportHeight: vv?.height ?? window.innerHeight,
+      viewportOffsetTop: vv?.offsetTop ?? 0,
+      baselineHeight: window.innerHeight,
+      isInputFocused: false,
+    });
+  });
 
   useEffect(() => {
     if (openHiddenModalToken > 0) {
@@ -217,10 +260,14 @@ export function AdminInboxSection({
     );
   }, [activeHiddenUid, effectiveThreads, selectedUid]);
 
+  const activeThreadUnreadCount = activeThread
+    ? getEffectiveThreadUnreadByAdmin(activeThread)
+    : 0;
+
   useEffect(() => {
-    if (!activeThread || activeThread.unreadByAdmin <= 0) return;
+    if (!activeThread || activeThreadUnreadCount <= 0) return;
     onSelectThread(activeThread.uid);
-  }, [activeThread?.uid, activeThread?.unreadByAdmin, onSelectThread]);
+  }, [activeThread?.uid, activeThreadUnreadCount, onSelectThread]);
 
   function handleHeaderTripleTap() {
     const res = evaluateTripleTap(tapTimestampsRef.current, Date.now());
@@ -241,11 +288,144 @@ export function AdminInboxSection({
     onSelectThread(uid);
   }
 
-  function handleBackToList() {
+  const handleBackToList = useCallback(() => {
     setActiveHiddenUid(null);
     setSelectedUid('');
     onClearChatTarget?.();
-  }
+  }, [onClearChatTarget]);
+
+  const scrollMessagesToBottom = useCallback((smooth = false) => {
+    const container = messagesScrollRef.current;
+    if (!container) return;
+    if (smooth && typeof container.scrollTo === 'function') {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    } else {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, []);
+
+  const syncViewportFrame = useCallback(
+    (forceScrollOnKeyboardOpen = false) => {
+      if (typeof window === 'undefined') return;
+      const mobile = isMobileChatViewportWidth(window.innerWidth);
+      setIsMobileViewport(mobile);
+
+      const vv = window.visualViewport;
+      const layoutHeight = window.innerHeight;
+      const viewportHeight = vv?.height ?? layoutHeight;
+      const viewportOffsetTop = vv?.offsetTop ?? 0;
+
+      // Update resting baseline height when viewport grows (keyboard closed / orientation change)
+      if (!composerFocusedRef.current && viewportHeight >= baselineHeightRef.current - 20) {
+        baselineHeightRef.current = Math.max(layoutHeight, viewportHeight);
+      } else if (layoutHeight > baselineHeightRef.current) {
+        baselineHeightRef.current = layoutHeight;
+      }
+
+      const nextFrame = computeAdminChatViewportFrame({
+        layoutHeight,
+        viewportHeight,
+        viewportOffsetTop,
+        baselineHeight: baselineHeightRef.current,
+        isInputFocused: composerFocusedRef.current,
+      });
+
+      const keyboardJustOpened =
+        nextFrame.isKeyboardOpen && !prevKeyboardOpenRef.current;
+      prevKeyboardOpenRef.current = nextFrame.isKeyboardOpen;
+      setViewportFrame(nextFrame);
+
+      const container = messagesScrollRef.current;
+      if (container) {
+        const shouldScroll = shouldAutoScrollChatToBottom({
+          reason:
+            keyboardJustOpened || forceScrollOnKeyboardOpen
+              ? 'keyboard-opened'
+              : 'viewport-resized',
+          scrollTop: container.scrollTop,
+          scrollHeight: container.scrollHeight,
+          clientHeight: container.clientHeight,
+        });
+        if (shouldScroll) {
+          window.requestAnimationFrame(() => scrollMessagesToBottom(false));
+        }
+      }
+    },
+    [scrollMessagesToBottom]
+  );
+
+  // Sync mobile full-viewport chat sheet with visualViewport / soft keyboard
+  useEffect(() => {
+    if (!activeThread || typeof window === 'undefined') return;
+    syncViewportFrame(false);
+
+    const vv = window.visualViewport;
+    const onResizeOrScroll = () => syncViewportFrame(false);
+
+    window.addEventListener('resize', onResizeOrScroll);
+    window.addEventListener('orientationchange', onResizeOrScroll);
+    vv?.addEventListener('resize', onResizeOrScroll);
+    vv?.addEventListener('scroll', onResizeOrScroll);
+
+    return () => {
+      window.removeEventListener('resize', onResizeOrScroll);
+      window.removeEventListener('orientationchange', onResizeOrScroll);
+      vv?.removeEventListener('resize', onResizeOrScroll);
+      vv?.removeEventListener('scroll', onResizeOrScroll);
+    };
+  }, [activeThread?.uid, syncViewportFrame]);
+
+  // Prevent background page scroll while mobile full-viewport chat is active
+  useEffect(() => {
+    if (!activeThread || !isMobileViewport || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [activeThread?.uid, isMobileViewport]);
+
+  // Always anchor to the newest bottom messages when opening a thread
+  useEffect(() => {
+    if (!activeThread) return;
+    const raf = window.requestAnimationFrame(() => scrollMessagesToBottom(false));
+    const timer = window.setTimeout(() => scrollMessagesToBottom(false), 120);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [activeThread?.uid, scrollMessagesToBottom]);
+
+  // Keep bottom messages anchored when new messages arrive or admin sends a reply
+  const activeMessagesCount = activeThread?.messages.length ?? 0;
+  const lastActiveMessageId =
+    activeThread && activeThread.messages.length > 0
+      ? activeThread.messages[activeThread.messages.length - 1]?.id
+      : '';
+  useEffect(() => {
+    if (!activeThread || activeMessagesCount === 0) return;
+    const container = messagesScrollRef.current;
+    if (!container) return;
+    const lastMsg = activeThread.messages[activeThread.messages.length - 1];
+    const shouldScroll =
+      Boolean(lastMsg?.isAdmin) ||
+      shouldAutoScrollChatToBottom({
+        reason: 'messages-changed',
+        scrollTop: container.scrollTop,
+        scrollHeight: container.scrollHeight,
+        clientHeight: container.clientHeight,
+      });
+    if (shouldScroll) {
+      const raf = window.requestAnimationFrame(() => scrollMessagesToBottom(false));
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [activeThread?.uid, activeMessagesCount, lastActiveMessageId, scrollMessagesToBottom]);
+
+  useHardwareBackHandler(
+    Boolean(activeThread) && !hiddenModalOpen && !lightboxImage,
+    handleBackToList,
+    BACK_PRIORITY_MODAL
+  );
 
   function handleOpenHiddenThread(uid: string) {
     setActiveHiddenUid(uid);
@@ -402,7 +582,8 @@ export function AdminInboxSection({
           ) : (
             <div className="space-y-2 max-h-[65vh] overflow-y-auto pe-1">
               {visibleThreads.map((thread) => {
-                const hasUnread = thread.unreadByAdmin > 0;
+                const effectiveUnread = getEffectiveThreadUnreadByAdmin(thread);
+                const hasUnread = effectiveUnread > 0;
                 return (
                   <button
                     key={thread.uid}
@@ -457,7 +638,7 @@ export function AdminInboxSection({
                       </span>
                       {hasUnread && (
                         <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-amber-600 dark:bg-[#D4B274] text-white dark:text-[#06070B] text-[10px] font-black flex items-center justify-center tabular-nums">
-                          {thread.unreadByAdmin}
+                          {effectiveUnread}
                         </span>
                       )}
                     </div>
@@ -470,180 +651,269 @@ export function AdminInboxSection({
       )}
 
       {/* Expanded Active Conversation & Reply Box */}
-      {activeThread && (
-        <div
-          data-testid="admin-inbox-chat-view"
-          className={`relative rounded-[24px] hud-glass-panel nn-surface-smoked p-4 space-y-3 overflow-hidden flex flex-col ${
-            activeThread.isHidden
-              ? 'border border-amber-500/45 dark:border-[#D4B274]/45'
-              : ''
-          }`}
-        >
-          <span aria-hidden="true" className="nn-hairline-top-cyan" />
-          {activeThread.isHidden && (
-            <div className="rounded-xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-black text-amber-800 dark:text-[#E8CFA0]">
-                <Lock className="w-3.5 h-3.5" />
-                <span>محادثة مخفية</span>
-              </span>
-              <div className="flex items-center gap-1.5">
-                {onSetThreadHidden && (
+      {activeThread && (() => {
+        const useMobileFixedSheet = isMobileViewport;
+        const chatBody = (
+          <div
+            dir="rtl"
+            data-testid="admin-inbox-chat-view"
+            data-mobile-sheet={useMobileFixedSheet ? 'true' : 'false'}
+            data-keyboard-open={viewportFrame.isKeyboardOpen ? 'true' : 'false'}
+            data-noir-scope={useMobileFixedSheet ? 'true' : undefined}
+            style={
+              useMobileFixedSheet
+                ? {
+                    top: `${viewportFrame.topPx}px`,
+                    height: `${viewportFrame.heightPx}px`,
+                  }
+                : undefined
+            }
+            className={
+              useMobileFixedSheet
+                ? `fixed inset-x-0 z-50 flex flex-col overflow-hidden bg-[#F4F5F9] dark:bg-[#06070B] ${
+                    activeThread.isHidden
+                      ? 'border-t-2 border-amber-500/55 dark:border-[#D4B274]/55'
+                      : ''
+                  }`
+                : `relative rounded-[24px] hud-glass-panel nn-surface-smoked p-4 space-y-3 overflow-hidden flex flex-col ${
+                    activeThread.isHidden
+                      ? 'border border-amber-500/45 dark:border-[#D4B274]/45'
+                      : ''
+                  }`
+            }
+          >
+            {!useMobileFixedSheet && (
+              <span aria-hidden="true" className="nn-hairline-top-cyan" />
+            )}
+
+            <div
+              className={
+                useMobileFixedSheet
+                  ? 'shrink-0 bg-white/92 dark:bg-[#0B101D]/94 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.08] px-3.5 pb-2.5 space-y-2'
+                  : 'shrink-0 space-y-2.5'
+              }
+              style={
+                useMobileFixedSheet
+                  ? {
+                      paddingTop: 'max(var(--nitro-safe-top, 0px), 10px)',
+                    }
+                  : undefined
+              }
+            >
+              {activeThread.isHidden && (
+                <div className="rounded-xl bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 font-black text-amber-800 dark:text-[#E8CFA0]">
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>محادثة مخفية</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {onSetThreadHidden && (
+                      <button
+                        type="button"
+                        disabled={hiddenBusyUid === activeThread.uid}
+                        onClick={() =>
+                          void handleToggleHide({
+                            uid: activeThread.uid,
+                            isHidden: false,
+                            userName: activeThread.userName,
+                            userPhone: activeThread.userPhone,
+                          })
+                        }
+                        className="h-7 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>إظهار بالصندوق</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleBackToList}
+                      className="h-7 px-2 rounded-lg nn-header-chip text-slate-600 dark:text-[#9AA5BC] font-bold cursor-pointer"
+                    >
+                      إغلاق
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div
+                className={`flex items-center justify-between gap-2 ${
+                  useMobileFixedSheet
+                    ? ''
+                    : 'pb-2.5 border-b border-slate-200/80 dark:border-white/[0.08]'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
                   <button
                     type="button"
-                    disabled={hiddenBusyUid === activeThread.uid}
-                    onClick={() =>
-                      void handleToggleHide({
-                        uid: activeThread.uid,
-                        isHidden: false,
-                        userName: activeThread.userName,
-                        userPhone: activeThread.userPhone,
-                      })
-                    }
-                    className="h-7 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-black inline-flex items-center gap-1 cursor-pointer"
+                    onClick={handleBackToList}
+                    data-testid="inbox-back-to-list-btn"
+                    aria-label="العودة إلى قائمة العملاء"
+                    className="w-9 h-9 rounded-xl nn-header-chip text-sky-700 dark:text-[#00D9F5] flex items-center justify-center cursor-pointer shrink-0"
                   >
-                    <Eye className="w-3 h-3" />
-                    <span>إظهار بالصندوق</span>
+                    <ArrowRight className="w-4 h-4 ltr:rotate-180" />
                   </button>
-                )}
+                  <div className="min-w-0">
+                    {onNavigateToCustomer && !activeThread.uid.startsWith('hidden_') ? (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateToCustomer(activeThread.uid)}
+                        data-testid="inbox-active-customer-link"
+                        title="الانتقال إلى حساب العميل"
+                        className="text-xs sm:text-sm font-black text-sky-700 dark:text-[#00D9F5] hover:underline inline-flex items-center gap-1.5 cursor-pointer max-w-full text-right"
+                      >
+                        <span className="truncate">{activeThread.userName}</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                      </button>
+                    ) : (
+                      <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate">
+                        {activeThread.userName}
+                      </div>
+                    )}
+                    <div
+                      dir="ltr"
+                      className="text-[10.5px] font-mono text-sky-700 dark:text-[#93C5FD] text-right truncate"
+                    >
+                      {activeThread.userPhone || '—'} · {activeThread.uid}
+                    </div>
+                  </div>
+                </div>
+
                 <button
                   type="button"
-                  onClick={handleBackToList}
-                  className="h-7 px-2 rounded-lg nn-header-chip text-slate-600 dark:text-[#9AA5BC] font-bold cursor-pointer"
+                  disabled={statusBusy}
+                  onClick={() => void handleToggleThreadStatus()}
+                  className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black border inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50 ${
+                    activeThread.status === 'RESOLVED'
+                      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-700 dark:text-emerald-300'
+                      : 'nn-header-chip text-amber-800 dark:text-[#E8CFA0]'
+                  }`}
                 >
-                  إغلاق
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>
+                    {activeThread.status === 'RESOLVED'
+                      ? 'إعادة فتح المحادثة'
+                      : 'تمييز كمكتملة'}
+                  </span>
                 </button>
               </div>
             </div>
-          )}
 
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-white/[0.08]">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={handleBackToList}
-                data-testid="inbox-back-to-list-btn"
-                aria-label="العودة إلى قائمة العملاء"
-                className="w-9 h-9 rounded-xl nn-header-chip text-sky-700 dark:text-[#00D9F5] flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <ArrowRight className="w-4 h-4 ltr:rotate-180" />
-              </button>
-              <div className="min-w-0">
-                {onNavigateToCustomer && !activeThread.uid.startsWith('hidden_') ? (
-                  <button
-                    type="button"
-                    onClick={() => onNavigateToCustomer(activeThread.uid)}
-                    data-testid="inbox-active-customer-link"
-                    title="الانتقال إلى حساب العميل"
-                    className="text-xs sm:text-sm font-black text-sky-700 dark:text-[#00D9F5] hover:underline inline-flex items-center gap-1.5 cursor-pointer max-w-full text-right"
-                  >
-                    <span className="truncate">{activeThread.userName}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                  </button>
-                ) : (
-                  <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate">
-                    {activeThread.userName}
-                  </div>
-                )}
-                <div
-                  dir="ltr"
-                  className="text-[10.5px] font-mono text-sky-700 dark:text-[#93C5FD] text-right truncate"
-                >
-                  {activeThread.userPhone || '—'} · {activeThread.uid}
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={statusBusy}
-              onClick={() => void handleToggleThreadStatus()}
-              className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black border inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50 ${
-                activeThread.status === 'RESOLVED'
-                  ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-700 dark:text-emerald-300'
-                  : 'nn-header-chip text-amber-800 dark:text-[#E8CFA0]'
-              }`}
+            <div
+              ref={messagesScrollRef}
+              data-testid="admin-inbox-messages-scroll"
+              className={
+                useMobileFixedSheet
+                  ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-3 space-y-2'
+                  : 'space-y-2 min-h-[140px] max-h-[58dvh] overflow-y-auto overscroll-contain pe-1 flex-1'
+              }
             >
-              <CheckCheck className="w-3.5 h-3.5" />
-              <span>
-                {activeThread.status === 'RESOLVED'
-                  ? 'إعادة فتح المحادثة'
-                  : 'تمييز كمكتملة'}
-              </span>
-            </button>
-          </div>
-
-          <div className="space-y-2 min-h-[280px] max-h-[58vh] overflow-y-auto pe-1 flex-1">
-            {activeThread.messages.length === 0 ? (
-              <div className="text-xs text-slate-600 dark:text-[#9AA5BC] text-center py-10">
-                لا توجد رسائل محملة في هذه المحادثة بعد.
-              </div>
-            ) : (
-              activeThread.messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${
-                    msg.isAdmin ? 'items-start' : 'items-end'
-                  }`}
-                >
+              {activeThread.messages.length === 0 ? (
+                <div className="text-xs text-slate-600 dark:text-[#9AA5BC] text-center py-10">
+                  لا توجد رسائل محملة في هذه المحادثة بعد.
+                </div>
+              ) : (
+                activeThread.messages.map((msg) => (
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed space-y-1.5 ${
-                      msg.isAdmin
-                        ? 'bg-amber-500/10 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 text-slate-900 dark:text-[#F4F6FA] rounded-tr-sm'
-                        : 'bg-sky-500/10 dark:bg-[#00D9F5]/12 border border-sky-500/30 dark:border-[#00D9F5]/32 text-slate-900 dark:text-[#F4F6FA] rounded-tl-sm'
+                    key={msg.id}
+                    className={`flex flex-col ${
+                      msg.isAdmin ? 'items-start' : 'items-end'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3 text-[10px] font-bold">
-                      <span
-                        className={
-                          msg.isAdmin
-                            ? 'text-amber-800 dark:text-[#E8CFA0] inline-flex items-center gap-1'
-                            : 'text-sky-700 dark:text-[#00D9F5]'
-                        }
-                      >
-                        {msg.isAdmin && <ShieldCheck className="w-3 h-3" />}
-                        <span>
-                          {msg.isAdmin ? 'الإدارة MT' : activeThread.userName}
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed space-y-1.5 ${
+                        msg.isAdmin
+                          ? 'bg-amber-500/10 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 text-slate-900 dark:text-[#F4F6FA] rounded-tr-sm'
+                          : 'bg-sky-500/10 dark:bg-[#00D9F5]/12 border border-sky-500/30 dark:border-[#00D9F5]/32 text-slate-900 dark:text-[#F4F6FA] rounded-tl-sm'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3 text-[10px] font-bold">
+                        <span
+                          className={
+                            msg.isAdmin
+                              ? 'text-amber-800 dark:text-[#E8CFA0] inline-flex items-center gap-1'
+                              : 'text-sky-700 dark:text-[#00D9F5]'
+                          }
+                        >
+                          {msg.isAdmin && <ShieldCheck className="w-3 h-3" />}
+                          <span>
+                            {msg.isAdmin ? 'الإدارة MT' : activeThread.userName}
+                          </span>
                         </span>
-                      </span>
-                      <span className="text-slate-500 dark:text-[#9AA5BC] font-mono tabular-nums">
-                        {formatTime(msg.timestampMillis)}
-                      </span>
-                    </div>
-                    <SupportMessageMediaView
-                      message={msg}
-                      onOpenImage={(url, caption) =>
-                        setLightboxImage({ url, caption })
-                      }
-                    />
-                    {(!msg.mediaType ||
-                      (msg.text !== '📷 صورة' &&
-                        !msg.text.startsWith('🎤 رسالة صوتية'))) && (
-                      <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-                    )}
-                    <div className="text-[9px] text-slate-500 dark:text-[#9CA8C7] text-left">
-                      {supportDeliveryStatusLabelAr(msg.deliveryStatus)}
+                        <span className="text-slate-500 dark:text-[#9AA5BC] font-mono tabular-nums">
+                          {formatTime(msg.timestampMillis)}
+                        </span>
+                      </div>
+                      <SupportMessageMediaView
+                        message={msg}
+                        onOpenImage={(url, caption) =>
+                          setLightboxImage({ url, caption })
+                        }
+                      />
+                      {(!msg.mediaType ||
+                        (msg.text !== '📷 صورة' &&
+                          !msg.text.startsWith('🎤 رسالة صوتية'))) && (
+                        <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                      )}
+                      <div className="text-[9px] text-slate-500 dark:text-[#9CA8C7] text-left">
+                        {supportDeliveryStatusLabelAr(msg.deliveryStatus)}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
-            )}
-          </div>
+                ))
+              )}
+              <div ref={messagesEndRef} aria-hidden="true" className="h-0.5 shrink-0" />
+            </div>
 
-          {/* Reply Composer with Image & Voice Recording */}
-          <SupportMediaComposer
-            draft={replyText}
-            onDraftChange={setReplyText}
-            placeholder={`اكتب رد MT لـ ${activeThread.userName}...`}
-            inputAriaLabel="كتابة رد الإدارة"
-            inputTestId="admin-reply-input"
-            submitTestId="admin-reply-submit"
-            submitLabel="رد"
-            isSending={sending}
-            compact
-            onSend={({ text, media }) => submitReply(text, true, media)}
-          />
-        </div>
-      )}
+            {/* Reply Composer with Image & Voice Recording */}
+            <div
+              data-testid="admin-inbox-composer-dock"
+              onFocusCapture={() => {
+                composerFocusedRef.current = true;
+                syncViewportFrame(true);
+                window.setTimeout(() => syncViewportFrame(true), 180);
+                window.setTimeout(() => scrollMessagesToBottom(false), 320);
+              }}
+              onBlurCapture={() => {
+                composerFocusedRef.current = false;
+                window.setTimeout(() => syncViewportFrame(false), 120);
+              }}
+              className={
+                useMobileFixedSheet
+                  ? 'shrink-0 bg-white/95 dark:bg-[#0B101D]/96 backdrop-blur-xl border-t border-slate-200/80 dark:border-white/[0.08] px-3 pt-2.5'
+                  : 'shrink-0'
+              }
+              style={
+                useMobileFixedSheet
+                  ? {
+                      paddingBottom: viewportFrame.bottomSafeAreaActive
+                        ? 'max(var(--nitro-safe-bottom, 0px), 12px)'
+                        : '8px',
+                    }
+                  : undefined
+              }
+            >
+              <SupportMediaComposer
+                draft={replyText}
+                onDraftChange={setReplyText}
+                placeholder={`اكتب رد MT لـ ${activeThread.userName}...`}
+                inputAriaLabel="كتابة رد الإدارة"
+                inputTestId="admin-reply-input"
+                submitTestId="admin-reply-submit"
+                submitLabel="رد"
+                isSending={sending}
+                compact
+                onSend={({ text, media }) => submitReply(text, true, media)}
+              />
+            </div>
+          </div>
+        );
+
+        if (useMobileFixedSheet && typeof document !== 'undefined' && document.body) {
+          return createPortal(chatBody, document.body);
+        }
+        return chatBody;
+      })()}
 
       {/* Secret Hidden Conversations Modal (Triple-Tap Trigger) */}
       {hiddenModalOpen && (
@@ -655,7 +925,7 @@ export function AdminInboxSection({
           onClick={(e) => {
             if (e.target === e.currentTarget) setHiddenModalOpen(false);
           }}
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center nitro-safe-modal"
+          className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center nitro-safe-modal"
         >
           <div className="w-full max-w-md rounded-[24px] hud-glass-panel p-4 sm:p-5 space-y-3.5 max-h-[86vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-white/[0.08] shrink-0">

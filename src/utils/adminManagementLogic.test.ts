@@ -12,11 +12,14 @@ import {
   extractVaultAccountChips,
   filterAdminCustomers,
   filterVaultVouchers,
+  getEffectiveThreadUnreadByAdmin,
   getLatestAdminReplyMillis,
   getLatestTenWinners,
   getSpeedSmartTooltipSimulation,
   getTotalUnreadSupportCount,
+  isAutomatedSystemSupportMessage,
   mergeCustomerGameWinners,
+  reconcileCloudThreadUnreadByAdmin,
   summarizeCustomerConsumption,
   validateAdminCustomerEdit,
 } from './adminManagementLogic';
@@ -284,5 +287,136 @@ test('extractVaultAccountChips and filterVaultVouchers filter by account, status
   assert.equal(byPhoneSearch.length, 1);
   assert.equal(byPhoneSearch[0].accountName, 'أحمد صالح المقطري');
 });
+
+test('getEffectiveThreadUnreadByAdmin and getTotalUnreadSupportCount count ONLY unread customer messages (never all/read/answered messages)', () => {
+  const threads: AdminSupportThread[] = [
+    // Thread 1: inflated raw unreadByAdmin=10, but 3 old messages are READ and admin already replied at t=4000; only 2 new customer messages exist after reply
+    {
+      uid: 'u1',
+      userName: 'أحمد',
+      userPhone: '771111111',
+      lastMessage: 'رسالة جديدة 2',
+      updatedAtMillis: 6000,
+      unreadByAdmin: 10,
+      messages: [
+        { id: 'm1', senderId: 'u1', isAdmin: false, text: 'قديمة 1', timestampMillis: 1000, deliveryStatus: 'READ' },
+        { id: 'm2', senderId: 'u1', isAdmin: false, text: 'قديمة 2', timestampMillis: 2000, deliveryStatus: 'READ' },
+        { id: 'm3', senderId: 'u1', isAdmin: false, text: 'قبل الرد', timestampMillis: 3000, deliveryStatus: 'DELIVERED' },
+        { id: 'm4', senderId: 'mt_admin', isAdmin: true, text: 'رد الإدارة', timestampMillis: 4000, deliveryStatus: 'DELIVERED' },
+        { id: 'm5', senderId: 'u1', isAdmin: false, text: 'رسالة جديدة 1', timestampMillis: 5000, deliveryStatus: 'DELIVERED' },
+        { id: 'm6', senderId: 'u1', isAdmin: false, text: 'رسالة جديدة 2', timestampMillis: 6000, deliveryStatus: 'DELIVERED' },
+      ],
+    },
+    // Thread 2: stale raw unreadByAdmin=5, but admin already replied after all customer messages -> 0 unread
+    {
+      uid: 'u2',
+      userName: 'سالم',
+      userPhone: '772222222',
+      lastMessage: 'تم الحل',
+      updatedAtMillis: 4500,
+      unreadByAdmin: 5,
+      messages: [
+        { id: 's1', senderId: 'u2', isAdmin: false, text: 'سؤال', timestampMillis: 1000, deliveryStatus: 'DELIVERED' },
+        { id: 's2', senderId: 'mt_admin', isAdmin: true, text: 'تم الحل', timestampMillis: 4500, deliveryStatus: 'DELIVERED' },
+      ],
+    },
+    // Thread 3: automated welcome message after customer message does NOT wipe customer's unread message
+    {
+      uid: 'u3',
+      userName: 'فهد',
+      userPhone: '773333333',
+      lastMessage: 'هدية ترحيبية',
+      updatedAtMillis: 3000,
+      unreadByAdmin: 1,
+      messages: [
+        { id: 'f1', senderId: 'u3', isAdmin: false, text: 'مرحباً', timestampMillis: 2000, deliveryStatus: 'DELIVERED' },
+        { id: 'welcome_u3', senderId: 'system_welcome', isAdmin: true, text: 'هدية ترحيبية', timestampMillis: 3000, deliveryStatus: 'DELIVERED' },
+      ],
+    },
+    // Thread 4: hidden thread always contributes 0
+    {
+      uid: 'u4',
+      userName: 'مخفي',
+      userPhone: '774444444',
+      lastMessage: 'مخفي',
+      updatedAtMillis: 9000,
+      unreadByAdmin: 4,
+      isHidden: true,
+      messages: [
+        { id: 'h1', senderId: 'u4', isAdmin: false, text: 'مخفي', timestampMillis: 9000, deliveryStatus: 'DELIVERED' },
+      ],
+    },
+  ];
+
+  assert.equal(getEffectiveThreadUnreadByAdmin(threads[0]), 2);
+  assert.equal(getEffectiveThreadUnreadByAdmin(threads[1]), 0);
+  assert.equal(getEffectiveThreadUnreadByAdmin(threads[2]), 1);
+  assert.equal(getEffectiveThreadUnreadByAdmin(threads[3]), 0);
+  assert.equal(getTotalUnreadSupportCount(threads), 3);
+
+  assert.equal(
+    isAutomatedSystemSupportMessage({ id: 'welcome_u3', senderId: 'system_welcome' }),
+    true
+  );
+  assert.equal(
+    isAutomatedSystemSupportMessage({ id: 'admin-reply-1', senderId: 'mt_admin' }),
+    false
+  );
+});
+
+test('reconcileCloudThreadUnreadByAdmin self-heals stale cloud unread counts and keeps only tail unread IDs', () => {
+  const alreadyAnswered = reconcileCloudThreadUnreadByAdmin({
+    cloudUnread: 8,
+    messages: [
+      { id: 'c1', senderId: 'u1', isAdmin: false, timestampMillis: 1000 },
+      { id: 'c2', senderId: 'u1', isAdmin: false, timestampMillis: 2000 },
+      { id: 'a1', senderId: 'mt_admin', isAdmin: true, timestampMillis: 3000 },
+    ],
+  });
+  assert.equal(alreadyAnswered.effectiveUnread, 0);
+  assert.equal(alreadyAnswered.shouldSelfHealCloudZero, true);
+  assert.equal(alreadyAnswered.unreadCustomerMessageIds.size, 0);
+
+  const partialUnread = reconcileCloudThreadUnreadByAdmin({
+    cloudUnread: 7,
+    localLastReadMillis: 2500,
+    messages: [
+      { id: 'c1', senderId: 'u1', isAdmin: false, timestampMillis: 1000 },
+      { id: 'c2', senderId: 'u1', isAdmin: false, timestampMillis: 2000 },
+      { id: 'c3', senderId: 'u1', isAdmin: false, timestampMillis: 3000 },
+      { id: 'c4', senderId: 'u1', isAdmin: false, timestampMillis: 4000 },
+    ],
+  });
+  assert.equal(partialUnread.effectiveUnread, 2);
+  assert.equal(partialUnread.shouldSelfHealCloudZero, false);
+  assert.deepEqual(
+    Array.from(partialUnread.unreadCustomerMessageIds).sort(),
+    ['c3', 'c4']
+  );
+
+  // Duplicate message in appendMessageToAdminThread never double-increments unreadByAdmin
+  const baseThread: AdminSupportThread[] = [
+    {
+      uid: 'u1',
+      userName: 'أحمد',
+      userPhone: '771111111',
+      lastMessage: 'مرحباً',
+      updatedAtMillis: 1000,
+      unreadByAdmin: 1,
+      messages: [
+        { id: 'dup-1', senderId: 'u1', isAdmin: false, text: 'مرحباً', timestampMillis: 1000 },
+      ],
+    },
+  ];
+  const afterDup = appendMessageToAdminThread(baseThread, {
+    uid: 'u1',
+    userName: 'أحمد',
+    userPhone: '771111111',
+    message: { id: 'dup-1', senderId: 'u1', isAdmin: false, text: 'مرحباً', timestampMillis: 1000 },
+  });
+  assert.equal(afterDup[0].unreadByAdmin, 1);
+  assert.equal(afterDup[0].messages.length, 1);
+});
+
 
 

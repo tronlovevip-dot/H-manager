@@ -1042,22 +1042,42 @@ export const onSupportChatMessageCreated = onDocumentCreated(
       const tokens = await fetchTokensForUser(db, userId);
       if (tokens.length === 0) return;
 
-      const title = 'رد جديد من دعم شبكة نيترو (MT)';
+      const senderId = typeof data.sender_id === 'string' ? data.sender_id.trim().toLowerCase() : '';
+      const lowerMsgId = messageId.toLowerCase();
+      const isSystemMessage =
+        senderId.startsWith('system') ||
+        senderId.startsWith('weekly_') ||
+        senderId.startsWith('prediction_') ||
+        senderId.startsWith('nitro_system') ||
+        senderId.startsWith('multi_use') ||
+        lowerMsgId.startsWith('welcome_') ||
+        lowerMsgId.startsWith('msg_prize_') ||
+        lowerMsgId.startsWith('weekly_');
+
+      const title = isSystemMessage
+        ? 'رسالة من نظام نيترو'
+        : 'رسالة جديدة من الدعم الفني';
+      const actorName = isSystemMessage ? 'نظام نيترو' : 'الدعم الفني MT';
       const result = await dispatchHighPriorityFcmMulticast({
         db,
         tokens,
         title,
         body: bodyPreview,
         data: {
-          type: 'support_chat',
+          type: 'support_message',
           route: 'chat',
           threadUid: userId,
           messageId,
+          title,
+          body: bodyPreview,
+          actorName,
+          messageKind: isSystemMessage ? 'system' : 'support',
         },
       });
-      logger.info('[FCM] Support reply pushed to customer', {
+      logger.info('[FCM] Support/system message pushed to customer', {
         userId,
         messageId,
+        isSystemMessage,
         ...result,
       });
       return;

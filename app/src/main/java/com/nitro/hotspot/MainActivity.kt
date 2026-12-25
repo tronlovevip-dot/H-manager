@@ -570,18 +570,23 @@ class MainActivity : ComponentActivity() {
             val imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
             val density = resources.displayMetrics.density.coerceAtLeast(1f)
 
+            val isImeVisible = imeInsets.bottom > sysBars.bottom
             safeInsetTopCssPx = kotlin.math.ceil(sysBars.top / density).toInt()
-            safeInsetBottomCssPx = kotlin.math.ceil(sysBars.bottom / density).toInt()
+            safeInsetBottomCssPx = if (isImeVisible) {
+                0
+            } else {
+                kotlin.math.ceil(sysBars.bottom / density).toInt()
+            }
             safeInsetLeftCssPx = kotlin.math.ceil(sysBars.left / density).toInt()
             safeInsetRightCssPx = kotlin.math.ceil(sysBars.right / density).toInt()
 
-            // Keep full-bleed edge-to-edge canvas under system bars; pad natively only for soft keyboard (IME)
-            val imeExtraBottom = (imeInsets.bottom - sysBars.bottom).coerceAtLeast(0)
+            // Keep full-bleed edge-to-edge canvas under system bars; when IME is open, pad full IME height so bottom chat stays above keyboard
+            val bottomPaddingPx = if (isImeVisible) imeInsets.bottom else 0
             view.updatePadding(
                 left = 0,
                 top = 0,
                 right = 0,
-                bottom = imeExtraBottom
+                bottom = bottomPaddingPx
             )
 
             applySafeAreaInsetsToWeb()
