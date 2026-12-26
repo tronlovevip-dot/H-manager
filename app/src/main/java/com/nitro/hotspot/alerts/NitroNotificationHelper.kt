@@ -38,6 +38,7 @@ object NitroNotificationHelper {
 
     const val NOTIFICATION_ID_USAGE_MONITOR = 4102
     const val NOTIFICATION_ID_FIREWALL_VPN = 4108
+    const val NOTIFICATION_ID_FIREWALL_REVOKED = 4109
     const val NOTIFICATION_ID_LIVE_CONNECTION = 4115
     const val NOTIFICATION_ID_CAPTIVE_PORTAL = 5210
 
@@ -695,6 +696,43 @@ object NitroNotificationHelper {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(pendingIntent)
             .build()
+    }
+
+    fun notifyFirewallRevoked(context: Context): Boolean {
+        ensureChannels(context)
+        if (!AndroidSystemBridge.hasPostNotificationsPermission(context)) return false
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_ROUTE, NitroRoutes.APP_DATA_USAGE)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_FIREWALL_REVOKED,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_USAGE_ALERTS)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("توقف جدار حماية بيانات نيترو")
+            .setContentText("تم تشغيل تطبيق VPN آخر فأُلغي حظر التطبيقات مؤقتاً — اضغط لإعادة التفعيل وحماية رصيدك")
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("تم تشغيل تطبيق VPN آخر على الجهاز فأوقف النظام جدار نيترو المحلي مؤقتاً، وقد تسحب التطبيقات المحجوبة من رصيد كرتك الآن. اضغط لفتح استهلاك التطبيقات وإعادة التفعيل.")
+            )
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
+            .build()
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_FIREWALL_REVOKED, notification)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun cancelFirewallRevokedNotification(context: Context) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_FIREWALL_REVOKED)
+        }
     }
 
     fun notifyCaptivePortalSignIn(

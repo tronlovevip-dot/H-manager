@@ -4,9 +4,34 @@ export const MAX_SUPPORT_IMAGE_DATA_URL_CHARS = 350_000;
 export const MAX_SUPPORT_AUDIO_DATA_URL_CHARS = 350_000;
 export const MAX_SUPPORT_AUDIO_DURATION_SECONDS = 180;
 export const RECOMMENDED_MAX_RECORD_SECONDS = 60;
+// Base64 expands raw bytes by ~4/3; reserve margin for the data URL header.
+export const MAX_SUPPORT_AUDIO_RAW_BYTES = Math.floor(
+  ((MAX_SUPPORT_AUDIO_DATA_URL_CHARS - 128) * 3) / 4
+);
+export const WARN_SUPPORT_AUDIO_RAW_BYTES = Math.floor(
+  MAX_SUPPORT_AUDIO_RAW_BYTES * 0.8
+);
 export const MAX_SUPPORT_MEDIA_MIME_LENGTH = 80;
 export const MAX_SUPPORT_MEDIA_FILE_NAME_LENGTH = 120;
 export const TRIPLE_TAP_WINDOW_MS = 900;
+
+export function evaluateRecordingByteBudget(rawBytes: number): {
+  ratio: number;
+  nearLimit: boolean;
+  exceeded: boolean;
+  rawKb: number;
+  maxKb: number;
+} {
+  const safeBytes = Math.max(0, Math.floor(Number(rawBytes) || 0));
+  const ratio = Math.min(1, safeBytes / MAX_SUPPORT_AUDIO_RAW_BYTES);
+  return {
+    ratio,
+    nearLimit: safeBytes >= WARN_SUPPORT_AUDIO_RAW_BYTES,
+    exceeded: safeBytes >= MAX_SUPPORT_AUDIO_RAW_BYTES,
+    rawKb: Math.round(safeBytes / 1024),
+    maxKb: Math.round(MAX_SUPPORT_AUDIO_RAW_BYTES / 1024),
+  };
+}
 
 export const SUPPORT_IMAGE_DATA_URL_REGEX =
   /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;

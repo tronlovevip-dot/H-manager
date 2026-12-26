@@ -70,6 +70,7 @@ class NitroAppFirewallVpnService : VpnService() {
         }
 
         isRunning = true
+        NitroNotificationHelper.cancelFirewallRevokedNotification(applicationContext)
         notifyStateChanged()
         return START_STICKY
     }
@@ -175,7 +176,13 @@ class NitroAppFirewallVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        val hadActiveRules = isRunning
         stopFirewallInternal()
+        if (hadActiveRules) {
+            runCatching {
+                NitroNotificationHelper.notifyFirewallRevoked(applicationContext)
+            }
+        }
         super.onRevoke()
     }
 

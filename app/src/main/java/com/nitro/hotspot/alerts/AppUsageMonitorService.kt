@@ -62,8 +62,12 @@ class AppUsageMonitorService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Android 15 (API 35+) enforces a 6-hour limit on FOREGROUND_SERVICE_TYPE_DATA_SYNC.
-        // Cleanly stop the service so the OS never throws ForegroundServiceDidNotStopInTimeException
-        // (which would kill the entire process and dismiss NitroLiveConnectionService too).
+        // Hand monitoring off to WorkManager so quota/usage alerts keep working silently
+        // instead of dying until the user manually reopens the app.
+        runCatching {
+            UsageAlertWorker.schedulePeriodic(applicationContext, enabled = true)
+            UsageAlertWorker.runImmediateOnce(applicationContext)
+        }
         stopMonitor()
     }
 

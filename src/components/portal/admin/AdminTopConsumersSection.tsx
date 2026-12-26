@@ -82,7 +82,8 @@ interface AdminTopConsumersSectionProps {
 function formatArabicDateTime(ts: number): string {
   if (!ts || !Number.isFinite(ts)) return '—';
   try {
-    return new Intl.DateTimeFormat('ar-EG', {
+    return new Intl.DateTimeFormat('ar-YE', {
+      numberingSystem: 'latn',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',

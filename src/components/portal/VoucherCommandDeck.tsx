@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   ArrowBigUp,
+  Bookmark,
   CheckCircle2,
   ClipboardPaste,
   Clock,
@@ -42,6 +43,11 @@ import {
   resolveQuickVoucherSuggestion,
 } from '../../utils/predictiveIntelligenceLogic';
 import { buildRecentVoucherDisplayItems } from '../../utils/recentVouchersLogic';
+import {
+  loadBackupVouchers,
+  type BackupVoucherItem,
+} from '../../utils/backupVouchersLogic';
+import { BackupVouchersTray } from './BackupVouchersTray';
 
 interface VoucherCommandDeckProps {
   cardInput: string;
@@ -82,10 +88,16 @@ export function VoucherCommandDeck({
   onSubmit,
 }: VoucherCommandDeckProps) {
   const [showHistoryTray, setShowHistoryTray] = useState(false);
+  const [showBackupTray, setShowBackupTray] = useState(false);
+  const [backupVouchers, setBackupVouchers] = useState<BackupVoucherItem[]>(() =>
+    loadBackupVouchers()
+  );
   const [historyOpenedAtMillis, setHistoryOpenedAtMillis] = useState<number>(() =>
     Date.now()
   );
-  const [keypadExpanded, setKeypadExpanded] = useState(true);
+  const [keypadExpanded, setKeypadExpanded] = useState<boolean>(() =>
+    typeof window === 'undefined' ? true : window.innerHeight >= 700
+  );
   const [keypadMode, setKeypadMode] = useState<TacticalKeypadInputMode>('numbers');
   const [letterCase, setLetterCase] = useState<TacticalLetterCase>('lower');
   const [lastPulsedSlot, setLastPulsedSlot] = useState<number | null>(null);
@@ -522,6 +534,37 @@ export function VoucherCommandDeck({
                   <Keyboard className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </motion.button>
 
+                {/* Backup Vouchers Wallet Toggle Button */}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  aria-label="كروتي الاحتياطية"
+                  title="كروتي الاحتياطية"
+                  aria-expanded={showBackupTray}
+                  data-testid="backup-vouchers-toggle"
+                  onClick={() => {
+                    AndroidBridge.haptic('light');
+                    setBackupVouchers(loadBackupVouchers());
+                    setShowHistoryTray(false);
+                    setShowBackupTray((prev) => !prev);
+                  }}
+                  className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
+                    showBackupTray
+                      ? 'bg-[#D4B274]/20 text-[#9E7835] dark:text-[#E8C98F] border-[#D4B274]/55'
+                      : 'nn-header-chip text-[#9E7835] dark:text-[#D4B274]'
+                  }`}
+                >
+                  <Bookmark className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  {backupVouchers.length > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -left-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#D4B274] text-[#0B0E17] text-[9px] font-black leading-none flex items-center justify-center tabular-nums"
+                    >
+                      {backupVouchers.length}
+                    </span>
+                  )}
+                </motion.button>
+
                 {/* Saved Vouchers History Icon Button */}
                 <motion.button
                   type="button"
@@ -533,6 +576,7 @@ export function VoucherCommandDeck({
                   onClick={() => {
                     AndroidBridge.haptic('light');
                     setHistoryOpenedAtMillis(Date.now());
+                    setShowBackupTray(false);
                     setShowHistoryTray((prev) => !prev);
                   }}
                   className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
@@ -880,6 +924,31 @@ export function VoucherCommandDeck({
           )}
         </AnimatePresence>
       </div>
+
+      {/* Backup Vouchers Wallet Drawer («كروتي الاحتياطية») */}
+      <AnimatePresence initial={false}>
+        {showBackupTray && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+          >
+            <BackupVouchersTray
+              items={backupVouchers}
+              onItemsChange={setBackupVouchers}
+              actionLabelAr="تعبئة"
+              onClose={() => setShowBackupTray(false)}
+              onSelectVoucher={(code) => {
+                triggerKeypadUpdate({ type: 'paste', text: code }, 'BACKUP');
+                onSelectSavedCard(code);
+                setShowBackupTray(false);
+                showTemporaryPasteFeedback('تمت تعبئة الكرت الاحتياطي — اضغط دخول');
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Saved Vouchers HUD Drawer */}
       <AnimatePresence initial={false}>

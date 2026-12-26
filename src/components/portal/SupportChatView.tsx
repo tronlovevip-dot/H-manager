@@ -4,7 +4,9 @@ import {
   CheckCheck,
   Clock,
   Headset,
+  RotateCcw,
   ShieldCheck,
+  WifiOff,
 } from 'lucide-react';
 import type {
   ChatMessage,
@@ -30,6 +32,7 @@ interface SupportChatViewProps {
     text: string,
     media?: SupportMediaAttachment | null
   ) => Promise<void> | void;
+  onRetryMessage?: (message: ChatMessage) => Promise<void> | void;
   supportInboxNotices?: SupportInboxNotificationRecord[];
   onMarkSupportNoticeRead?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
   onDismissSupportNotice?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
@@ -38,10 +41,11 @@ interface SupportChatViewProps {
 
 function formatMessageTime(millis: number): string {
   try {
-    return new Date(millis).toLocaleTimeString('ar-YE', {
+    return new Intl.DateTimeFormat('ar-YE', {
+      numberingSystem: 'latn',
       hour: '2-digit',
       minute: '2-digit',
-    });
+    }).format(new Date(millis));
   } catch {
     return '';
   }
@@ -52,18 +56,22 @@ export function SupportChatView({
   isCloudSynced,
   isSending,
   onSendMessage,
+  onRetryMessage,
   supportInboxNotices = [],
   onMarkSupportNoticeRead,
   onDismissSupportNotice,
   onDismissAllSupportNotices,
 }: SupportChatViewProps) {
   const [draft, setDraft] = useState('');
+  const [retryingId, setRetryingId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{
     url: string;
     caption?: string;
   } | null>(null);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
-  const autoDismissedRef = useRef<Set<string>>(new Set());
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false
+  );
   const endRef = useRef<HTMLDivElement | null>(null);
   const visibleNotices = supportInboxNotices.filter(
     (notice) => !notice.isRead && !dismissedIds.has(notice.id)
@@ -103,39 +111,18 @@ export function SupportChatView({
     }
   };
 
-  // System support notices disappear immediately upon opening the chat
+  // Track real browser/WebView connectivity so offline state is distinct from local mode.
   useEffect(() => {
-    const pending = supportInboxNotices.filter(
-      (n) => !n.isRead && !autoDismissedRef.current.has(n.id)
-    );
-    if (pending.length === 0) return;
-    for (const n of pending) {
-      autoDismissedRef.current.add(n.id);
-    }
-    setDismissedIds((prev) => {
-      const next = new Set(prev);
-      for (const n of pending) next.add(n.id);
-      return next;
-    });
-    void (async () => {
-      if (onDismissAllSupportNotices) {
-        await onDismissAllSupportNotices(pending);
-      } else {
-        for (const n of pending) {
-          if (onDismissSupportNotice) {
-            await onDismissSupportNotice(n);
-          } else if (onMarkSupportNoticeRead) {
-            await onMarkSupportNoticeRead(n);
-          }
-        }
-      }
-    })();
-  }, [
-    supportInboxNotices,
-    onDismissAllSupportNotices,
-    onDismissSupportNotice,
-    onMarkSupportNoticeRead,
-  ]);
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -195,17 +182,36 @@ export function SupportChatView({
 
         <span
           className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
-            isCloudSynced ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-[#EAD2A2]'
+            !isOnline
+              ? 'text-rose-700 dark:text-rose-300'
+              : isCloudSynced
+              ? 'text-emerald-700 dark:text-emerald-300'
+              : 'text-amber-700 dark:text-[#EAD2A2]'
           }`}
         >
           <span
             className={`w-2 h-2 rounded-full ${
-              isCloudSynced ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse' : 'bg-amber-500 dark:bg-[#D4B274]'
+              !isOnline
+                ? 'bg-rose-500 dark:bg-rose-400'
+                : isCloudSynced
+                ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse'
+                : 'bg-amber-500 dark:bg-[#D4B274]'
             }`}
           />
-          <span>{isCloudSynced ? 'متصل' : 'محلي'}</span>
+          <span>{!isOnline ? 'غير متصل' : isCloudSynced ? 'متصل' : 'محلي'}</span>
         </span>
       </section>
+
+      {!isOnline && (
+        <div
+          role="status"
+          data-testid="support-offline-banner"
+          className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-[11px] font-bold text-rose-800 dark:text-rose-200 flex items-center gap-2"
+        >
+          <WifiOff className="w-4 h-4 shrink-0" />
+          <span>لا يوجد اتصال بالإنترنت حالياً — تُحفظ رسائلك وتُرسل تلقائياً فور عودة الاتصال.</span>
+        </div>
+      )}
 
       {visibleNotices.length > 0 && (
         <section
@@ -263,7 +269,7 @@ export function SupportChatView({
         </section>
       )}
 
-      <section className="relative rounded-[26px] hud-glass-panel nn-surface-smoked p-3.5 sm:p-4 flex flex-col gap-3 min-h-[340px] max-h-[440px] overflow-hidden">
+      <section className="relative rounded-[26px] hud-glass-panel nn-surface-smoked p-3.5 sm:p-4 flex flex-col gap-3 min-h-[300px] h-[min(56dvh,540px)] max-h-[540px] overflow-hidden">
         <div
           className="flex-1 overflow-y-auto space-y-2.5 pe-1"
           aria-live="polite"
@@ -321,7 +327,7 @@ export function SupportChatView({
                       </p>
                     )}
                     {isCustomer && (
-                      <div className="flex items-center justify-end gap-1 text-[9.5px] text-slate-500 dark:text-[#8E9BB0]">
+                      <div className="flex items-center justify-end gap-1.5 text-[9.5px] text-slate-500 dark:text-[#8E9BB0]">
                         {msg.deliveryStatus === 'READ' ? (
                           <CheckCheck className="w-3 h-3 text-sky-600 dark:text-[#00D9F5]" />
                         ) : msg.deliveryStatus === 'PENDING_SEND' ? (
@@ -330,6 +336,28 @@ export function SupportChatView({
                           <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-300" />
                         )}
                         <span>{statusLabel}</span>
+                        {msg.deliveryStatus === 'PENDING_SEND' && onRetryMessage && (
+                          <button
+                            type="button"
+                            data-testid={`support-retry-msg-${msg.id}`}
+                            disabled={retryingId === msg.id || isSending}
+                            onClick={async () => {
+                              AndroidBridge.haptic('light');
+                              setRetryingId(msg.id);
+                              try {
+                                await onRetryMessage(msg);
+                              } finally {
+                                setRetryingId((curr) => (curr === msg.id ? null : curr));
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-amber-800 dark:text-[#EAD2A2] hover:bg-amber-500/20 cursor-pointer disabled:opacity-50"
+                          >
+                            <RotateCcw
+                              className={`w-2.5 h-2.5 ${retryingId === msg.id ? 'animate-spin' : ''}`}
+                            />
+                            <span>إعادة الإرسال</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

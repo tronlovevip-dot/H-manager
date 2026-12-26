@@ -233,3 +233,58 @@ export function shouldAutoShowFirstLaunchPermissions(params: {
   return params.isNativeAndroid || !params.status.supported;
 }
 
+export type PermissionOemId = 'transsion' | 'xiaomi' | 'samsung' | 'android13';
+
+export interface PermissionOemGuide {
+  id: PermissionOemId;
+  labelAr: string;
+  stepsAr: ReadonlyArray<string>;
+}
+
+export const PERMISSION_OEM_GUIDES: ReadonlyArray<PermissionOemGuide> = [
+  {
+    id: 'transsion',
+    labelAr: 'إنفنكس / تكنو / itel',
+    stepsAr: [
+      'افتح إعدادات التطبيق ثم فعّل «السماح بالبدء التلقائي» (Auto-start).',
+      'من «الوصول لبيانات الاستخدام» اختر NITRO ثم اسمح به.',
+      'من «تحسين البطارية» اختر «عدم التقييد» حتى لا تتوقف التنبيهات.',
+    ],
+  },
+  {
+    id: 'xiaomi',
+    labelAr: 'شاومي / ريدمي / بوكو',
+    stepsAr: [
+      'فعّل خيار «التشغيل التلقائي» (Autostart) من إعدادات التطبيق.',
+      'في موفّر البطارية اختر «بلا قيود» (No restrictions).',
+      'إذا ظهر تنبيه أمان عند منح إذن الاستخدام، انتظر العد التنازلي ثم اضغط موافق.',
+    ],
+  },
+  {
+    id: 'samsung',
+    labelAr: 'سامسونج',
+    stepsAr: [
+      'افتح «معلومات التطبيق» ← «البطارية» واختر «غير مقيّد» (Unrestricted).',
+      'تأكد أن NITRO ليس ضمن «التطبيقات في وضع السكون العميق».',
+      'في «الوصول لبيانات الاستخدام» ابحث عن NITRO وفعّل المفتاح.',
+    ],
+  },
+  {
+    id: 'android13',
+    labelAr: 'أندرويد 13+ (إعداد مقيد)',
+    stepsAr: [
+      'إذا كان زر «بيانات الاستخدام» معطلاً أو رمادياً، اضغط «إعدادات التطبيق» بالأسفل.',
+      'اضغط على النقاط الثلاث (⋮) أعلى الشاشة ثم اختر «السماح بالإعدادات المقيدة».',
+      'ارجع للخلف وفعّل إذن الاستخدام والإشعارات بشكل طبيعي.',
+    ],
+  },
+];
+
+export function detectRecommendedOemGuide(userAgent?: string, sdkInt?: number): PermissionOemId {
+  const ua = (userAgent || '').toLowerCase();
+  if (/xiaomi|redmi|poco|miui/.test(ua)) return 'xiaomi';
+  if (/infinix|tecno|itel/.test(ua)) return 'transsion';
+  if (/samsung|sm-/.test(ua)) return 'samsung';
+  if (typeof sdkInt === 'number' && sdkInt >= 33) return 'android13';
+  return 'transsion';
+}

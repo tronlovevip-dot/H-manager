@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
+  Bookmark,
   Check,
   CreditCard,
   Gauge,
@@ -32,6 +33,12 @@ import {
 import { computeSessionRunwayIntelligence } from '../../utils/predictiveIntelligenceLogic';
 import { calculateRemainingTimeGaugeStats } from '../../utils/telemetryVisualsLogic';
 import { resolveCumulativeVoucherUsage } from '../../utils/usageReorgLogic';
+import {
+  getPrimaryBackupVoucher,
+  loadBackupVouchers,
+  type BackupVoucherItem,
+} from '../../utils/backupVouchersLogic';
+import { BackupVouchersTray } from './BackupVouchersTray';
 
 interface LiveSessionTelemetryProps {
   session: SimulatedSession;
@@ -44,6 +51,7 @@ interface LiveSessionTelemetryProps {
   isSwitchingSpeedOrUpdates?: boolean;
   onOpenUsageAnalytics?: () => void;
   onVoucherLogout?: () => void;
+  onQuickSwitchVoucher?: (code: string) => void;
   onRefreshTelemetry?: () => void;
   isRefreshing?: boolean;
 }
@@ -61,10 +69,19 @@ export function LiveSessionTelemetry({
   isSwitchingSpeedOrUpdates = false,
   onOpenUsageAnalytics,
   onVoucherLogout,
+  onQuickSwitchVoucher,
   onRefreshTelemetry,
   isRefreshing = false,
 }: LiveSessionTelemetryProps) {
   const [activeDayIndex, setActiveDayIndex] = useState<number | null>(null);
+  const [backupVouchers, setBackupVouchers] = useState<BackupVoucherItem[]>(() =>
+    loadBackupVouchers()
+  );
+  const [showBackupPanel, setShowBackupPanel] = useState(false);
+  const primaryBackupVoucher = useMemo(
+    () => getPrimaryBackupVoucher(backupVouchers, session.username),
+    [backupVouchers, session.username]
+  );
   const visibleSpeedOptions = useMemo(
     () => speedOptions.filter((opt) => opt.visible),
     [speedOptions]
@@ -188,7 +205,7 @@ export function LiveSessionTelemetry({
             <div
               dir="ltr"
               data-testid="status-active-voucher-code"
-              className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-[#F6F8FC] tracking-wider tabular-nums truncate text-right"
+              className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-[#F6F8FC] tracking-wider tabular-nums truncate text-right [unicode-bidi:isolate]"
             >
               {session.username || '—'}
             </div>
@@ -901,6 +918,85 @@ export function LiveSessionTelemetry({
           </span>
         </div>
       </motion.button>
+
+      {/* 4.5 Backup Vouchers Quick-Switch Strip («كروتي الاحتياطية») */}
+      {onQuickSwitchVoucher && (
+        <div className="space-y-2">
+          <div
+            data-testid="status-backup-voucher-card"
+            className={`rounded-[22px] nn-surface-midnight border px-4 py-3 flex items-center justify-between gap-2.5 ${
+              runwayInsight.tone === 'critical' || timeGaugeStats.tone === 'critical'
+                ? 'border-amber-500/45 bg-amber-500/[0.06]'
+                : 'border-slate-200/70 dark:border-white/[0.08]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-[#D4B274]/14 border border-[#D4B274]/35 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0">
+                <Bookmark className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-black text-slate-900 dark:text-[#F6F8FC] truncate">
+                  {primaryBackupVoucher
+                    ? `كرت احتياطي جاهز: ${primaryBackupVoucher.label}`
+                    : 'كروتي الاحتياطية'}
+                </div>
+                <div className="text-[10.5px] text-slate-600 dark:text-[#9AA3B5] truncate">
+                  {primaryBackupVoucher ? (
+                    <span dir="ltr" className="font-mono [unicode-bidi:isolate]">
+                      {primaryBackupVoucher.code}
+                    </span>
+                  ) : (
+                    'احفظ كرتاً احتياطياً للتبديل الفوري عند نفاد الرصيد'
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {primaryBackupVoucher && (
+                <button
+                  type="button"
+                  data-testid="status-quick-switch-backup-btn"
+                  onClick={() => {
+                    AndroidBridge.haptic('medium');
+                    onQuickSwitchVoucher(primaryBackupVoucher.code);
+                  }}
+                  className="min-h-[34px] px-2.5 rounded-xl bg-[#00D9F5]/14 hover:bg-[#00D9F5]/22 border border-[#00D9F5]/40 text-sky-700 dark:text-[#00D9F5] text-[10.5px] font-black cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  تبديل سريع
+                </button>
+              )}
+              <button
+                type="button"
+                aria-expanded={showBackupPanel}
+                data-testid="status-toggle-backup-panel-btn"
+                onClick={() => {
+                  AndroidBridge.haptic('light');
+                  setBackupVouchers(loadBackupVouchers());
+                  setShowBackupPanel((v) => !v);
+                }}
+                className="min-h-[34px] px-2.5 rounded-xl nn-header-chip text-[10.5px] font-extrabold text-slate-700 dark:text-[#D5DCE8] cursor-pointer whitespace-nowrap"
+              >
+                {showBackupPanel ? 'إخفاء' : primaryBackupVoucher ? 'الكل' : 'إضافة'}
+              </button>
+            </div>
+          </div>
+
+          {showBackupPanel && (
+            <BackupVouchersTray
+              compact
+              items={backupVouchers}
+              activeVoucherCode={session.username}
+              onItemsChange={setBackupVouchers}
+              onClose={() => setShowBackupPanel(false)}
+              onSelectVoucher={(code) => {
+                onQuickSwitchVoucher(code);
+                setShowBackupPanel(false);
+              }}
+            />
+          )}
+        </div>
+      )}
 
       {/* 5. Bottom MikroTik Voucher Logout Button */}
       {onVoucherLogout && (

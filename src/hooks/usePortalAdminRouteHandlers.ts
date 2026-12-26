@@ -1,0 +1,336 @@
+import type { Dispatch, SetStateAction } from 'react';
+import type { User } from 'firebase/auth';
+import type { HotspotConfig } from '../types/hotspot';
+import type {
+  AdminCustomerRecord,
+  AdminSupportThread,
+  CustomerVoucherUsageRecord,
+  WeeklyPrizeCodeRecord,
+  WeeklyTopConsumerArchiveRecord,
+  WeeklyWinnerDeliveryRecord,
+  WeeklyWinnerRewardConfig,
+  WeeklyWinnerShowcaseConfig,
+  WheelGovernanceConfig,
+} from '../types/nitroFeatures';
+import {
+  executeMasterDatabaseReset,
+  loadLocalSupportThreads,
+  restoreEncryptedMasterBackup,
+  runLocalDbCleanup,
+  setRelayTtlHours,
+} from '../services/localNitroDb';
+import {
+  cleanupAckedAndExpiredRelayDocs,
+  cleanupVerifiedLegacyFirestoreCollections,
+  migrateLegacyFirestoreToLocalMaster,
+  publishResetEpochToCloud,
+} from '../services/relaySyncService';
+import { saveWheelGovernanceConfig } from '../services/wheelControlService';
+import {
+  persistLocalHotspotConfig,
+  savePortalContentConfig,
+} from '../services/portalContentService';
+import {
+  applyDropdownContentToConfig,
+  type PortalDropdownContentConfig,
+} from '../utils/dropdownContentLogic';
+import {
+  autoFinalizeEndedWeeksIfNeeded,
+  commitAuditedWeeklyArchiveCorrection,
+  fetchWeeklyTopConsumerArchivesOnce,
+} from '../services/weeklyTopConsumersService';
+import {
+  addBulkWeeklyPrizeCodes,
+  deleteWeeklyPrizeCode,
+  executeWeeklyWinnerPrizeDeliveries,
+  saveWeeklyWinnerRewardConfig,
+  saveWeeklyWinnerShowcase,
+} from '../services/weeklyWinnerRewardsService';
+
+interface UsePortalAdminRouteHandlersParams {
+  firebaseUser: User | null;
+  isCloudAdmin: boolean;
+  activeVoucherUsername: string;
+  initialConfig: HotspotConfig;
+  adminCustomers: AdminCustomerRecord[];
+  customerVoucherUsages: CustomerVoucherUsageRecord[];
+  weeklyTopConsumerArchives: WeeklyTopConsumerArchiveRecord[];
+  weeklyWinnerShowcase: WeeklyWinnerShowcaseConfig;
+  weeklyRewardConfig: WeeklyWinnerRewardConfig;
+  weeklyPrizeCodes: WeeklyPrizeCodeRecord[];
+  adminWeeklyDeliveries: WeeklyWinnerDeliveryRecord[];
+  setIsDbControlBusy: Dispatch<SetStateAction<boolean>>;
+  setRemoteWheelGovernance: Dispatch<SetStateAction<WheelGovernanceConfig | null>>;
+  setPortalContentOverride: Dispatch<SetStateAction<PortalDropdownContentConfig | null>>;
+  setWeeklyWinnerShowcase: Dispatch<SetStateAction<WeeklyWinnerShowcaseConfig>>;
+  setWeeklyRewardConfig: Dispatch<SetStateAction<WeeklyWinnerRewardConfig>>;
+  setWeeklyTopConsumerArchives: Dispatch<SetStateAction<WeeklyTopConsumerArchiveRecord[]>>;
+  setTopConsumersLastUpdatedAtMillis: Dispatch<SetStateAction<number>>;
+  setAdminThreads: Dispatch<SetStateAction<AdminSupportThread[]>>;
+  hydrateFromLocalStore: () => Promise<void>;
+  handleRefreshDbMetrics: () => Promise<void>;
+  triggerLiveHybridSync: (silent?: boolean) => Promise<void>;
+  onUpdateConfig?: (next: HotspotConfig) => void;
+  showBriefNotice: (msg: string) => void;
+}
+
+export function usePortalAdminRouteHandlers(params: UsePortalAdminRouteHandlersParams) {
+  const {
+    firebaseUser,
+    isCloudAdmin,
+    activeVoucherUsername,
+    initialConfig,
+    adminCustomers,
+    customerVoucherUsages,
+    weeklyTopConsumerArchives,
+    weeklyWinnerShowcase,
+    weeklyRewardConfig,
+    weeklyPrizeCodes,
+    adminWeeklyDeliveries,
+    setIsDbControlBusy,
+    setRemoteWheelGovernance,
+    setPortalContentOverride,
+    setWeeklyWinnerShowcase,
+    setWeeklyRewardConfig,
+    setWeeklyTopConsumerArchives,
+    setTopConsumersLastUpdatedAtMillis,
+    setAdminThreads,
+    hydrateFromLocalStore,
+    handleRefreshDbMetrics,
+    triggerLiveHybridSync,
+    onUpdateConfig,
+    showBriefNotice,
+  } = params;
+
+  async function onManualCleanup25Percent() {
+    setIsDbControlBusy(true);
+    try {
+      const res = await runLocalDbCleanup({
+        mode: 'manual_cleanup',
+        reason: 'تنظيف يدوي بأمر المدير MT (أقدم 25%)',
+        activeVoucherCode: activeVoucherUsername || undefined,
+      });
+      await hydrateFromLocalStore();
+      await handleRefreshDbMetrics();
+      showBriefNotice(
+        res.deletedCount > 0
+          ? `تم حذف ${res.deletedCount} سجل قديم وتلخيص البيانات`
+          : 'لا توجد سجلات استهلاك قديمة قابلة للتنظيف حالياً'
+      );
+    } finally {
+      setIsDbControlBusy(false);
+    }
+  }
+
+  async function onCleanupRelayDocs() {
+    setIsDbControlBusy(true);
+    try {
+      const res = await cleanupAckedAndExpiredRelayDocs();
+      await hydrateFromLocalStore();
+      await handleRefreshDbMetrics();
+      showBriefNotice(`تم حذف ${res.deletedCount} وثيقة مؤقتة من Relay`);
+    } finally {
+      setIsDbControlBusy(false);
+    }
+  }
+
+  async function onUpdateRelayTtlHours(hours: number) {
+    await setRelayTtlHours(hours);
+    await handleRefreshDbMetrics();
+    showBriefNotice(`تم ضبط TTL على ${hours} ساعة`);
+  }
+
+  async function onRestoreEncryptedBackup(raw: string, pass: string) {
+    const res = await restoreEncryptedMasterBackup(raw, pass);
+    await hydrateFromLocalStore();
+    await handleRefreshDbMetrics();
+    return res;
+  }
+
+  async function onExecuteMasterReset() {
+    const res = await executeMasterDatabaseReset();
+    if (firebaseUser && isCloudAdmin) {
+      await publishResetEpochToCloud(firebaseUser.uid, res.newResetEpoch);
+    }
+    await hydrateFromLocalStore();
+    await handleRefreshDbMetrics();
+  }
+
+  async function onRunLegacyMigration() {
+    const res = await migrateLegacyFirestoreToLocalMaster();
+    await hydrateFromLocalStore();
+    await handleRefreshDbMetrics();
+    return res;
+  }
+
+  async function onCleanupLegacyFirestore() {
+    const res = await cleanupVerifiedLegacyFirestoreCollections();
+    await handleRefreshDbMetrics();
+    return res;
+  }
+
+  async function onSaveWheelGovernance(nextGov: WheelGovernanceConfig) {
+    await saveWheelGovernanceConfig(nextGov, firebaseUser?.uid || 'mt-admin');
+    setRemoteWheelGovernance(nextGov);
+    showBriefNotice('تم حفظ إعدادات بطائق نيترو ومزامنتها مع الخادم.');
+  }
+
+  async function onSaveDropdownContent(nextContent: PortalDropdownContentConfig) {
+    const saved = await savePortalContentConfig(nextContent, firebaseUser?.uid);
+    setPortalContentOverride(saved);
+    const merged = applyDropdownContentToConfig(initialConfig, saved);
+    persistLocalHotspotConfig(merged);
+    onUpdateConfig?.(merged);
+    showBriefNotice('تم حفظ تعديلات القائمة المنسدلة ومزامنتها سحابياً.');
+  }
+
+  async function onToggleHomeWinnerVisibility(nextVisible: boolean) {
+    const latestFinalized =
+      [...weeklyTopConsumerArchives]
+        .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
+        .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
+    const saved = await saveWeeklyWinnerShowcase({
+      latestFinalizedArchive: latestFinalized,
+      isVisible: nextVisible,
+      adminUid: firebaseUser?.uid || 'mt-admin',
+    });
+    setWeeklyWinnerShowcase(saved);
+    showBriefNotice(
+      nextVisible
+        ? 'تم إظهار اسم الفائز الأسبوعي في الصفحة الرئيسية.'
+        : 'تم إخفاء اسم الفائز الأسبوعي من الصفحة الرئيسية.'
+    );
+  }
+
+  async function onSaveWeeklyRewardConfig(
+    nextCfg: Omit<WeeklyWinnerRewardConfig, 'updatedAtMillis' | 'updatedByUid'>
+  ) {
+    const saved = await saveWeeklyWinnerRewardConfig({
+      ...nextCfg,
+      adminUid: firebaseUser?.uid || 'mt-admin',
+    });
+    setWeeklyRewardConfig(saved);
+    showBriefNotice(
+      saved.autoSendEnabled
+        ? 'تم تفعيل الإرسال التلقائي لكود جائزة الفائز الأسبوعي.'
+        : 'تم حفظ إعدادات جائزة الفائز الأسبوعي.'
+    );
+  }
+
+  async function onAddWeeklyPrizeCodes(rawText: string, label: string) {
+    const res = await addBulkWeeklyPrizeCodes({
+      rawText,
+      label,
+      existingCodes: weeklyPrizeCodes,
+      adminUid: firebaseUser?.uid || 'mt-admin',
+    });
+    if (res.addedCount > 0) {
+      showBriefNotice(
+        `تمت إضافة ${res.addedCount} كود إلى صندوق جوائز الفائز الأسبوعي.`
+      );
+    }
+    return res;
+  }
+
+  async function onDeleteWeeklyPrizeCode(codeId: string) {
+    await deleteWeeklyPrizeCode(codeId);
+    showBriefNotice('تم حذف الكود من صندوق الجوائز.');
+  }
+
+  async function onSendWeeklyPrizeNow(archive: WeeklyTopConsumerArchiveRecord) {
+    const res = await executeWeeklyWinnerPrizeDeliveries({
+      archive,
+      existingDeliveries: adminWeeklyDeliveries,
+      prizeCodes: weeklyPrizeCodes,
+      rewardConfig: weeklyRewardConfig,
+      customers: adminCustomers,
+      adminUid: firebaseUser?.uid || 'mt-admin',
+      ignoreAutoSendFlag: true,
+    });
+    if (res.sentCount > 0) {
+      setAdminThreads(await loadLocalSupportThreads());
+      showBriefNotice(`تم إرسال كود الجائزة إلى ${res.sentCount} فائز بنجاح.`);
+    }
+    return {
+      sentCount: res.sentCount,
+      outOfStockCount: res.outOfStockCount,
+    };
+  }
+
+  async function onRefreshTopConsumers() {
+    await triggerLiveHybridSync(false);
+    const fetched = await fetchWeeklyTopConsumerArchivesOnce();
+    const finalized = await autoFinalizeEndedWeeksIfNeeded({
+      customers: adminCustomers,
+      customerVoucherUsages,
+      existingArchives: fetched,
+      adminUid: firebaseUser?.uid || 'mt-admin',
+    });
+    setWeeklyTopConsumerArchives(finalized.archives);
+    setTopConsumersLastUpdatedAtMillis(Date.now());
+    const latestFinalized =
+      [...finalized.archives]
+        .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
+        .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
+    if (latestFinalized) {
+      const synced = await saveWeeklyWinnerShowcase({
+        latestFinalizedArchive: latestFinalized,
+        isVisible: weeklyWinnerShowcase.isVisible,
+        adminUid: firebaseUser?.uid || 'mt-admin',
+      });
+      setWeeklyWinnerShowcase(synced);
+    }
+    showBriefNotice('تم تحديث إحصائيات أفضل العملاء وأرشيف الفائزين الأسبوعي.');
+  }
+
+  async function onApplyWeeklyArchiveCorrection(
+    archived: WeeklyTopConsumerArchiveRecord,
+    reason: string
+  ) {
+    const corrected = await commitAuditedWeeklyArchiveCorrection({
+      archived,
+      customers: adminCustomers,
+      customerVoucherUsages,
+      reason,
+      actorUid: firebaseUser?.uid || 'mt-admin',
+    });
+    const updatedArchives = [
+      corrected,
+      ...weeklyTopConsumerArchives.filter((a) => a.weekId !== corrected.weekId),
+    ].sort((a, b) => b.weekId.localeCompare(a.weekId));
+    setWeeklyTopConsumerArchives(updatedArchives);
+    setTopConsumersLastUpdatedAtMillis(Date.now());
+    const latestFinalized =
+      updatedArchives.filter(
+        (a) => a.status === 'FINALIZED' && a.winners.length > 0
+      )[0] ?? null;
+    if (latestFinalized && latestFinalized.weekId === corrected.weekId) {
+      const synced = await saveWeeklyWinnerShowcase({
+        latestFinalizedArchive: latestFinalized,
+        isVisible: weeklyWinnerShowcase.isVisible,
+        adminUid: firebaseUser?.uid || 'mt-admin',
+      });
+      setWeeklyWinnerShowcase(synced);
+    }
+    showBriefNotice('تم اعتماد التصحيح الموثّق وحفظه في سجل الفائزين الأسبوعي.');
+  }
+
+  return {
+    onManualCleanup25Percent,
+    onCleanupRelayDocs,
+    onUpdateRelayTtlHours,
+    onRestoreEncryptedBackup,
+    onExecuteMasterReset,
+    onRunLegacyMigration,
+    onCleanupLegacyFirestore,
+    onSaveWheelGovernance,
+    onSaveDropdownContent,
+    onToggleHomeWinnerVisibility,
+    onSaveWeeklyRewardConfig,
+    onAddWeeklyPrizeCodes,
+    onDeleteWeeklyPrizeCode,
+    onSendWeeklyPrizeNow,
+    onRefreshTopConsumers,
+    onApplyWeeklyArchiveCorrection,
+  };
+}

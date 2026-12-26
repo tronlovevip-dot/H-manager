@@ -6,9 +6,12 @@ import {
   ChevronLeft,
   Clock,
   Gauge,
+  Gift,
+  Headset,
   Lock,
   Moon,
   MoonStar,
+  Settings,
   Shield,
   Sun,
   Tv,
@@ -21,6 +24,7 @@ import type {
 } from '../../types/hotspot';
 import type {
   MultiUseIncidentRecord,
+  PortalBottomTab,
   RejectedVoucherAnalysisReport,
   SmartAlertSensitivity,
   SmartAlertSettings,
@@ -72,6 +76,7 @@ interface SubscriberMoreViewProps {
   isHotspotLoggedIn?: boolean;
   isCloudAdmin?: boolean;
   onBlockedAction?: (message: string) => void;
+  onNavigateTab?: (tab: PortalBottomTab) => void;
 }
 
 export function SubscriberMoreView({
@@ -80,6 +85,7 @@ export function SubscriberMoreView({
   isHotspotLoggedIn = false,
   isCloudAdmin = false,
   onBlockedAction,
+  onNavigateTab,
 }: SubscriberMoreViewProps) {
   const hasBroadcast = Boolean(config.moba?.trim());
   const liveBroadcastPolicy = resolveLiveBroadcastAccessPolicy({
@@ -177,6 +183,86 @@ export function SubscriberMoreView({
           </div>
         )}
       </section>
+
+      {onNavigateTab && (
+        <section
+          data-testid="more-services-quick-hub"
+          className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 space-y-3"
+        >
+          <div className="nn-hairline-top-cyan" />
+          <div>
+            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB]">
+              مركز خدمات نيترو
+            </h2>
+            <p className="text-[11px] text-slate-600 dark:text-[#8E9BB0]">
+              وصول سريع لأهم أدوات التحكم ومتابعة الرصيد والدعم
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(
+              [
+                {
+                  tab: 'home',
+                  title: 'لوحة الاتصال',
+                  subtitle: 'الكرت والسرعة والرصيد',
+                  icon: Gauge,
+                  accent: 'text-sky-700 dark:text-[#00D9F5] bg-sky-500/12 border-sky-500/30',
+                },
+                {
+                  tab: 'rewards',
+                  title: 'هدايا نيترو',
+                  subtitle: 'البطائق وتوقعات المباريات',
+                  icon: Gift,
+                  accent: 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 border-emerald-500/30',
+                },
+                {
+                  tab: 'chat',
+                  title: 'الدعم الفني',
+                  subtitle: 'رسائل وصوت مباشر',
+                  icon: Headset,
+                  accent: 'text-amber-700 dark:text-[#EAD2A2] bg-amber-500/12 border-amber-500/30',
+                },
+                {
+                  tab: 'settings',
+                  title: 'الإعدادات والتنبيهات',
+                  subtitle: 'الإشعار الحي والصوت',
+                  icon: Settings,
+                  accent: 'text-violet-700 dark:text-[#C4B5FD] bg-violet-500/12 border-violet-500/30',
+                },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.tab}
+                  type="button"
+                  data-testid={`more-service-card-${item.tab}`}
+                  onClick={() => {
+                    AndroidBridge.haptic('light');
+                    onNavigateTab(item.tab);
+                  }}
+                  className="text-right rounded-2xl nn-surface-midnight border border-slate-200/70 dark:border-white/[0.08] hover:border-sky-500/40 dark:hover:border-[#00D9F5]/35 p-3 flex flex-col gap-2 cursor-pointer transition-colors"
+                >
+                  <span
+                    className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${item.accent}`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 dark:text-[#F4F7FB] truncate">
+                      {item.title}
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 dark:text-[#8E9BB0] truncate">
+                      {item.subtitle}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {multiUseProps && <MultiUseProtectionView {...multiUseProps} />}
     </div>
   );

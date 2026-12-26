@@ -89,7 +89,8 @@ export function formatSnoozeResumeTimeAr(snoozeUntilMillis: number | null | unde
   const until = normalizeSnoozeUntilMillis(snoozeUntilMillis);
   if (until <= 0) return '';
   try {
-    return new Intl.DateTimeFormat('ar-EG', {
+    return new Intl.DateTimeFormat('ar-YE', {
+      numberingSystem: 'latn',
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,

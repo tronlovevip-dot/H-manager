@@ -14,10 +14,13 @@ import { AndroidBridge, type NativePermissionsStatus } from '../../utils/android
 import {
   buildPermissionsChecklist,
   countGrantedPermissions,
+  detectRecommendedOemGuide,
   getNextPendingPermissionId,
   hasMandatoryPostSignupPermissionsGranted,
   markFirstLaunchPermissionsSeen,
+  PERMISSION_OEM_GUIDES,
   type PermissionItemId,
+  type PermissionOemId,
 } from '../../utils/permissionsOnboardingLogic';
 
 interface FirstLaunchPermissionsModalProps {
@@ -37,6 +40,13 @@ export function FirstLaunchPermissionsModal({
     AndroidBridge.getPermissionsStatus()
   );
   const [helperNotice, setHelperNotice] = useState<string | null>(null);
+  const [selectedOem, setSelectedOem] = useState<PermissionOemId>(() =>
+    detectRecommendedOemGuide(
+      typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      AndroidBridge.getPermissionsStatus().sdkInt
+    )
+  );
+  const [showOemGuide, setShowOemGuide] = useState(false);
 
   const refreshStatus = useCallback(() => {
     setStatus(AndroidBridge.getPermissionsStatus());
@@ -358,6 +368,57 @@ export function FirstLaunchPermissionsModal({
               {helperNotice}
             </div>
           )}
+
+          {/* OEM-specific walkthrough for Xiaomi / Infinix / Tecno / Samsung / Android 13+ */}
+          <div className="rounded-2xl nn-surface-midnight border border-slate-200/70 dark:border-white/[0.08] overflow-hidden">
+            <button
+              type="button"
+              data-testid="first-launch-oem-guide-toggle"
+              aria-expanded={showOemGuide}
+              onClick={() => {
+                AndroidBridge.haptic('light');
+                setShowOemGuide((prev) => !prev);
+              }}
+              className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-start text-[11px] font-extrabold text-amber-800 dark:text-[#EAD2A2] cursor-pointer"
+            >
+              <span>لم يفتح الإذن أو ظهر رمادياً؟ دليل حسب نوع هاتفك</span>
+              <span className="font-mono text-[10px] shrink-0">
+                {showOemGuide ? 'إخفاء' : 'عرض'}
+              </span>
+            </button>
+            {showOemGuide && (
+              <div className="px-3 pb-3 space-y-2 border-t border-slate-200/60 dark:border-white/[0.07] pt-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {PERMISSION_OEM_GUIDES.map((guide) => {
+                    const active = guide.id === selectedOem;
+                    return (
+                      <button
+                        key={guide.id}
+                        type="button"
+                        data-testid={`perm-oem-tab-${guide.id}`}
+                        onClick={() => setSelectedOem(guide.id)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-sky-600 text-white border-sky-500 dark:bg-[#00D9F5]/20 dark:text-[#00D9F5] dark:border-[#00D9F5]/50'
+                            : 'bg-white/60 dark:bg-white/[0.04] text-slate-600 dark:text-[#9CA8C7] border-slate-200 dark:border-white/[0.08]'
+                        }`}
+                      >
+                        {guide.labelAr}
+                      </button>
+                    );
+                  })}
+                </div>
+                <ol className="space-y-1 text-[10.5px] text-slate-700 dark:text-[#CBD5E1] list-decimal list-inside leading-relaxed">
+                  {(
+                    PERMISSION_OEM_GUIDES.find((g) => g.id === selectedOem) ??
+                    PERMISSION_OEM_GUIDES[0]
+                  ).stepsAr.map((step, idx) => (
+                    <li key={idx}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Sticky Footer CTAs */}

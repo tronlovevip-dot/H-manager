@@ -147,7 +147,8 @@ export function formatArabicKickoffTime(isoOrMillis: string | number | null | un
   const date = typeof isoOrMillis === 'number' ? new Date(isoOrMillis) : new Date(isoOrMillis);
   if (Number.isNaN(date.getTime())) return '—';
   try {
-    return new Intl.DateTimeFormat('ar-EG', {
+    return new Intl.DateTimeFormat('ar-YE', {
+      numberingSystem: 'latn',
       month: 'short',
       day: 'numeric',
       hour: '2-digit',

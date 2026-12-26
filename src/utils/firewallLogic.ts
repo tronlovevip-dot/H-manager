@@ -93,3 +93,116 @@ export function computeVpnTogglePlan(params: {
       params.snapshot.vpnActive,
   };
 }
+
+export type FirewallProfileId = 'saver' | 'chat-only' | 'gaming' | 'allow-all';
+
+export interface FirewallSmartProfile {
+  id: FirewallProfileId;
+  titleAr: string;
+  subtitleAr: string;
+  tone: 'cyan' | 'emerald' | 'amber' | 'slate';
+}
+
+export const FIREWALL_SMART_PROFILES: ReadonlyArray<FirewallSmartProfile> = [
+  {
+    id: 'saver',
+    titleAr: 'توفير أقصى',
+    subtitleAr: 'يوقف الفيديو والمتجر والسوشيال الثقيلة',
+    tone: 'amber',
+  },
+  {
+    id: 'chat-only',
+    titleAr: 'دردشة فقط',
+    subtitleAr: 'يُبقي واتساب وتيليجرام ويحظر البقية',
+    tone: 'emerald',
+  },
+  {
+    id: 'gaming',
+    titleAr: 'وضع الألعاب',
+    subtitleAr: 'يثبّت البنج بإيقاف التحديثات والفيديو',
+    tone: 'cyan',
+  },
+  {
+    id: 'allow-all',
+    titleAr: 'السماح للكل',
+    subtitleAr: 'يرفع الحظر ويعيد الاتصال الطبيعي',
+    tone: 'slate',
+  },
+];
+
+const HEAVY_MEDIA_AND_STORE_PACKAGES = new Set([
+  'com.android.vending',
+  'com.google.android.apps.photos',
+  'com.google.android.youtube',
+  'com.zhiliaoapp.musically',
+  'com.ss.android.ugc.trill',
+  'com.instagram.android',
+  'com.facebook.katana',
+  'com.facebook.lite',
+  'com.snapchat.android',
+  'com.twitter.android',
+  'com.netflix.mediaclient',
+]);
+
+const GAMING_BACKGROUND_HOG_PACKAGES = new Set([
+  'com.android.vending',
+  'com.google.android.apps.photos',
+  'com.google.android.youtube',
+  'com.zhiliaoapp.musically',
+  'com.ss.android.ugc.trill',
+  'com.instagram.android',
+  'com.facebook.katana',
+  'com.snapchat.android',
+  'com.twitter.android',
+]);
+
+const CHAT_ESSENTIAL_PACKAGES = new Set([
+  'com.whatsapp',
+  'com.whatsapp.w4b',
+  'org.telegram.messenger',
+  'org.telegram.plus',
+  'com.imo.android.imoim',
+  'com.viber.voip',
+  'com.facebook.orca',
+]);
+
+export function computeFirewallProfilePlan(params: {
+  profileId: FirewallProfileId;
+  availablePackages: string[];
+  currentBlockedPackages: string[];
+}): {
+  profileId: FirewallProfileId;
+  targetBlockedPackages: string[];
+  toBlock: string[];
+  toUnblock: string[];
+  matchedCount: number;
+} {
+  const blockableAvailable = normalizeBlockedPackages(
+    params.availablePackages.filter((pkg) => isPackageBlockableForVpn(pkg))
+  );
+  const currentSet = new Set(normalizeBlockedPackages(params.currentBlockedPackages));
+
+  let targetList: string[] = [];
+  if (params.profileId === 'saver') {
+    targetList = blockableAvailable.filter((pkg) => HEAVY_MEDIA_AND_STORE_PACKAGES.has(pkg));
+  } else if (params.profileId === 'gaming') {
+    targetList = blockableAvailable.filter((pkg) => GAMING_BACKGROUND_HOG_PACKAGES.has(pkg));
+  } else if (params.profileId === 'chat-only') {
+    targetList = blockableAvailable.filter((pkg) => !CHAT_ESSENTIAL_PACKAGES.has(pkg));
+  } else {
+    targetList = [];
+  }
+
+  const targetSet = new Set(targetList);
+  const toBlock = targetList.filter((pkg) => !currentSet.has(pkg));
+  const toUnblock = Array.from(currentSet).filter((pkg) => !targetSet.has(pkg));
+
+  return {
+    profileId: params.profileId,
+    targetBlockedPackages: targetList,
+    toBlock,
+    toUnblock,
+    matchedCount: targetList.length,
+  };
+}
+

@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import { motion } from 'motion/react';
-import { Ban, BellOff, BellRing, CheckCircle2, Loader2, MoonStar, RefreshCw, Wifi, X } from 'lucide-react';
+import { Ban, BellOff, BellRing, CheckCircle2, MoonStar, RefreshCw, Wifi, X } from 'lucide-react';
 import type { HotspotConfig } from '../types/hotspot';
 import type { ThemeMode } from '../utils/themeMode';
 import type {
@@ -26,7 +26,6 @@ import type {
   UsagePeriodFilter,
   WheelDeliveryStatus,
 } from '../types/nitroFeatures';
-import { saveWheelGovernanceConfig } from '../services/wheelControlService';
 import { fulfillBackordersAndPublishToCloud } from '../services/nitroCardsService';
 import { clampRevealThresholdPercent } from '../utils/wheelControlLogic';
 import {
@@ -44,43 +43,21 @@ import {
   deleteLocalPrizesByIds,
   deleteLocalWheelWinnersByIds,
   ensureLocalSupportThreadForCustomer,
-  executeMasterDatabaseReset,
-  loadLocalSupportThreads,
   loadPendingSyncQueue,
-  restoreEncryptedMasterBackup,
-  runLocalDbCleanup,
-  saveLocalSupportMessage,
-  setLocalThreadHiddenState,
-  setRelayTtlHours,
   updateLocalPrizeStatus,
-  updateLocalThreadReadStatus,
   updateLocalWinnerDeliveryStatus,
   upsertLocalCustomer,
 } from '../services/localNitroDb';
 import {
-  cleanupAckedAndExpiredRelayDocs,
-  cleanupVerifiedLegacyFirestoreCollections,
   deleteCloudWheelWinnersByIds,
   inspectLegacyFirestoreCounts,
-  markCloudSupportThreadReadByAdmin,
-  MAX_SUPPORT_CLOUD_MEDIA_CHARS,
-  migrateLegacyFirestoreToLocalMaster,
-  mirrorSupportMessageToCloudChatDetailed,
-  publishResetEpochToCloud,
   pullRemoteWinnerTombstones,
-  pushPendingOutboxToRelay,
-  recordLocalAdminThreadReadMillis,
-  setCloudSupportThreadHidden,
 } from '../services/relaySyncService';
 import {
   loadPersistedNotifiedSupportIds,
   persistNotifiedSupportIds,
   selectCustomerSupportNotificationsToDispatch,
 } from '../utils/customerSupportNotificationLogic';
-import {
-  buildSupportMessagePreviewText,
-  type SupportMediaAttachment,
-} from '../utils/supportMediaLogic';
 import {
   changeUserPassword,
   checkCurrentEmailVerification,
@@ -114,22 +91,9 @@ import {
 } from '../services/portalMediaService';
 import {
   persistLocalHotspotConfig,
-  savePortalContentConfig,
   subscribePortalContent,
 } from '../services/portalContentService';
-import {
-  autoFinalizeEndedWeeksIfNeeded,
-  commitAuditedWeeklyArchiveCorrection,
-  fetchWeeklyTopConsumerArchivesOnce,
-} from '../services/weeklyTopConsumersService';
-import {
-  acknowledgeWeeklyWinnerDelivery,
-  addBulkWeeklyPrizeCodes,
-  deleteWeeklyPrizeCode,
-  executeWeeklyWinnerPrizeDeliveries,
-  saveWeeklyWinnerRewardConfig,
-  saveWeeklyWinnerShowcase,
-} from '../services/weeklyWinnerRewardsService';
+import { acknowledgeWeeklyWinnerDelivery } from '../services/weeklyWinnerRewardsService';
 import {
   applyDropdownContentToConfig,
   type PortalDropdownContentConfig,
@@ -213,10 +177,7 @@ import {
   WinnerPrizeNoticeCard,
 } from './portal/WeeklyWinnerHomeBanner';
 import { UtilityActionGrid } from './portal/UtilityActionGrid';
-import {
-  UtilitySideDrawer,
-  UtilitySideDrawerTrigger,
-} from './portal/UtilitySideDrawer';
+import { UtilitySideDrawerTrigger } from './portal/UtilitySideDrawer';
 import {
   hasSeenAccountOnboarding,
   isAccountOnboardingPending,
@@ -232,8 +193,6 @@ import {
   NoirProtectedBoundary,
 } from '../design-system';
 import { DisableNotificationsGuideModal } from './portal/DisableNotificationsGuideModal';
-import { RejectedVoucherNoticeModal } from './portal/RejectedVoucherNoticeModal';
-import { MultiUseAlertModal } from './portal/MultiUseAlertModal';
 import {
   isDisableNotificationsGuideDeepLink,
   isNotificationsSnoozed,
@@ -246,7 +205,23 @@ import {
   normalizeSnoozeUntilMillis,
 } from '../utils/notificationSnoozeLogic';
 
-import { lazyWithRetry } from '../utils/lazyWithRetry';
+import { usePortalSupportActions } from '../hooks/usePortalSupportActions';
+import { usePortalAdminRouteHandlers } from '../hooks/usePortalAdminRouteHandlers';
+import {
+  AdDisplayOverlay,
+  AdminDashboardView,
+  AdminSectionNotificationBanner,
+  ConsumptionHubView,
+  LuckGamesView,
+  ProfileAuthView,
+  RewardsHubView,
+  SectionLoadingFallback,
+  SubscriberMoreView,
+  SubscriberSettingsView,
+  SupportChatView,
+} from './portal/PortalLazyComponents';
+import { PortalOverlaysHost } from './portal/PortalOverlaysHost';
+import type { ConsumptionHubSubTab } from './portal/ConsumptionHubView';
 import {
   getIdlePreloadTargets,
   scheduleIdlePrefetch,
@@ -254,106 +229,6 @@ import {
   type PreloadTargetId,
 } from '../utils/sectionPreloadLogic';
 
-// Lazy-loaded Route & On-Demand Modal Chunks (auto-retried on transient chunk/network failures)
-const AdminDashboardView = lazyWithRetry(() =>
-  import('./portal/AdminDashboardView').then((m) => ({
-    default: m.AdminDashboardView,
-  }))
-);
-const AdminSectionNotificationBanner = lazyWithRetry(() =>
-  import('./portal/admin/AdminSectionNotificationBanner').then((m) => ({
-    default: m.AdminSectionNotificationBanner,
-  }))
-);
-import type { ConsumptionHubSubTab } from './portal/ConsumptionHubView';
-
-const ConsumptionHubView = lazyWithRetry(() =>
-  import('./portal/ConsumptionHubView').then((m) => ({
-    default: m.ConsumptionHubView,
-  }))
-);
-const LuckGamesView = lazyWithRetry(() =>
-  import('./portal/LuckGamesView').then((m) => ({ default: m.LuckGamesView }))
-);
-const RewardsHubView = lazyWithRetry(() =>
-  import('./portal/RewardsHubView').then((m) => ({ default: m.RewardsHubView }))
-);
-const SupportChatView = lazyWithRetry(() =>
-  import('./portal/SupportChatView').then((m) => ({
-    default: m.SupportChatView,
-  }))
-);
-const SubscriberMoreView = lazyWithRetry(() =>
-  import('./portal/SubscriberMoreAndSettings').then((m) => ({
-    default: m.SubscriberMoreView,
-  }))
-);
-const SubscriberSettingsView = lazyWithRetry(() =>
-  import('./portal/SubscriberMoreAndSettings').then((m) => ({
-    default: m.SubscriberSettingsView,
-  }))
-);
-const ProfileAuthView = lazyWithRetry(() =>
-  import('./portal/ProfileAuthView').then((m) => ({
-    default: m.ProfileAuthView,
-  }))
-);
-const QRScannerModal = lazyWithRetry(() =>
-  import('./portal/QRScannerModal').then((m) => ({ default: m.QRScannerModal }))
-);
-const InfoBottomSheets = lazyWithRetry(() =>
-  import('./portal/InfoBottomSheets').then((m) => ({
-    default: m.InfoBottomSheets,
-  }))
-);
-const GiftBoxModal = lazyWithRetry(() =>
-  import('./portal/GiftBoxModal').then((m) => ({ default: m.GiftBoxModal }))
-);
-const AdDisplayOverlay = lazyWithRetry(() =>
-  import('./portal/AdDisplayOverlay').then((m) => ({
-    default: m.AdDisplayOverlay,
-  }))
-);
-const OnboardingGuideModal = lazyWithRetry(() =>
-  import('./portal/OnboardingGuideModal').then((m) => ({
-    default: m.OnboardingGuideModal,
-  }))
-);
-
-function SectionLoadingFallback({ label = 'جاري التحميل...' }: { label?: string }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      className="my-4 rounded-[24px] hud-glass-panel p-5 sm:p-6 space-y-4 overflow-hidden"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl hud-skeleton shrink-0" />
-          <div className="space-y-1.5">
-            <div className="h-3.5 w-32 rounded-md hud-skeleton" />
-            <div className="h-2.5 w-24 rounded-md hud-skeleton" />
-          </div>
-        </div>
-        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
-          <span>{label}</span>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="h-20 rounded-2xl hud-skeleton" />
-        <div className="h-20 rounded-2xl hud-skeleton" />
-      </div>
-
-      <div className="space-y-2.5">
-        <div className="h-12 w-full rounded-xl hud-skeleton" />
-        <div className="h-12 w-4/5 rounded-xl hud-skeleton" />
-      </div>
-    </div>
-  );
-}
 
 interface PortalPreviewProps {
   config: HotspotConfig;
@@ -1934,268 +1809,52 @@ export function PortalPreview({
     openAdminSectionAndClear('inbox');
   }
 
-  const handleSelectAdminThread = useCallback(
-    (uid: string) => {
-      const cleanUid = (uid || '').trim();
-      if (!cleanUid) return;
-      setAdminThreads((prev) => {
-        let changed = false;
-        const next = prev.map((t) => {
-          if (t.uid === cleanUid && t.unreadByAdmin > 0) {
-            changed = true;
-            return { ...t, unreadByAdmin: 0 };
-          }
-          return t;
-        });
-        return changed ? next : prev;
-      });
-      recordLocalAdminThreadReadMillis(cleanUid, Date.now());
-      void updateLocalThreadReadStatus(cleanUid).then(setAdminThreads);
-      if (firebaseUser && isCloudAdmin) {
-        void markCloudSupportThreadReadByAdmin(cleanUid);
-      }
-      AndroidBridge.clearSupportNotifications();
-    },
-    [firebaseUser, isCloudAdmin, setAdminThreads]
-  );
+  const {
+    handleSelectAdminThread,
+    handleUpdateThreadStatus,
+    handleSetSupportThreadHidden,
+    handleSendAdminReply,
+    handleSendSupportMessage,
+    handleRetrySupportMessage,
+  } = usePortalSupportActions({
+    firebaseUser,
+    isCloudAdmin,
+    isVerifiedSession,
+    localActorUid,
+    resolvedAccountName,
+    userProfile,
+    setAdminThreads,
+    setPendingSyncCount,
+    setIsChatSending,
+    showBriefNotice,
+  });
 
-  async function handleUpdateThreadStatus(
-    uid: string,
-    status: 'OPEN' | 'RESOLVED' | 'PENDING_SYNC'
-  ) {
-    setAdminThreads(await updateLocalThreadReadStatus(uid, status));
-    if (firebaseUser && isCloudAdmin) {
-      void markCloudSupportThreadReadByAdmin(uid);
-    }
-  }
-
-  async function handleSetSupportThreadHidden(params: {
-    uid: string;
-    isHidden: boolean;
-    userName?: string;
-    userPhone?: string;
-  }) {
-    const nextThreads = await setLocalThreadHiddenState({
-      threadUid: params.uid,
-      isHidden: params.isHidden,
-      userName: params.userName,
-      userPhone: params.userPhone,
-    });
-    setAdminThreads(nextThreads);
-    showBriefNotice(
-      params.isHidden
-        ? 'تم إخفاء المحادثة ونقلها إلى قائمة المحادثات المخفية.'
-        : 'تم إظهار المحادثة وإعادتها إلى صندوق الدعم.'
-    );
-    if (firebaseUser && isCloudAdmin) {
-      void setCloudSupportThreadHidden({
-        threadUid: params.uid,
-        isHidden: params.isHidden,
-        userName: params.userName,
-        userPhone: params.userPhone,
-      });
-    }
-  }
-
-  async function handleSendAdminReply(params: {
-    customerUid: string;
-    customerName: string;
-    customerPhone: string;
-    text: string;
-    media?: SupportMediaAttachment | null;
-  }) {
-    const cleanText = buildSupportMessagePreviewText({
-      text: params.text,
-      mediaType: params.media?.mediaType,
-      mediaDurationSeconds: params.media?.mediaDurationSeconds,
-    });
-    if (!cleanText) return;
-    if (
-      params.media?.mediaDataUrl &&
-      params.media.mediaDataUrl.length > MAX_SUPPORT_CLOUD_MEDIA_CHARS
-    ) {
-      showBriefNotice(
-        'حجم المرفق يتجاوز الحد المسموح به (350 كيلوبايت). يرجى اختيار صورة أصغر أو تقصير التسجيل الصوتي.'
-      );
-      return;
-    }
-    const replyMsg: ChatMessage = {
-      id: `admin-reply-${Date.now()}`,
-      senderId: firebaseUser?.uid || 'mt-admin',
-      isAdmin: true,
-      text: cleanText,
-      timestampMillis: Date.now(),
-      deliveryStatus: 'PENDING_SEND',
-      syncState: 'LOCAL',
-      ...(params.media
-        ? {
-            mediaType: params.media.mediaType,
-            mediaDataUrl: params.media.mediaDataUrl,
-            mediaMimeType: params.media.mediaMimeType,
-            ...(typeof params.media.mediaDurationSeconds === 'number'
-              ? { mediaDurationSeconds: params.media.mediaDurationSeconds }
-              : {}),
-            ...(params.media.mediaFileName
-              ? { mediaFileName: params.media.mediaFileName }
-              : {}),
-          }
-        : {}),
-    };
-    const nextThreads = await saveLocalSupportMessage({
-      threadUid: params.customerUid,
-      userName: params.customerName,
-      userPhone: params.customerPhone,
-      message: replyMsg,
-      incrementUnreadForAdmin: false,
-      queueForSync: !params.media,
-    });
-    recordLocalAdminThreadReadMillis(params.customerUid, Date.now());
-    setAdminThreads(nextThreads);
-    AndroidBridge.clearSupportNotifications();
-    if (firebaseUser) {
-      const [mirrorRes] = await Promise.all([
-        mirrorSupportMessageToCloudChatDetailed({
-          threadUid: params.customerUid,
-          userName: params.customerName,
-          userPhone: params.customerPhone,
-          message: replyMsg,
-          isAdminSender: true,
-        }),
-        params.media
-          ? Promise.resolve(null)
-          : pushPendingOutboxToRelay({
-              senderUid: firebaseUser.uid,
-              isAdmin: true,
-            }).catch(() => null),
-      ]);
-      if (mirrorRes.ok) {
-        const deliveredThreads = await saveLocalSupportMessage({
-          threadUid: params.customerUid,
-          userName: params.customerName,
-          userPhone: params.customerPhone,
-          message: {
-            ...replyMsg,
-            deliveryStatus: 'DELIVERED',
-            syncState: 'SYNCED',
-          },
-          incrementUnreadForAdmin: false,
-          queueForSync: false,
-        });
-        setAdminThreads(deliveredThreads);
-        showBriefNotice(`تم إرسال رد MT إلى ${params.customerName}`);
-      } else {
-        showBriefNotice(
-          mirrorRes.messageAr ||
-            `تم حفظ رد MT محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند توفر الاتصال.`
-        );
-      }
-      setPendingSyncCount((await loadPendingSyncQueue()).length);
-    } else {
-      showBriefNotice(
-        `تم حفظ رد MT محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند تسجيل الدخول والاتصال.`
-      );
-    }
-  }
-
-  async function handleSendSupportMessage(
-    text: string,
-    media?: SupportMediaAttachment | null
-  ) {
-    const cleanText = buildSupportMessagePreviewText({
-      text,
-      mediaType: media?.mediaType,
-      mediaDurationSeconds: media?.mediaDurationSeconds,
-    });
-    if (!cleanText) return;
-    if (
-      media?.mediaDataUrl &&
-      media.mediaDataUrl.length > MAX_SUPPORT_CLOUD_MEDIA_CHARS
-    ) {
-      showBriefNotice(
-        'حجم المرفق يتجاوز الحد المسموح به (350 كيلوبايت). يرجى اختيار صورة أصغر أو تقصير التسجيل الصوتي.'
-      );
-      return;
-    }
-    setIsChatSending(true);
-    try {
-      const msg: ChatMessage = {
-        id: `msg-${Date.now()}`,
-        senderId: localActorUid,
-        isAdmin: false,
-        text: cleanText,
-        timestampMillis: Date.now(),
-        deliveryStatus: 'PENDING_SEND',
-        syncState: 'LOCAL',
-        ...(media
-          ? {
-              mediaType: media.mediaType,
-              mediaDataUrl: media.mediaDataUrl,
-              mediaMimeType: media.mediaMimeType,
-              ...(typeof media.mediaDurationSeconds === 'number'
-                ? { mediaDurationSeconds: media.mediaDurationSeconds }
-                : {}),
-              ...(media.mediaFileName
-                ? { mediaFileName: media.mediaFileName }
-                : {}),
-            }
-          : {}),
-      };
-      const senderName = resolvedAccountName || 'مشترك نيترو';
-      const senderPhone = userProfile?.phone || '—';
-      const nextThreads = await saveLocalSupportMessage({
-        threadUid: localActorUid,
-        userName: senderName,
-        userPhone: senderPhone,
-        message: msg,
-        incrementUnreadForAdmin: true,
-        queueForSync: !media,
-      });
-      setAdminThreads(nextThreads);
-      setPendingSyncCount((await loadPendingSyncQueue()).length);
-
-      if (firebaseUser && isVerifiedSession) {
-        const [mirrorRes, pushRes] = await Promise.all([
-          mirrorSupportMessageToCloudChatDetailed({
-            threadUid: localActorUid,
-            userName: senderName,
-            userPhone: senderPhone,
-            message: msg,
-            isAdminSender: false,
-          }),
-          media
-            ? Promise.resolve({ sentCount: 0, failedCount: 0, lastError: null })
-            : pushPendingOutboxToRelay({
-                senderUid: firebaseUser.uid,
-                isAdmin: isCloudAdmin,
-              }).catch(() => ({ sentCount: 0, failedCount: 1, lastError: null })),
-        ]);
-        if (mirrorRes.ok || (!media && pushRes.sentCount > 0)) {
-          const deliveredThreads = await saveLocalSupportMessage({
-            threadUid: localActorUid,
-            userName: senderName,
-            userPhone: senderPhone,
-            message: {
-              ...msg,
-              deliveryStatus: 'DELIVERED',
-              syncState: 'SYNCED',
-            },
-            incrementUnreadForAdmin: false,
-            queueForSync: false,
-          });
-          setAdminThreads(deliveredThreads);
-        } else if (mirrorRes.messageAr) {
-          showBriefNotice(mirrorRes.messageAr);
-        }
-        setPendingSyncCount((await loadPendingSyncQueue()).length);
-      } else if (media) {
-        showBriefNotice(
-          'تم حفظ المرفق محلياً وسيتم إرساله تلقائياً إلى الدعم عند توفر الاتصال وتأكيد الحساب.'
-        );
-      }
-    } finally {
-      setIsChatSending(false);
-    }
-  }
+  const adminRouteHandlers = usePortalAdminRouteHandlers({
+    firebaseUser,
+    isCloudAdmin,
+    activeVoucherUsername: session.username || '',
+    initialConfig,
+    adminCustomers,
+    customerVoucherUsages,
+    weeklyTopConsumerArchives,
+    weeklyWinnerShowcase,
+    weeklyRewardConfig,
+    weeklyPrizeCodes,
+    adminWeeklyDeliveries,
+    setIsDbControlBusy,
+    setRemoteWheelGovernance,
+    setPortalContentOverride,
+    setWeeklyWinnerShowcase,
+    setWeeklyRewardConfig,
+    setWeeklyTopConsumerArchives,
+    setTopConsumersLastUpdatedAtMillis,
+    setAdminThreads,
+    hydrateFromLocalStore,
+    handleRefreshDbMetrics,
+    triggerLiveHybridSync,
+    onUpdateConfig,
+    showBriefNotice,
+  });
 
   async function handleUpdateAccountProfile(params: {
     fullName: string;
@@ -2769,6 +2428,12 @@ export function PortalPreview({
                       : undefined
                   }
                   onVoucherLogout={handleVoucherLogout}
+                  onQuickSwitchVoucher={(backupCode) => {
+                    handleVoucherLogout();
+                    setCardInput(backupCode);
+                    setCardTouched(true);
+                    showBriefNotice('تم تجهيز الكرت الاحتياطي — اضغط دخول للاتصال فوراً.');
+                  }}
                   onRefreshTelemetry={() => void handleRefreshUsageAnalytics()}
                   isRefreshing={isRefreshingTelemetry}
                 />
@@ -3002,6 +2667,7 @@ export function PortalPreview({
                 isCloudSynced={authState === 'verified'}
                 isSending={isChatSending}
                 onSendMessage={handleSendSupportMessage}
+                onRetryMessage={handleRetrySupportMessage}
                 supportInboxNotices={supportInboxNotices}
                 onMarkSupportNoticeRead={markNoticeAsRead}
                 onDismissSupportNotice={dismissNotice}
@@ -3021,6 +2687,7 @@ export function PortalPreview({
                 isHotspotLoggedIn={session.loggedIn}
                 isCloudAdmin={isCloudAdmin}
                 onBlockedAction={showBriefNotice}
+                onNavigateTab={handleSelectBottomTab}
                 multiUseProps={{
                   ownedGuards,
                   activeConnectedSessions,
@@ -3196,74 +2863,16 @@ export function PortalPreview({
                 activeResetEpoch={activeResetEpoch}
                 isDbControlBusy={isDbControlBusy}
                 onRefreshDbMetrics={handleRefreshDbMetrics}
-                onManualCleanup25Percent={async () => {
-                  setIsDbControlBusy(true);
-                  try {
-                    const res = await runLocalDbCleanup({
-                      mode: 'manual_cleanup',
-                      reason: 'تنظيف يدوي بأمر المدير MT (أقدم 25%)',
-                      activeVoucherCode: session.username || undefined,
-                    });
-                    await hydrateFromLocalStore();
-                    await handleRefreshDbMetrics();
-                    showBriefNotice(
-                      res.deletedCount > 0
-                        ? `تم حذف ${res.deletedCount} سجل قديم وتلخيص البيانات`
-                        : 'لا توجد سجلات استهلاك قديمة قابلة للتنظيف حالياً'
-                    );
-                  } finally {
-                    setIsDbControlBusy(false);
-                  }
-                }}
-                onCleanupRelayDocs={async () => {
-                  setIsDbControlBusy(true);
-                  try {
-                    const res = await cleanupAckedAndExpiredRelayDocs();
-                    await hydrateFromLocalStore();
-                    await handleRefreshDbMetrics();
-                    showBriefNotice(
-                      `تم حذف ${res.deletedCount} وثيقة مؤقتة من Relay`
-                    );
-                  } finally {
-                    setIsDbControlBusy(false);
-                  }
-                }}
-                onUpdateRelayTtlHours={async (hours) => {
-                  await setRelayTtlHours(hours);
-                  await handleRefreshDbMetrics();
-                  showBriefNotice(`تم ضبط TTL على ${hours} ساعة`);
-                }}
+                onManualCleanup25Percent={adminRouteHandlers.onManualCleanup25Percent}
+                onCleanupRelayDocs={adminRouteHandlers.onCleanupRelayDocs}
+                onUpdateRelayTtlHours={adminRouteHandlers.onUpdateRelayTtlHours}
                 onCreateEncryptedBackup={createEncryptedMasterBackup}
-                onRestoreEncryptedBackup={async (raw, pass) => {
-                  const res = await restoreEncryptedMasterBackup(raw, pass);
-                  await hydrateFromLocalStore();
-                  await handleRefreshDbMetrics();
-                  return res;
-                }}
+                onRestoreEncryptedBackup={adminRouteHandlers.onRestoreEncryptedBackup}
                 onVerifyMtPassword={reauthenticateCurrentUserPassword}
-                onExecuteMasterReset={async () => {
-                  const res = await executeMasterDatabaseReset();
-                  if (firebaseUser && isCloudAdmin) {
-                    await publishResetEpochToCloud(
-                      firebaseUser.uid,
-                      res.newResetEpoch
-                    );
-                  }
-                  await hydrateFromLocalStore();
-                  await handleRefreshDbMetrics();
-                }}
+                onExecuteMasterReset={adminRouteHandlers.onExecuteMasterReset}
                 onInspectLegacyCounts={inspectLegacyFirestoreCounts}
-                onRunLegacyMigration={async () => {
-                  const res = await migrateLegacyFirestoreToLocalMaster();
-                  await hydrateFromLocalStore();
-                  await handleRefreshDbMetrics();
-                  return res;
-                }}
-                onCleanupLegacyFirestore={async () => {
-                  const res = await cleanupVerifiedLegacyFirestoreCollections();
-                  await handleRefreshDbMetrics();
-                  return res;
-                }}
+                onRunLegacyMigration={adminRouteHandlers.onRunLegacyMigration}
+                onCleanupLegacyFirestore={adminRouteHandlers.onCleanupLegacyFirestore}
                 ads={adminAds}
                 adStats={adStats}
                 adAnalytics={adAnalyticsSummary}
@@ -3290,175 +2899,22 @@ export function PortalPreview({
                 wheelGovernance={effectiveWheelGovernance}
                 packages={config.packages}
                 usedVouchers={usedVouchers}
-                onSaveWheelGovernance={async (nextGov) => {
-                  await saveWheelGovernanceConfig(
-                    nextGov,
-                    firebaseUser?.uid || 'mt-admin'
-                  );
-                  setRemoteWheelGovernance(nextGov);
-                  showBriefNotice(
-                    'تم حفظ إعدادات بطائق نيترو ومزامنتها مع الخادم.'
-                  );
-                }}
+                onSaveWheelGovernance={adminRouteHandlers.onSaveWheelGovernance}
                 portalConfig={config}
-                onSaveDropdownContent={async (nextContent) => {
-                  const saved = await savePortalContentConfig(
-                    nextContent,
-                    firebaseUser?.uid
-                  );
-                  setPortalContentOverride(saved);
-                  const merged = applyDropdownContentToConfig(
-                    initialConfig,
-                    saved
-                  );
-                  persistLocalHotspotConfig(merged);
-                  onUpdateConfig?.(merged);
-                  showBriefNotice(
-                    'تم حفظ تعديلات القائمة المنسدلة ومزامنتها سحابياً.'
-                  );
-                }}
+                onSaveDropdownContent={adminRouteHandlers.onSaveDropdownContent}
                 weeklyArchives={weeklyTopConsumerArchives}
                 topConsumersLastUpdatedAtMillis={topConsumersLastUpdatedAtMillis}
                 weeklyShowcase={weeklyWinnerShowcase}
                 weeklyRewardConfig={weeklyRewardConfig}
                 weeklyPrizeCodes={weeklyPrizeCodes}
                 weeklyDeliveries={adminWeeklyDeliveries}
-                onToggleHomeWinnerVisibility={async (nextVisible) => {
-                  const latestFinalized =
-                    [...weeklyTopConsumerArchives]
-                      .filter(
-                        (a) => a.status === 'FINALIZED' && a.winners.length > 0
-                      )
-                      .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ??
-                    null;
-                  const saved = await saveWeeklyWinnerShowcase({
-                    latestFinalizedArchive: latestFinalized,
-                    isVisible: nextVisible,
-                    adminUid: firebaseUser?.uid || 'mt-admin',
-                  });
-                  setWeeklyWinnerShowcase(saved);
-                  showBriefNotice(
-                    nextVisible
-                      ? 'تم إظهار اسم الفائز الأسبوعي في الصفحة الرئيسية.'
-                      : 'تم إخفاء اسم الفائز الأسبوعي من الصفحة الرئيسية.'
-                  );
-                }}
-                onSaveWeeklyRewardConfig={async (nextCfg) => {
-                  const saved = await saveWeeklyWinnerRewardConfig({
-                    ...nextCfg,
-                    adminUid: firebaseUser?.uid || 'mt-admin',
-                  });
-                  setWeeklyRewardConfig(saved);
-                  showBriefNotice(
-                    saved.autoSendEnabled
-                      ? 'تم تفعيل الإرسال التلقائي لكود جائزة الفائز الأسبوعي.'
-                      : 'تم حفظ إعدادات جائزة الفائز الأسبوعي.'
-                  );
-                }}
-                onAddWeeklyPrizeCodes={async (rawText, label) => {
-                  const res = await addBulkWeeklyPrizeCodes({
-                    rawText,
-                    label,
-                    existingCodes: weeklyPrizeCodes,
-                    adminUid: firebaseUser?.uid || 'mt-admin',
-                  });
-                  if (res.addedCount > 0) {
-                    showBriefNotice(
-                      `تمت إضافة ${res.addedCount} كود إلى صندوق جوائز الفائز الأسبوعي.`
-                    );
-                  }
-                  return res;
-                }}
-                onDeleteWeeklyPrizeCode={async (codeId) => {
-                  await deleteWeeklyPrizeCode(codeId);
-                  showBriefNotice('تم حذف الكود من صندوق الجوائز.');
-                }}
-                onSendWeeklyPrizeNow={async (archive) => {
-                  const res = await executeWeeklyWinnerPrizeDeliveries({
-                    archive,
-                    existingDeliveries: adminWeeklyDeliveries,
-                    prizeCodes: weeklyPrizeCodes,
-                    rewardConfig: weeklyRewardConfig,
-                    customers: adminCustomers,
-                    adminUid: firebaseUser?.uid || 'mt-admin',
-                    ignoreAutoSendFlag: true,
-                  });
-                  if (res.sentCount > 0) {
-                    setAdminThreads(await loadLocalSupportThreads());
-                    showBriefNotice(
-                      `تم إرسال كود الجائزة إلى ${res.sentCount} فائز بنجاح.`
-                    );
-                  }
-                  return {
-                    sentCount: res.sentCount,
-                    outOfStockCount: res.outOfStockCount,
-                  };
-                }}
-                onRefreshTopConsumers={async () => {
-                  await triggerLiveHybridSync(false);
-                  const fetched = await fetchWeeklyTopConsumerArchivesOnce();
-                  const finalized = await autoFinalizeEndedWeeksIfNeeded({
-                    customers: adminCustomers,
-                    customerVoucherUsages,
-                    existingArchives: fetched,
-                    adminUid: firebaseUser?.uid || 'mt-admin',
-                  });
-                  setWeeklyTopConsumerArchives(finalized.archives);
-                  setTopConsumersLastUpdatedAtMillis(Date.now());
-                  const latestFinalized =
-                    [...finalized.archives]
-                      .filter(
-                        (a) => a.status === 'FINALIZED' && a.winners.length > 0
-                      )
-                      .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ??
-                    null;
-                  if (latestFinalized) {
-                    const synced = await saveWeeklyWinnerShowcase({
-                      latestFinalizedArchive: latestFinalized,
-                      isVisible: weeklyWinnerShowcase.isVisible,
-                      adminUid: firebaseUser?.uid || 'mt-admin',
-                    });
-                    setWeeklyWinnerShowcase(synced);
-                  }
-                  showBriefNotice(
-                    'تم تحديث إحصائيات أفضل العملاء وأرشيف الفائزين الأسبوعي.'
-                  );
-                }}
-                onApplyWeeklyArchiveCorrection={async (archived, reason) => {
-                  const corrected = await commitAuditedWeeklyArchiveCorrection({
-                    archived,
-                    customers: adminCustomers,
-                    customerVoucherUsages,
-                    reason,
-                    actorUid: firebaseUser?.uid || 'mt-admin',
-                  });
-                  const updatedArchives = [
-                    corrected,
-                    ...weeklyTopConsumerArchives.filter(
-                      (a) => a.weekId !== corrected.weekId
-                    ),
-                  ].sort((a, b) => b.weekId.localeCompare(a.weekId));
-                  setWeeklyTopConsumerArchives(updatedArchives);
-                  setTopConsumersLastUpdatedAtMillis(Date.now());
-                  const latestFinalized =
-                    updatedArchives.filter(
-                      (a) => a.status === 'FINALIZED' && a.winners.length > 0
-                    )[0] ?? null;
-                  if (
-                    latestFinalized &&
-                    latestFinalized.weekId === corrected.weekId
-                  ) {
-                    const synced = await saveWeeklyWinnerShowcase({
-                      latestFinalizedArchive: latestFinalized,
-                      isVisible: weeklyWinnerShowcase.isVisible,
-                      adminUid: firebaseUser?.uid || 'mt-admin',
-                    });
-                    setWeeklyWinnerShowcase(synced);
-                  }
-                  showBriefNotice(
-                    'تم اعتماد التصحيح الموثّق وحفظه في سجل الفائزين الأسبوعي.'
-                  );
-                }}
+                onToggleHomeWinnerVisibility={adminRouteHandlers.onToggleHomeWinnerVisibility}
+                onSaveWeeklyRewardConfig={adminRouteHandlers.onSaveWeeklyRewardConfig}
+                onAddWeeklyPrizeCodes={adminRouteHandlers.onAddWeeklyPrizeCodes}
+                onDeleteWeeklyPrizeCode={adminRouteHandlers.onDeleteWeeklyPrizeCode}
+                onSendWeeklyPrizeNow={adminRouteHandlers.onSendWeeklyPrizeNow}
+                onRefreshTopConsumers={adminRouteHandlers.onRefreshTopConsumers}
+                onApplyWeeklyArchiveCorrection={adminRouteHandlers.onApplyWeeklyArchiveCorrection}
               />
             </Suspense>
           </ErrorBoundary>
@@ -3529,101 +2985,56 @@ export function PortalPreview({
         isConsumptionLocked={sectionLock.isLocked}
       />
 
-      {qrModalOpen && (
-        <Suspense fallback={null}>
-          <QRScannerModal
-            open={qrModalOpen}
-            onClose={() => setQrModalOpen(false)}
-            onVoucherDetected={handleQrVoucherDetected}
-          />
-        </Suspense>
-      )}
-
-      {isVerifiedSession && (
-        <UtilitySideDrawer
-          open={sideDrawerOpen}
-          onClose={() => setSideDrawerOpen(false)}
-          config={config}
-          whatsappNumber={config.whatsappNumber}
-          phoneNumber={config.phoneNumber}
-          developerName={config.developerName}
-          onOpenSheet={setActiveSheet}
-          onOpenUsageRoute={() => {
-            setConsumptionSubTab('all');
-            setConsumptionSubTabSignal((n) => n + 1);
-            setActiveRoute('usage-analytics');
-            scrollToTopInstant();
-          }}
-          onOpenProfile={() => {
-            setActiveRoute('profile');
-            scrollToTopInstant();
-          }}
-          onOpenOnboardingGuide={
-            isCloudAdmin
-              ? undefined
-              : () => {
-                  openOnboardingGuide({ firstTime: false });
-                }
-          }
-          onLogout={async () => {
-            await logoutAccount();
-            setActiveRoute('home');
-          }}
-          adminEmail={firebaseUser?.email ?? userProfile?.email ?? ''}
-          isAdmin={isCloudAdmin}
-          themeMode={themeMode}
-          onToggleThemeMode={onToggleThemeMode}
-        />
-      )}
-
-      {onboardingGuideOpen && (
-        <Suspense fallback={null}>
-          <OnboardingGuideModal
-            open={onboardingGuideOpen}
-            onClose={closeOnboardingGuide}
-            isFirstTimeWelcome={onboardingIsFirstTime}
-            userName={onboardingTargetName || resolvedAccountName || ''}
-          />
-        </Suspense>
-      )}
-
-      {activeSheet && (
-        <Suspense fallback={null}>
-          <InfoBottomSheets
-            activeSheet={activeSheet}
-            config={config}
-            onClose={() => setActiveSheet(null)}
-          />
-        </Suspense>
-      )}
-
-      {isVerifiedSession && !isCloudAdmin && giftBoxModalOpen && (
-        <Suspense fallback={null}>
-          <GiftBoxModal
-            isOpen={giftBoxModalOpen}
-            onClose={() => setGiftBoxModalOpen(false)}
-            uid={localActorUid}
-            prizes={customerMyPrizes}
-            onSoftDeleteGift={handleSoftDeleteCustomerGift}
-            onRefresh={refreshCustomerGiftBox}
-            onUseGiftCode={handleUseGiftCodeForLogin}
-            isRefreshing={isRefreshingGiftBox}
-          />
-        </Suspense>
-      )}
-
-      <RejectedVoucherNoticeModal
-        report={rejectedVoucherNotice}
-        onDismiss={(report) => {
+      <PortalOverlaysHost
+        config={config}
+        isVerifiedSession={isVerifiedSession}
+        isCloudAdmin={isCloudAdmin}
+        localActorUid={localActorUid}
+        adminEmail={firebaseUser?.email ?? userProfile?.email ?? ''}
+        themeMode={themeMode}
+        onToggleThemeMode={onToggleThemeMode}
+        qrModalOpen={qrModalOpen}
+        onCloseQrModal={() => setQrModalOpen(false)}
+        onQrVoucherDetected={handleQrVoucherDetected}
+        sideDrawerOpen={sideDrawerOpen}
+        onCloseSideDrawer={() => setSideDrawerOpen(false)}
+        onOpenSheet={setActiveSheet}
+        onOpenUsageRoute={() => {
+          setConsumptionSubTab('all');
+          setConsumptionSubTabSignal((n) => n + 1);
+          setActiveRoute('usage-analytics');
+          scrollToTopInstant();
+        }}
+        onOpenProfile={() => {
+          setActiveRoute('profile');
+          scrollToTopInstant();
+        }}
+        onOpenOnboardingGuide={() => openOnboardingGuide({ firstTime: false })}
+        onLogout={async () => {
+          await logoutAccount();
+          setActiveRoute('home');
+        }}
+        onboardingGuideOpen={onboardingGuideOpen}
+        onboardingIsFirstTime={onboardingIsFirstTime}
+        onboardingUserName={onboardingTargetName || resolvedAccountName || ''}
+        onCloseOnboardingGuide={closeOnboardingGuide}
+        activeSheet={activeSheet}
+        onCloseSheet={() => setActiveSheet(null)}
+        giftBoxModalOpen={giftBoxModalOpen}
+        onCloseGiftBox={() => setGiftBoxModalOpen(false)}
+        customerMyPrizes={customerMyPrizes}
+        onSoftDeleteGift={handleSoftDeleteCustomerGift}
+        onRefreshGiftBox={refreshCustomerGiftBox}
+        onUseGiftCode={handleUseGiftCodeForLogin}
+        isRefreshingGiftBox={isRefreshingGiftBox}
+        rejectedVoucherNotice={rejectedVoucherNotice}
+        onDismissRejectedNotice={(report) => {
           setRejectedVoucherNotice(null);
           void archiveRejectedReportToPhone(report);
         }}
-      />
-
-      <MultiUseAlertModal
-        incident={activeMultiUseAlert}
-        isBusy={isMultiUseBusy}
-        onAction={handleOwnerAlertAction}
+        activeMultiUseAlert={activeMultiUseAlert}
+        isMultiUseBusy={isMultiUseBusy}
+        onMultiUseAction={handleOwnerAlertAction}
       />
     </div>
   );

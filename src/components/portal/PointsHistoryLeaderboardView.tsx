@@ -38,6 +38,7 @@ interface PointsHistoryLeaderboardViewProps {
 }
 
 type HistoryTab = 'leaderboard' | 'ledger';
+type LedgerFilter = 'all' | 'predictions' | 'redemptions';
 
 export function PointsHistoryLeaderboardView({
   currentUserUid,
@@ -52,6 +53,7 @@ export function PointsHistoryLeaderboardView({
   const effectivePredictionPoints = predictionPoints ?? 0;
   const effectiveLeaderboardPoints = leaderboardPoints ?? profile?.totalPoints ?? effectivePredictionPoints;
   const [activeTab, setActiveTab] = useState<HistoryTab>('leaderboard');
+  const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>('all');
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [leaderboardUpdatedAt, setLeaderboardUpdatedAt] = useState<string | null>(null);
   const [ledger, setLedger] = useState<PointsLedgerEntry[]>([]);
@@ -90,6 +92,19 @@ export function PointsHistoryLeaderboardView({
 
   const settledPredictionsFallback = predictions.filter((p) => p.settled);
   const myRankEntry = leaderboard.find((e) => e.userId === currentUserUid);
+  const cutoffEntry = leaderboard.length >= 50 ? leaderboard[49] : null;
+  const pointsGapToTop50 =
+    !myRankEntry && cutoffEntry
+      ? Math.max(1, cutoffEntry.totalPoints - effectiveLeaderboardPoints + 1)
+      : null;
+  const filteredLedger = ledger.filter((item) => {
+    if (ledgerFilter === 'all') return true;
+    const isRedemption =
+      item.scoringType === 'prizeRedemption' ||
+      item.source === 'prediction_prize_redemption' ||
+      item.pointsDelta < 0;
+    return ledgerFilter === 'redemptions' ? isRedemption : !isRedemption;
+  });
 
   return (
     <section
@@ -301,21 +316,89 @@ export function PointsHistoryLeaderboardView({
               })}
             </div>
           )}
+
+          {leaderboard.length > 0 && (
+            <div
+              data-testid="leaderboard-my-rank-sticky"
+              className="sticky bottom-2 z-10 rounded-2xl border border-sky-500/35 dark:border-[#00E5FF]/35 bg-white/95 dark:bg-[#0D1326]/95 backdrop-blur-md px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-lg"
+            >
+              <div className="min-w-0">
+                <p className="text-[11px] font-black text-slate-900 dark:text-white truncate">
+                  {myRankEntry
+                    ? `ترتيبك الحالي: المركز #${myRankEntry.rank}`
+                    : 'أنت حالياً خارج قائمة أفضل 50'}
+                </p>
+                <p className="text-[10.5px] text-slate-600 dark:text-[#94A3B8] tabular-nums">
+                  {myRankEntry
+                    ? 'استمر في التوقع للحفاظ على موقعك بين المتصدرين'
+                    : pointsGapToTop50 !== null
+                    ? `تحتاج ${pointsGapToTop50} نقطة صدارة لدخول أفضل 50`
+                    : 'شارك بتوقع قريب لتظهر في القائمة'}
+                </p>
+              </div>
+              <span className="shrink-0 font-mono text-sm font-black tabular-nums text-sky-700 dark:text-[#00E5FF]">
+                {effectiveLeaderboardPoints.toLocaleString('en-US')}
+              </span>
+            </div>
+          )}
         </div>
       ) : (
         <div className="cyber-card rounded-[24px] p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#94A3B8]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-[#94A3B8]">
             <span className="font-bold text-slate-700 dark:text-[#CBD5E1]">
               سجل العمليات والنقاط المكتسبة
             </span>
             <span className="tabular-nums">
-              {ledger.length > 0 ? ledger.length : settledPredictionsFallback.length} عملية
+              {ledger.length > 0 ? filteredLedger.length : settledPredictionsFallback.length} عملية
             </span>
           </div>
 
+          {ledger.length > 0 && (
+            <div
+              role="tablist"
+              aria-label="تصفية سجل النقاط"
+              className="flex items-center gap-1.5"
+            >
+              {(
+                [
+                  { id: 'all', label: 'الكل' },
+                  { id: 'predictions', label: 'التوقعات' },
+                  { id: 'redemptions', label: 'استبدال' },
+                ] as const
+              ).map((tab) => {
+                const active = ledgerFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-testid={`ledger-filter-${tab.id}`}
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      setLedgerFilter(tab.id);
+                    }}
+                    className={`min-h-[34px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-sky-600 text-white border-sky-500 dark:bg-[#00E5FF]/18 dark:text-[#00E5FF] dark:border-[#00E5FF]/40'
+                        : 'bg-slate-100/80 dark:bg-white/[0.04] text-slate-600 dark:text-[#94A3B8] border-slate-200 dark:border-white/[0.08]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {ledger.length > 0 ? (
+            filteredLedger.length === 0 ? (
+              <div className="py-8 text-center text-xs font-bold text-slate-500 dark:text-[#94A3B8]">
+                لا توجد عمليات ضمن هذا التصنيف حالياً.
+              </div>
+            ) : (
             <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
-              {ledger.map((item) => {
+              {filteredLedger.map((item) => {
                 const scoring = formatScoringCategoryAr(item.scoringType);
                 const isRedemption =
                   item.scoringType === 'prizeRedemption' ||
@@ -365,6 +448,7 @@ export function PointsHistoryLeaderboardView({
                 );
               })}
             </div>
+            )
           ) : settledPredictionsFallback.length > 0 ? (
             <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
               {settledPredictionsFallback.map((pred) => {

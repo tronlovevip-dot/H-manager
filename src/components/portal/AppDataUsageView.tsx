@@ -24,11 +24,15 @@ import type {
 } from '../../types/nitroFeatures';
 import { AndroidBridge } from '../../utils/androidBridge';
 import {
+  FIREWALL_SMART_PROFILES,
+  computeFirewallProfilePlan,
   computeVpnTogglePlan,
   getAppControlBadgeAr,
   isPackageBlockableForVpn,
   resolveAppControlStatus,
+  type FirewallProfileId,
 } from '../../utils/firewallLogic';
+import { SmartFirewallProfilesBar } from './SmartFirewallProfilesBar';
 import {
   WIFI_USAGE_FILTER_OPTIONS,
   WIFI_USAGE_WEB_ONLY_MESSAGE_AR,
@@ -92,6 +96,8 @@ export function AppDataUsageView({
   );
   const [pendingPkg, setPendingPkg] = useState<string | null>(null);
   const [isStoppingAll, setIsStoppingAll] = useState(false);
+  const [activeFirewallProfile, setActiveFirewallProfile] =
+    useState<FirewallProfileId | null>(null);
   const [firewallNotice, setFirewallNotice] = useState<string | null>(null);
   const [usageResult, setUsageResult] = useState<WifiUsageServiceResult>(
     () =>
@@ -200,7 +206,12 @@ export function AppDataUsageView({
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void loadWifiStats(activeFilter);
+        const hit = wifiUsageStatsCache.get(cacheKey);
+        if (hit && hit.isFresh && hit.value.hasPermission) {
+          refreshFirewallState();
+          return;
+        }
+        void loadWifiStats(activeFilter, { silent: Boolean(hit) });
       }
     };
     const handleFirewallChanged = (ev: Event) => {
@@ -239,7 +250,7 @@ export function AppDataUsageView({
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('nitro:firewall-changed', handleFirewallChanged);
     };
-  }, [activeFilter, loadWifiStats]);
+  }, [activeFilter, cacheKey, loadWifiStats, refreshFirewallState]);
 
   const filteredApps = useMemo(
     () => filterWifiUsageApps(usageResult.apps, searchQuery),
@@ -321,8 +332,63 @@ export function AppDataUsageView({
       const stopped = AndroidBridge.stopFirewallVpnService();
       const latest = AndroidBridge.getFirewallState();
       setFirewallState(latest);
+      setActiveFirewallProfile('allow-all');
       if (!stopped) {
         setFirewallNotice('تعذر إيقاف الجدار الناري المحلي حالياً.');
+      }
+    } finally {
+      setIsStoppingAll(false);
+    }
+  }
+
+  function handleApplySmartProfile(profileId: FirewallProfileId) {
+    if (isStoppingAll || pendingPkg || !firewallState.supported) return;
+    if (profileId === 'allow-all') {
+      handleStopAllFirewall();
+      return;
+    }
+
+    const plan = computeFirewallProfilePlan({
+      profileId,
+      availablePackages: usageResult.apps.map((app) => app.packageName),
+      currentBlockedPackages: firewallState.blockedPackages,
+    });
+    const profileMeta = FIREWALL_SMART_PROFILES.find((p) => p.id === profileId);
+
+    if (plan.matchedCount === 0) {
+      setFirewallNotice(
+        `لم يتم رصد تطبيقات مطابقة لملف «${profileMeta?.titleAr || profileId}» في هذه الفترة.`
+      );
+      return;
+    }
+
+    AndroidBridge.haptic('medium');
+    setIsStoppingAll(true);
+    setFirewallNotice(null);
+    try {
+      for (const pkg of plan.toUnblock) {
+        AndroidBridge.setPackageInternetBlocked(pkg, false);
+      }
+      let blockedApplied = 0;
+      for (const pkg of plan.toBlock) {
+        const ok = AndroidBridge.setPackageInternetBlocked(pkg, true);
+        if (ok) blockedApplied += 1;
+      }
+      const latest = AndroidBridge.getFirewallState();
+      setFirewallState(latest);
+      setActiveFirewallProfile(profileId);
+      if (latest.consentCancelled) {
+        setFirewallNotice(
+          'تم إلغاء إذن الـ VPN المحلي من النظام — لم يتم تطبيق ملف الجدار الناري.'
+        );
+      } else if (!latest.vpnPermissionGranted && plan.toBlock.length > 0 && blockedApplied === 0) {
+        setFirewallNotice(
+          'يرجى الموافقة على اتصال الـ VPN المحلي في نافذة أندرويد لتطبيق ملف الجدار الناري.'
+        );
+      } else {
+        setFirewallNotice(
+          `تم تطبيق ملف «${profileMeta?.titleAr || profileId}» (${plan.matchedCount} تطبيق محظور عبر VPN محلي).`
+        );
       }
     } finally {
       setIsStoppingAll(false);
@@ -568,6 +634,15 @@ export function AppDataUsageView({
             </div>
           )}
 
+          {/* One-Tap Smart Firewall Profiles */}
+          {firewallState.supported && usageResult.apps.length > 0 && (
+            <SmartFirewallProfilesBar
+              activeProfileId={activeFirewallProfile}
+              isBusy={isStoppingAll || Boolean(pendingPkg)}
+              onSelectProfile={handleApplySmartProfile}
+            />
+          )}
+
           {/* Search Filter */}
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-500 dark:text-[#8E9BB0] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -592,10 +667,11 @@ export function AppDataUsageView({
             {usageResult.fetchedAtMillis > 0 && (
               <span className="inline-flex items-center gap-1 font-mono text-[10px] text-amber-700 dark:text-[#D4B274] shrink-0 tabular-nums">
                 <Clock className="w-3 h-3" />
-                {new Date(usageResult.fetchedAtMillis).toLocaleTimeString('ar-YE', {
+                {new Intl.DateTimeFormat('ar-YE', {
+                  numberingSystem: 'latn',
                   hour: '2-digit',
                   minute: '2-digit',
-                })}
+                }).format(new Date(usageResult.fetchedAtMillis))}
               </span>
             )}
           </div>

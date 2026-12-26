@@ -2318,3 +2318,16 @@ a.glass-pill:hover,
   border-right-color: #F59E0B;
   border-bottom-color: #F59E0B;
 }
+
+/* Low-end Android GPU relief: dial back stacked backdrop-blur while preserving obsidian depth */
+html[data-nitro-perf="lite"] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-nitro-perf="lite"] .hud-glass-panel {
+  background-color: rgba(15, 20, 32, 0.96);
+}
+html[data-nitro-perf="lite"]:not(.dark) .hud-glass-panel {
+  background-color: rgba(255, 255, 255, 0.97);
+}
+

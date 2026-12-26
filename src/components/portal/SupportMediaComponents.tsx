@@ -27,6 +27,7 @@ import type { ChatMessage } from '../../types/nitroFeatures';
 import {
   blobToDataUrl,
   compressSupportImageFile,
+  evaluateRecordingByteBudget,
   formatAudioDuration,
   normalizeAudioDataUrlMime,
   pickSupportedAudioRecorderMimeType,
@@ -754,6 +755,7 @@ function LuxuryVoiceAudioPlayer({
 interface LuxuryVoiceRecordingBarProps {
   stream: MediaStream | null;
   recordSeconds: number;
+  recordedBytes: number;
   onCancel: () => void;
   onAttach: () => void;
 }
@@ -761,9 +763,11 @@ interface LuxuryVoiceRecordingBarProps {
 function LuxuryVoiceRecordingBar({
   stream,
   recordSeconds,
+  recordedBytes,
   onCancel,
   onAttach,
 }: LuxuryVoiceRecordingBarProps) {
+  const budget = evaluateRecordingByteBudget(recordedBytes);
   const [bars, setBars] = useState<number[]>(() =>
     generateIdleRecordingBars(0, DEFAULT_RECORDING_VISUALIZER_BARS)
   );
@@ -862,13 +866,29 @@ function LuxuryVoiceRecordingBar({
         </span>
 
         <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs whitespace-nowrap">
-          <span className="font-bold text-white">جاري التسجيل</span>
+          <span className="font-bold text-white">
+            {budget.nearLimit ? 'قارب الحد الأقصى' : 'جاري التسجيل'}
+          </span>
           <span aria-hidden="true" className="text-rose-300/60">
             ·
           </span>
-          <span className="font-mono font-semibold text-slate-200 tabular-nums">
+          <span
+            className={`font-mono font-semibold tabular-nums ${
+              budget.nearLimit ? 'text-amber-300' : 'text-slate-200'
+            }`}
+          >
             {formatAudioDuration(recordSeconds)}
           </span>
+          {recordedBytes > 0 && (
+            <span
+              data-testid="support-voice-recording-size"
+              className={`hidden sm:inline font-mono text-[10px] font-bold tabular-nums ${
+                budget.nearLimit ? 'text-amber-300' : 'text-slate-400'
+              }`}
+            >
+              {budget.rawKb}/{budget.maxKb}KB
+            </span>
+          )}
         </div>
       </div>
 
@@ -913,6 +933,19 @@ function LuxuryVoiceRecordingBar({
           <span>إرفاق</span>
         </button>
       </div>
+
+      {/* Live audio byte-budget hairline progress */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.06]"
+      >
+        <span
+          className={`block h-full transition-[width] duration-200 ${
+            budget.nearLimit ? 'bg-amber-400' : 'bg-rose-500/80'
+          }`}
+          style={{ width: `${Math.round(budget.ratio * 100)}%` }}
+        />
+      </span>
     </div>
   );
 }
@@ -1056,6 +1089,9 @@ export function SupportMediaComposer({
   const [isRecording, setIsRecording] = useState(false);
   const [activeRecordingStream, setActiveRecordingStream] = useState<MediaStream | null>(null);
   const [recordSeconds, setRecordSeconds] = useState(0);
+  const [recordedBytes, setRecordedBytes] = useState(0);
+  const recordedBytesRef = useRef(0);
+  const autoStoppedForSizeRef = useRef(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
   const stopStreamAndTimer = () => {
@@ -1141,16 +1177,35 @@ export function SupportMediaComposer({
       }
 
       chunksRef.current = [];
+      recordedBytesRef.current = 0;
+      autoStoppedForSizeRef.current = false;
       cancelRecordingRef.current = false;
       startedAtRef.current = Date.now();
       setRecordSeconds(0);
+      setRecordedBytes(0);
       setPendingMedia(null);
       setIsRecording(true);
       recorderRef.current = recorder;
 
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) {
+          const nextTotal = recordedBytesRef.current + ev.data.size;
+          const budget = evaluateRecordingByteBudget(nextTotal);
+          if (budget.exceeded) {
+            // Stop gracefully BEFORE storing a chunk that would exceed the Base64 cap.
+            autoStoppedForSizeRef.current = true;
+            try {
+              if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+                recorderRef.current.stop();
+              }
+            } catch {
+              // Ignore stop errors
+            }
+            return;
+          }
           chunksRef.current.push(ev.data);
+          recordedBytesRef.current = nextTotal;
+          setRecordedBytes(nextTotal);
         }
       };
 
@@ -1192,6 +1247,11 @@ export function SupportMediaComposer({
               return;
             }
             setPendingMedia(check.normalized);
+            if (autoStoppedForSizeRef.current) {
+              setMediaError(
+                'تم إيقاف التسجيل تلقائياً عند الحد الأقصى للحجم لتضمن إرساله بنجاح. يمكنك سماعه وإرساله الآن.'
+              );
+            }
           } catch (err) {
             setMediaError(
               err instanceof Error ? err.message : 'تعذر حفظ التسجيل الصوتي.'
@@ -1323,6 +1383,7 @@ export function SupportMediaComposer({
         <LuxuryVoiceRecordingBar
           stream={activeRecordingStream}
           recordSeconds={recordSeconds}
+          recordedBytes={recordedBytes}
           onCancel={() => stopRecording(true)}
           onAttach={() => stopRecording(false)}
         />
