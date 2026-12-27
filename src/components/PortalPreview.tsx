@@ -187,6 +187,7 @@ import {
 import { LiveSessionTelemetry } from './portal/LiveSessionTelemetry';
 import type { BottomSheetKind } from './portal/InfoBottomSheets';
 import { BottomNavBar } from './portal/BottomNavBar';
+import { useBottomNavPopoverActions } from '../hooks/useBottomNavPopoverActions';
 import { HudToastStack } from './portal/HudToastStack';
 import {
   isProtectedNoirRoute,
@@ -221,6 +222,8 @@ import {
   SupportChatView,
 } from './portal/PortalLazyComponents';
 import { PortalOverlaysHost } from './portal/PortalOverlaysHost';
+import { AppUpdateProgressCard } from './portal/AppUpdateProgressCard';
+import { useAppUpdateProgress } from '../hooks/useAppUpdateProgress';
 import type { ConsumptionHubSubTab } from './portal/ConsumptionHubView';
 import {
   getIdlePreloadTargets,
@@ -254,6 +257,7 @@ export function PortalPreview({
   );
 
   const [activeRoute, setActiveRoute] = useState<PortalSubRoute>('home');
+  const appUpdate = useAppUpdateProgress();
   const [profileAuthMode, setProfileAuthMode] = useState<'login' | 'register'>('login');
   const [profileAuthModeSignal, setProfileAuthModeSignal] = useState(0);
   const [activeSheet, setActiveSheet] = useState<BottomSheetKind>(null);
@@ -1447,11 +1451,36 @@ export function PortalPreview({
       setConsumptionSubTabSignal((n) => n + 1);
     }
     if (tab === 'rewards') {
+      setRewardsSubView('hub');
       setRewardsHubResetSignal((n) => n + 1);
     }
     setActiveRoute(tab);
     scrollToTopInstant();
   }
+
+  const {
+    rewardsSubView,
+    setRewardsSubView,
+    rewardsSubViewSignal,
+    handleSelectBottomNavPopoverAction,
+    bottomNavPopoverContext,
+  } = useBottomNavPopoverActions({
+    activeRoute,
+    setActiveRoute,
+    consumptionSubTab,
+    setConsumptionSubTab,
+    bumpConsumptionSubTabSignal: () => setConsumptionSubTabSignal((n) => n + 1),
+    isConsumptionLocked: sectionLock.isLocked,
+    isHotspotLoggedIn: session.loggedIn,
+    isCloudAdmin,
+    liveBroadcastUrl: config.moba ?? '',
+    themeMode,
+    isCheckingForUpdates: appUpdate.isCheckingManually,
+    onShowNotice: showBriefNotice,
+    onToggleThemeMode,
+    onOpenPermissionsModal: () => setShowPermissionsModal(true),
+    onCheckForUpdates: appUpdate.checkForUpdatesNow,
+  });
 
   async function handleCurrentUserAttemptsChange(nextAttempts: number) {
     const clamped = Math.max(0, Math.min(1_000_000, Math.floor(nextAttempts)));
@@ -2211,6 +2240,21 @@ export function PortalPreview({
           }}
         />
 
+        {appUpdate.isBannerVisible && appUpdate.updateState && (
+          <div className="mb-3">
+            <AppUpdateProgressCard
+              state={appUpdate.updateState}
+              isAdmin={isCloudAdmin}
+              isMinimized={appUpdate.isMinimized}
+              onToggleMinimized={appUpdate.setMinimized}
+              onStartInstall={() => void appUpdate.startInstallNow()}
+              onApplyNow={appUpdate.applyUpdateNow}
+              onRetry={() => void appUpdate.checkForUpdatesNow()}
+              onDismiss={appUpdate.dismissUpdateBanner}
+            />
+          </div>
+        )}
+
         {activeBroadcastTicker &&
           activeBroadcastTicker.id !== dismissedBroadcastId && (
             <div className="mb-3">
@@ -2536,6 +2580,7 @@ export function PortalPreview({
                     activeRoute === 'app-usage' ? 'apps' : consumptionSubTab
                   }
                   subTabSignal={consumptionSubTabSignal}
+                  onActiveSubTabChange={setConsumptionSubTab}
                   highlightedPackageName={highlightedAppPackage}
                   networkLock={sectionLock}
                   isRecheckingNetwork={isRecheckingNetwork}
@@ -2617,6 +2662,9 @@ export function PortalPreview({
                   }
                   onNitroPointsChange={stableOnRemainingAttemptsChange}
                   resetSignal={rewardsHubResetSignal}
+                  initialSubView={rewardsSubView}
+                  subViewSignal={rewardsSubViewSignal}
+                  onActiveSubViewChange={setRewardsSubView}
                   luckGamesProps={{
                     userUid: localActorUid,
                     activeVoucher: session.loggedIn ? session.username || '' : '',
@@ -2668,6 +2716,7 @@ export function PortalPreview({
                 isSending={isChatSending}
                 onSendMessage={handleSendSupportMessage}
                 onRetryMessage={handleRetrySupportMessage}
+                onBack={() => handleSelectBottomTab('home')}
                 supportInboxNotices={supportInboxNotices}
                 onMarkSupportNoticeRead={markNoticeAsRead}
                 onDismissSupportNotice={dismissNotice}
@@ -2724,6 +2773,9 @@ export function PortalPreview({
                 isRecheckingNetwork={isRecheckingNetwork}
                 onRecheckNetwork={recheckNetworkNow}
                 onOpenWifiSettings={openNetworkWifiSettings}
+                onCheckForUpdates={appUpdate.checkForUpdatesNow}
+                isCheckingForUpdates={appUpdate.isCheckingManually}
+                updateCheckFeedback={appUpdate.manualCheckFeedback}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2915,6 +2967,9 @@ export function PortalPreview({
                 onSendWeeklyPrizeNow={adminRouteHandlers.onSendWeeklyPrizeNow}
                 onRefreshTopConsumers={adminRouteHandlers.onRefreshTopConsumers}
                 onApplyWeeklyArchiveCorrection={adminRouteHandlers.onApplyWeeklyArchiveCorrection}
+                onCheckForUpdates={appUpdate.checkForUpdatesNow}
+                isCheckingForUpdates={appUpdate.isCheckingManually}
+                updateCheckFeedback={appUpdate.manualCheckFeedback}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2946,6 +3001,8 @@ export function PortalPreview({
       <BottomNavBar
         activeRoute={activeRoute}
         onSelectTab={handleSelectBottomTab}
+        onSelectPopoverAction={handleSelectBottomNavPopoverAction}
+        popoverContext={bottomNavPopoverContext}
         onPreloadTab={handlePreloadBottomTab}
         onPreloadAdminHub={() => preloadPortalTarget('admin')}
         onPreloadAdminSection={handlePreloadAdminSection}

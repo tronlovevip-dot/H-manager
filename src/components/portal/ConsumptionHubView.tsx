@@ -39,6 +39,7 @@ interface ConsumptionHubViewProps {
   isRefreshing?: boolean;
   initialSubTab?: ConsumptionHubSubTab;
   subTabSignal?: number;
+  onActiveSubTabChange?: (subTab: ConsumptionHubSubTab) => void;
   highlightedPackageName?: string | null;
   networkLock?: NitroSectionLockPolicy;
   isRecheckingNetwork?: boolean;
@@ -76,6 +77,7 @@ export function ConsumptionHubView({
   isRefreshing = false,
   initialSubTab = 'all',
   subTabSignal = 0,
+  onActiveSubTabChange,
   highlightedPackageName = null,
   networkLock,
   isRecheckingNetwork = false,
@@ -88,6 +90,10 @@ export function ConsumptionHubView({
   useEffect(() => {
     setActiveSubTab(initialSubTab);
   }, [initialSubTab, subTabSignal]);
+
+  useEffect(() => {
+    onActiveSubTabChange?.(activeSubTab);
+  }, [activeSubTab, onActiveSubTabChange]);
 
   if (networkLock?.isLocked) {
     return (

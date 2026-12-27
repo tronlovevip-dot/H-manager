@@ -113,6 +113,10 @@ class MainActivity : ComponentActivity() {
     private var liveNotificationReceiverRegistered: Boolean = false
     private var fcmReceiverRegistered: Boolean = false
 
+    private val otaProgressListener: (NitroOtaManager.OtaProgressSnapshot) -> Unit = { snapshot ->
+        dispatchOtaProgressToWeb(snapshot.toJsonObject().toString())
+    }
+
     private val firewallStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == NitroAppFirewallVpnService.ACTION_FIREWALL_STATE_CHANGED) {
@@ -324,6 +328,7 @@ class MainActivity : ComponentActivity() {
         appContainer.captivePortalManager.addStateListener(captivePortalStateListener)
         handleCaptivePortalIntent(intent)
         val assetLoader = NitroWebAssetHandler.createAssetLoader(this)
+        NitroOtaManager.addProgressListener(otaProgressListener)
         lifecycleScope.launch(Dispatchers.IO) {
             NitroOtaManager.checkAndUpdateSilently(applicationContext)
         }
@@ -438,6 +443,7 @@ class MainActivity : ComponentActivity() {
                 dispatchFirewallStateToWeb(consentCancelled = false)
                 dispatchNotificationSnoozeStateToWeb()
                 dispatchLiveNotificationStateToWeb()
+                dispatchOtaProgressToWeb()
                 fetchAndDispatchFcmToken()
             }
 
@@ -877,6 +883,15 @@ class MainActivity : ComponentActivity() {
         if (!isWebLoaded || !::webView.isInitialized) return
         val stateJson = appContainer.firewallRepository.buildStateJson(consentCancelled)
         val script = "window.dispatchEvent(new CustomEvent('nitro:firewall-changed', { detail: $stateJson }));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun dispatchOtaProgressToWeb(preSerializedJson: String? = null) {
+        if (!isWebLoaded || !::webView.isInitialized) return
+        val payloadJson = preSerializedJson ?: NitroOtaManager.getProgressStateJson()
+        val script = "window.dispatchEvent(new CustomEvent('nitro:ota-progress', { detail: $payloadJson }));"
         webView.post {
             webView.evaluateJavascript(script, null)
         }
@@ -1350,6 +1365,7 @@ class MainActivity : ComponentActivity() {
             runCatching { unregisterReceiver(fcmEventsReceiver) }
             fcmReceiverRegistered = false
         }
+        NitroOtaManager.removeProgressListener(otaProgressListener)
         if (::appContainer.isInitialized) {
             appContainer.networkGuardManager.removeStateListener(networkGuardStateListener)
             appContainer.captivePortalManager.removeStateListener(captivePortalStateListener)

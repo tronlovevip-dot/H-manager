@@ -21,13 +21,21 @@ class NitroOtaManagerTest {
         val validJson = """
             {
               "version": 1770001234,
+              "buildNumber": 42,
               "zipUrl": "https://github.com/H-manager/H-manager/releases/download/ota-latest/update.zip",
-              "updatedAt": "2026-12-22T12:00:00Z"
+              "updatedAt": "2026-12-22T12:00:00Z",
+              "title": "تحديث نيترو #42",
+              "summary": "شريط تقدم التحديث وتوحيد تبويب الدعم",
+              "changelog": ["شريط تعبئة مئوي للتحديثات", "توحيد تبويب الدعم"]
             }
         """.trimIndent()
         val parsed = NitroOtaManager.parseVersionManifest(validJson)
         assertNotNull(parsed)
         assertEquals(1770001234L, parsed!!.version)
+        assertEquals(42, parsed.buildNumber)
+        assertEquals("تحديث نيترو #42", parsed.title)
+        assertEquals("شريط تقدم التحديث وتوحيد تبويب الدعم", parsed.summary)
+        assertEquals(2, parsed.changelog.size)
         assertTrue(parsed.zipUrl.endsWith("/update.zip"))
         assertEquals("2026-12-22T12:00:00Z", parsed.updatedAt)
 

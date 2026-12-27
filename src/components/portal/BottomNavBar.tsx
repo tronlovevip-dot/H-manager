@@ -1,13 +1,14 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   BarChart3,
   Gift,
-  Headphones,
   Home,
   LayoutDashboard,
   LayoutGrid,
   Lock,
   LogIn,
+  MessageSquare,
   Settings,
 } from 'lucide-react';
 import type {
@@ -25,12 +26,25 @@ import {
   getTotalAdminUnseenCount,
   type AdminSectionUnseenCounts,
 } from '../../utils/adminSectionAlertsLogic';
+import {
+  buildBottomNavPopoverConfig,
+  computeClampedPopoverPosition,
+  getPopoverHorizontalBiasPx,
+  tabHasPopover,
+  type BottomNavPopoverContext,
+  type BottomNavSubActionId,
+  type ClampedPopoverPosition,
+  type PopoverTabId,
+} from '../../utils/bottomNavPopoverLogic';
 import { ADMIN_CONTROL_ICON_MAP } from './admin/AdminControlHub';
+import { BottomNavPopoverMenu } from './BottomNavPopoverMenu';
 import { AndroidBridge } from '../../utils/androidBridge';
 
 interface BottomNavBarProps {
   activeRoute: PortalSubRoute;
   onSelectTab: (tab: PortalBottomTab) => void;
+  onSelectPopoverAction?: (actionId: BottomNavSubActionId) => void;
+  popoverContext?: BottomNavPopoverContext;
   isAuthenticated?: boolean;
   isAdmin?: boolean;
   activeAdminSection?: AdminTabSection;
@@ -59,7 +73,7 @@ const SUBSCRIBER_NAV_ITEMS: Array<{
   { id: 'home', label: 'الرئيسية', Icon: Home },
   { id: 'usage-analytics', label: 'الاستهلاك', Icon: BarChart3 },
   { id: 'rewards', label: 'هدايا نيترو', Icon: Gift },
-  { id: 'chat', label: 'الدعم', Icon: Headphones },
+  { id: 'chat', label: 'الدعم', Icon: MessageSquare },
   { id: 'more', label: 'المزيد', Icon: LayoutGrid },
   { id: 'settings', label: 'الإعدادات', Icon: Settings },
 ];
@@ -67,6 +81,8 @@ const SUBSCRIBER_NAV_ITEMS: Array<{
 export function BottomNavBar({
   activeRoute,
   onSelectTab,
+  onSelectPopoverAction,
+  popoverContext,
   isAuthenticated = true,
   isAdmin = false,
   activeAdminSection = 'customers',
@@ -84,6 +100,88 @@ export function BottomNavBar({
   onOpenLogin,
   isConsumptionLocked = false,
 }: BottomNavBarProps) {
+  const [openPopoverTab, setOpenPopoverTab] = useState<PopoverTabId | null>(null);
+  const [popoverPosition, setPopoverPosition] =
+    useState<ClampedPopoverPosition | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const tabButtonRefs = useRef<Partial<Record<PortalBottomTab, HTMLButtonElement | null>>>({});
+
+  const mergedPopoverContext: BottomNavPopoverContext = {
+    ...popoverContext,
+    isConsumptionLocked,
+    activeRoute,
+  };
+
+  const activePopoverConfig = openPopoverTab
+    ? buildBottomNavPopoverConfig(openPopoverTab, mergedPopoverContext)
+    : null;
+
+  const recalculatePopoverPosition = useCallback(
+    (tabId: PopoverTabId) => {
+      if (typeof window === 'undefined') return;
+      const btnEl = tabButtonRefs.current[tabId];
+      const dockEl = dockRef.current;
+      const cfg = buildBottomNavPopoverConfig(tabId, {
+        ...popoverContext,
+        isConsumptionLocked,
+        activeRoute,
+      });
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      const btnRect = btnEl?.getBoundingClientRect();
+      const dockRect = dockEl?.getBoundingClientRect();
+
+      const anchorCenterX = btnRect
+        ? btnRect.left + btnRect.width / 2
+        : viewportWidth / 2;
+      const dockTopY = dockRect
+        ? dockRect.top
+        : btnRect
+        ? btnRect.top
+        : viewportHeight - 74;
+
+      setPopoverPosition(
+        computeClampedPopoverPosition({
+          anchorCenterX,
+          dockTopY,
+          viewportWidth,
+          viewportHeight,
+          preferredWidth: cfg.preferredWidth,
+          horizontalBiasPx: getPopoverHorizontalBiasPx(cfg.geometry),
+        })
+      );
+    },
+    [activeRoute, isConsumptionLocked, popoverContext]
+  );
+
+  useEffect(() => {
+    if (!isAuthenticated || isAdmin) {
+      setOpenPopoverTab(null);
+      setPopoverPosition(null);
+    }
+  }, [isAuthenticated, isAdmin]);
+
+  useEffect(() => {
+    if (!openPopoverTab) return;
+    if (!tabHasPopover(openPopoverTab, { isConsumptionLocked })) {
+      setOpenPopoverTab(null);
+      setPopoverPosition(null);
+      return;
+    }
+    recalculatePopoverPosition(openPopoverTab);
+    const handleResize = () => recalculatePopoverPosition(openPopoverTab);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
+  }, [openPopoverTab, isConsumptionLocked, recalculatePopoverPosition]);
+
+  const closePopover = useCallback(() => {
+    setOpenPopoverTab(null);
+  }, []);
+
   if (!isAuthenticated) {
     if (activeRoute === 'profile') {
       return null;
@@ -374,23 +472,48 @@ export function BottomNavBar({
     const isActive = effectiveTab === tab.id;
     const isLockedTab = tab.id === 'usage-analytics' && isConsumptionLocked;
     const isRewardsTab = tab.id === 'rewards';
+    const hasPopoverMenu =
+      Boolean(onSelectPopoverAction) &&
+      tabHasPopover(tab.id, mergedPopoverContext);
+    const isPopoverOpen = hasPopoverMenu && openPopoverTab === tab.id;
+    const isVisuallyHighlighted = isActive || isPopoverOpen;
     const Icon = tab.Icon;
 
     return (
       <button
         key={tab.id}
+        ref={(el) => {
+          tabButtonRefs.current[tab.id] = el;
+        }}
         type="button"
         aria-current={isActive ? 'page' : undefined}
+        aria-haspopup={hasPopoverMenu ? 'menu' : undefined}
+        aria-expanded={hasPopoverMenu ? isPopoverOpen : undefined}
         data-testid={`bottom-nav-tab-${tab.id}`}
         data-locked={isLockedTab ? 'true' : undefined}
+        data-has-popover={hasPopoverMenu ? 'true' : undefined}
+        data-popover-open={isPopoverOpen ? 'true' : undefined}
         onPointerDown={() => onPreloadTab?.(tab.id)}
         onMouseEnter={() => onPreloadTab?.(tab.id)}
         onClick={() => {
           AndroidBridge.haptic('light');
+          if (hasPopoverMenu) {
+            const targetPopoverTab = tab.id as PopoverTabId;
+            if (openPopoverTab === targetPopoverTab) {
+              setOpenPopoverTab(null);
+            } else {
+              recalculatePopoverPosition(targetPopoverTab);
+              setOpenPopoverTab(targetPopoverTab);
+            }
+            return;
+          }
+          setOpenPopoverTab(null);
           onSelectTab(tab.id);
         }}
-        className={`group relative min-w-0 min-h-[54px] rounded-[17px] px-0.5 sm:px-2 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] ${
-          isActive
+        className={`group relative min-w-0 min-h-[54px] rounded-[17px] px-0.5 sm:px-2 ${
+          hasPopoverMenu ? 'pt-2.5 pb-1.5' : 'py-1.5'
+        } flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] ${
+          isVisuallyHighlighted
             ? isRewardsTab
               ? 'nn-dock-tab-gold text-slate-900 dark:text-[#F8E7C2]'
               : 'nn-dock-tab-active text-slate-900 dark:text-[#F4F7FC]'
@@ -409,16 +532,48 @@ export function BottomNavBar({
             } to-transparent`}
           />
         )}
+
+        {/* Subtle geometric chevron indicator exclusively on tabs with floating sub-menus */}
+        {hasPopoverMenu && (
+          <span
+            aria-hidden="true"
+            data-testid={`bottom-nav-popover-indicator-${tab.id}`}
+            className={`pointer-events-none absolute top-[5px] inset-x-0 flex justify-center transition-all duration-200 ${
+              isPopoverOpen
+                ? isRewardsTab
+                  ? 'text-[#A9833C] dark:text-[#F4D9A0] opacity-100 rotate-180'
+                  : 'text-sky-600 dark:text-[#00E5FF] opacity-100 rotate-180'
+                : isRewardsTab
+                ? 'text-[#A9833C]/65 dark:text-[#EBD29D]/65 group-hover:opacity-100'
+                : 'text-sky-600/60 dark:text-[#00D9F5]/60 group-hover:opacity-100'
+            }`}
+          >
+            <svg
+              viewBox="0 0 10 5"
+              fill="none"
+              className="w-[8.5px] h-[4.5px]"
+            >
+              <path
+                d="M1 4L5 1L9 4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+        )}
+
         <span className="relative flex items-center justify-center">
           <Icon
             className={`w-[18px] h-[18px] transition-transform duration-200 ${
-              isActive
+              isVisuallyHighlighted
                 ? isRewardsTab
                   ? 'text-[#A9833C] dark:text-[#EBD29D] scale-105'
                   : 'text-sky-700 dark:text-[#00D9F5] scale-105'
                 : 'text-slate-500 group-hover:text-slate-900 dark:text-[#8E9DBB] dark:group-hover:text-white'
             }`}
-            strokeWidth={isActive ? 2.3 : 1.8}
+            strokeWidth={isVisuallyHighlighted ? 2.3 : 1.8}
           />
           {isLockedTab && (
             <span
@@ -442,7 +597,7 @@ export function BottomNavBar({
 
         <span
           className={`text-[8px] min-[390px]:text-[8.5px] sm:text-[10.5px] leading-none whitespace-nowrap truncate max-w-full tracking-tight ${
-            isActive
+            isVisuallyHighlighted
               ? isRewardsTab
                 ? 'font-extrabold text-slate-900 dark:text-[#F8E7C2]'
                 : 'font-extrabold text-slate-900 dark:text-[#F4F7FC]'
@@ -456,18 +611,35 @@ export function BottomNavBar({
   };
 
   return (
-    <nav
-      aria-label="التنقل الرئيسي للتطبيق"
-      className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
-      data-testid="bottom-nav-bar"
-      data-noir-scope="true"
-    >
-      <div className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-[24px] nn-bottom-dock px-1 sm:px-1.5 py-1.5 overflow-hidden">
-        <span aria-hidden="true" className="nn-specular-ridge" />
-        <div dir="rtl" className="relative z-10 grid grid-cols-6 items-center gap-0.5 sm:gap-1">
-          {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}
+    <>
+      {onSelectPopoverAction && (
+        <BottomNavPopoverMenu
+          config={activePopoverConfig}
+          position={popoverPosition}
+          onSelectAction={(actionId) => {
+            onSelectPopoverAction(actionId);
+          }}
+          onClose={closePopover}
+        />
+      )}
+      <nav
+        aria-label="التنقل الرئيسي للتطبيق"
+        className={`fixed bottom-0 left-0 right-0 ${
+          openPopoverTab ? 'z-50' : 'z-40'
+        } pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6`}
+        data-testid="bottom-nav-bar"
+        data-noir-scope="true"
+      >
+        <div
+          ref={dockRef}
+          className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-[24px] nn-bottom-dock px-1 sm:px-1.5 py-1.5 overflow-hidden"
+        >
+          <span aria-hidden="true" className="nn-specular-ridge" />
+          <div dir="rtl" className="relative z-10 grid grid-cols-6 items-center gap-0.5 sm:gap-1">
+            {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}
+          </div>
         </div>
-      </div>
-    </nav>
+      </nav>
+    </>
   );
 }

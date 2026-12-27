@@ -125,6 +125,9 @@ export interface RewardsHubViewProps {
   remainingAttempts?: number;
   onNitroPointsChange?: (nextPoints: number) => void;
   resetSignal?: number;
+  initialSubView?: RewardsSubView;
+  subViewSignal?: number;
+  onActiveSubViewChange?: (subView: RewardsSubView) => void;
   sections?: ReadonlyArray<RewardsHubSectionConfig>;
   luckGamesProps: ComponentProps<typeof LuckGamesViewType>;
 }
@@ -304,11 +307,14 @@ export function RewardsHubView({
   remainingAttempts = 0,
   onNitroPointsChange,
   resetSignal = 0,
+  initialSubView = 'hub',
+  subViewSignal = 0,
+  onActiveSubViewChange,
   sections = REWARDS_HUB_SECTIONS,
   luckGamesProps,
 }: RewardsHubViewProps) {
   const initialCached = rewardsProfileCache.get(userUid)?.value ?? null;
-  const [activeSubView, setActiveSubView] = useState<RewardsSubView>('hub');
+  const [activeSubView, setActiveSubView] = useState<RewardsSubView>(initialSubView);
   const [predictionPoints, setPredictionPoints] = useState<number>(
     initialCached?.predictionPoints ?? 0
   );
@@ -407,6 +413,16 @@ export function RewardsHubView({
       setActiveSubView('hub');
     }
   }, [resetSignal]);
+
+  useEffect(() => {
+    if (subViewSignal > 0) {
+      setActiveSubView(initialSubView);
+    }
+  }, [initialSubView, subViewSignal]);
+
+  useEffect(() => {
+    onActiveSubViewChange?.(activeSubView);
+  }, [activeSubView, onActiveSubViewChange]);
 
   const handleReturnToHub = useCallback(() => {
     setActiveSubView('hub');

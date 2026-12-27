@@ -68,6 +68,9 @@ export interface NativeAndroidBridge {
   getNetworkStatusJson?: () => string;
   getNativeAppInfoJson?: () => string;
   getOtaVersion?: () => string;
+  getOtaProgressJson?: () => string;
+  triggerOtaCheckNow?: () => boolean;
+  applyReadyOtaUpdateNow?: () => boolean;
   getConnectedWifiInfoJson?: () => string;
   requestWifiLocationPermission?: () => boolean;
   getNetworkGuardStateJson?: () => string;
@@ -1779,6 +1782,53 @@ export const AndroidBridge = {
       // Ignore bridge error
     }
     return this.hasNativeInterface() ? 'bundled' : 'web';
+  },
+
+  getOtaProgressState(): Record<string, unknown> | null {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.AndroidBridge?.getOtaProgressJson !== 'function'
+    ) {
+      return null;
+    }
+    try {
+      const raw = window.AndroidBridge.getOtaProgressJson();
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object'
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  },
+
+  triggerOtaCheckNow(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.AndroidBridge?.triggerOtaCheckNow !== 'function'
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.triggerOtaCheckNow());
+    } catch {
+      return false;
+    }
+  },
+
+  applyReadyOtaUpdateNow(): boolean {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.AndroidBridge?.applyReadyOtaUpdateNow !== 'function'
+    ) {
+      return false;
+    }
+    try {
+      return Boolean(window.AndroidBridge.applyReadyOtaUpdateNow());
+    } catch {
+      return false;
+    }
   },
 
   closeCaptivePortal(): boolean {

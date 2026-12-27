@@ -539,6 +539,39 @@ class NitroWebBridge(
     }
 
     @JavascriptInterface
+    fun getOtaProgressJson(): String {
+        return runCatching {
+            NitroOtaManager.getProgressStateJson()
+        }.getOrElse {
+            """{"stage":"IDLE","percent":0,"source":"android-ota"}"""
+        }
+    }
+
+    @JavascriptInterface
+    fun triggerOtaCheckNow(): Boolean {
+        return runCatching {
+            bridgeScope.launch(Dispatchers.IO) {
+                NitroOtaManager.checkAndUpdateSilently(appContext)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
+    fun applyReadyOtaUpdateNow(): Boolean {
+        return runCatching {
+            val view = webViewProvider() ?: return false
+            view.post {
+                runCatching {
+                    view.clearCache(true)
+                    view.reload()
+                }
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
     fun getNativeAppInfoJson(): String {
         return JSONObject().apply {
             put("applicationId", BuildConfig.APPLICATION_ID)

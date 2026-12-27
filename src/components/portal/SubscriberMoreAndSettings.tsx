@@ -11,6 +11,7 @@ import {
   Lock,
   Moon,
   MoonStar,
+  RefreshCw,
   Settings,
   Shield,
   Sun,
@@ -335,6 +336,9 @@ interface SubscriberSettingsViewProps {
   isRecheckingNetwork?: boolean;
   onRecheckNetwork?: () => void;
   onOpenWifiSettings?: () => void;
+  onCheckForUpdates?: () => Promise<void> | void;
+  isCheckingForUpdates?: boolean;
+  updateCheckFeedback?: string | null;
 }
 
 export function SubscriberSettingsView({
@@ -352,6 +356,9 @@ export function SubscriberSettingsView({
   isRecheckingNetwork = false,
   onRecheckNetwork,
   onOpenWifiSettings,
+  onCheckForUpdates,
+  isCheckingForUpdates = false,
+  updateCheckFeedback = null,
 }: SubscriberSettingsViewProps) {
   const isAlertsLocked = Boolean(networkLock?.isLocked);
   const safeUpdateAlertSettings = (next: SmartAlertSettings) => {
@@ -1063,10 +1070,47 @@ export function SubscriberSettingsView({
 
       <div
         data-testid="settings-ota-version-row"
-        className="px-2 pt-1 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-[#9CA8C7]"
+        className="rounded-2xl nn-surface-midnight border border-slate-200/80 dark:border-white/[0.08] px-3.5 py-3 space-y-2"
       >
-        <span>إصدار واجهة نيترو</span>
-        <span dir="ltr">{AndroidBridge.getOtaVersion()}</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-black text-slate-900 dark:text-[#F4F7FB]">
+              إصدار واجهة نيترو والتحديثات
+            </div>
+            <div
+              dir="ltr"
+              className="text-[11px] font-mono text-slate-500 dark:text-[#9CA8C7] text-right"
+            >
+              {AndroidBridge.getOtaVersion()}
+            </div>
+          </div>
+          {onCheckForUpdates && (
+            <button
+              type="button"
+              data-testid="settings-check-updates-btn"
+              disabled={isCheckingForUpdates}
+              onClick={() => {
+                AndroidBridge.haptic('light');
+                void onCheckForUpdates();
+              }}
+              className="min-h-[38px] px-3 rounded-xl nn-header-chip text-xs font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60 whitespace-nowrap"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isCheckingForUpdates ? 'animate-spin' : ''}`}
+              />
+              <span>{isCheckingForUpdates ? 'جاري الفحص...' : 'التحقق من التحديثات'}</span>
+            </button>
+          )}
+        </div>
+        {updateCheckFeedback && (
+          <div
+            role="status"
+            data-testid="settings-update-feedback"
+            className="text-[11px] font-bold text-slate-600 dark:text-[#9AA5BC]"
+          >
+            {updateCheckFeedback}
+          </div>
+        )}
       </div>
     </div>
   );

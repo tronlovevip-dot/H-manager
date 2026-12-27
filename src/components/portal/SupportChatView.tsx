@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  ArrowRight,
   Check,
   CheckCheck,
   Clock,
-  Headset,
+  MessageSquare,
   RotateCcw,
   ShieldCheck,
   WifiOff,
@@ -13,7 +15,17 @@ import type {
   SupportInboxNotificationRecord,
 } from '../../types/nitroFeatures';
 import { supportDeliveryStatusLabelAr } from '../../utils/adminHubLogic';
+import {
+  computeAdminChatViewportFrame,
+  isMobileChatViewportWidth,
+  shouldAutoScrollChatToBottom,
+  type AdminChatViewportFrame,
+} from '../../utils/adminInboxViewportLogic';
 import { AndroidBridge } from '../../utils/androidBridge';
+import {
+  BACK_PRIORITY_MODAL,
+  useHardwareBackHandler,
+} from '../../utils/hardwareBackNavigation';
 import {
   buildSupportMessagePreviewText,
   type SupportMediaAttachment,
@@ -33,6 +45,7 @@ interface SupportChatViewProps {
     media?: SupportMediaAttachment | null
   ) => Promise<void> | void;
   onRetryMessage?: (message: ChatMessage) => Promise<void> | void;
+  onBack?: () => void;
   supportInboxNotices?: SupportInboxNotificationRecord[];
   onMarkSupportNoticeRead?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
   onDismissSupportNotice?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
@@ -57,6 +70,7 @@ export function SupportChatView({
   isSending,
   onSendMessage,
   onRetryMessage,
+  onBack,
   supportInboxNotices = [],
   onMarkSupportNoticeRead,
   onDismissSupportNotice,
@@ -72,10 +86,44 @@ export function SupportChatView({
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false
   );
+
+  // Mobile keyboard & visualViewport synchronization matching AdminInboxSection
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const composerFocusedRef = useRef(false);
+  const sendingRef = useRef(false);
+  const baselineHeightRef = useRef<number>(
+    typeof window !== 'undefined' ? window.innerHeight : 844
+  );
+  const prevKeyboardOpenRef = useRef(false);
+
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isMobileChatViewportWidth(window.innerWidth) : false
+  );
+  const [viewportFrame, setViewportFrame] = useState<AdminChatViewportFrame>(() => {
+    if (typeof window === 'undefined') {
+      return {
+        isKeyboardOpen: false,
+        keyboardInsetPx: 0,
+        topPx: 0,
+        heightPx: 640,
+        bottomSafeAreaActive: true,
+      };
+    }
+    const vv = window.visualViewport;
+    return computeAdminChatViewportFrame({
+      layoutHeight: window.innerHeight,
+      viewportHeight: vv?.height ?? window.innerHeight,
+      viewportOffsetTop: vv?.offsetTop ?? 0,
+      baselineHeight: window.innerHeight,
+      isInputFocused: false,
+    });
+  });
+
   const visibleNotices = supportInboxNotices.filter(
     (notice) => !notice.isRead && !dismissedIds.has(notice.id)
   );
+
   const handleDismissNotice = async (notice: SupportInboxNotificationRecord) => {
     AndroidBridge.haptic('light');
     setDismissedIds((prev) => {
@@ -89,6 +137,7 @@ export function SupportChatView({
       await onMarkSupportNoticeRead(notice);
     }
   };
+
   const handleDismissAll = async () => {
     AndroidBridge.haptic('light');
     const targets = visibleNotices;
@@ -111,6 +160,65 @@ export function SupportChatView({
     }
   };
 
+  const scrollMessagesToBottom = useCallback((smooth = false) => {
+    const container = messagesScrollRef.current;
+    if (!container) return;
+    if (smooth && typeof container.scrollTo === 'function') {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    } else {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, []);
+
+  const syncViewportFrame = useCallback(
+    (forceScrollOnKeyboardOpen = false) => {
+      if (typeof window === 'undefined') return;
+      const mobile = isMobileChatViewportWidth(window.innerWidth);
+      setIsMobileViewport(mobile);
+
+      const vv = window.visualViewport;
+      const layoutHeight = window.innerHeight;
+      const viewportHeight = vv?.height ?? layoutHeight;
+      const viewportOffsetTop = vv?.offsetTop ?? 0;
+
+      if (!composerFocusedRef.current && viewportHeight >= baselineHeightRef.current - 20) {
+        baselineHeightRef.current = Math.max(layoutHeight, viewportHeight);
+      } else if (layoutHeight > baselineHeightRef.current) {
+        baselineHeightRef.current = layoutHeight;
+      }
+
+      const nextFrame = computeAdminChatViewportFrame({
+        layoutHeight,
+        viewportHeight,
+        viewportOffsetTop,
+        baselineHeight: baselineHeightRef.current,
+        isInputFocused: composerFocusedRef.current,
+      });
+
+      const keyboardJustOpened =
+        nextFrame.isKeyboardOpen && !prevKeyboardOpenRef.current;
+      prevKeyboardOpenRef.current = nextFrame.isKeyboardOpen;
+      setViewportFrame(nextFrame);
+
+      const container = messagesScrollRef.current;
+      if (container) {
+        const shouldScroll = shouldAutoScrollChatToBottom({
+          reason:
+            keyboardJustOpened || forceScrollOnKeyboardOpen
+              ? 'keyboard-opened'
+              : 'viewport-resized',
+          scrollTop: container.scrollTop,
+          scrollHeight: container.scrollHeight,
+          clientHeight: container.clientHeight,
+        });
+        if (shouldScroll) {
+          window.requestAnimationFrame(() => scrollMessagesToBottom(false));
+        }
+      }
+    },
+    [scrollMessagesToBottom]
+  );
+
   // Track real browser/WebView connectivity so offline state is distinct from local mode.
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -124,11 +232,78 @@ export function SupportChatView({
     };
   }, []);
 
+  // Sync mobile full-viewport chat sheet with visualViewport / soft keyboard (same as AdminInboxSection)
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length]);
+    if (typeof window === 'undefined') return;
+    syncViewportFrame(false);
 
-  const sendingRef = useRef(false);
+    const vv = window.visualViewport;
+    const onResizeOrScroll = () => syncViewportFrame(false);
+
+    window.addEventListener('resize', onResizeOrScroll);
+    window.addEventListener('orientationchange', onResizeOrScroll);
+    vv?.addEventListener('resize', onResizeOrScroll);
+    vv?.addEventListener('scroll', onResizeOrScroll);
+
+    return () => {
+      window.removeEventListener('resize', onResizeOrScroll);
+      window.removeEventListener('orientationchange', onResizeOrScroll);
+      vv?.removeEventListener('resize', onResizeOrScroll);
+      vv?.removeEventListener('scroll', onResizeOrScroll);
+    };
+  }, [syncViewportFrame]);
+
+  // Prevent background page scroll while mobile full-viewport chat sheet is open
+  useEffect(() => {
+    if (!isMobileViewport || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMobileViewport]);
+
+  // Always anchor to the newest bottom messages when opening support chat
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => scrollMessagesToBottom(false));
+    const timer = window.setTimeout(() => scrollMessagesToBottom(false), 120);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [scrollMessagesToBottom]);
+
+  // Keep bottom messages anchored when new messages arrive or customer sends a message
+  const lastMessageId = messages.length > 0 ? messages[messages.length - 1]?.id ?? '' : '';
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const container = messagesScrollRef.current;
+    if (!container) return;
+    const lastMsg = messages[messages.length - 1];
+    const shouldScroll =
+      Boolean(lastMsg && !lastMsg.isAdmin) ||
+      shouldAutoScrollChatToBottom({
+        reason: 'messages-changed',
+        scrollTop: container.scrollTop,
+        scrollHeight: container.scrollHeight,
+        clientHeight: container.clientHeight,
+      });
+    if (shouldScroll) {
+      const raf = window.requestAnimationFrame(() => scrollMessagesToBottom(false));
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [messages.length, lastMessageId, scrollMessagesToBottom]);
+
+  const handleBackAction = useCallback(() => {
+    AndroidBridge.haptic('light');
+    onBack?.();
+  }, [onBack]);
+
+  useHardwareBackHandler(
+    Boolean(onBack) && !lightboxImage,
+    handleBackAction,
+    BACK_PRIORITY_MODAL
+  );
 
   async function submitText(
     raw: string,
@@ -157,229 +332,314 @@ export function SupportChatView({
     }
   }
 
-  return (
-    <div className="space-y-3" data-testid="support-chat-view">
-      <section className="relative rounded-[22px] hud-glass-panel nn-surface-smoked p-3.5 flex items-center justify-between gap-3 overflow-hidden">
-        <div className="nn-hairline-top-cyan" />
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/12 border border-sky-500/35 dark:border-[#00D9F5]/30 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
-            <Headset className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="nn-eyebrow text-sky-700/80 dark:text-[#00D9F5]/80">
-              CONCIERGE DESK
-            </div>
-            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F4F7FB] truncate">
-              الدعم الفني المباشر
-            </h2>
-            <p className="text-[11px] text-slate-600 dark:text-[#8E9BB0] truncate">
-              {isCloudSynced
-                ? 'متصل بمركز الإدارة MT · قناة محادثة خاصة بحسابك'
-                : 'وضع محلي · تحفظ رسائلك وتُزامن عند التوصيل بمركز MT'}
-            </p>
-          </div>
-        </div>
+  const useMobileFixedSheet = isMobileViewport;
 
-        <span
-          className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
-            !isOnline
-              ? 'text-rose-700 dark:text-rose-300'
-              : isCloudSynced
-              ? 'text-emerald-700 dark:text-emerald-300'
-              : 'text-amber-700 dark:text-[#EAD2A2]'
+  const chatBody = (
+    <div
+      dir="rtl"
+      data-testid="support-chat-view"
+      data-mobile-sheet={useMobileFixedSheet ? 'true' : 'false'}
+      data-keyboard-open={viewportFrame.isKeyboardOpen ? 'true' : 'false'}
+      data-noir-scope={useMobileFixedSheet ? 'true' : undefined}
+      style={
+        useMobileFixedSheet
+          ? {
+              top: `${viewportFrame.topPx}px`,
+              height: `${viewportFrame.heightPx}px`,
+            }
+          : undefined
+      }
+      className={
+        useMobileFixedSheet
+          ? 'fixed inset-x-0 z-50 flex flex-col overflow-hidden bg-[#F4F5F9] dark:bg-[#06070B]'
+          : 'relative rounded-[24px] hud-glass-panel nn-surface-smoked p-4 space-y-3 overflow-hidden flex flex-col'
+      }
+    >
+      {!useMobileFixedSheet && (
+        <span aria-hidden="true" className="nn-hairline-top-cyan" />
+      )}
+
+      {/* Header matching AdminInboxSection conversation top bar */}
+      <div
+        className={
+          useMobileFixedSheet
+            ? 'shrink-0 bg-white/92 dark:bg-[#0B101D]/94 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.08] px-3.5 pb-2.5 space-y-2'
+            : 'shrink-0 space-y-2.5'
+        }
+        style={
+          useMobileFixedSheet
+            ? {
+                paddingTop: 'max(var(--nitro-safe-top, 0px), 10px)',
+              }
+            : undefined
+        }
+      >
+        <div
+          className={`flex items-center justify-between gap-2 ${
+            useMobileFixedSheet
+              ? ''
+              : 'pb-2.5 border-b border-slate-200/80 dark:border-white/[0.08]'
           }`}
         >
-          <span
-            className={`w-2 h-2 rounded-full ${
-              !isOnline
-                ? 'bg-rose-500 dark:bg-rose-400'
-                : isCloudSynced
-                ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse'
-                : 'bg-amber-500 dark:bg-[#D4B274]'
-            }`}
-          />
-          <span>{!isOnline ? 'غير متصل' : isCloudSynced ? 'متصل' : 'محلي'}</span>
-        </span>
-      </section>
-
-      {!isOnline && (
-        <div
-          role="status"
-          data-testid="support-offline-banner"
-          className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-[11px] font-bold text-rose-800 dark:text-rose-200 flex items-center gap-2"
-        >
-          <WifiOff className="w-4 h-4 shrink-0" />
-          <span>لا يوجد اتصال بالإنترنت حالياً — تُحفظ رسائلك وتُرسل تلقائياً فور عودة الاتصال.</span>
-        </div>
-      )}
-
-      {visibleNotices.length > 0 && (
-        <section
-          data-testid="nitro-support-inbox-notices"
-          className="relative overflow-hidden rounded-[22px] hud-glass-panel nn-membership-card p-3.5 space-y-2.5"
-        >
-          <div className="nn-hairline-top-gold" />
-          <div className="flex items-center justify-between gap-2 text-xs font-black text-slate-900 dark:text-[#F4F7FB]">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-[#EAD2A2]" />
-              <span>إشعارات NITRO SUPPORT</span>
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-slate-500 dark:text-[#8E9BB0] tabular-nums">
-                {visibleNotices.length} إشعار
-              </span>
-              {visibleNotices.length > 1 && (
-                <button
-                  type="button"
-                  data-testid="nitro-support-inbox-clear-all-btn"
-                  onClick={() => void handleDismissAll()}
-                  className="min-h-[30px] px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-[11px] font-black text-amber-800 dark:text-[#EAD2A2] cursor-pointer"
-                >
-                  إخفاء الكل
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="space-y-2 max-h-48 overflow-y-auto">
-            {visibleNotices.map((notice) => (
-              <div
-                key={notice.id}
-                className="rounded-xl nn-surface-midnight p-3 space-y-1.5"
+          <div className="flex items-center gap-2 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={handleBackAction}
+                data-testid="support-chat-back-btn"
+                aria-label="العودة إلى الرئيسية"
+                className="w-9 h-9 rounded-xl nn-header-chip text-sky-700 dark:text-[#00D9F5] flex items-center justify-center cursor-pointer shrink-0"
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] font-black text-amber-800 dark:text-[#EAD2A2]">
-                  <span>{notice.titleAr}</span>
-                  <span className="text-slate-500 dark:text-[#8E9BB0] tabular-nums">
-                    {formatMessageTime(notice.createdAtMillis)}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-800 dark:text-[#CBD5E1] leading-relaxed">
-                  {notice.bodyAr}
-                </p>
-                <button
-                  type="button"
-                  data-testid={`nitro-support-notice-dismiss-${notice.id}`}
-                  onClick={() => void handleDismissNotice(notice)}
-                  className="min-h-[38px] px-3 rounded-xl nn-btn-secondary text-[11px] font-black cursor-pointer"
-                >
-                  تمت القراءة وإخفاء
-                </button>
+                <ArrowRight className="w-4 h-4 ltr:rotate-180" />
+              </button>
+            )}
+            <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/12 border border-sky-500/35 dark:border-[#00D9F5]/30 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+              <MessageSquare className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate inline-flex items-center gap-1.5 max-w-full">
+                <span className="truncate">الدعم الفني المباشر</span>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="relative rounded-[26px] hud-glass-panel nn-surface-smoked p-3.5 sm:p-4 flex flex-col gap-3 min-h-[300px] h-[min(56dvh,540px)] max-h-[540px] overflow-hidden">
-        <div
-          className="flex-1 overflow-y-auto space-y-2.5 pe-1"
-          aria-live="polite"
-          aria-label="سجل رسائل الدعم الفني"
-        >
-          {messages.length === 0 ? (
-            <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-4 space-y-2">
-              <Headset className="w-8 h-8 text-sky-600 dark:text-[#00D9F5]" />
-              <div className="text-sm font-black text-slate-900 dark:text-[#F4F7FB]">
-                مرحباً بك في دعم نيترو
+              <div className="text-[10.5px] font-semibold text-sky-700 dark:text-[#93C5FD] truncate">
+                {isCloudSynced
+                  ? 'قناة محادثة مباشرة مع الإدارة MT'
+                  : 'وضع محلي · تُزامن رسائلك تلقائياً مع الإدارة MT'}
               </div>
-              <p className="text-xs text-slate-600 dark:text-[#8E9BB0] max-w-xs leading-relaxed">
-                اكتب استفسارك حول الكروت أو الباقات وسيصل إلى مركز الإدارة MT وتصلك الردود هنا مباشرة.
-              </p>
             </div>
-          ) : (
-            messages.map((msg) => {
-              const isCustomer = !msg.isAdmin;
-              const statusLabel = supportDeliveryStatusLabelAr(msg.deliveryStatus);
-              return (
+          </div>
+
+          <span
+            data-testid="support-connection-status"
+            className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              !isOnline
+                ? 'bg-rose-500/15 border-rose-500/45 text-rose-700 dark:text-rose-300'
+                : isCloudSynced
+                ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-700 dark:text-emerald-300'
+                : 'nn-header-chip text-amber-800 dark:text-[#E8CFA0]'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>{!isOnline ? 'غير متصل' : isCloudSynced ? 'متصل · MT' : 'محلي'}</span>
+          </span>
+        </div>
+
+        {!isOnline && (
+          <div
+            role="status"
+            data-testid="support-offline-banner"
+            className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] font-bold text-rose-800 dark:text-rose-200 flex items-center gap-2"
+          >
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span>لا يوجد اتصال بالإنترنت حالياً — تُحفظ رسائلك وتُرسل تلقائياً فور عودة الاتصال.</span>
+          </div>
+        )}
+
+        {visibleNotices.length > 0 && (
+          <section
+            data-testid="nitro-support-inbox-notices"
+            className="relative overflow-hidden rounded-2xl border border-amber-500/35 dark:border-[#D4B274]/40 bg-amber-500/10 dark:bg-[#D4B274]/10 p-3 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-black text-slate-900 dark:text-[#F4F7FB]">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-amber-700 dark:text-[#EAD2A2]" />
+                <span>إشعارات NITRO SUPPORT</span>
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-600 dark:text-[#9AA5BC] tabular-nums">
+                  {visibleNotices.length} إشعار
+                </span>
+                {visibleNotices.length > 1 && (
+                  <button
+                    type="button"
+                    data-testid="nitro-support-inbox-clear-all-btn"
+                    onClick={() => void handleDismissAll()}
+                    className="min-h-[30px] px-2.5 rounded-lg bg-amber-500/18 hover:bg-amber-500/28 text-[11px] font-black text-amber-800 dark:text-[#EAD2A2] cursor-pointer"
+                  >
+                    إخفاء الكل
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="space-y-1.5 max-h-36 overflow-y-auto">
+              {visibleNotices.map((notice) => (
                 <div
-                  key={msg.id}
-                  className={`flex flex-col ${
-                    isCustomer ? 'items-start' : 'items-end'
+                  key={notice.id}
+                  className="rounded-xl nn-surface-midnight p-2.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-black text-amber-800 dark:text-[#EAD2A2]">
+                    <span>{notice.titleAr}</span>
+                    <span className="text-slate-500 dark:text-[#8E9BB0] font-mono tabular-nums">
+                      {formatMessageTime(notice.createdAtMillis)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-800 dark:text-[#CBD5E1] leading-relaxed">
+                    {notice.bodyAr}
+                  </p>
+                  <button
+                    type="button"
+                    data-testid={`nitro-support-notice-dismiss-${notice.id}`}
+                    onClick={() => void handleDismissNotice(notice)}
+                    className="min-h-[34px] px-3 rounded-lg nn-btn-secondary text-[11px] font-black cursor-pointer"
+                  >
+                    تمت القراءة وإخفاء
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* Scrollable Messages Feed matching AdminInboxSection */}
+      <div
+        ref={messagesScrollRef}
+        data-testid="support-chat-messages-scroll"
+        aria-live="polite"
+        aria-label="سجل رسائل الدعم الفني"
+        className={
+          useMobileFixedSheet
+            ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-3 space-y-2'
+            : 'space-y-2 min-h-[300px] h-[min(56dvh,540px)] max-h-[58dvh] overflow-y-auto overscroll-contain pe-1 flex-1'
+        }
+      >
+        {messages.length === 0 ? (
+          <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-4 space-y-2">
+            <MessageSquare className="w-8 h-8 text-sky-600 dark:text-[#00D9F5]" />
+            <div className="text-sm font-black text-slate-900 dark:text-[#F4F7FB]">
+              مرحباً بك في دعم نيترو
+            </div>
+            <p className="text-xs text-slate-600 dark:text-[#9AA5BC] max-w-xs leading-relaxed">
+              اكتب استفسارك حول الكروت أو الباقات وسيصل إلى مركز الإدارة MT وتصلك الردود هنا مباشرة.
+            </p>
+          </div>
+        ) : (
+          messages.map((msg) => {
+            const isCustomer = !msg.isAdmin;
+            const statusLabel = supportDeliveryStatusLabelAr(msg.deliveryStatus);
+            return (
+              <div
+                key={msg.id}
+                className={`flex flex-col ${
+                  isCustomer ? 'items-start' : 'items-end'
+                }`}
+              >
+                <div
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed space-y-1.5 ${
+                    isCustomer
+                      ? 'bg-sky-500/10 dark:bg-[#00D9F5]/12 border border-sky-500/30 dark:border-[#00D9F5]/32 text-slate-900 dark:text-[#F4F6FA] rounded-tr-sm'
+                      : 'bg-amber-500/10 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 text-slate-900 dark:text-[#F4F6FA] rounded-tl-sm'
                   }`}
                 >
-                  <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed space-y-1 ${
-                      isCustomer
-                        ? 'bg-sky-500/12 dark:bg-[#00D9F5]/12 border border-sky-400/40 dark:border-[#00D9F5]/35 text-slate-900 dark:text-[#F4F7FB] rounded-tr-sm shadow-[0_6px_18px_-10px_rgba(0,217,245,0.22)]'
-                        : 'bg-amber-500/10 dark:bg-[#D4B274]/12 border border-amber-400/40 dark:border-[#D4B274]/35 text-slate-900 dark:text-[#F4F7FB] rounded-tl-sm shadow-[0_6px_18px_-10px_rgba(212,178,116,0.22)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3 text-[10px] font-extrabold">
-                      {msg.isAdmin ? (
-                        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-[#EAD2A2]">
-                          <ShieldCheck className="w-3 h-3" />
-                          <span>الإدارة MT</span>
-                        </span>
-                      ) : (
-                        <span className="text-sky-700 dark:text-[#00D9F5]">أنت</span>
-                      )}
-                      <span className="text-slate-500 dark:text-[#8E9BB0] tabular-nums">
-                        {formatMessageTime(msg.timestampMillis)}
-                      </span>
-                    </div>
-                    <SupportMessageMediaView
-                      message={msg}
-                      onOpenImage={(url, caption) => setLightboxImage({ url, caption })}
-                    />
-                    {(!msg.mediaType ||
-                      (msg.text !== '📷 صورة' && !msg.text.startsWith('🎤 رسالة صوتية'))) && (
-                      <p className="whitespace-pre-wrap break-words font-medium">
-                        {msg.text}
-                      </p>
-                    )}
-                    {isCustomer && (
-                      <div className="flex items-center justify-end gap-1.5 text-[9.5px] text-slate-500 dark:text-[#8E9BB0]">
-                        {msg.deliveryStatus === 'READ' ? (
-                          <CheckCheck className="w-3 h-3 text-sky-600 dark:text-[#00D9F5]" />
-                        ) : msg.deliveryStatus === 'PENDING_SEND' ? (
-                          <Clock className="w-3 h-3 text-amber-600 dark:text-[#EAD2A2]" />
-                        ) : (
-                          <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-300" />
-                        )}
-                        <span>{statusLabel}</span>
-                        {msg.deliveryStatus === 'PENDING_SEND' && onRetryMessage && (
-                          <button
-                            type="button"
-                            data-testid={`support-retry-msg-${msg.id}`}
-                            disabled={retryingId === msg.id || isSending}
-                            onClick={async () => {
-                              AndroidBridge.haptic('light');
-                              setRetryingId(msg.id);
-                              try {
-                                await onRetryMessage(msg);
-                              } finally {
-                                setRetryingId((curr) => (curr === msg.id ? null : curr));
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-amber-800 dark:text-[#EAD2A2] hover:bg-amber-500/20 cursor-pointer disabled:opacity-50"
-                          >
-                            <RotateCcw
-                              className={`w-2.5 h-2.5 ${retryingId === msg.id ? 'animate-spin' : ''}`}
-                            />
-                            <span>إعادة الإرسال</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
+                  <div className="flex items-center justify-between gap-3 text-[10px] font-bold">
+                    <span
+                      className={
+                        msg.isAdmin
+                          ? 'text-amber-800 dark:text-[#E8CFA0] inline-flex items-center gap-1'
+                          : 'text-sky-700 dark:text-[#00D9F5]'
+                      }
+                    >
+                      {msg.isAdmin && <ShieldCheck className="w-3 h-3" />}
+                      <span>{msg.isAdmin ? 'الإدارة MT' : 'أنت'}</span>
+                    </span>
+                    <span className="text-slate-500 dark:text-[#9AA5BC] font-mono tabular-nums">
+                      {formatMessageTime(msg.timestampMillis)}
+                    </span>
                   </div>
+                  <SupportMessageMediaView
+                    message={msg}
+                    onOpenImage={(url, caption) => setLightboxImage({ url, caption })}
+                  />
+                  {(!msg.mediaType ||
+                    (msg.text !== '📷 صورة' && !msg.text.startsWith('🎤 رسالة صوتية'))) && (
+                    <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                  )}
+                  {isCustomer ? (
+                    <div className="flex items-center justify-end gap-1.5 text-[9px] text-slate-500 dark:text-[#9CA8C7]">
+                      {msg.deliveryStatus === 'READ' ? (
+                        <CheckCheck className="w-3 h-3 text-sky-600 dark:text-[#00D9F5]" />
+                      ) : msg.deliveryStatus === 'PENDING_SEND' ? (
+                        <Clock className="w-3 h-3 text-amber-600 dark:text-[#EAD2A2]" />
+                      ) : (
+                        <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-300" />
+                      )}
+                      <span>{statusLabel}</span>
+                      {msg.deliveryStatus === 'PENDING_SEND' && onRetryMessage && (
+                        <button
+                          type="button"
+                          data-testid={`support-retry-msg-${msg.id}`}
+                          disabled={retryingId === msg.id || isSending}
+                          onClick={async () => {
+                            AndroidBridge.haptic('light');
+                            setRetryingId(msg.id);
+                            try {
+                              await onRetryMessage(msg);
+                            } finally {
+                              setRetryingId((curr) => (curr === msg.id ? null : curr));
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 text-[9.5px] font-black text-amber-800 dark:text-[#EAD2A2] hover:bg-amber-500/20 cursor-pointer disabled:opacity-50"
+                        >
+                          <RotateCcw
+                            className={`w-2.5 h-2.5 ${retryingId === msg.id ? 'animate-spin' : ''}`}
+                          />
+                          <span>إعادة الإرسال</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-[9px] text-slate-500 dark:text-[#9CA8C7] text-left">
+                      {statusLabel}
+                    </div>
+                  )}
                 </div>
-              );
-            })
-          )}
-          <div ref={endRef} />
-        </div>
+              </div>
+            );
+          })
+        )}
+        <div ref={endRef} aria-hidden="true" className="h-0.5 shrink-0" />
+      </div>
 
-        <div className="pt-2.5 editorial-divider">
-          <SupportMediaComposer
-            draft={draft}
-            onDraftChange={setDraft}
-            placeholder="اكتب رسالتك لفريق الدعم..."
-            inputAriaLabel="اكتب رسالتك لفريق الدعم"
-            submitLabel="إرسال"
-            isSending={isSending}
-            onSend={({ text, media }) => submitText(text, true, media)}
-          />
-        </div>
-      </section>
+      {/* Pinned Compact Composer Dock matching AdminInboxSection */}
+      <div
+        data-testid="support-chat-composer-dock"
+        onFocusCapture={() => {
+          composerFocusedRef.current = true;
+          syncViewportFrame(true);
+          window.setTimeout(() => syncViewportFrame(true), 180);
+          window.setTimeout(() => scrollMessagesToBottom(false), 320);
+        }}
+        onBlurCapture={() => {
+          composerFocusedRef.current = false;
+          window.setTimeout(() => syncViewportFrame(false), 120);
+        }}
+        className={
+          useMobileFixedSheet
+            ? 'shrink-0 bg-white/95 dark:bg-[#0B101D]/96 backdrop-blur-xl border-t border-slate-200/80 dark:border-white/[0.08] px-3 pt-2.5'
+            : 'shrink-0'
+        }
+        style={
+          useMobileFixedSheet
+            ? {
+                paddingBottom: viewportFrame.bottomSafeAreaActive
+                  ? 'max(var(--nitro-safe-bottom, 0px), 12px)'
+                  : '8px',
+              }
+            : undefined
+        }
+      >
+        <SupportMediaComposer
+          draft={draft}
+          onDraftChange={setDraft}
+          placeholder="اكتب رسالتك لفريق الدعم..."
+          inputAriaLabel="اكتب رسالتك لفريق الدعم"
+          inputTestId="customer-support-input"
+          submitTestId="customer-support-submit"
+          submitLabel="إرسال"
+          isSending={isSending}
+          compact
+          onSend={({ text, media }) => submitText(text, true, media)}
+        />
+      </div>
 
       <SupportImageLightbox
         imageUrl={lightboxImage?.url ?? null}
@@ -388,4 +648,9 @@ export function SupportChatView({
       />
     </div>
   );
+
+  if (useMobileFixedSheet && typeof document !== 'undefined' && document.body) {
+    return createPortal(chatBody, document.body);
+  }
+  return chatBody;
 }

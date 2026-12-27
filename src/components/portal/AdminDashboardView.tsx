@@ -12,12 +12,14 @@ import {
   MapPin,
   Megaphone,
   MessageSquare,
+  RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Star,
   Trophy,
   Users,
 } from 'lucide-react';
+import { AndroidBridge } from '../../utils/androidBridge';
 import { DEFAULT_HOTSPOT_CONFIG } from '../../data/defaultConfig';
 import type { HotspotConfig, PackageItem } from '../../types/hotspot';
 import {
@@ -380,6 +382,9 @@ interface AdminDashboardViewProps {
   onSendWeeklyPrizeNow?: (
     archive: WeeklyTopConsumerArchiveRecord
   ) => Promise<{ sentCount: number; outOfStockCount: number }>;
+  onCheckForUpdates?: () => Promise<void> | void;
+  isCheckingForUpdates?: boolean;
+  updateCheckFeedback?: string | null;
 }
 
 const ADMIN_SECTION_META: Record<
@@ -508,6 +513,9 @@ export function AdminDashboardView({
   onAddWeeklyPrizeCodes,
   onDeleteWeeklyPrizeCode,
   onSendWeeklyPrizeNow,
+  onCheckForUpdates,
+  isCheckingForUpdates = false,
+  updateCheckFeedback = null,
 }: AdminDashboardViewProps) {
   const isSectionView = hubViewMode === 'section';
   const needsHubMetrics = !isSectionView || activeSection === 'notifications';
@@ -742,6 +750,51 @@ export function AdminDashboardView({
               onPreloadSection={preloadAdminSectionChunk}
               onTogglePinSection={onTogglePinSection}
             />
+          )}
+
+          {onCheckForUpdates && (
+            <div
+              data-testid="admin-ota-update-row"
+              className="rounded-2xl nn-surface-midnight border border-slate-200/80 dark:border-white/[0.08] px-3.5 py-3 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-slate-900 dark:text-[#F4F6FA]">
+                    تحديثات تطبيق نيترو (الإدارة والعملاء)
+                  </div>
+                  <div
+                    dir="ltr"
+                    className="text-[11px] font-mono text-slate-500 dark:text-[#9AA5BC] text-right"
+                  >
+                    {AndroidBridge.getOtaVersion()}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="admin-check-updates-btn"
+                  disabled={isCheckingForUpdates}
+                  onClick={() => {
+                    AndroidBridge.haptic('light');
+                    void onCheckForUpdates();
+                  }}
+                  className="min-h-[38px] px-3 rounded-xl nn-header-chip text-xs font-black text-amber-800 dark:text-[#E8CFA0] inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60 whitespace-nowrap"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${isCheckingForUpdates ? 'animate-spin' : ''}`}
+                  />
+                  <span>{isCheckingForUpdates ? 'جاري الفحص...' : 'التحقق من التحديثات'}</span>
+                </button>
+              </div>
+              {updateCheckFeedback && (
+                <div
+                  role="status"
+                  data-testid="admin-update-feedback"
+                  className="text-[11px] font-bold text-slate-600 dark:text-[#9AA5BC]"
+                >
+                  {updateCheckFeedback}
+                </div>
+              )}
+            </div>
           )}
         </div>
       ) : (

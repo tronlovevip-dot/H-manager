@@ -11,10 +11,14 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipInputStream
+import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -53,12 +57,89 @@ object NitroOtaManager {
     private const val MAX_EXTRACTED_ENTRIES = 2_000
 
     private val isCheckRunning = AtomicBoolean(false)
+    private val progressListeners = CopyOnWriteArraySet<(OtaProgressSnapshot) -> Unit>()
+
+    @Volatile
+    private var latestProgress: OtaProgressSnapshot = OtaProgressSnapshot()
 
     data class OtaVersionManifest(
         val version: Long,
         val zipUrl: String,
-        val updatedAt: String
+        val updatedAt: String,
+        val buildNumber: Int = 0,
+        val title: String = "",
+        val summary: String = "",
+        val changelog: List<String> = emptyList()
     )
+
+    data class OtaProgressSnapshot(
+        val stage: String = "IDLE",
+        val percent: Int = 0,
+        val version: Long = 0L,
+        val buildNumber: Int = 0,
+        val title: String = "",
+        val summary: String = "",
+        val changelog: List<String> = emptyList(),
+        val downloadedBytes: Long = 0L,
+        val totalBytes: Long = 0L,
+        val updatedAt: String = "",
+        val errorMessage: String? = null,
+        val timestampMillis: Long = System.currentTimeMillis()
+    ) {
+        fun toJsonObject(): JSONObject {
+            return JSONObject().apply {
+                put("stage", stage)
+                put("percent", percent.coerceIn(0, 100))
+                if (version > 0L) put("version", version) else put("version", JSONObject.NULL)
+                if (buildNumber > 0) put("buildNumber", buildNumber) else put("buildNumber", JSONObject.NULL)
+                put("title", title)
+                put("summary", summary)
+                put("changelog", JSONArray().apply {
+                    changelog.forEach { put(it) }
+                })
+                put("downloadedBytes", downloadedBytes.coerceAtLeast(0L))
+                put("totalBytes", totalBytes.coerceAtLeast(0L))
+                put("updatedAt", updatedAt)
+                put("source", "android-ota")
+                if (!errorMessage.isNullOrBlank()) {
+                    put("errorMessage", errorMessage)
+                } else {
+                    put("errorMessage", JSONObject.NULL)
+                }
+                put("timestampMillis", timestampMillis)
+            }
+        }
+    }
+
+    fun addProgressListener(listener: (OtaProgressSnapshot) -> Unit) {
+        progressListeners.add(listener)
+    }
+
+    fun removeProgressListener(listener: (OtaProgressSnapshot) -> Unit) {
+        progressListeners.remove(listener)
+    }
+
+    fun getProgressStateJson(): String {
+        return latestProgress.toJsonObject().toString()
+    }
+
+    private fun publishProgress(snapshot: OtaProgressSnapshot) {
+        latestProgress = snapshot
+        for (listener in progressListeners) {
+            runCatching { listener(snapshot) }
+        }
+    }
+
+    private fun computeDownloadPercent(downloadedBytes: Long, totalBytes: Long): Int {
+        val safeDl = downloadedBytes.coerceAtLeast(0L)
+        if (totalBytes <= 0L) {
+            val mb = safeDl.toDouble() / (1024.0 * 1024.0)
+            val ratio = 1.0 - exp(-mb / 1.5)
+            return (12.0 + ratio * 58.0).roundToInt().coerceIn(12, 72)
+        }
+        val ratio = (safeDl.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
+        return (12.0 + ratio * 62.0).roundToInt().coerceIn(12, 74)
+    }
 
     fun buildVersionCheckUrls(githubRepo: String, cacheBuster: Long = System.currentTimeMillis()): List<String> {
         val cleanRepo = githubRepo.trim().trim('/')
@@ -175,32 +256,119 @@ object NitroOtaManager {
             val urls = buildVersionCheckUrls(githubRepo)
             if (urls.isEmpty()) return@withContext false
 
-            val manifest = fetchRemoteManifest(urls) ?: return@withContext false
+            publishProgress(
+                OtaProgressSnapshot(
+                    stage = "CHECKING",
+                    percent = 5,
+                    timestampMillis = System.currentTimeMillis()
+                )
+            )
+
+            val manifest = fetchRemoteManifest(urls)
+            if (manifest == null) {
+                publishProgress(OtaProgressSnapshot(stage = "IDLE", percent = 0))
+                return@withContext false
+            }
             val localVersion = maxOf(
                 getInstalledOtaVersion(appContext),
                 BuildConfig.NITRO_BUNDLED_WEB_EPOCH_SEC
             )
 
             if (!isRemoteVersionNewer(remoteVersion = manifest.version, localVersion = localVersion)) {
+                publishProgress(OtaProgressSnapshot(stage = "IDLE", percent = 0))
                 return@withContext false
             }
 
-            if (!downloadZipSilently(manifest.zipUrl, tempZipFile)) {
+            fun manifestSnapshot(
+                stage: String,
+                percent: Int,
+                downloadedBytes: Long = 0L,
+                totalBytes: Long = 0L,
+                errorMessage: String? = null
+            ) = OtaProgressSnapshot(
+                stage = stage,
+                percent = percent,
+                version = manifest.version,
+                buildNumber = manifest.buildNumber,
+                title = manifest.title,
+                summary = manifest.summary,
+                changelog = manifest.changelog,
+                downloadedBytes = downloadedBytes,
+                totalBytes = totalBytes,
+                updatedAt = manifest.updatedAt,
+                errorMessage = errorMessage,
+                timestampMillis = System.currentTimeMillis()
+            )
+
+            publishProgress(manifestSnapshot(stage = "AVAILABLE", percent = 10))
+            publishProgress(manifestSnapshot(stage = "DOWNLOADING", percent = 12))
+
+            var lastEmittedDownloadPct = 12
+            var lastEmittedDownloadMs = 0L
+            val downloadedOk = downloadZipSilently(manifest.zipUrl, tempZipFile) { dlBytes, totalBytes ->
+                val pct = computeDownloadPercent(dlBytes, totalBytes)
+                val now = System.currentTimeMillis()
+                if (pct - lastEmittedDownloadPct >= 2 || now - lastEmittedDownloadMs >= 160L || (totalBytes > 0L && dlBytes >= totalBytes)) {
+                    lastEmittedDownloadPct = pct
+                    lastEmittedDownloadMs = now
+                    publishProgress(
+                        manifestSnapshot(
+                            stage = "DOWNLOADING",
+                            percent = pct,
+                            downloadedBytes = dlBytes,
+                            totalBytes = totalBytes
+                        )
+                    )
+                }
+            }
+            if (!downloadedOk) {
+                publishProgress(
+                    manifestSnapshot(
+                        stage = "ERROR",
+                        percent = lastEmittedDownloadPct,
+                        errorMessage = "تعذر تنزيل ملفات التحديث — تحقق من الاتصال وأعد المحاولة."
+                    )
+                )
                 return@withContext false
             }
 
+            publishProgress(manifestSnapshot(stage = "EXTRACTING", percent = 75))
             deleteRecursivelyQuietly(stagingDir)
             if (!stagingDir.mkdirs()) {
+                publishProgress(
+                    manifestSnapshot(
+                        stage = "ERROR",
+                        percent = 75,
+                        errorMessage = "تعذر تجهيز مجلد تثبيت التحديث."
+                    )
+                )
                 return@withContext false
             }
 
-            val extractedOk = extractZipSafely(tempZipFile, stagingDir)
+            var lastEmittedExtractPct = 75
+            val extractedOk = extractZipSafely(tempZipFile, stagingDir) { entriesCount ->
+                val pct = (75 + ((entriesCount.coerceAtMost(45) * 15) / 45)).coerceIn(75, 90)
+                if (pct - lastEmittedExtractPct >= 3) {
+                    lastEmittedExtractPct = pct
+                    publishProgress(manifestSnapshot(stage = "EXTRACTING", percent = pct))
+                }
+            }
+
+            publishProgress(manifestSnapshot(stage = "VERIFYING", percent = 93))
             val indexHtml = File(stagingDir, "index.html")
             if (!extractedOk || !indexHtml.isFile || indexHtml.length() <= 0L) {
                 deleteRecursivelyQuietly(stagingDir)
+                publishProgress(
+                    manifestSnapshot(
+                        stage = "ERROR",
+                        percent = 93,
+                        errorMessage = "فشل التحقق من سلامة حزمة التحديث."
+                    )
+                )
                 return@withContext false
             }
 
+            publishProgress(manifestSnapshot(stage = "ACTIVATING", percent = 97))
             val swappedOk = activateStagingBundleAtomically(
                 stagingDir = stagingDir,
                 currentDir = currentDir,
@@ -208,6 +376,13 @@ object NitroOtaManager {
             )
             if (!swappedOk) {
                 deleteRecursivelyQuietly(stagingDir)
+                publishProgress(
+                    manifestSnapshot(
+                        stage = "ERROR",
+                        percent = 97,
+                        errorMessage = "تعذر تفعيل الإصدار الجديد حالياً."
+                    )
+                )
                 return@withContext false
             }
 
@@ -220,10 +395,14 @@ object NitroOtaManager {
                 .putLong(KEY_INSTALLED_FOR_APK_UPDATE_TIME, readApkLastUpdateTimeMs(appContext))
                 .apply()
 
+            publishProgress(manifestSnapshot(stage = "READY", percent = 100))
             Log.i(TAG, "Silent OTA bundle v${manifest.version} staged and ready for next launch.")
             true
         } catch (t: Throwable) {
             Log.w(TAG, "Silent OTA check skipped due to error: ${t.message}")
+            if (latestProgress.stage == "CHECKING") {
+                publishProgress(OtaProgressSnapshot(stage = "IDLE", percent = 0))
+            }
             false
         } finally {
             runCatching { tempZipFile.delete() }
@@ -240,12 +419,29 @@ object NitroOtaManager {
             val version = obj.optLong("version", -1L)
             val zipUrl = obj.optString("zipUrl", "").trim()
             val updatedAt = obj.optString("updatedAt", "").trim()
+            val buildNumber = obj.optInt("buildNumber", 0).coerceAtLeast(0)
+            val title = obj.optString("title", "").trim()
+            val summary = obj.optString("summary", "").trim()
+            val changelogList = mutableListOf<String>()
+            val rawChangelog = obj.optJSONArray("changelog")
+            if (rawChangelog != null) {
+                for (i in 0 until rawChangelog.length()) {
+                    val line = rawChangelog.optString(i, "").trim()
+                    if (line.isNotEmpty() && changelogList.size < 6) {
+                        changelogList.add(line)
+                    }
+                }
+            }
             if (version <= 0L) return null
             if (!zipUrl.startsWith("https://", ignoreCase = true)) return null
             OtaVersionManifest(
                 version = version,
                 zipUrl = zipUrl,
-                updatedAt = updatedAt
+                updatedAt = updatedAt,
+                buildNumber = buildNumber,
+                title = title,
+                summary = summary,
+                changelog = changelogList
             )
         }.getOrNull()
     }
@@ -254,7 +450,11 @@ object NitroOtaManager {
         return remoteVersion > 0L && remoteVersion > localVersion
     }
 
-    internal fun extractZipSafely(zipFile: File, targetDir: File): Boolean {
+    internal fun extractZipSafely(
+        zipFile: File,
+        targetDir: File,
+        onEntryExtracted: ((Int) -> Unit)? = null
+    ): Boolean {
         if (!zipFile.isFile || zipFile.length() <= 0L) return false
         val targetCanonical = try {
             targetDir.canonicalPath
@@ -315,6 +515,7 @@ object NitroOtaManager {
                         }
                     }
                     zis.closeEntry()
+                    onEntryExtracted?.invoke(extractedEntries)
                 }
             }
             extractedEntries > 0
@@ -353,7 +554,11 @@ object NitroOtaManager {
         return null
     }
 
-    private fun downloadZipSilently(zipUrl: String, destFile: File): Boolean {
+    private fun downloadZipSilently(
+        zipUrl: String,
+        destFile: File,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
+    ): Boolean {
         var conn: HttpURLConnection? = null
         return try {
             if (destFile.exists()) destFile.delete()
@@ -385,6 +590,7 @@ object NitroOtaManager {
                             return false
                         }
                         output.write(buffer, 0, read)
+                        onProgress?.invoke(totalBytes, contentLength)
                     }
                     output.flush()
                 }

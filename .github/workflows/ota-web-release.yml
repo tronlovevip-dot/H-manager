@@ -52,15 +52,37 @@ jobs:
           VERSION_TS=$(date -u +%s)
           UPDATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           ZIP_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/ota-latest/update.zip"
+          COMMIT_LINES=$(git log -n 5 --pretty=format:%s 2>/dev/null || true)
 
-          cat > ota-release/version.json <<EOF
-          {
-            "version": ${VERSION_TS},
-            "buildNumber": ${GITHUB_RUN_NUMBER},
-            "zipUrl": "${ZIP_URL}",
-            "updatedAt": "${UPDATED_AT}"
-          }
-          EOF
+          VERSION_TS="${VERSION_TS}" \
+          UPDATED_AT="${UPDATED_AT}" \
+          ZIP_URL="${ZIP_URL}" \
+          COMMIT_LINES="${COMMIT_LINES}" \
+          node -e '
+            const fs = require("fs");
+            const buildNum = Number(process.env.GITHUB_RUN_NUMBER) || 1;
+            const rawLines = String(process.env.COMMIT_LINES || "")
+              .split(/\r?\n/)
+              .map((s) => s.trim())
+              .filter((s) => s.length >= 3 && !/^merge /i.test(s))
+              .slice(0, 4);
+            const changelog = rawLines.length > 0
+              ? rawLines
+              : [
+                  "تحسينات في سرعة التطبيق وثبات الاتصال بالشبكة.",
+                  "تحديث واجهات حساب العميل ولوحة الإدارة وإصلاحات عامة."
+                ];
+            const payload = {
+              version: Number(process.env.VERSION_TS),
+              buildNumber: buildNum,
+              zipUrl: process.env.ZIP_URL,
+              updatedAt: process.env.UPDATED_AT,
+              title: `تحديث نيترو #${buildNum}`,
+              summary: changelog[0],
+              changelog
+            };
+            fs.writeFileSync("ota-release/version.json", JSON.stringify(payload, null, 2) + "\n", "utf8");
+          '
 
           cat ota-release/version.json
           ls -lh ota-release/update.zip ota-release/version.json
