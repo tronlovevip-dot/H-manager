@@ -456,3 +456,34 @@ test('firestore.rules isolates active_nitro_round_id-only update from legacy poi
     'active_nitro_round_id-only branch must live outside isValidUserGameAttemptsFields'
   );
 });
+
+test('firestore.rules enforces tightly scoped owner profile-name sync on game_winners, public_winners, chats, and football_profiles', () => {
+  const gwStart = rulesContent.indexOf('match /game_winners/{winnerId}');
+  const gwEnd = rulesContent.indexOf('match /public_winners/{winnerId}', gwStart);
+  assert.ok(gwStart > 0 && gwEnd > gwStart);
+  const gwBlock = rulesContent.slice(gwStart, gwEnd);
+  assert.ok(gwBlock.includes("affectedKeys().hasOnly(['user_name', 'user_phone'])"));
+  assert.ok(gwBlock.includes('isValidGameWinner(incoming())'));
+
+  const pwStart = gwEnd;
+  const pwEnd = rulesContent.indexOf('function isValidWinnerTombstone', pwStart);
+  assert.ok(pwStart > 0 && pwEnd > pwStart);
+  const pwBlock = rulesContent.slice(pwStart, pwEnd);
+  assert.ok(pwBlock.includes("affectedKeys().hasOnly(['account_name'])"));
+  assert.ok(pwBlock.includes('isValidPublicWinner(incoming())'));
+
+  const chatsStart = rulesContent.indexOf('match /chats/{userId}');
+  const chatsEnd = rulesContent.indexOf('match /messages/{messageId}', chatsStart);
+  assert.ok(chatsStart > 0 && chatsEnd > chatsStart);
+  const chatsBlock = rulesContent.slice(chatsStart, chatsEnd);
+  assert.ok(chatsBlock.includes("affectedKeys().hasOnly([\n              'user_name',\n              'user_phone',\n              'updated_at'\n            ])"));
+  assert.ok(chatsBlock.includes('isActiveUserDoc(userId)'));
+
+  const fpStart = rulesContent.indexOf('match /football_profiles/{userId}');
+  const fpEnd = rulesContent.indexOf('match /points_ledger/{entryId}', fpStart);
+  assert.ok(fpStart > 0 && fpEnd > fpStart);
+  const fpBlock = rulesContent.slice(fpStart, fpEnd);
+  assert.ok(fpBlock.includes("affectedKeys().hasOnly([\n              'displayName',\n              'updatedAt'\n            ])"));
+  assert.ok(fpBlock.includes('isValidFootballProfileDoc(incoming(), userId)'));
+});
+

@@ -33,6 +33,10 @@ import {
   getDeviceDisplayLabel,
 } from '../../../utils/deviceLocationsMapLogic';
 import { isAdminAccountRecord } from '../../../utils/adminHubLogic';
+import {
+  applyCanonicalCustomerNamesToDeviceLocations,
+  buildCustomerNameMap,
+} from '../../../utils/customerNameSyncLogic';
 import { AndroidBridge } from '../../../utils/androidBridge';
 import { DeviceLocationDetailsSheet } from './DeviceLocationDetailsSheet';
 
@@ -215,7 +219,21 @@ export function AdminDeviceLocationsSection({
     };
   }, [isCloudAdmin, activeCustomerRefs.length, handleRebuildIndex]);
 
-  const allDevices = useMemo(() => indexData?.devices ?? [], [indexData]);
+  const customerNameByUid = useMemo(
+    () => buildCustomerNameMap(customers),
+    [customers]
+  );
+
+  const resolvedIndexData = useMemo(
+    () =>
+      applyCanonicalCustomerNamesToDeviceLocations(indexData, customerNameByUid),
+    [indexData, customerNameByUid]
+  );
+
+  const allDevices = useMemo(
+    () => resolvedIndexData?.devices ?? [],
+    [resolvedIndexData]
+  );
 
   const filteredDevices = useMemo(
     () => filterDeviceLocationsByQuery(allDevices, searchQuery),

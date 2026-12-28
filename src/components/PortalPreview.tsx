@@ -72,6 +72,8 @@ import {
   syncAdminCustomerCloudUpdates,
   updateUserProfileDetails,
 } from '../services/nitroFirebaseService';
+import { syncPortalStateAfterCustomerRename } from '../services/customerNameSyncService';
+import { resolvePortalPublicWinnersList } from '../utils/customerNameSyncLogic';
 import {
   deleteGamePrizeCodesFromCloud,
   deletePredictionPrizeCodesFromCloud,
@@ -1539,18 +1541,17 @@ export function PortalPreview({
     const existing = adminCustomers.find((c) => c.uid === uid);
     if (!existing) return;
     const nextList = await upsertLocalCustomer(
-      {
-        ...existing,
-        ...check.normalized,
-        totalAttempts: Math.max(
-          existing.totalAttempts,
-          check.normalized.remainingAttempts
-        ),
-        syncStatus: 'PENDING_SYNC',
-      },
+      { ...existing, ...check.normalized, totalAttempts: Math.max(existing.totalAttempts, check.normalized.remainingAttempts), syncStatus: 'PENDING_SYNC' },
       true
     );
     setAdminCustomers(nextList);
+    await syncPortalStateAfterCustomerRename({
+      uid,
+      fullName: check.normalized.fullName,
+      prevName: existing.fullName,
+      phone: check.normalized.phone,
+      setAdminThreads, setGameWinners, setPrizeInventory, setCustomerVoucherUsages, setWeeklyTopConsumerArchives, setWeeklyWinnerShowcase,
+    });
     if (isCloudAdmin) {
       void syncAdminCustomerCloudUpdates(uid, {
         fullName: check.normalized.fullName,
@@ -1896,6 +1897,7 @@ export function PortalPreview({
         error: 'يجب تسجيل الدخول أولاً لتعديل الحساب.',
       };
     }
+    const prevProfileName = userProfile?.fullName || resolvedAccountName || '';
     const res = await updateUserProfileDetails({
       uid: firebaseUser.uid,
       fullName: params.fullName,
@@ -1904,40 +1906,37 @@ export function PortalPreview({
     });
     if (res.ok) {
       setUserProfile((prev) =>
-        prev
-          ? {
-              ...prev,
-              fullName: res.fullName,
-              phone: res.phone,
-              avatarData: res.avatarData,
-            }
-          : prev
+        prev ? { ...prev, fullName: res.fullName, phone: res.phone, avatarData: res.avatarData } : prev
       );
-      const existingCust = adminCustomers.find(
-        (c) => c.uid === firebaseUser.uid
-      );
+      const existingCust = adminCustomers.find((c) => c.uid === firebaseUser.uid);
       if (existingCust) {
-        const updatedCustList = await upsertLocalCustomer(
-          {
-            ...existingCust,
-            fullName: res.fullName,
-            phone: res.phone,
-            avatarData: res.avatarData,
-          },
-          true
+        setAdminCustomers(
+          await upsertLocalCustomer({ ...existingCust, fullName: res.fullName, phone: res.phone, avatarData: res.avatarData }, true)
         );
-        setAdminCustomers(updatedCustList);
       }
+      await syncPortalStateAfterCustomerRename({
+        uid: firebaseUser.uid,
+        fullName: res.fullName,
+        prevName: prevProfileName,
+        phone: res.phone,
+        avatarData: res.avatarData,
+        setAdminThreads, setGameWinners, setPrizeInventory, setCustomerVoucherUsages, setWeeklyTopConsumerArchives, setWeeklyWinnerShowcase,
+      });
     }
     return res;
   }
 
-  const publicWinnersList: Array<GameWinnerRecord | PublicWinnerEntry> =
-    cloudPublicWinners.length > 0
-      ? cloudPublicWinners
-      : gameWinners.filter(
-          (w) => w.gameType === 'NITRO_CARDS' || w.gameType === 'WHEEL'
-        );
+  const publicWinnersList = useMemo(
+    () =>
+      resolvePortalPublicWinnersList({
+        cloudPublicWinners,
+        gameWinners,
+        customers: adminCustomers,
+        currentUserUid: firebaseUser?.uid,
+        currentUserName: resolvedAccountName,
+      }),
+    [cloudPublicWinners, gameWinners, adminCustomers, firebaseUser?.uid, resolvedAccountName]
+  );
 
   useEffect(() => {
     if (!popup.open) return;
@@ -2653,6 +2652,7 @@ export function PortalPreview({
               >
                 <RewardsHubView
                   userUid={localActorUid}
+                  currentUserDisplayName={resolvedAccountName}
                   isAdmin={isCloudAdmin}
                   remainingAttempts={
                     userProfile?.remainingGameAttempts ??
@@ -2830,15 +2830,11 @@ export function PortalPreview({
                       });
                     }
                   }
-                  return { ok: true as const };
+                  return { ok: true as const, welcomeGiftDelivered: res.welcomeGiftDelivered };
                 }}
                 onSendPasswordReset={sendPasswordReset}
-                onCheckVerification={async () => {
-                  const verified = await checkCurrentEmailVerification();
-                  if (verified) setAuthState('verified');
-                  return verified;
-                }}
-                onResendVerification={resendCurrentVerificationEmail}
+                onCheckVerification={async () => { const verified = await checkCurrentEmailVerification(); if (verified) setAuthState('verified'); return verified; }}
+                onResendVerification={async () => { const res = await resendCurrentVerificationEmail(); if (res.status === 'already_verified') setAuthState('verified'); return res; }}
                 onUpdateProfile={handleUpdateAccountProfile}
                 onChangePassword={changeUserPassword}
                 onLogout={logoutAccount}

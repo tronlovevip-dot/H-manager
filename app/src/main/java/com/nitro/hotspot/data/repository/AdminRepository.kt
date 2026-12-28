@@ -338,8 +338,8 @@ class AdminRepository(
         val adminUid = requireVerifiedAdminUid()
             ?: return@withContext Result.failure(SecurityException("صلاحية الإدارة MT مطلوبة"))
         val cleanCode = plainCodeRaw.trim().replace(" ", "")
-        if (cleanCode.length < 4) {
-            return@withContext Result.failure(IllegalArgumentException("رقم كرت الجائزة يجب أن لا يقل عن 4 رموز"))
+        if (cleanCode.length < 4 || cleanCode.length > 64) {
+            return@withContext Result.failure(IllegalArgumentException("رقم كرت الجائزة يجب أن يكون بين 4 و64 رمزاً"))
         }
         val hash = NitroKeystoreManager.sha256Hex(cleanCode)
         if (syncDao.getPrizeByHash(hash) != null) {
@@ -348,7 +348,7 @@ class AdminRepository(
 
         val normalizedCategory = WelcomeGiftAndDeviceGuardMath.normalizePrizeCategory(prizeCategory)
         val encrypted = NitroKeystoreManager.encryptPrizeCode(cleanCode)
-        val masked = HybridSyncMath.maskUsedVoucherCode(cleanCode)
+        val masked = HybridSyncMath.maskUsedVoucherCode(cleanCode).take(64)
         val now = System.currentTimeMillis()
         val id = "prz_${now}_${UUID.randomUUID().toString().take(8)}"
         val resolvedProfile = speedProfile.ifBlank {

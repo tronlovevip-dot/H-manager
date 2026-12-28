@@ -232,6 +232,35 @@ export async function setLocalThreadUnreadByAdmin(
   return true;
 }
 
+export async function updateLocalThreadCustomerInfo(params: {
+  threadUid: string;
+  userName?: string;
+  userPhone?: string;
+}): Promise<boolean> {
+  const existing = await getOneFromStore<AdminSupportThread>(
+    'support_threads',
+    params.threadUid
+  );
+  if (!existing) return false;
+  const nextName =
+    typeof params.userName === 'string' && params.userName.trim()
+      ? params.userName.trim().slice(0, 120)
+      : existing.userName;
+  const nextPhone =
+    typeof params.userPhone === 'string' && params.userPhone.trim()
+      ? params.userPhone.trim().slice(0, 20)
+      : existing.userPhone;
+  if (existing.userName === nextName && existing.userPhone === nextPhone) {
+    return false;
+  }
+  await putOneInStore('support_threads', {
+    ...existing,
+    userName: nextName,
+    userPhone: nextPhone,
+  });
+  return true;
+}
+
 export async function ensureLocalSupportThreadForCustomer(params: {
   uid: string;
   userName: string;

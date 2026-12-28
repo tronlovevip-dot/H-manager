@@ -66,6 +66,7 @@ import { AndroidBridge } from '../../utils/androidBridge';
 
 export interface FootballPredictionsArenaProps {
   currentUserUid?: string;
+  currentUserDisplayName?: string;
   isAdmin?: boolean;
   totalPoints: number;
   predictionPoints?: number;
@@ -139,6 +140,7 @@ const PREDICTION_REDEEM_THRESHOLD = 10;
 
 export function FootballPredictionsArena({
   currentUserUid = '',
+  currentUserDisplayName = '',
   totalPoints,
   predictionPoints,
   leaderboardPoints,
@@ -2122,7 +2124,10 @@ export function FootballPredictionsArena({
                         </span>
                         <div className="min-w-0">
                           <p className="text-xs sm:text-sm font-extrabold text-white truncate">
-                            {entry.displayName} {isMe ? '(أنت)' : ''}
+                            {isMe && currentUserDisplayName.trim()
+                              ? currentUserDisplayName.trim()
+                              : entry.displayName}{' '}
+                            {isMe ? '(أنت)' : ''}
                           </p>
                           <p className="text-[11px] text-sky-100/78 tabular-nums">
                             {entry.exactCount} دقة · {entry.goalDiffCount} فرق · {entry.settledCount} مباراة

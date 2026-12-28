@@ -4,6 +4,8 @@ import {
   Camera,
   CheckCircle2,
   Edit3,
+  Eye,
+  EyeOff,
   Gift,
   Lock,
   LogOut,
@@ -28,8 +30,22 @@ import {
   buildPasswordResetSuccessMessage,
   normalizeYemenMobile,
   validateEmail,
+  validateFullName,
+  validatePassword,
   validateYemenMobile,
 } from '../../utils/nitroFeaturesLogic';
+import {
+  canManageVerifiedAccountDetails,
+  validateAccountRegistrationInput,
+  validateGoogleProfileCompletionInput,
+  validateRegistrationEmail,
+} from '../../utils/accountRegistrationLogic';
+import {
+  buildEmailVerificationSentMessage,
+  computeResendCooldownRemainingSeconds,
+  EMAIL_VERIFICATION_RESEND_COOLDOWN_MS,
+  readEmailVerificationLastSentAt,
+} from '../../utils/emailVerificationLogic';
 import {
   AVATAR_GRADIENTS,
   AVATAR_ICON_OPTIONS,
@@ -64,7 +80,13 @@ interface ProfileAuthViewProps {
     phone: string;
     password: string;
   }) => Promise<
-    | { ok: true; uid: string; welcomeGiftDelivered?: boolean }
+    | {
+        ok: true;
+        uid: string;
+        welcomeGiftDelivered?: boolean;
+        verificationEmailSent?: boolean;
+        verificationEmailError?: string;
+      }
     | { ok: false; error: string }
   >;
   onGoogleLogin: () => Promise<
@@ -75,10 +97,12 @@ interface ProfileAuthViewProps {
     fullName: string;
     email: string;
     phone: string;
-  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  }) => Promise<
+    { ok: true; welcomeGiftDelivered?: boolean } | { ok: false; error: string }
+  >;
   onSendPasswordReset: (email: string) => Promise<void>;
   onCheckVerification: () => Promise<boolean>;
-  onResendVerification: () => Promise<void>;
+  onResendVerification: () => Promise<{ status: 'sent' | 'already_verified' } | void>;
   onUpdateProfile: (params: {
     fullName: string;
     phone: string;
@@ -140,11 +164,39 @@ export function ProfileAuthView({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [verifyAction, setVerifyAction] = useState<'check' | 'resend' | null>(null);
+  const [resendCooldownSec, setResendCooldownSec] = useState<number>(0);
   const [feedback, setFeedback] = useState<{
     type: 'error' | 'success';
     text: string;
   } | null>(null);
+
+  // Sync per-account email verification resend cooldown & tick countdown every second
+  useEffect(() => {
+    if (authState !== 'unverified') {
+      setResendCooldownSec(0);
+      return;
+    }
+    const uid = userProfile?.uid ?? '';
+    if (!uid) return;
+    const remaining = computeResendCooldownRemainingSeconds(
+      readEmailVerificationLastSentAt(uid)
+    );
+    if (remaining > 0) {
+      setResendCooldownSec((prev) => Math.max(prev, remaining));
+    }
+  }, [authState, userProfile?.uid]);
+
+  useEffect(() => {
+    if (resendCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldownSec]);
 
   // Top Account Edit, Avatar Studio & Password Forms
   const [editPanelOpen, setEditPanelOpen] = useState(false);
@@ -199,8 +251,37 @@ export function ProfileAuthView({
     }
   }, [userProfile, userEmail, fallbackDisplayName]);
 
+  const canManageAccountDetails = canManageVerifiedAccountDetails(
+    authState,
+    needsProfileCompletion
+  );
+
+  useEffect(() => {
+    if (!canManageAccountDetails) {
+      setEditPanelOpen(false);
+      setPasswordPanelOpen(false);
+    }
+  }, [canManageAccountDetails]);
+
   const phonePreview = normalizeYemenMobile(phone);
   const phoneCheck = phone.trim() ? validateYemenMobile(phone) : null;
+  const fullNameCheck = fullName.trim() ? validateFullName(fullName) : null;
+  const registerEmailCheck = email.trim()
+    ? validateRegistrationEmail(email)
+    : null;
+  const registerPasswordCheck = password ? validatePassword(password) : null;
+  const completePhonePreview = normalizeYemenMobile(completePhone);
+  const completePhoneCheck = completePhone.trim()
+    ? validateYemenMobile(completePhone)
+    : null;
+
+  function clearAuthErrorFeedback() {
+    setFeedback((prev) => (prev?.type === 'error' ? null : prev));
+  }
+
+  function clearProfileErrorFeedback() {
+    setProfileFeedback((prev) => (prev?.type === 'error' ? null : prev));
+  }
 
   async function handleLoginSubmit(e: FormEvent) {
     e.preventDefault();
@@ -227,23 +308,45 @@ export function ProfileAuthView({
   async function handleRegisterSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    const precheck = validateAccountRegistrationInput({
+      fullName,
+      phone,
+      email,
+      password,
+    });
+    if (!precheck.valid) {
+      setFeedback({
+        type: 'error',
+        text: precheck.error ?? 'يرجى التحقق من صحة جميع الحقول المطلوبة.',
+      });
+      return;
+    }
     setBusy(true);
     setFeedback(null);
     try {
       const res = await onRegister({
-        fullName,
-        email,
-        phone,
-        password,
+        fullName: precheck.normalized.fullName,
+        email: precheck.normalized.email,
+        phone: precheck.normalized.phone,
+        password: precheck.normalized.password,
       });
       if (!res.ok) {
         setFeedback({ type: 'error', text: res.error });
+      } else if (res.verificationEmailSent === false) {
+        setResendCooldownSec(0);
+        setFeedback({
+          type: 'error',
+          text: res.verificationEmailError
+            ? `تم إنشاء الحساب بنجاح، لكن تعذر إرسال رابط التفعيل تلقائياً: ${res.verificationEmailError} اضغط «إعادة إرسال الرابط» الآن.`
+            : 'تم إنشاء الحساب بنجاح، لكن تعذر إرسال رابط التفعيل تلقائياً. اضغط «إعادة إرسال الرابط» الآن.',
+        });
       } else {
+        setResendCooldownSec(Math.ceil(EMAIL_VERIFICATION_RESEND_COOLDOWN_MS / 1000));
         setFeedback({
           type: 'success',
-          text: res.welcomeGiftDelivered
-            ? 'تم إنشاء الحساب وإرسال رابط التفعيل إلى بريدك الإلكتروني، كما تم إرسال كود هدية ترحيبية تلقائياً إلى رسائل الدعم.'
-            : 'تم إنشاء الحساب وإرسال رابط التفعيل إلى بريدك الإلكتروني.',
+          text: buildEmailVerificationSentMessage(email, {
+            welcomeGiftDelivered: res.welcomeGiftDelivered,
+          }),
         });
       }
     } catch (err) {
@@ -313,19 +416,33 @@ export function ProfileAuthView({
   async function handleCompleteGoogleProfileSubmit(e: FormEvent) {
     e.preventDefault();
     if (!onCompleteGoogleProfile || profileBusy) return;
+    const precheck = validateGoogleProfileCompletionInput({
+      fullName: completeName,
+      phone: completePhone,
+      email: completeEmail || userEmail,
+    });
+    if (!precheck.valid) {
+      setProfileFeedback({
+        type: 'error',
+        text: precheck.error ?? 'يرجى التحقق من صحة بيانات الحساب المدخلة.',
+      });
+      return;
+    }
     setProfileBusy(true);
     setProfileFeedback(null);
     try {
       const res = await onCompleteGoogleProfile({
-        fullName: completeName,
-        email: completeEmail || userEmail,
-        phone: completePhone,
+        fullName: precheck.normalized.fullName,
+        email: precheck.normalized.email,
+        phone: precheck.normalized.phone,
       });
       if (res.ok) {
         AndroidBridge.haptic('success');
         setProfileFeedback({
           type: 'success',
-          text: 'تم حفظ بياناتك الحقيقية وتفعيل الحساب بنجاح.',
+          text: res.welcomeGiftDelivered
+            ? 'تم حفظ بياناتك الحقيقية وتفعيل الحساب بنجاح، وتم إرسال كود هديتك الترحيبية تلقائياً إلى رسائل الدعم.'
+            : 'تم حفظ بياناتك الحقيقية وتفعيل الحساب بنجاح.',
         });
       } else {
         setProfileFeedback({ type: 'error', text: res.error });
@@ -343,13 +460,17 @@ export function ProfileAuthView({
   async function handleVerifyRefresh() {
     if (busy) return;
     setBusy(true);
+    setVerifyAction('check');
     setFeedback(null);
     try {
       const verified = await onCheckVerification();
       setFeedback(
         verified
-          ? { type: 'success', text: 'تم التحقق من البريد الإلكتروني بنجاح.' }
-          : { type: 'error', text: 'لم يتم تأكيد البريد بعد. افتح الرابط المرسل لبريدك.' }
+          ? { type: 'success', text: 'تم التحقق من البريد الإلكتروني وتفعيل الحساب بنجاح.' }
+          : {
+              type: 'error',
+              text: 'لم يتم تأكيد البريد بعد. افتح الرابط المرسل لبريدك (وتأكد من مجلد Spam / Junk) ثم اضغط تحقق مجدداً.',
+            }
       );
     } catch (err) {
       setFeedback({
@@ -357,26 +478,38 @@ export function ProfileAuthView({
         text: err instanceof Error ? err.message : 'تعذر التحقق من حالة التفعيل.',
       });
     } finally {
+      setVerifyAction(null);
       setBusy(false);
     }
   }
 
   async function handleResendEmail() {
-    if (busy) return;
+    if (busy || resendCooldownSec > 0) return;
     setBusy(true);
+    setVerifyAction('resend');
     setFeedback(null);
     try {
-      await onResendVerification();
-      setFeedback({
-        type: 'success',
-        text: 'تم إعادة إرسال رابط التفعيل إلى بريدك الإلكتروني.',
-      });
+      const result = await onResendVerification();
+      if (result && result.status === 'already_verified') {
+        setResendCooldownSec(0);
+        setFeedback({
+          type: 'success',
+          text: 'تم تفعيل بريدك الإلكتروني بالفعل! جاري فتح الحساب...',
+        });
+      } else {
+        setResendCooldownSec(Math.ceil(EMAIL_VERIFICATION_RESEND_COOLDOWN_MS / 1000));
+        setFeedback({
+          type: 'success',
+          text: buildEmailVerificationSentMessage(userEmail, { isResend: true }),
+        });
+      }
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر إعادة الإرسال',
+        text: err instanceof Error ? err.message : 'تعذر إعادة إرسال رابط التفعيل حالياً.',
       });
     } finally {
+      setVerifyAction(null);
       setBusy(false);
     }
   }
@@ -587,8 +720,8 @@ export function ProfileAuthView({
           </div>
         </div>
 
-        {/* Account Actions: Edit Profile + Avatar Studio & Change Password */}
-        {authState !== 'loading' && (
+        {/* Account Actions: Edit Profile + Avatar Studio & Change Password (verified complete accounts only) */}
+        {canManageAccountDetails && (
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -629,7 +762,7 @@ export function ProfileAuthView({
         )}
 
         {/* Expandable Edit Name / Phone / Hybrid Avatar Studio */}
-        {editPanelOpen && (
+        {canManageAccountDetails && editPanelOpen && (
           <form
             onSubmit={handleSaveProfileForm}
             className="rounded-2xl nn-surface-midnight border-sky-500/30 dark:border-[#00D9F5]/25 p-3.5 space-y-3"
@@ -748,7 +881,7 @@ export function ProfileAuthView({
         )}
 
         {/* Expandable Change Password Form */}
-        {passwordPanelOpen && (
+        {canManageAccountDetails && passwordPanelOpen && (
           <form
             onSubmit={handleSavePasswordForm}
             className="rounded-2xl nn-surface-midnight border-amber-500/30 dark:border-[#D4B274]/30 p-3.5 space-y-2.5"
@@ -832,24 +965,53 @@ export function ProfileAuthView({
                 <input
                   type="text"
                   value={completeName}
-                  onChange={(e) => setCompleteName(e.target.value)}
+                  onChange={(e) => {
+                    setCompleteName(e.target.value);
+                    clearProfileErrorFeedback();
+                  }}
                   placeholder="الاسم الكامل الحقيقي"
                   aria-label="الاسم الكامل لإكمال الحساب"
                   className="w-full min-h-[44px] bg-transparent px-2.5 text-xs text-slate-900 dark:text-white focus:outline-none"
                 />
               </div>
 
-              <div className="rounded-xl nn-input-shell flex items-center px-3">
-                <Phone className="w-4 h-4 text-sky-600 dark:text-[#00D9F5] shrink-0" />
-                <input
-                  type="tel"
-                  dir="ltr"
-                  value={completePhone}
-                  onChange={(e) => setCompletePhone(e.target.value)}
-                  placeholder="رقم يمن موبايل (77xxxxxxx)"
-                  aria-label="رقم الهاتف لإكمال الحساب"
-                  className="w-full min-h-[44px] bg-transparent px-2.5 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
-                />
+              <div className="space-y-1.5">
+                <div className="rounded-xl nn-input-shell flex items-center px-3">
+                  <Phone className="w-4 h-4 text-sky-600 dark:text-[#00D9F5] shrink-0" />
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    value={completePhone}
+                    onChange={(e) => {
+                      setCompletePhone(e.target.value);
+                      clearProfileErrorFeedback();
+                    }}
+                    placeholder="رقم يمن موبايل (77xxxxxxx)"
+                    aria-label="رقم الهاتف لإكمال الحساب"
+                    className="w-full min-h-[44px] bg-transparent px-2.5 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
+                  />
+                </div>
+                {completePhoneCheck && (
+                  <p
+                    className={`px-1 text-[11px] font-bold flex items-start gap-1.5 leading-relaxed ${
+                      completePhoneCheck.valid
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-rose-600 dark:text-rose-300'
+                    }`}
+                  >
+                    {completePhoneCheck.valid ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>صيغة صحيحة: {completePhonePreview}</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{completePhoneCheck.error}</span>
+                      </>
+                    )}
+                  </p>
+                )}
               </div>
 
               <div className="rounded-xl nn-input-shell flex items-center px-3">
@@ -858,7 +1020,10 @@ export function ProfileAuthView({
                   type="email"
                   dir="ltr"
                   value={completeEmail}
-                  onChange={(e) => setCompleteEmail(e.target.value)}
+                  onChange={(e) => {
+                    setCompleteEmail(e.target.value);
+                    clearProfileErrorFeedback();
+                  }}
                   placeholder="البريد الإلكتروني الحقيقي"
                   aria-label="البريد الإلكتروني لإكمال الحساب"
                   className="w-full min-h-[44px] bg-transparent px-2.5 text-xs text-slate-900 dark:text-white focus:outline-none"
@@ -877,36 +1042,73 @@ export function ProfileAuthView({
           )}
 
         {authState === 'unverified' && (
-          <div className="rounded-2xl nn-surface-midnight border-amber-500/40 dark:border-[#D4B274]/40 p-4 space-y-3">
+          <div
+            data-testid="email-verification-card"
+            className="rounded-2xl nn-surface-midnight border-amber-500/40 dark:border-[#D4B274]/40 p-4 space-y-3"
+          >
             <div className="flex items-start gap-2.5">
               <MailCheck className="w-5 h-5 text-amber-700 dark:text-[#D4B274] shrink-0 mt-0.5" />
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <div className="text-sm font-black text-slate-900 dark:text-white">
                   تأكيد البريد الإلكتروني مطلوب
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  أرسلنا رابط التفعيل إلى <span className="font-mono font-bold">{userEmail}</span>. افتح الرابط ثم اضغط زر التحقق.
+                  أرسلنا رابط التفعيل إلى{' '}
+                  <span dir="ltr" className="font-mono font-bold break-all">
+                    {userEmail}
+                  </span>
+                  . افتح الرابط ثم عد إلى التطبيق ليتم تفعيل الحساب تلقائياً أو اضغط «تحقق من التفعيل».
+                </p>
+                <p className="text-[11px] text-amber-800/90 dark:text-[#E5C88F]/85 leading-relaxed">
+                  ملاحظة: إذا لم تجد الرسالة في صندوق الوارد خلال دقيقة، يرجى فحص مجلد الرسائل غير المرغوب فيها (Spam / Junk).
                 </p>
               </div>
             </div>
+
+            {feedback && (
+              <div
+                role="alert"
+                data-testid="email-verification-feedback"
+                className={`rounded-xl p-3 text-xs font-bold border leading-relaxed ${
+                  feedback.type === 'error'
+                    ? 'bg-rose-500/12 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                    : 'bg-emerald-500/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {feedback.text}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={busy}
+                data-testid="verify-email-refresh-btn"
                 onClick={() => void handleVerifyRefresh()}
-                className="min-h-[42px] rounded-xl nn-btn-primary text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] rounded-xl nn-btn-primary text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                <RefreshCw className="w-4 h-4" />
-                <span>تحقق من التفعيل</span>
+                <RefreshCw
+                  className={`w-4 h-4 ${verifyAction === 'check' ? 'animate-spin' : ''}`}
+                />
+                <span>
+                  {verifyAction === 'check' ? 'جاري التحقق...' : 'تحقق من التفعيل'}
+                </span>
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || resendCooldownSec > 0}
+                data-testid="resend-verification-email-btn"
                 onClick={() => void handleResendEmail()}
-                className="min-h-[42px] rounded-xl nn-btn-secondary text-xs font-bold text-amber-700 dark:text-[#E8CFA0] flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] rounded-xl nn-btn-secondary text-xs font-bold text-amber-700 dark:text-[#E8CFA0] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <Mail className="w-4 h-4" />
-                <span>إعادة إرسال الرابط</span>
+                <Mail className="w-4 h-4 shrink-0" />
+                <span>
+                  {verifyAction === 'resend'
+                    ? 'جاري الإرسال...'
+                    : resendCooldownSec > 0
+                    ? `إعادة الإرسال بعد ${resendCooldownSec}ث`
+                    : 'إعادة إرسال الرابط'}
+                </span>
               </button>
             </div>
           </div>
@@ -963,9 +1165,9 @@ export function ProfileAuthView({
                 </div>
 
                 <div className="space-y-2">
-                  <div className="rounded-[18px] nn-input-shell flex items-center">
+                  <div className="rounded-[18px] nn-input-shell flex items-center pl-2">
                     <input
-                      type="password"
+                      type={showLoginPassword ? 'text' : 'password'}
                       dir="ltr"
                       autoComplete="current-password"
                       value={password}
@@ -974,6 +1176,20 @@ export function ProfileAuthView({
                       aria-label="كلمة المرور"
                       className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((prev) => !prev)}
+                      aria-label={
+                        showLoginPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'
+                      }
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-500 dark:text-[#9AA5BC] hover:text-sky-700 dark:hover:text-[#00D9F5] cursor-pointer shrink-0"
+                    >
+                      {showLoginPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
 
                   <div className="px-2 text-right">
@@ -1004,16 +1220,27 @@ export function ProfileAuthView({
           {mode === 'register' && (
             <form onSubmit={handleRegisterSubmit} className="space-y-4" noValidate>
               <div className="space-y-3.5">
-                <div className="rounded-[18px] nn-input-shell flex items-center">
-                  <input
-                    type="text"
-                    autoComplete="name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="الاسم الكامل"
-                    aria-label="الاسم الكامل"
-                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none"
-                  />
+                <div className="space-y-1.5">
+                  <div className="rounded-[18px] nn-input-shell flex items-center">
+                    <input
+                      type="text"
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        clearAuthErrorFeedback();
+                      }}
+                      placeholder="الاسم الكامل"
+                      aria-label="الاسم الكامل"
+                      className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none"
+                    />
+                  </div>
+                  {fullNameCheck && !fullNameCheck.valid && (
+                    <p className="px-2 text-[11px] font-bold flex items-start gap-1.5 leading-relaxed text-rose-600 dark:text-rose-300">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{fullNameCheck.error}</span>
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -1023,7 +1250,10 @@ export function ProfileAuthView({
                       dir="ltr"
                       autoComplete="tel"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        clearAuthErrorFeedback();
+                      }}
                       placeholder="رقم يمن موبايل (77xxxxxxx)"
                       aria-label="رقم يمن موبايل"
                       className="w-full min-h-[52px] bg-transparent px-5 text-sm font-mono font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
@@ -1031,7 +1261,7 @@ export function ProfileAuthView({
                   </div>
                   {phoneCheck && (
                     <p
-                      className={`px-2 text-[11px] font-bold flex items-center gap-1 ${
+                      className={`px-2 text-[11px] font-bold flex items-start gap-1.5 leading-relaxed ${
                         phoneCheck.valid
                           ? 'text-emerald-700 dark:text-emerald-300'
                           : 'text-rose-600 dark:text-rose-300'
@@ -1039,12 +1269,12 @@ export function ProfileAuthView({
                     >
                       {phoneCheck.valid ? (
                         <>
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>صيغة صحيحة: {phonePreview}</span>
                         </>
                       ) : (
                         <>
-                          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                          <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{phoneCheck.error}</span>
                         </>
                       )}
@@ -1052,30 +1282,68 @@ export function ProfileAuthView({
                   )}
                 </div>
 
-                <div className="rounded-[18px] nn-input-shell flex items-center">
-                  <input
-                    type="email"
-                    dir="ltr"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="البريد الإلكتروني"
-                    aria-label="البريد الإلكتروني للتسجيل"
-                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
-                  />
+                <div className="space-y-1.5">
+                  <div className="rounded-[18px] nn-input-shell flex items-center">
+                    <input
+                      type="email"
+                      dir="ltr"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        clearAuthErrorFeedback();
+                      }}
+                      placeholder="البريد الإلكتروني"
+                      aria-label="البريد الإلكتروني للتسجيل"
+                      className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
+                    />
+                  </div>
+                  {registerEmailCheck && !registerEmailCheck.valid && (
+                    <p className="px-2 text-[11px] font-bold flex items-start gap-1.5 leading-relaxed text-rose-600 dark:text-rose-300">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{registerEmailCheck.error}</span>
+                    </p>
+                  )}
                 </div>
 
-                <div className="rounded-[18px] nn-input-shell flex items-center">
-                  <input
-                    type="password"
-                    dir="ltr"
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="كلمة المرور (6 أحرف فأكثر)"
-                    aria-label="كلمة المرور للتسجيل"
-                    className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
-                  />
+                <div className="space-y-1.5">
+                  <div className="rounded-[18px] nn-input-shell flex items-center pl-2">
+                    <input
+                      type={showRegisterPassword ? 'text' : 'password'}
+                      dir="ltr"
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearAuthErrorFeedback();
+                      }}
+                      placeholder="كلمة المرور (6 أحرف فأكثر)"
+                      aria-label="كلمة المرور للتسجيل"
+                      className="w-full min-h-[52px] bg-transparent px-5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowRegisterPassword((prev) => !prev)}
+                      aria-label={
+                        showRegisterPassword
+                          ? 'إخفاء كلمة المرور'
+                          : 'إظهار كلمة المرور'
+                      }
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-500 dark:text-[#9AA5BC] hover:text-sky-700 dark:hover:text-[#00D9F5] cursor-pointer shrink-0"
+                    >
+                      {showRegisterPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {registerPasswordCheck && !registerPasswordCheck.valid && (
+                    <p className="px-2 text-[11px] font-bold flex items-start gap-1.5 leading-relaxed text-rose-600 dark:text-rose-300">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{registerPasswordCheck.error}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 

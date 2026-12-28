@@ -5,11 +5,15 @@ import type { AuthSessionState, UserProfile } from '../types/nitroFeatures';
 import { auth, db } from '../services/firebaseClient';
 import {
   backfillUniquenessIndex,
+  checkCurrentEmailVerification,
   isUserProfileComplete,
   logoutAccount,
   verifyUserIsCloudAdmin,
 } from '../services/nitroFirebaseService';
 import { SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
+import { hasEmailVerifiedReturnParam } from '../utils/emailVerificationLogic';
+import { ensurePendingWelcomeGiftDeliveredIfEligible } from '../services/welcomePrizeAndDeviceService';
+import { shouldRetryWelcomeGiftClaim } from '../utils/welcomePrizeDeliveryLogic';
 
 export interface UseAuthDomainParams {
   onBriefNotice: (msg: string) => void;
@@ -117,6 +121,7 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
   );
 
   const uniquenessBackfilledUidRef = useRef<string | null>(null);
+  const welcomeGiftCheckedUidRef = useRef<string | null>(null);
   const lastSignedInUidRef = useRef<string | null>(null);
   const onBriefNoticeRef = useRef(onBriefNotice);
   onBriefNoticeRef.current = onBriefNotice;
@@ -131,6 +136,7 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
           lastSignedInUidRef.current = null;
         }
         uniquenessBackfilledUidRef.current = null;
+        welcomeGiftCheckedUidRef.current = null;
         setAuthState('unauthenticated');
         setUserProfile(null);
         setUserProfileLoaded(false);
@@ -142,6 +148,78 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
     });
     return () => unsubAuth();
   }, []);
+
+  // Auto-check email verification when subscriber returns from Gmail/browser or via ?emailVerified=1
+  useEffect(() => {
+    if (authState !== 'unverified' || !firebaseUser) return;
+    if (typeof window === 'undefined') return;
+
+    let cancelled = false;
+    let inFlight = false;
+    let lastCheckedAt = 0;
+
+    const stripReturnParam = () => {
+      if (
+        hasEmailVerifiedReturnParam(window.location.search) &&
+        window.history?.replaceState
+      ) {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.delete('emailVerified');
+        window.history.replaceState({}, document.title, nextUrl.toString());
+      }
+    };
+
+    const runAutoCheck = (force = false) => {
+      if (cancelled || inFlight) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < 5_000) return;
+      lastCheckedAt = now;
+      inFlight = true;
+      void checkCurrentEmailVerification()
+        .then((verified) => {
+          if (cancelled || !verified) return;
+          stripReturnParam();
+          setAuthState('verified');
+          onBriefNoticeRef.current('تم تفعيل بريدك الإلكتروني بنجاح!');
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+
+    if (hasEmailVerifiedReturnParam(window.location.search)) {
+      runAutoCheck(true);
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runAutoCheck(false);
+      }
+    };
+    const handleFocus = () => runAutoCheck(false);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [authState, firebaseUser]);
+
+  // Ensure uniqueness index backfill runs once user becomes verified in-place
+  useEffect(() => {
+    if (
+      authState === 'verified' &&
+      userProfile &&
+      uniquenessBackfilledUidRef.current !== userProfile.uid
+    ) {
+      uniquenessBackfilledUidRef.current = userProfile.uid;
+      void backfillUniquenessIndex(userProfile);
+    }
+  }, [authState, userProfile]);
 
   // Real-time User Profile Snapshot (with instant local cache hydration + getDoc retry)
   useEffect(() => {
@@ -304,6 +382,57 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
       !profileFetchFailed &&
       !isUserProfileComplete(userProfile)
   );
+
+  // Automatic idempotent recovery for new users whose initial welcome-gift delivery failed transiently
+  useEffect(() => {
+    if (!firebaseUser || adminCheckResolvedUid !== firebaseUser.uid) return;
+    if (!userProfileLoaded || !userProfile) return;
+    if (welcomeGiftCheckedUidRef.current === firebaseUser.uid) return;
+
+    const canAttempt = shouldRetryWelcomeGiftClaim({
+      isAdmin: isCloudAdmin,
+      authState,
+      hasProfile: Boolean(userProfile),
+      needsProfileCompletion: needsGoogleProfileCompletion,
+      hasExistingDeliveryDoc: false,
+      eligibleForWelcomeGift: true,
+    });
+    if (!canAttempt) return;
+
+    welcomeGiftCheckedUidRef.current = firebaseUser.uid;
+    let cancelled = false;
+    void ensurePendingWelcomeGiftDeliveredIfEligible({
+      uid: firebaseUser.uid,
+      fullName: userProfile.fullName,
+      phone: userProfile.phone,
+      deviceHash: userProfile.deviceHash,
+    }).then((result) => {
+      if (cancelled || !result) return;
+      if (result.delivered && result.reason === 'DELIVERED') {
+        onBriefNoticeRef.current(
+          'تم تسليم كود هديتك الترحيبية تلقائياً في تبويب الدعم الفني المباشر!'
+        );
+      } else if (result.reason === 'ERROR') {
+        // Allow retry later if this attempt hit a transient network/contention error
+        if (welcomeGiftCheckedUidRef.current === firebaseUser.uid) {
+          welcomeGiftCheckedUidRef.current = null;
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authState,
+    firebaseUser,
+    adminCheckResolvedUid,
+    isCloudAdmin,
+    userProfileLoaded,
+    userProfile,
+    needsGoogleProfileCompletion,
+  ]);
+
   const localActorUid = firebaseUser?.uid || 'local-device-subscriber';
   const resolvedAccountName = isCloudAdmin
     ? 'MT'

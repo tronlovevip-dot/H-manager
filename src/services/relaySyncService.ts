@@ -55,6 +55,7 @@ import {
 } from '../utils/hybridSyncLogic';
 import { auth, db } from './firebaseClient';
 import { adminPublishFulfilledPrizeToCloud } from './nitroCardsService';
+import { propagateCustomerNameLocally } from './customerNameSyncService';
 import {
   allocatePrizeForWheelWin,
   appendDbOperationLog,
@@ -101,6 +102,7 @@ import {
   setLocalThreadUnreadByAdmin,
   setSettingValue,
   toSafeRelayEventId,
+  updateLocalThreadCustomerInfo,
   updateLocalThreadReadStatus,
   updateWinnerTombstoneCloudState,
   upsertLocalCustomer,
@@ -1538,6 +1540,17 @@ async function applyCloudUserDocsToLocalAdminStore(
     if (!merged) continue;
 
     await upsertLocalCustomer(merged, false);
+    if (
+      existingLocal &&
+      (existingLocal.fullName !== merged.fullName ||
+        existingLocal.phone !== merged.phone)
+    ) {
+      await propagateCustomerNameLocally({
+        uid: merged.uid,
+        fullName: merged.fullName,
+        phone: merged.phone,
+      }).catch(() => undefined);
+    }
     existingByUid.set(uid, merged);
     appliedCount += 1;
   }
@@ -1661,7 +1674,9 @@ export function subscribeRealtimeSupportChats(params: {
               );
               const lastMsgText = String(td.last_message ?? '');
               const cloudHidden = Boolean(td.is_hidden);
-              const threadStateKey = `${updatedMs}|${cloudUnread}|${cloudHidden ? 1 : 0}|${lastMsgText.slice(0, 64)}`;
+              const cloudUserName = String(td.user_name ?? '').trim();
+              const cloudUserPhone = String(td.user_phone ?? '').trim();
+              const threadStateKey = `${updatedMs}|${cloudUnread}|${cloudHidden ? 1 : 0}|${cloudUserName}|${cloudUserPhone}|${lastMsgText.slice(0, 64)}`;
               if (lastSeenThreadKey.get(threadUid) === threadStateKey) {
                 continue;
               }
@@ -1789,10 +1804,23 @@ export function subscribeRealtimeSupportChats(params: {
                 await setLocalThreadHiddenState({
                   threadUid,
                   isHidden: cloudHidden,
-                  userName: String(td.user_name ?? 'مشترك نيترو'),
-                  userPhone: String(td.user_phone ?? ''),
+                  userName: cloudUserName || 'مشترك نيترو',
+                  userPhone: cloudUserPhone,
                 });
                 changed = true;
+              } else if (
+                existingLocal &&
+                ((cloudUserName && existingLocal.userName !== cloudUserName) ||
+                  (cloudUserPhone && existingLocal.userPhone !== cloudUserPhone))
+              ) {
+                const infoUpdated = await updateLocalThreadCustomerInfo({
+                  threadUid,
+                  userName: cloudUserName || undefined,
+                  userPhone: cloudUserPhone || undefined,
+                });
+                if (infoUpdated) {
+                  changed = true;
+                }
               }
 
               // Keep local unread counter strictly synchronized with reconciled unread messages

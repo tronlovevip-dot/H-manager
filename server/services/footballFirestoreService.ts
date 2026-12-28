@@ -1025,9 +1025,6 @@ async function resolveSafeUserDisplayName(
   adminIdToken: string,
   existingProfileName: unknown
 ): Promise<string> {
-  if (typeof existingProfileName === 'string' && existingProfileName.trim().length >= 2) {
-    return existingProfileName.trim().slice(0, 80);
-  }
   try {
     const userDoc = await getDocRest('users', userId, adminIdToken);
     if (userDoc.exists && typeof userDoc.data.full_name === 'string' && userDoc.data.full_name.trim()) {
@@ -1035,6 +1032,9 @@ async function resolveSafeUserDisplayName(
     }
   } catch {
     // Fallback below
+  }
+  if (typeof existingProfileName === 'string' && existingProfileName.trim().length >= 2) {
+    return existingProfileName.trim().slice(0, 80);
   }
   return `مشترك #${userId.slice(0, 6)}`;
 }
@@ -1104,10 +1104,10 @@ async function settleMatchPredictionInTransaction(params: {
 
       const existingProfileName = profileDoc.data.displayName;
       const displayName =
-        typeof existingProfileName === 'string' && existingProfileName.trim().length >= 2
-          ? existingProfileName.trim().slice(0, 80)
-          : userDoc.exists && typeof userDoc.data.full_name === 'string' && userDoc.data.full_name.trim()
+        userDoc.exists && typeof userDoc.data.full_name === 'string' && userDoc.data.full_name.trim()
           ? userDoc.data.full_name.trim().slice(0, 80)
+          : typeof existingProfileName === 'string' && existingProfileName.trim().length >= 2
+          ? existingProfileName.trim().slice(0, 80)
           : await resolveSafeUserDisplayName(
               userId,
               params.adminCaller.idToken,
@@ -1293,10 +1293,10 @@ async function settleChampionPredictionInTransaction(params: {
       const newPredictionPoints = previousPredictionPoints + points;
       const existingProfileName = profileDoc.data.displayName;
       const displayName =
-        typeof existingProfileName === 'string' && existingProfileName.trim().length >= 2
-          ? existingProfileName.trim().slice(0, 80)
-          : userDoc.exists && typeof userDoc.data.full_name === 'string' && userDoc.data.full_name.trim()
+        userDoc.exists && typeof userDoc.data.full_name === 'string' && userDoc.data.full_name.trim()
           ? userDoc.data.full_name.trim().slice(0, 80)
+          : typeof existingProfileName === 'string' && existingProfileName.trim().length >= 2
+          ? existingProfileName.trim().slice(0, 80)
           : await resolveSafeUserDisplayName(
               userId,
               params.adminCaller.idToken,

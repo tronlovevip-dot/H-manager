@@ -1,6 +1,7 @@
 import {
   EmailAuthProvider,
   GoogleAuthProvider,
+  applyActionCode,
   browserPopupRedirectResolver,
   confirmPasswordReset,
   createUserWithEmailAndPassword,
@@ -56,6 +57,17 @@ import {
   buildPasswordResetActionCodeSettings,
   isContinueUriConfigError,
 } from '../utils/passwordResetLogic';
+import {
+  buildEmailVerificationActionCodeSettings,
+  mapEmailVerificationErrorToArabic,
+  markEmailVerificationSentNow,
+} from '../utils/emailVerificationLogic';
+import {
+  shouldWriteDeviceRegistryOnSignup,
+  shouldWriteUniquenessIndexEntry,
+  validateAccountRegistrationInput,
+  validateGoogleProfileCompletionInput,
+} from '../utils/accountRegistrationLogic';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 import {
   DEVICE_REGISTRY_COLLECTION,
@@ -63,6 +75,7 @@ import {
   claimAndDeliverWelcomeGiftViaSupportChat,
   getOrCreateStableDeviceHash,
 } from './welcomePrizeAndDeviceService';
+import { propagateCustomerNameToCloud } from './customerNameSyncService';
 
 export const ANDROID_GOOGLE_AUTH_EVENT = 'nitro:android-google-auth';
 
@@ -305,33 +318,38 @@ export async function registerUserAccount(params: {
   phone: string;
   password: string;
 }): Promise<
-  | { ok: true; uid: string; welcomeGiftDelivered?: boolean }
+  | {
+      ok: true;
+      uid: string;
+      welcomeGiftDelivered?: boolean;
+      verificationEmailSent: boolean;
+      verificationEmailError?: string;
+    }
   | { ok: false; error: string }
 > {
-  const nameCheck = validateFullName(params.fullName);
-  if (!nameCheck.valid) return { ok: false, error: nameCheck.error ?? 'الاسم غير صالح' };
-
-  const emailCheck = validateEmail(params.email);
-  if (!emailCheck.valid) return { ok: false, error: emailCheck.error ?? 'البريد غير صالح' };
-
-  const phoneCheck = validateYemenMobile(params.phone);
-  if (!phoneCheck.valid) return { ok: false, error: phoneCheck.error ?? 'رقم الهاتف غير صالح' };
-
-  const passCheck = validatePassword(params.password);
-  if (!passCheck.valid) return { ok: false, error: passCheck.error ?? 'كلمة المرور ضعيفة' };
-
-  const cleanEmail = emailCheck.normalized;
-  const cleanPassword = passCheck.normalized;
-  if (!cleanEmail || !cleanPassword) {
-    return { ok: false, error: 'يرجى إدخال البريد الإلكتروني وكلمة المرور بشكل صحيح.' };
+  const validation = validateAccountRegistrationInput(params);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      error: validation.error ?? 'يرجى التحقق من صحة جميع الحقول المطلوبة.',
+    };
   }
+
+  const {
+    fullName: cleanName,
+    phone: cleanPhone,
+    email: cleanEmail,
+    password: cleanPassword,
+  } = validation.normalized;
 
   try {
     const deviceHash = await getOrCreateStableDeviceHash();
     const [{ gate, registry }, nameIdx, phoneIdx] = await Promise.all([
-      checkDeviceRegistrationEligibility(deviceHash),
-      buildUniquenessDocId('name', nameCheck.normalized),
-      buildUniquenessDocId('phone', phoneCheck.normalized),
+      checkDeviceRegistrationEligibility(deviceHash, undefined, {
+        strictServer: true,
+      }),
+      buildUniquenessDocId('name', cleanName),
+      buildUniquenessDocId('phone', cleanPhone),
     ]);
 
     if (!gate.allowed) {
@@ -361,14 +379,15 @@ export async function registerUserAccount(params: {
     );
 
     try {
-      await updateProfile(cred.user, { displayName: nameCheck.normalized });
+      await updateProfile(cred.user, { displayName: cleanName });
+      await cred.user.getIdToken(true).catch(() => undefined);
 
       const batch = writeBatch(db);
       batch.set(doc(db, 'users', cred.user.uid), {
         uid: cred.user.uid,
-        full_name: nameCheck.normalized,
-        email: emailCheck.normalized,
-        phone: phoneCheck.normalized,
+        full_name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
         avatar_data: '',
         device_hash: deviceHash,
         role: 'user',
@@ -389,34 +408,78 @@ export async function registerUserAccount(params: {
         uid: cred.user.uid,
         updated_at: serverTimestamp(),
       });
-      batch.set(doc(db, DEVICE_REGISTRY_COLLECTION, deviceHash), {
-        device_hash: deviceHash,
-        active_uid: cred.user.uid,
-        status: 'ACTIVE',
-        welcome_gift_claimed: Boolean(registry?.welcomeGiftClaimed),
-        last_deleted_uid: registry?.lastDeletedUid ?? '',
-        updated_at: serverTimestamp(),
-      });
+      if (shouldWriteDeviceRegistryOnSignup(registry, cred.user.uid)) {
+        batch.set(doc(db, DEVICE_REGISTRY_COLLECTION, deviceHash), {
+          device_hash: deviceHash,
+          active_uid: cred.user.uid,
+          status: 'ACTIVE',
+          welcome_gift_claimed: Boolean(registry?.welcomeGiftClaimed),
+          last_deleted_uid: registry?.lastDeletedUid ?? '',
+          updated_at: serverTimestamp(),
+        });
+      }
       await batch.commit();
     } catch (writeErr) {
       await cred.user.delete().catch(() => signOut(auth));
+      AndroidBridge.signOutNativeAccount();
+
+      const errCode =
+        typeof writeErr === 'object' && writeErr !== null && 'code' in writeErr
+          ? String((writeErr as { code?: unknown }).code ?? '').toLowerCase()
+          : '';
+      if (errCode === 'permission-denied' || errCode === 'firestore/permission-denied') {
+        try {
+          const [recheckName, recheckPhone, recheckDevice] = await Promise.all([
+            getUniquenessDocServer(nameIdx.docId).catch(() => null),
+            getUniquenessDocServer(phoneIdx.docId).catch(() => null),
+            checkDeviceRegistrationEligibility(deviceHash).catch(() => null),
+          ]);
+          if (recheckDevice && !recheckDevice.gate.allowed) {
+            return {
+              ok: false,
+              error:
+                recheckDevice.gate.reasonAr ||
+                'يوجد حساب نشط مسجل مسبقاً على هذا الجهاز. لا يُسمح بتعدد الحسابات.',
+            };
+          }
+          if (recheckName?.exists()) {
+            return { ok: false, error: 'الاسم الكامل مسجل مسبقاً لحساب آخر.' };
+          }
+          if (recheckPhone?.exists()) {
+            return { ok: false, error: 'رقم يمن موبايل مسجل مسبقاً لحساب آخر.' };
+          }
+        } catch {
+          // Fall through to standard Arabic error mapping
+        }
+      }
       throw writeErr;
     }
 
     const giftOutcome = await claimAndDeliverWelcomeGiftViaSupportChat({
       uid: cred.user.uid,
-      fullName: nameCheck.normalized,
-      phone: phoneCheck.normalized,
+      fullName: cleanName,
+      phone: cleanPhone,
       deviceHash,
       eligibleForWelcomeGift: gate.eligibleForWelcomeGift,
     }).catch(() => ({ delivered: false }));
 
-    auth.languageCode = 'ar';
-    await sendEmailVerification(cred.user);
+    let verificationEmailSent = false;
+    let verificationEmailError: string | undefined;
+    try {
+      await sendVerificationEmailWithFallback(cred.user);
+      verificationEmailSent = true;
+      markEmailVerificationSentNow(cred.user.uid);
+    } catch (verifyErr: unknown) {
+      console.error('[NITRO Auth] registerUserAccount sendEmailVerification error:', verifyErr);
+      verificationEmailError = mapEmailVerificationErrorToArabic(verifyErr);
+    }
+
     return {
       ok: true,
       uid: cred.user.uid,
       welcomeGiftDelivered: giftOutcome.delivered,
+      verificationEmailSent,
+      ...(verificationEmailError ? { verificationEmailError } : {}),
     };
   } catch (err: unknown) {
     console.error('[NITRO Auth] registerUserAccount error:', err);
@@ -696,63 +759,87 @@ export async function completeGoogleUserProfile(params: {
   fullName: string;
   email: string;
   phone: string;
-}): Promise<{ ok: true; profile: UserProfile } | { ok: false; error: string }> {
+}): Promise<
+  | { ok: true; profile: UserProfile; welcomeGiftDelivered?: boolean }
+  | { ok: false; error: string }
+> {
   const user = auth.currentUser;
   if (!user) {
     return { ok: false, error: 'يجب تسجيل الدخول عبر جوجل أولاً.' };
   }
 
-  const nameCheck = validateFullName(params.fullName);
-  if (!nameCheck.valid) {
-    return { ok: false, error: nameCheck.error ?? 'الاسم غير صالح' };
+  const validation = validateGoogleProfileCompletionInput({
+    fullName: params.fullName,
+    phone: params.phone,
+    email: params.email || user.email || '',
+  });
+  if (!validation.valid) {
+    return {
+      ok: false,
+      error: validation.error ?? 'يرجى التحقق من صحة البيانات المدخلة.',
+    };
   }
-
-  const phoneCheck = validateYemenMobile(params.phone);
-  if (!phoneCheck.valid) {
-    return { ok: false, error: phoneCheck.error ?? 'رقم الهاتف غير صالح' };
-  }
-
-  const emailCheck = validateEmail(params.email || user.email || '');
-  if (!emailCheck.valid) {
-    return { ok: false, error: emailCheck.error ?? 'يرجى إدخال بريد إلكتروني حقيقي وصالح.' };
-  }
-  if (emailCheck.normalized.endsWith('@nitro.local')) {
-    return { ok: false, error: 'يرجى إدخال بريد إلكتروني حقيقي وليس بريداً مؤقتاً.' };
-  }
+  const {
+    fullName: cleanName,
+    phone: cleanPhone,
+    email: cleanEmail,
+  } = validation.normalized;
 
   try {
     const userRef = doc(db, 'users', user.uid);
-    const existingSnap = await getDoc(userRef);
+    const existingSnap = await getDocFromServer(userRef).catch(() => getDoc(userRef));
     const existingData = existingSnap.exists() ? existingSnap.data() : null;
     const isMt =
-      emailCheck.normalized === SUPER_ADMIN_EMAIL ||
+      cleanEmail === SUPER_ADMIN_EMAIL ||
       String(user.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL;
-    const targetName = isMt ? 'MT' : nameCheck.normalized;
+    const targetName = isMt ? 'MT' : cleanName;
 
     const [nameIdx, phoneIdx] = await Promise.all([
       buildUniquenessDocId('name', targetName),
-      buildUniquenessDocId('phone', phoneCheck.normalized),
+      buildUniquenessDocId('phone', cleanPhone),
     ]);
 
+    let shouldWriteNameIdx = false;
     if (!isMt) {
       const dupNameSnap = await getUniquenessDocServer(nameIdx.docId);
-      if (dupNameSnap.exists() && dupNameSnap.data()?.uid !== user.uid) {
+      const dupNameOwner =
+        dupNameSnap.exists() ? String(dupNameSnap.data()?.uid ?? '') : null;
+      if (dupNameSnap.exists() && dupNameOwner !== user.uid) {
         return { ok: false, error: 'الاسم الكامل مسجل مسبقاً لحساب آخر.' };
       }
+      shouldWriteNameIdx = shouldWriteUniquenessIndexEntry({
+        exists: dupNameSnap.exists(),
+        ownerUid: dupNameOwner,
+        currentUid: user.uid,
+      });
     }
 
     const dupPhoneSnap = await getUniquenessDocServer(phoneIdx.docId);
-    if (dupPhoneSnap.exists() && dupPhoneSnap.data()?.uid !== user.uid) {
+    const dupPhoneOwner =
+      dupPhoneSnap.exists() ? String(dupPhoneSnap.data()?.uid ?? '') : null;
+    if (dupPhoneSnap.exists() && dupPhoneOwner !== user.uid) {
       return { ok: false, error: 'رقم الهاتف مسجل مسبقاً لحساب آخر.' };
     }
+    const shouldWritePhoneIdx = shouldWriteUniquenessIndexEntry({
+      exists: dupPhoneSnap.exists(),
+      ownerUid: dupPhoneOwner,
+      currentUid: user.uid,
+    });
 
     const isNewGoogleAccount = !existingSnap.exists();
     const deviceHash = await getOrCreateStableDeviceHash();
     const { gate: deviceGate, registry: deviceRegistry } =
       isNewGoogleAccount && !isMt
-        ? await checkDeviceRegistrationEligibility(deviceHash, user.uid)
+        ? await checkDeviceRegistrationEligibility(deviceHash, user.uid, {
+            strictServer: true,
+          })
         : {
-            gate: { allowed: true, isMultiAccount: false, reasonAr: '' },
+            gate: {
+              allowed: true,
+              isMultiAccount: false,
+              eligibleForWelcomeGift: false,
+              reasonAr: '',
+            },
             registry: null,
           };
 
@@ -766,14 +853,15 @@ export async function completeGoogleUserProfile(params: {
     }
 
     await updateProfile(user, { displayName: targetName });
+    await user.getIdToken(true).catch(() => undefined);
 
     const batch = writeBatch(db);
     if (isNewGoogleAccount) {
       batch.set(userRef, {
         uid: user.uid,
         full_name: targetName,
-        email: emailCheck.normalized,
-        phone: phoneCheck.normalized,
+        email: cleanEmail,
+        phone: cleanPhone,
         avatar_data: '',
         role: isMt ? 'admin' : 'user',
         is_deleted: false,
@@ -782,8 +870,8 @@ export async function completeGoogleUserProfile(params: {
         created_at: serverTimestamp(),
         updated_at: serverTimestamp(),
       });
-      if (!isMt) {
-        batch.set(doc(db, 'device_registry', deviceHash), {
+      if (!isMt && shouldWriteDeviceRegistryOnSignup(deviceRegistry, user.uid)) {
+        batch.set(doc(db, DEVICE_REGISTRY_COLLECTION, deviceHash), {
           device_hash: deviceHash,
           active_uid: user.uid,
           status: 'ACTIVE',
@@ -797,7 +885,7 @@ export async function completeGoogleUserProfile(params: {
       const prevPhone = String(existingData?.phone ?? '').trim();
       batch.update(userRef, {
         full_name: targetName,
-        phone: phoneCheck.normalized,
+        phone: cleanPhone,
         updated_at: serverTimestamp(),
       });
       if (!isMt && prevName) {
@@ -820,7 +908,7 @@ export async function completeGoogleUserProfile(params: {
       }
     }
 
-    if (!isMt) {
+    if (!isMt && shouldWriteNameIdx) {
       batch.set(doc(db, UNIQUENESS_COLLECTION, nameIdx.docId), {
         kind: 'NAME',
         hash: nameIdx.hash,
@@ -828,24 +916,28 @@ export async function completeGoogleUserProfile(params: {
         updated_at: serverTimestamp(),
       });
     }
-    batch.set(doc(db, UNIQUENESS_COLLECTION, phoneIdx.docId), {
-      kind: 'PHONE',
-      hash: phoneIdx.hash,
-      uid: user.uid,
-      updated_at: serverTimestamp(),
-    });
+    if (shouldWritePhoneIdx) {
+      batch.set(doc(db, UNIQUENESS_COLLECTION, phoneIdx.docId), {
+        kind: 'PHONE',
+        hash: phoneIdx.hash,
+        uid: user.uid,
+        updated_at: serverTimestamp(),
+      });
+    }
 
     await batch.commit();
 
+    let welcomeGiftDelivered = false;
     if (isNewGoogleAccount && !isMt) {
       try {
-        await claimAndDeliverWelcomeGiftViaSupportChat({
+        const giftOutcome = await claimAndDeliverWelcomeGiftViaSupportChat({
           uid: user.uid,
           fullName: targetName,
-          phone: phoneCheck.normalized,
+          phone: cleanPhone,
           deviceHash,
-          eligibleForWelcomeGift: !deviceRegistry?.welcomeGiftClaimed,
+          eligibleForWelcomeGift: deviceGate.eligibleForWelcomeGift,
         });
+        welcomeGiftDelivered = Boolean(giftOutcome.delivered);
       } catch {
         // Non-fatal: registration already succeeded
       }
@@ -854,15 +946,16 @@ export async function completeGoogleUserProfile(params: {
     const persistedEmail =
       existingSnap.exists() && typeof existingData?.email === 'string' && existingData.email.trim()
         ? existingData.email.trim()
-        : emailCheck.normalized;
+        : cleanEmail;
 
     return {
       ok: true,
+      welcomeGiftDelivered,
       profile: {
         uid: user.uid,
         fullName: targetName,
         email: persistedEmail,
-        phone: phoneCheck.normalized,
+        phone: cleanPhone,
         role: isMt || existingData?.role === 'admin' ? 'admin' : 'user',
         isDeleted: false,
         remainingGameAttempts:
@@ -875,30 +968,93 @@ export async function completeGoogleUserProfile(params: {
       },
     };
   } catch (err: unknown) {
+    console.error('[NITRO Auth] completeGoogleUserProfile error:', err);
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'تعذر حفظ بيانات الحساب الحقيقية',
+      error: mapFirebaseAuthErrorToArabic(err, 'تعذر حفظ بيانات الحساب الحقيقية'),
     };
+  }
+}
+
+async function sendVerificationEmailWithFallback(
+  user: FirebaseUser
+): Promise<void> {
+  auth.languageCode = 'ar';
+  const actionCodeSettings = buildEmailVerificationActionCodeSettings(
+    resolveGoogleOAuthBridgeBaseUrl()
+  );
+  try {
+    await sendEmailVerification(user, actionCodeSettings);
+  } catch (err: unknown) {
+    if (isContinueUriConfigError(err)) {
+      await sendEmailVerification(user);
+      return;
+    }
+    throw err;
   }
 }
 
 export async function checkCurrentEmailVerification(): Promise<boolean> {
   const user = auth.currentUser;
   if (!user) return false;
-  await reload(user);
-  const refreshed = auth.currentUser;
-  if (refreshed?.emailVerified) {
-    await refreshed.getIdToken(true).catch(() => undefined);
-    return true;
+  try {
+    await reload(user);
+    const refreshed = auth.currentUser;
+    if (refreshed?.emailVerified) {
+      await refreshed.getIdToken(true).catch(() => undefined);
+      return true;
+    }
+    return false;
+  } catch (err: unknown) {
+    console.error('[NITRO Auth] checkCurrentEmailVerification error:', err);
+    throw new Error(mapEmailVerificationErrorToArabic(err));
   }
-  return false;
 }
 
-export async function resendCurrentVerificationEmail(): Promise<void> {
+export async function resendCurrentVerificationEmail(): Promise<{
+  status: 'sent' | 'already_verified';
+}> {
   const user = auth.currentUser;
-  if (!user) throw new Error('لا يوجد مستخدم مسجل حالياً');
-  auth.languageCode = 'ar';
-  await sendEmailVerification(user);
+  if (!user) throw new Error('لا يوجد مستخدم مسجل حالياً، يرجى تسجيل الدخول مجدداً.');
+  try {
+    await reload(user).catch(() => undefined);
+    const refreshed = auth.currentUser ?? user;
+    if (refreshed.emailVerified) {
+      await refreshed.getIdToken(true).catch(() => undefined);
+      return { status: 'already_verified' };
+    }
+    await sendVerificationEmailWithFallback(refreshed);
+    markEmailVerificationSentNow(refreshed.uid);
+    return { status: 'sent' };
+  } catch (err: unknown) {
+    console.error('[NITRO Auth] resendCurrentVerificationEmail error:', err);
+    throw new Error(mapEmailVerificationErrorToArabic(err));
+  }
+}
+
+export async function applyEmailVerificationActionCode(
+  oobCodeRaw: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const code = typeof oobCodeRaw === 'string' ? oobCodeRaw.trim() : '';
+  if (!code) {
+    return { ok: false, error: 'رمز تفعيل البريد الإلكتروني غير صالح أو مفقود.' };
+  }
+  try {
+    auth.languageCode = 'ar';
+    await applyActionCode(auth, code);
+    const current = auth.currentUser;
+    if (current) {
+      await reload(current).catch(() => undefined);
+      await auth.currentUser?.getIdToken(true).catch(() => undefined);
+    }
+    return { ok: true };
+  } catch (err: unknown) {
+    console.error('[NITRO Auth] applyEmailVerificationActionCode error:', err);
+    return {
+      ok: false,
+      error: mapEmailVerificationErrorToArabic(err),
+    };
+  }
 }
 
 export async function sendPasswordReset(emailRaw: string): Promise<void> {
@@ -1144,6 +1300,16 @@ export async function updateUserProfileDetails(params: {
       // Primary profile update already committed; uniqueness_index will self-heal on next backfill
     }
 
+    if (prevName !== targetName || prevPhone !== phoneCheck.normalized) {
+      void propagateCustomerNameToCloud({
+        uid: params.uid,
+        fullName: targetName,
+        phone: phoneCheck.normalized,
+        isAdminActor: isMt,
+        adminActorUid: isMt ? params.uid : undefined,
+      });
+    }
+
     return {
       ok: true,
       fullName: targetName,
@@ -1158,10 +1324,10 @@ export async function updateUserProfileDetails(params: {
     }
     return {
       ok: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : 'تعذر تحديث بيانات الحساب، حاول مرة أخرى.',
+      error: mapFirebaseAuthErrorToArabic(
+        err,
+        'تعذر تحديث بيانات الحساب، حاول مرة أخرى.'
+      ),
     };
   }
 }
@@ -1282,6 +1448,7 @@ export function subscribePublicRecentWinners(
         const data = d.data();
         return {
           id: d.id,
+          uid: typeof data.uid === 'string' && data.uid.trim() ? data.uid.trim() : undefined,
           accountName: String(data.account_name ?? 'مشترك نيترو'),
           gameType:
             data.game_type === 'ARROW'
@@ -1336,12 +1503,20 @@ export async function syncAdminCustomerCloudUpdates(
     const ref = doc(db, 'users', uid);
     const snap = await getDoc(ref);
     if (!snap.exists()) return;
+    const currentData = snap.data() as Record<string, unknown>;
+    const prevName = String(currentData.full_name ?? '').trim();
+    const prevPhone = String(currentData.phone ?? '').trim();
+
     const payload: Record<string, unknown> = {
       updated_at: serverTimestamp(),
     };
-    if (updates.fullName !== undefined) payload.full_name = updates.fullName;
+    const nextName =
+      updates.fullName !== undefined ? updates.fullName.trim() : undefined;
+    const nextPhone =
+      updates.phone !== undefined ? updates.phone.trim() : undefined;
+    if (nextName !== undefined) payload.full_name = nextName;
     if (updates.email !== undefined) payload.email = updates.email;
-    if (updates.phone !== undefined) payload.phone = updates.phone;
+    if (nextPhone !== undefined) payload.phone = nextPhone;
     if (updates.role !== undefined) payload.role = updates.role;
     if (updates.isDeleted !== undefined) payload.is_deleted = updates.isDeleted;
     if (updates.remainingAttempts !== undefined) {
@@ -1351,6 +1526,78 @@ export async function syncAdminCustomerCloudUpdates(
       );
     }
     await updateDoc(ref, payload);
+
+    // Keep uniqueness_index synchronized when Admin renames a customer or changes phone
+    if (
+      (nextName && nextName !== prevName) ||
+      (nextPhone && nextPhone !== prevPhone)
+    ) {
+      try {
+        const idxBatch = writeBatch(db);
+        let hasIdxOps = false;
+        if (nextName && nextName !== prevName) {
+          const newNameIdx = await buildUniquenessDocId('name', nextName);
+          if (prevName) {
+            const oldNameIdx = await buildUniquenessDocId('name', prevName);
+            if (oldNameIdx.docId !== newNameIdx.docId) {
+              const oldSnap = await getUniquenessDocServer(oldNameIdx.docId);
+              if (oldSnap.exists() && oldSnap.data()?.uid === uid) {
+                idxBatch.delete(doc(db, UNIQUENESS_COLLECTION, oldNameIdx.docId));
+                hasIdxOps = true;
+              }
+            }
+          }
+          const newNameSnap = await getUniquenessDocServer(newNameIdx.docId);
+          if (!newNameSnap.exists() || newNameSnap.data()?.uid === uid) {
+            idxBatch.set(doc(db, UNIQUENESS_COLLECTION, newNameIdx.docId), {
+              kind: 'NAME',
+              hash: newNameIdx.hash,
+              uid,
+              updated_at: serverTimestamp(),
+            });
+            hasIdxOps = true;
+          }
+        }
+        if (nextPhone && nextPhone !== prevPhone && /^77\d{7}$/.test(nextPhone)) {
+          const newPhoneIdx = await buildUniquenessDocId('phone', nextPhone);
+          if (prevPhone && /^77\d{7}$/.test(prevPhone)) {
+            const oldPhoneIdx = await buildUniquenessDocId('phone', prevPhone);
+            if (oldPhoneIdx.docId !== newPhoneIdx.docId) {
+              const oldSnap = await getUniquenessDocServer(oldPhoneIdx.docId);
+              if (oldSnap.exists() && oldSnap.data()?.uid === uid) {
+                idxBatch.delete(doc(db, UNIQUENESS_COLLECTION, oldPhoneIdx.docId));
+                hasIdxOps = true;
+              }
+            }
+          }
+          const newPhoneSnap = await getUniquenessDocServer(newPhoneIdx.docId);
+          if (!newPhoneSnap.exists() || newPhoneSnap.data()?.uid === uid) {
+            idxBatch.set(doc(db, UNIQUENESS_COLLECTION, newPhoneIdx.docId), {
+              kind: 'PHONE',
+              hash: newPhoneIdx.hash,
+              uid,
+              updated_at: serverTimestamp(),
+            });
+            hasIdxOps = true;
+          }
+        }
+        if (hasIdxOps) {
+          await idxBatch.commit();
+        }
+      } catch {
+        // Non-fatal; uniqueness_index self-heals on next backfill
+      }
+    }
+
+    if (nextName && (nextName !== prevName || (nextPhone && nextPhone !== prevPhone))) {
+      void propagateCustomerNameToCloud({
+        uid,
+        fullName: nextName,
+        phone: nextPhone || prevPhone,
+        isAdminActor: true,
+        adminActorUid: auth.currentUser?.uid || 'mt-admin',
+      });
+    }
   } catch {
     // Non-fatal when offline; hybrid relay + tombstone preserves eventual consistency
   }

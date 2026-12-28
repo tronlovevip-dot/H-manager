@@ -5,6 +5,8 @@ import {
   Check,
   CheckCheck,
   Clock,
+  Copy,
+  Gift,
   MessageSquare,
   RotateCcw,
   ShieldCheck,
@@ -35,6 +37,10 @@ import {
   SupportMediaComposer,
   SupportMessageMediaView,
 } from './SupportMediaComponents';
+import {
+  extractWelcomeGiftCodeFromMessage,
+  isWelcomeSystemMessage,
+} from '../../utils/welcomePrizeDeliveryLogic';
 
 interface SupportChatViewProps {
   messages: ChatMessage[];
@@ -78,6 +84,8 @@ export function SupportChatView({
 }: SupportChatViewProps) {
   const [draft, setDraft] = useState('');
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [copiedCodeMsgId, setCopiedCodeMsgId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{
     url: string;
     caption?: string;
@@ -86,6 +94,54 @@ export function SupportChatView({
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false
   );
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyWelcomeCode = useCallback(async (msgId: string, code: string) => {
+    AndroidBridge.haptic('light');
+    let copied = false;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(code);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setCopiedCodeMsgId(msgId);
+      if (typeof window !== 'undefined') {
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedCodeMsgId((curr) => (curr === msgId ? null : curr));
+        }, 2200);
+      }
+    }
+  }, []);
 
   // Mobile keyboard & visualViewport synchronization matching AdminInboxSection
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
@@ -515,6 +571,9 @@ export function SupportChatView({
         ) : (
           messages.map((msg) => {
             const isCustomer = !msg.isAdmin;
+            const isWelcomeMsg = isWelcomeSystemMessage(msg);
+            const welcomePrizeCode = extractWelcomeGiftCodeFromMessage(msg.text, msg);
+            const isCodeCopied = copiedCodeMsgId === msg.id;
             const statusLabel = supportDeliveryStatusLabelAr(msg.deliveryStatus);
             return (
               <div
@@ -538,8 +597,18 @@ export function SupportChatView({
                           : 'text-sky-700 dark:text-[#00D9F5]'
                       }
                     >
-                      {msg.isAdmin && <ShieldCheck className="w-3 h-3" />}
-                      <span>{msg.isAdmin ? 'الإدارة MT' : 'أنت'}</span>
+                      {isWelcomeMsg ? (
+                        <Gift className="w-3 h-3" />
+                      ) : msg.isAdmin ? (
+                        <ShieldCheck className="w-3 h-3" />
+                      ) : null}
+                      <span>
+                        {isWelcomeMsg
+                          ? 'هدية ترحيب نيترو'
+                          : msg.isAdmin
+                            ? 'الإدارة MT'
+                            : 'أنت'}
+                      </span>
                     </span>
                     <span className="text-slate-500 dark:text-[#9AA5BC] font-mono tabular-nums">
                       {formatMessageTime(msg.timestampMillis)}
@@ -552,6 +621,43 @@ export function SupportChatView({
                   {(!msg.mediaType ||
                     (msg.text !== '📷 صورة' && !msg.text.startsWith('🎤 رسالة صوتية'))) && (
                     <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                  )}
+                  {welcomePrizeCode && (
+                    <div
+                      data-testid="welcome-gift-code-card"
+                      className="rounded-xl border border-amber-500/40 dark:border-[#D4B274]/45 bg-white/75 dark:bg-[#0A0F1C]/80 px-2.5 py-2 flex items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[9.5px] font-bold text-amber-800 dark:text-[#EAD2A2]">
+                          كود الجائزة الجاهز للتفعيل
+                        </div>
+                        <div
+                          dir="ltr"
+                          className="text-sm font-black font-mono tracking-wider text-slate-900 dark:text-[#F8FAFC] select-all truncate"
+                        >
+                          {welcomePrizeCode}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="welcome-gift-copy-btn"
+                        aria-label="نسخ كود الجائزة"
+                        onClick={() => void handleCopyWelcomeCode(msg.id, welcomePrizeCode)}
+                        className="shrink-0 min-h-[34px] px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-[11px] font-black text-amber-900 dark:text-[#F6E2B8] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        {isCodeCopied ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
+                            <span>تم النسخ</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>نسخ الكود</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   )}
                   {isCustomer ? (
                     <div className="flex items-center justify-end gap-1.5 text-[9px] text-slate-500 dark:text-[#9CA8C7]">

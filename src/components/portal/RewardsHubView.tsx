@@ -121,6 +121,7 @@ function RewardsSubViewFallback({ label }: { label: string }) {
 
 export interface RewardsHubViewProps {
   userUid: string;
+  currentUserDisplayName?: string;
   isAdmin?: boolean;
   remainingAttempts?: number;
   onNitroPointsChange?: (nextPoints: number) => void;
@@ -303,6 +304,7 @@ function RewardsSectionCard({
 
 export function RewardsHubView({
   userUid,
+  currentUserDisplayName = '',
   isAdmin = false,
   remainingAttempts = 0,
   onNitroPointsChange,
@@ -486,6 +488,7 @@ export function RewardsHubView({
       <Suspense fallback={<RewardsSubViewFallback label="جاري فتح توقعات المباريات..." />}>
         <MatchPredictionsView
           currentUserUid={userUid}
+          currentUserDisplayName={currentUserDisplayName}
           isAdmin={isAdmin}
           totalPoints={unifiedNitroPoints}
           predictionPoints={predictionPoints}
@@ -510,6 +513,7 @@ export function RewardsHubView({
       <Suspense fallback={<RewardsSubViewFallback label="جاري تحميل سجل النقاط..." />}>
         <PointsHistoryLeaderboardView
           currentUserUid={userUid}
+          currentUserDisplayName={currentUserDisplayName}
           totalPoints={unifiedNitroPoints}
           predictionPoints={predictionPoints}
           leaderboardPoints={leaderboardPoints}

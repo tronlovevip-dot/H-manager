@@ -13,6 +13,7 @@ export interface ParsedFirebaseActionUrl {
   oobCode: string;
   continueUrl: string;
   isPasswordResetAction: boolean;
+  isEmailVerificationAction: boolean;
 }
 
 export interface PasswordResetActionCodeSettings {
@@ -76,6 +77,7 @@ export function parseFirebaseActionUrl(search: string): ParsedFirebaseActionUrl 
     oobCode,
     continueUrl,
     isPasswordResetAction: mode === 'resetPassword' && oobCode.length > 0,
+    isEmailVerificationAction: mode === 'verifyEmail' && oobCode.length > 0,
   };
 }
 

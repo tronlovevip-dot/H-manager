@@ -11,6 +11,7 @@ import {
 } from './utils/themeMode';
 import { PortalPreview } from './components/PortalPreview';
 import { MobileGoogleOAuthHandoff } from './components/portal/MobileGoogleOAuthHandoff';
+import { EmailVerificationActionView } from './components/portal/EmailVerificationActionView';
 import { PasswordResetActionView } from './components/portal/PasswordResetActionView';
 import { NitroSplashScreen } from './components/NitroSplashScreen';
 import { parseFirebaseActionUrl } from './utils/passwordResetLogic';
@@ -55,19 +56,27 @@ export default function App() {
     const parsed = parseFirebaseActionUrl(window.location.search);
     return parsed.isPasswordResetAction ? parsed.oobCode : '';
   });
+  const [emailVerificationCode, setEmailVerificationCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const parsed = parseFirebaseActionUrl(window.location.search);
+    return parsed.isEmailVerificationAction ? parsed.oobCode : '';
+  });
   const isAndroidGoogleOAuthHandoff =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('nitro_android_oauth') === '1';
 
   const [showSplashScreen, setShowSplashScreen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    const parsedReset = parseFirebaseActionUrl(window.location.search);
+    const parsedAction = parseFirebaseActionUrl(window.location.search);
     return shouldShowSplashScreen({
       search: window.location.search,
       isAndroidGoogleOAuthHandoff:
         new URLSearchParams(window.location.search).get('nitro_android_oauth') === '1',
       hasPasswordResetCode: Boolean(
-        parsedReset.isPasswordResetAction && parsedReset.oobCode
+        parsedAction.isPasswordResetAction && parsedAction.oobCode
+      ),
+      hasEmailVerificationCode: Boolean(
+        parsedAction.isEmailVerificationAction && parsedAction.oobCode
       ),
     });
   });
@@ -122,8 +131,9 @@ export default function App() {
     }
   }
 
-  function handleExitPasswordResetAction() {
+  function handleExitEmailAction() {
     setPasswordResetCode('');
+    setEmailVerificationCode('');
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       const cleanUrl = `${window.location.origin}${window.location.pathname}`;
       window.history.replaceState({}, document.title, cleanUrl);
@@ -139,7 +149,17 @@ export default function App() {
       <PasswordResetActionView
         oobCode={passwordResetCode}
         themeMode={themeMode}
-        onReturnToPortal={handleExitPasswordResetAction}
+        onReturnToPortal={handleExitEmailAction}
+      />
+    );
+  }
+
+  if (emailVerificationCode) {
+    return (
+      <EmailVerificationActionView
+        oobCode={emailVerificationCode}
+        themeMode={themeMode}
+        onReturnToPortal={handleExitEmailAction}
       />
     );
   }

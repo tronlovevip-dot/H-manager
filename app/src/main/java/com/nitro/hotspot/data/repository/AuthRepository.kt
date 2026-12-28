@@ -153,6 +153,12 @@ class AuthRepository(
                 field = AuthErrorField.EMAIL
             )
         }
+        if (emailCheck.normalized.endsWith("@nitro.local")) {
+            return AuthActionResult.Failure(
+                message = "يرجى إدخال بريد إلكتروني حقيقي وليس بريداً مؤقتاً (@nitro.local).",
+                field = AuthErrorField.EMAIL
+            )
+        }
 
         val phoneCheck = AuthValidator.validateYemenMobile(phoneRaw)
         if (!phoneCheck.valid) {
@@ -180,14 +186,12 @@ class AuthRepository(
         var existingDeviceRegistry: DeviceRegistrySnapshot? = null
 
         try {
-            val deviceSnap = runCatching {
-                firestore.collection(DEVICE_REGISTRY_COLLECTION)
-                    .document(deviceHash)
-                    .get(Source.SERVER)
-                    .await()
-            }.getOrNull()
+            val deviceSnap = firestore.collection(DEVICE_REGISTRY_COLLECTION)
+                .document(deviceHash)
+                .get(Source.SERVER)
+                .await()
 
-            if (deviceSnap != null && deviceSnap.exists()) {
+            if (deviceSnap.exists()) {
                 existingDeviceRegistry = DeviceRegistrySnapshot(
                     deviceHash = deviceHash,
                     activeUid = deviceSnap.getString("active_uid")?.takeIf { it.isNotBlank() },
@@ -270,6 +274,7 @@ class AuthRepository(
                 .setDisplayName(cleanName)
                 .build()
             createdUser.updateProfile(profileReq).await()
+            runCatching { createdUser.getIdToken(true).await() }
 
             val payload = hashMapOf(
                 "uid" to createdUser.uid,
@@ -365,13 +370,12 @@ class AuthRepository(
 
         _sessionState.value = AuthSessionState.UNVERIFIED
         return try {
-            firebaseAuth.setLanguageCode("ar")
-            createdUser.sendEmailVerification().await()
+            sendVerificationEmailWithFallback(createdUser)
             AuthActionResult.Success(
                 message = if (welcomeDelivered) {
-                    "تم إنشاء الحساب وإرسال رابط التفعيل إلى $cleanEmail، كما تم إرسال كود هديتك الترحيبية تلقائياً إلى رسائل الدعم."
+                    "تم إنشاء الحساب وإرسال رابط التفعيل إلى ($cleanEmail)، كما تم إرسال كود هديتك الترحيبية تلقائياً إلى رسائل الدعم. إذا لم تجد الرسالة في صندوق الوارد خلال دقيقة، تحقق من مجلد الرسائل غير المرغوب فيها (Spam / Junk)."
                 } else {
-                    "تم إنشاء الحساب بنجاح! تم إرسال رابط التفعيل إلى $cleanEmail"
+                    "تم إنشاء الحساب وإرسال رابط التفعيل إلى ($cleanEmail). إذا لم تجد الرسالة في صندوق الوارد خلال دقيقة، تحقق من مجلد الرسائل غير المرغوب فيها (Spam / Junk)."
                 }
             )
         } catch (_: Exception) {
@@ -413,6 +417,7 @@ class AuthRepository(
                     .documents
             }.getOrDefault(emptyList())
 
+            var hadCandidateFailure = false
             for (cand in candidates) {
                 val candRef = firestore.collection(WELCOME_PRIZE_POOL_COLLECTION).document(cand.id)
                 val claimed = runCatching {
@@ -427,12 +432,14 @@ class AuthRepository(
                         if (!poolSnap.exists() || poolSnap.getString("status") != "AVAILABLE") {
                             return@runTransaction false
                         }
+                        val chatSnap = tx.get(chatRef)
+                        val existingUnread = (chatSnap.getLong("unread_by_admin") ?: 0L).coerceAtLeast(0L)
                         val code = poolSnap.getString("code")?.trim().orEmpty()
-                        if (code.length < 4) return@runTransaction false
-                        val profile = poolSnap.getString("prize_profile")
+                        if (code.length < 4 || code.length > 64) return@runTransaction false
+                        val profile = (poolSnap.getString("prize_profile")
                             ?.takeIf { it.isNotBlank() }
-                            ?: "هدية ترحيب مستخدم جديد · نيترو"
-                        val masked = poolSnap.getString("masked_code") ?: "****"
+                            ?: "هدية ترحيب مستخدم جديد · نيترو").take(120)
+                        val masked = (poolSnap.getString("masked_code") ?: "****").take(64)
                         val nowMs = System.currentTimeMillis()
                         val msgText = WelcomeGiftAndDeviceGuardMath.buildWelcomeSupportMessageText(
                             userName = userName,
@@ -480,7 +487,7 @@ class AuthRepository(
                                 "user_phone" to userPhone.take(20),
                                 "last_message" to msgText.take(200),
                                 "updated_at" to FieldValue.serverTimestamp(),
-                                "unread_by_admin" to 0
+                                "unread_by_admin" to existingUnread
                             ),
                             SetOptions.merge()
                         )
@@ -495,9 +502,14 @@ class AuthRepository(
                         )
                         true
                     }.await()
+                }.onFailure {
+                    hadCandidateFailure = true
                 }.getOrDefault(false)
 
                 if (claimed) return true
+            }
+            if (candidates.isNotEmpty() && hadCandidateFailure) {
+                return false
             }
         }
 
@@ -509,6 +521,9 @@ class AuthRepository(
             alreadyClaimedOnDevice = alreadyClaimedOnDevice
         )
         runCatching {
+            val existingChatSnap = runCatching { chatRef.get(Source.SERVER).await() }
+                .getOrElse { runCatching { chatRef.get().await() }.getOrNull() }
+            val existingUnread = (existingChatSnap?.getLong("unread_by_admin") ?: 0L).coerceAtLeast(0L)
             val batch = firestore.batch()
             batch.set(
                 deliveryRef,
@@ -530,7 +545,7 @@ class AuthRepository(
                     "user_phone" to userPhone.take(20),
                     "last_message" to fallbackText.take(200),
                     "updated_at" to FieldValue.serverTimestamp(),
-                    "unread_by_admin" to 0
+                    "unread_by_admin" to existingUnread
                 ),
                 SetOptions.merge()
             )
@@ -717,6 +732,8 @@ class AuthRepository(
                     "avatar_data" to safeAvatar,
                     "role" to if (isMt) "admin" else "user",
                     "is_deleted" to false,
+                    "remaining_game_attempts" to 3,
+                    "device_hash" to AndroidSystemBridge.getStableDeviceHash(appContext),
                     "created_at" to FieldValue.serverTimestamp(),
                     "updated_at" to FieldValue.serverTimestamp()
                 )
@@ -874,15 +891,52 @@ class AuthRepository(
         }
     }
 
+    private suspend fun sendVerificationEmailWithFallback(user: FirebaseUser) {
+        firebaseAuth.setLanguageCode("ar")
+        val continueBaseUrl = com.nitro.hotspot.BuildConfig.NITRO_PUBLIC_APP_URL
+            .trim()
+            .trimEnd('/')
+            .takeIf { it.startsWith("https://", ignoreCase = true) && !it.contains(".run.app", ignoreCase = true) }
+            ?: "https://nitronet.tronlovevip.workers.dev"
+        val actionCodeSettings = com.google.firebase.auth.ActionCodeSettings.newBuilder()
+            .setUrl("$continueBaseUrl?emailVerified=1")
+            .setHandleCodeInApp(false)
+            .build()
+        try {
+            user.sendEmailVerification(actionCodeSettings).await()
+        } catch (continueErr: Exception) {
+            val errCode = (continueErr as? com.google.firebase.auth.FirebaseAuthException)?.errorCode.orEmpty()
+            if (errCode.contains("CONTINUE_URI", ignoreCase = true) ||
+                continueErr.message.orEmpty().contains("continue-uri", ignoreCase = true)
+            ) {
+                user.sendEmailVerification().await()
+            } else {
+                throw continueErr
+            }
+        }
+    }
+
     suspend fun resendVerificationEmail(): AuthActionResult {
         val user = firebaseAuth.currentUser ?: return AuthActionResult.Failure(
             "انتهت الجلسة الحالية، يرجى تسجيل الدخول مجدداً"
         )
         return try {
-            firebaseAuth.setLanguageCode("ar")
-            user.sendEmailVerification().await()
+            runCatching { user.reload().await() }
+            val refreshed = firebaseAuth.currentUser ?: user
+            if (refreshed.isEmailVerified) {
+                runCatching { refreshed.getIdToken(true).await() }
+                val cached = userCacheDao.getUser(refreshed.uid)
+                if (cached != null) {
+                    userCacheDao.upsertUser(cached.copy(emailVerified = true))
+                    mirrorCustomerLocallyAndRelay(cached.toDomain(), emailVerified = true)
+                }
+                _isVerifiedAdmin.value = verifyUserIsCloudAdmin(refreshed)
+                _sessionState.value = AuthSessionState.VERIFIED
+                return AuthActionResult.Success("تم تفعيل بريدك الإلكتروني بالفعل!")
+            }
+            sendVerificationEmailWithFallback(refreshed)
             AuthActionResult.Success(
-                "تم إعادة إرسال رابط التفعيل إلى ${user.email.orEmpty()} بنجاح"
+                "تم إعادة إرسال رابط التفعيل إلى (${refreshed.email.orEmpty()}). إذا لم تجد الرسالة في صندوق الوارد خلال دقيقة، تحقق من مجلد الرسائل غير المرغوب فيها (Spam / Junk)."
             )
         } catch (e: Exception) {
             AuthActionResult.Failure(mapAuthExceptionToArabic(e))

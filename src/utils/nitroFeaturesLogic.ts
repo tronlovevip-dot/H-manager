@@ -511,14 +511,53 @@ export function mapFirebaseAuthErrorToArabic(
   if (code === 'auth/requires-recent-login') {
     return 'انتهت صلاحية الجلسة، أعد تسجيل الدخول ثم حاول مجدداً';
   }
+  if (code === 'permission-denied' || code === 'firestore/permission-denied') {
+    return 'تعذر إتمام العملية بسبب تعارض في الصلاحيات أو أن البيانات مستخدمة مسبقاً على هذا الجهاز أو لحساب آخر.';
+  }
+  if (
+    code === 'unavailable' ||
+    code === 'firestore/unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'firestore/deadline-exceeded'
+  ) {
+    return 'تعذر الاتصال بالخادم حالياً، تحقق من اتصال الإنترنت وحاول مجدداً.';
+  }
+  if (code === 'aborted' || code === 'firestore/aborted') {
+    return 'حدث تعارض مؤقت أثناء حفظ البيانات، يرجى المحاولة مرة أخرى.';
+  }
+  if (code === 'failed-precondition' || code === 'firestore/failed-precondition') {
+    return 'تعذر إتمام العملية حالياً، يرجى إعادة المحاولة بعد لحظات.';
+  }
+  if (code === 'resource-exhausted' || code === 'firestore/resource-exhausted') {
+    return 'الخادم مشغول حالياً بسبب كثرة الطلبات، يرجى الانتظار قليلاً ثم المحاولة.';
+  }
+  if (code === 'unauthenticated' || code === 'firestore/unauthenticated') {
+    return 'انتهت جلسة الدخول، يرجى إعادة تسجيل الدخول والمحاولة مجدداً.';
+  }
+  if (code === 'not-found' || code === 'firestore/not-found') {
+    return 'لم يتم العثور على بيانات الحساب المطلوبة، يرجى تحديث الصفحة والمحاولة مجدداً.';
+  }
+  const msg = err instanceof Error ? err.message.trim() : '';
+  const msgLower = msg.toLowerCase();
+  if (
+    msgLower.includes('client is offline') ||
+    msgLower.includes('failed to get document because the client is offline') ||
+    msgLower.includes('network error') ||
+    msgLower.includes('failed to fetch')
+  ) {
+    return 'تعذر الاتصال بالإنترنت، تحقق من الشبكة وحاول مجدداً.';
+  }
+  if (msgLower.includes('missing or insufficient permissions')) {
+    return 'تعذر إتمام العملية بسبب تعارض في الصلاحيات أو أن البيانات مستخدمة مسبقاً.';
+  }
+  if (msg.includes('auth/argument-error')) {
+    return 'تعذر إتمام المصادقة بسبب نقص أو عدم صلاحية بيانات الدخول، يرجى المحاولة مرة أخرى';
+  }
   if (rawCode) {
     return `${fallbackMessage} (${rawCode})`;
   }
-  if (err instanceof Error && err.message.trim()) {
-    if (err.message.includes('auth/argument-error')) {
-      return 'تعذر إتمام المصادقة بسبب نقص أو عدم صلاحية بيانات الدخول، يرجى المحاولة مرة أخرى';
-    }
-    return err.message.trim();
+  if (msg && !/^[a-z0-9\s.,:;()/_-]+$/i.test(msg)) {
+    return msg;
   }
   return fallbackMessage;
 }

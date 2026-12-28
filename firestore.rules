@@ -1630,7 +1630,17 @@ service cloud.firestore {
         isValidGameWinner(incoming()) &&
         incoming().won_at == request.time;
 
-      allow update, delete: if isValidId(winnerId) && isAdmin();
+      allow update: if isValidId(winnerId) && (
+        isAdmin() ||
+        (
+          isEmailVerified() &&
+          isActiveUserDoc(request.auth.uid) &&
+          existing().uid == request.auth.uid &&
+          isValidGameWinner(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['user_name', 'user_phone'])
+        )
+      );
+      allow delete: if isValidId(winnerId) && isAdmin();
     }
 
     match /public_winners/{winnerId} {
@@ -1644,7 +1654,17 @@ service cloud.firestore {
         incoming().won_at == request.time &&
         existsAfter(/databases/$(database)/documents/game_winners/$(winnerId));
 
-      allow update, delete: if isValidId(winnerId) && isAdmin();
+      allow update: if isValidId(winnerId) && (
+        isAdmin() ||
+        (
+          isEmailVerified() &&
+          isActiveUserDoc(request.auth.uid) &&
+          existing().uid == request.auth.uid &&
+          isValidPublicWinner(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['account_name'])
+        )
+      );
+      allow delete: if isValidId(winnerId) && isAdmin();
     }
 
     function isValidWinnerTombstone(data, winId) {
@@ -1776,6 +1796,16 @@ service cloud.firestore {
               'updated_at'
             ]) &&
             isAtomicPredictionPrizeRedemption(userId)
+          ) ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            isActiveUserDoc(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'user_name',
+              'user_phone',
+              'updated_at'
+            ])
           )
         );
 
@@ -3394,7 +3424,7 @@ service cloud.firestore {
         incoming().updated_at == request.time && (
           isAdmin() ||
           (
-            existing().status == 'RELEASED' &&
+            (existing().status == 'RELEASED' || existing().active_uid == '') &&
             incoming().status == 'ACTIVE' &&
             incoming().active_uid == request.auth.uid &&
             incoming().welcome_gift_claimed == existing().welcome_gift_claimed
@@ -5081,6 +5111,14 @@ service cloud.firestore {
             ]) &&
             exists(/databases/$(database)/documents/prediction_prize_pool/$(incoming().lastRedemptionPrizeId)) &&
             get(/databases/$(database)/documents/prediction_prize_pool/$(incoming().lastRedemptionPrizeId)).data.status == 'AVAILABLE'
+          ) ||
+          (
+            isOwner(userId) &&
+            isEmailVerified() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'updatedAt'
+            ])
           )
         );
       allow delete: if isValidId(userId) && isAdmin();

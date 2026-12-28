@@ -90,15 +90,17 @@ export interface SplashEligibilityInput {
   search?: string;
   isAndroidGoogleOAuthHandoff?: boolean;
   hasPasswordResetCode?: boolean;
+  hasEmailVerificationCode?: boolean;
 }
 
 /**
  * Determines whether the 4-second launch splash screen should display on boot.
- * Never blocks OAuth handoff, password reset links, or explicit ?autostart=1 / ?skipSplash=1 flags.
+ * Never blocks OAuth handoff, password reset/email verification links, or explicit ?autostart=1 / ?skipSplash=1 flags.
  */
 export function shouldShowSplashScreen(input: SplashEligibilityInput): boolean {
   if (input.isAndroidGoogleOAuthHandoff) return false;
   if (input.hasPasswordResetCode) return false;
+  if (input.hasEmailVerificationCode) return false;
   if (input.search) {
     try {
       const params = new URLSearchParams(input.search);

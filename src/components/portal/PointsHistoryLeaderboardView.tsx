@@ -28,6 +28,7 @@ import {
 
 interface PointsHistoryLeaderboardViewProps {
   currentUserUid: string;
+  currentUserDisplayName?: string;
   totalPoints: number;
   predictionPoints?: number;
   leaderboardPoints?: number;
@@ -42,6 +43,7 @@ type LedgerFilter = 'all' | 'predictions' | 'redemptions';
 
 export function PointsHistoryLeaderboardView({
   currentUserUid,
+  currentUserDisplayName = '',
   totalPoints,
   predictionPoints,
   leaderboardPoints,
@@ -294,7 +296,9 @@ export function PointsHistoryLeaderboardView({
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                          {entry.displayName}
+                          {isMe && currentUserDisplayName.trim()
+                            ? currentUserDisplayName.trim()
+                            : entry.displayName}
                           {isMe ? ' (أنت)' : ''}
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">

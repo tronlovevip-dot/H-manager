@@ -54,6 +54,7 @@ export {
   saveLocalSupportMessage,
   setLocalThreadHiddenState,
   setLocalThreadUnreadByAdmin,
+  updateLocalThreadCustomerInfo,
   updateLocalThreadReadStatus,
 } from './db/supportStore';
 

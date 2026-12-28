@@ -340,6 +340,7 @@ export interface GameWinnerRecord {
 
 export interface PublicWinnerEntry {
   id: string;
+  uid?: string;
   accountName: string;
   gameType: LuckGameType;
   prizeProfile: string;

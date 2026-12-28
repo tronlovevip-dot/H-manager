@@ -45,6 +45,7 @@ import {
   syncRemoteResetEpoch,
 } from '../services/relaySyncService';
 import { subscribePublicRecentWinners } from '../services/nitroFirebaseService';
+import { reconcileWelcomePrizePoolWithAdminLocalInventory } from '../services/welcomePrizeAndDeviceService';
 import {
   resolveHydrationRole,
   shouldHydrateStoreGroup,
@@ -295,6 +296,11 @@ export function useRoleScopedDataDomain({
           onHydrate: hydrateFromLocalStore,
         });
         setClientSyncReport(report);
+        if (isCloudAdmin) {
+          await reconcileWelcomePrizePoolWithAdminLocalInventory().catch(
+            () => undefined
+          );
+        }
         await hydrateFromLocalStore();
         if (isCloudAdmin) {
           await handleRefreshDbMetrics();

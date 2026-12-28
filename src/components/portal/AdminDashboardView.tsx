@@ -31,6 +31,17 @@ import {
   countTotalDropdownItems,
   type PortalDropdownContentConfig,
 } from '../../utils/dropdownContentLogic';
+import {
+  applyCanonicalCustomerNamesToPrizes,
+  applyCanonicalCustomerNamesToThreads,
+  applyCanonicalCustomerNamesToVoucherUsages,
+  applyCanonicalCustomerNamesToWeeklyArchives,
+  applyCanonicalCustomerNamesToWeeklyDeliveries,
+  applyCanonicalCustomerNamesToWeeklyPrizeCodes,
+  applyCanonicalCustomerNamesToWinners,
+  buildCustomerNameMap,
+  resolveCanonicalWeeklyShowcase,
+} from '../../utils/customerNameSyncLogic';
 import type { PortalMediaConfig } from '../../utils/portalMediaLogic';
 import type {
   AdAnalyticsPeriod,
@@ -520,7 +531,71 @@ export function AdminDashboardView({
   const isSectionView = hubViewMode === 'section';
   const needsHubMetrics = !isSectionView || activeSection === 'notifications';
   const effectivePortalConfig = portalConfig ?? DEFAULT_HOTSPOT_CONFIG;
-  const unreadCount = useMemo(() => getTotalUnreadSupportCount(threads), [threads]);
+
+  const customerNameByUid = useMemo(
+    () => buildCustomerNameMap(customers),
+    [customers]
+  );
+  const resolvedThreads = useMemo(
+    () => applyCanonicalCustomerNamesToThreads(threads, customerNameByUid),
+    [threads, customerNameByUid]
+  );
+  const resolvedWinners = useMemo(
+    () => applyCanonicalCustomerNamesToWinners(winners, customerNameByUid),
+    [winners, customerNameByUid]
+  );
+  const resolvedPrizes = useMemo(
+    () => applyCanonicalCustomerNamesToPrizes(prizes, customerNameByUid),
+    [prizes, customerNameByUid]
+  );
+  const resolvedCustomerVoucherUsages = useMemo(
+    () =>
+      applyCanonicalCustomerNamesToVoucherUsages(
+        customerVoucherUsages ?? [],
+        customerNameByUid
+      ),
+    [customerVoucherUsages, customerNameByUid]
+  );
+  const resolvedWeeklyArchives = useMemo(
+    () =>
+      applyCanonicalCustomerNamesToWeeklyArchives(
+        weeklyArchives,
+        customerNameByUid
+      ),
+    [weeklyArchives, customerNameByUid]
+  );
+  const resolvedWeeklyDeliveries = useMemo(
+    () =>
+      weeklyDeliveries
+        ? applyCanonicalCustomerNamesToWeeklyDeliveries(
+            weeklyDeliveries,
+            customerNameByUid
+          )
+        : undefined,
+    [weeklyDeliveries, customerNameByUid]
+  );
+  const resolvedWeeklyPrizeCodes = useMemo(
+    () =>
+      weeklyPrizeCodes
+        ? applyCanonicalCustomerNamesToWeeklyPrizeCodes(
+            weeklyPrizeCodes,
+            customerNameByUid
+          )
+        : undefined,
+    [weeklyPrizeCodes, customerNameByUid]
+  );
+  const resolvedWeeklyShowcase = useMemo(
+    () =>
+      weeklyShowcase
+        ? resolveCanonicalWeeklyShowcase(weeklyShowcase, resolvedWeeklyArchives)
+        : undefined,
+    [weeklyShowcase, resolvedWeeklyArchives]
+  );
+
+  const unreadCount = useMemo(
+    () => getTotalUnreadSupportCount(resolvedThreads),
+    [resolvedThreads]
+  );
 
   // Idle-warm pinned & most-used admin section chunks right after the Control Hub paints
   const pinnedKey = pinnedSections.join(',');
@@ -895,7 +970,7 @@ export function AdminDashboardView({
           {activeSection === 'customers' && (
             <AdminCustomersSection
               customers={customers}
-              customerVoucherUsages={customerVoucherUsages}
+              customerVoucherUsages={resolvedCustomerVoucherUsages}
               onMessageCustomer={onMessageCustomer}
               onUpdateCustomer={onUpdateCustomer}
               onDisableCustomer={onDisableCustomer}
@@ -923,8 +998,8 @@ export function AdminDashboardView({
           {activeSection === 'top-consumers' && (
             <AdminTopConsumersSection
               customers={customers}
-              customerVoucherUsages={customerVoucherUsages ?? []}
-              weeklyArchives={weeklyArchives}
+              customerVoucherUsages={resolvedCustomerVoucherUsages}
+              weeklyArchives={resolvedWeeklyArchives}
               lastUpdatedAtMillis={topConsumersLastUpdatedAtMillis}
               isRefreshing={isSyncingCustomers}
               onRefreshSync={async () => {
@@ -939,10 +1014,10 @@ export function AdminDashboardView({
                   await onApplyWeeklyArchiveCorrection(archived, reason);
                 }
               }}
-              weeklyShowcase={weeklyShowcase}
+              weeklyShowcase={resolvedWeeklyShowcase}
               weeklyRewardConfig={weeklyRewardConfig}
-              weeklyPrizeCodes={weeklyPrizeCodes}
-              weeklyDeliveries={weeklyDeliveries}
+              weeklyPrizeCodes={resolvedWeeklyPrizeCodes}
+              weeklyDeliveries={resolvedWeeklyDeliveries}
               onToggleHomeWinnerVisibility={onToggleHomeWinnerVisibility}
               onSaveWeeklyRewardConfig={onSaveWeeklyRewardConfig}
               onAddWeeklyPrizeCodes={onAddWeeklyPrizeCodes}
@@ -953,7 +1028,7 @@ export function AdminDashboardView({
 
           {activeSection === 'wheel-winners' && (
             <AdminWheelWinnersSection
-              winners={winners}
+              winners={resolvedWinners}
               onUpdateWinnerDeliveryStatus={onUpdateWinnerDeliveryStatus}
               onRevealPrizeCode={onRevealPrizeCode}
               onDeleteWinners={onDeleteWinners}
@@ -965,14 +1040,14 @@ export function AdminDashboardView({
               governance={wheelGovernance}
               packages={packages}
               usedVouchers={usedVouchers}
-              prizes={prizes}
+              prizes={resolvedPrizes}
               onSaveGovernance={onSaveWheelGovernance}
             />
           )}
 
           {activeSection === 'prize-inventory' && (
             <AdminPrizeInventorySection
-              prizes={prizes}
+              prizes={resolvedPrizes}
               wheelGovernance={wheelGovernance}
               packages={packages}
               onSaveWheelGovernance={onSaveWheelGovernance}
@@ -984,7 +1059,7 @@ export function AdminDashboardView({
 
           {activeSection === 'inbox' && (
             <AdminInboxSection
-              threads={threads}
+              threads={resolvedThreads}
               customers={customers}
               selectedChatTarget={selectedChatTarget}
               openHiddenModalToken={openHiddenModalToken}
