@@ -979,6 +979,35 @@ object NitroNotificationHelper {
                 .setCustomBigContentView(expandedViews)
         }
 
+        // Show 1-tap backup voucher quick-switch action when remaining balance drops to <= 15%
+        val remainVal = snapshot.remainBytes
+        val usedVal = snapshot.usedBytes
+        val isLowRemain =
+            snapshot.hasDataQuota &&
+                remainVal != null &&
+                ((remainVal <= 0L) ||
+                    (usedVal != null &&
+                        (remainVal + usedVal) > 0L &&
+                        (remainVal * 100L) / (remainVal + usedVal) <= 15L))
+        if (isLowRemain) {
+            val switchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_ROUTE, "home")
+                putExtra(EXTRA_ALERT_TYPE, "backup_switch")
+            }
+            val switchPendingIntent = PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID_LIVE_CONNECTION + 7,
+                switchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                R.drawable.ic_notif_nitro_live,
+                "تبديل للكرت الاحتياطي",
+                switchPendingIntent
+            )
+        }
+
         return builder.build()
     }
 

@@ -10,6 +10,7 @@ import {
   MessageSquare,
   RotateCcw,
   ShieldCheck,
+  Wifi,
   WifiOff,
 } from 'lucide-react';
 import type {
@@ -56,6 +57,7 @@ interface SupportChatViewProps {
   onMarkSupportNoticeRead?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
   onDismissSupportNotice?: (notice: SupportInboxNotificationRecord) => Promise<void> | void;
   onDismissAllSupportNotices?: (notices: SupportInboxNotificationRecord[]) => Promise<void> | void;
+  onOpenDiagnostics?: () => void;
 }
 
 function formatMessageTime(millis: number): string {
@@ -81,6 +83,7 @@ export function SupportChatView({
   onMarkSupportNoticeRead,
   onDismissSupportNotice,
   onDismissAllSupportNotices,
+  onOpenDiagnostics,
 }: SupportChatViewProps) {
   const [draft, setDraft] = useState('');
   const [retryingId, setRetryingId] = useState<string | null>(null);
@@ -464,19 +467,37 @@ export function SupportChatView({
             </div>
           </div>
 
-          <span
-            data-testid="support-connection-status"
-            className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-              !isOnline
-                ? 'bg-rose-500/15 border-rose-500/45 text-rose-700 dark:text-rose-300'
-                : isCloudSynced
-                ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-700 dark:text-emerald-300'
-                : 'nn-header-chip text-amber-800 dark:text-[#E8CFA0]'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>{!isOnline ? 'غير متصل' : isCloudSynced ? 'متصل · MT' : 'محلي'}</span>
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenDiagnostics && (
+              <button
+                type="button"
+                data-testid="support-open-diagnostics-btn"
+                onClick={() => {
+                  AndroidBridge.haptic('light');
+                  onOpenDiagnostics();
+                }}
+                aria-label="فحص الاتصال"
+                title="فحص الاتصال"
+                className="h-8 px-2.5 rounded-xl nn-header-chip text-[10.5px] font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <Wifi className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">فحص الاتصال</span>
+              </button>
+            )}
+            <span
+              data-testid="support-connection-status"
+              className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                !isOnline
+                  ? 'bg-rose-500/15 border-rose-500/45 text-rose-700 dark:text-rose-300'
+                  : isCloudSynced
+                  ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-700 dark:text-emerald-300'
+                  : 'nn-header-chip text-amber-800 dark:text-[#E8CFA0]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>{!isOnline ? 'غير متصل' : isCloudSynced ? 'متصل · MT' : 'محلي'}</span>
+            </span>
+          </div>
         </div>
 
         {!isOnline && (

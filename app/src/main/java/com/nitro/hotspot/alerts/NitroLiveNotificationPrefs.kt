@@ -1,6 +1,7 @@
 package com.nitro.hotspot.alerts
 
 import android.content.Context
+import com.nitro.hotspot.widget.NitroBalanceWidgetProvider
 import org.json.JSONObject
 
 /**
@@ -126,6 +127,7 @@ object NitroLiveNotificationPrefs {
             .putString(KEY_SESSION_SPEED_PROFILE, cleanSpeed)
             .putLong(KEY_SESSION_UPDATED_AT, now)
             .apply()
+        NitroBalanceWidgetProvider.requestRefreshAll(context)
     }
 
     fun clearActiveSession(context: Context) {
@@ -143,6 +145,7 @@ object NitroLiveNotificationPrefs {
             .remove(KEY_SESSION_SPEED_PROFILE)
             .remove(KEY_SESSION_UPDATED_AT)
             .apply()
+        NitroBalanceWidgetProvider.requestRefreshAll(context)
     }
 
     fun touchPersistedSessionTimestamp(context: Context) {

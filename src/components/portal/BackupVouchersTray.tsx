@@ -2,6 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
+  Cloud,
+  CloudOff,
+  Gift,
   Plus,
   Trash2,
   X,
@@ -13,8 +16,15 @@ import {
   addBackupVoucherToList,
   removeBackupVoucherFromList,
   saveBackupVouchers,
+  validateBackupVoucherCode,
+  type BackupAutomationPrefs,
   type BackupVoucherItem,
+  type GiftVoucherCandidateLike,
 } from '../../utils/backupVouchersLogic';
+import {
+  syncBackupVoucherDeleteToCloud,
+  syncBackupVoucherUpsertToCloud,
+} from '../../services/backupVouchersCloudService';
 import { AndroidBridge } from '../../utils/androidBridge';
 
 interface BackupVouchersTrayProps {
@@ -27,6 +37,11 @@ interface BackupVouchersTrayProps {
   onClose?: () => void;
   defaultOpenAddForm?: boolean;
   compact?: boolean;
+  userUid?: string | null;
+  automationPrefs?: BackupAutomationPrefs;
+  onChangeAutomationPrefs?: (next: BackupAutomationPrefs) => void;
+  cloudSyncState?: 'idle' | 'synced' | 'queued';
+  availableGifts?: GiftVoucherCandidateLike[];
 }
 
 export function BackupVouchersTray({
@@ -39,13 +54,31 @@ export function BackupVouchersTray({
   onClose,
   defaultOpenAddForm = false,
   compact = false,
+  userUid = null,
+  automationPrefs,
+  onChangeAutomationPrefs,
+  cloudSyncState = 'idle',
+  availableGifts,
 }: BackupVouchersTrayProps) {
   const [showAddForm, setShowAddForm] = useState(defaultOpenAddForm);
   const [codeInput, setCodeInput] = useState('');
   const [labelInput, setLabelInput] = useState('');
   const [errorAr, setErrorAr] = useState<string | null>(null);
+  const [localSyncStatus, setLocalSyncStatus] = useState<'idle' | 'synced' | 'queued'>(
+    cloudSyncState
+  );
 
   const normalizedActive = (activeVoucherCode || '').trim().toLowerCase();
+  const effectiveSyncState =
+    localSyncStatus !== 'idle' ? localSyncStatus : cloudSyncState;
+
+  const readyGift = (availableGifts ?? []).find((gift) => {
+    const status = String(gift.status ?? '').toUpperCase();
+    if (status === 'USED' || status === 'EXPIRED' || status === 'REVOKED') return false;
+    const rawCode = String(gift.prizeCode || gift.voucherCode || '').trim();
+    const check = validateBackupVoucherCode(rawCode);
+    return check.ok && (!normalizedActive || check.code.toLowerCase() !== normalizedActive);
+  });
 
   function commitItems(next: BackupVoucherItem[]) {
     saveBackupVouchers(next);
@@ -65,6 +98,13 @@ export function BackupVouchersTray({
     }
     AndroidBridge.haptic('medium');
     commitItems(res.items);
+    if (userUid && res.added) {
+      void syncBackupVoucherUpsertToCloud(userUid, res.added).then((status) => {
+        if (status === 'synced' || status === 'queued') {
+          setLocalSyncStatus(status);
+        }
+      });
+    }
     setCodeInput('');
     setLabelInput('');
     setErrorAr(null);
@@ -74,6 +114,13 @@ export function BackupVouchersTray({
   function handleDelete(item: BackupVoucherItem) {
     AndroidBridge.haptic('light');
     commitItems(removeBackupVoucherFromList(items, item.id));
+    if (userUid) {
+      void syncBackupVoucherDeleteToCloud(userUid, item.code).then((status) => {
+        if (status === 'synced' || status === 'queued') {
+          setLocalSyncStatus(status);
+        }
+      });
+    }
   }
 
   return (
@@ -91,10 +138,34 @@ export function BackupVouchersTray({
           <span className="truncate">{titleAr}</span>
           <span
             data-testid="backup-vouchers-count"
-            className="px-1.5 py-0.5 rounded-md bg-[#D4B274]/14 border border-[#D4B274]/35 text-[10px] font-bold text-[#9E7835] dark:text-[#E8C98F] shrink-0 tabular-nums"
+            className="text-[10.5px] font-bold text-[#9E7835] dark:text-[#E8C98F] shrink-0 tabular-nums"
           >
-            {items.length} من {MAX_BACKUP_VOUCHERS}
+            {items.length}/{MAX_BACKUP_VOUCHERS}
           </span>
+          {userUid && (
+            <span
+              data-testid="backup-vouchers-sync-state"
+              className={`inline-flex items-center gap-1 text-[10px] font-semibold shrink-0 ${
+                effectiveSyncState === 'queued'
+                  ? 'text-amber-600 dark:text-amber-300'
+                  : 'text-emerald-700 dark:text-[#2FE3A7]'
+              }`}
+              title={
+                effectiveSyncState === 'queued'
+                  ? 'محفوظ محلياً وسيتم رفعه سحابياً فور عودة الإنترنت'
+                  : 'متزامن مع حسابك السحابي'
+              }
+            >
+              {effectiveSyncState === 'queued' ? (
+                <CloudOff className="w-3 h-3" />
+              ) : (
+                <Cloud className="w-3 h-3" />
+              )}
+              <span className="hidden sm:inline">
+                {effectiveSyncState === 'queued' ? 'بانتظار المزامنة' : 'متزامن'}
+              </span>
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -106,7 +177,7 @@ export function BackupVouchersTray({
               setShowAddForm((v) => !v);
               setErrorAr(null);
             }}
-            className="min-h-[30px] px-2.5 rounded-lg bg-[#D4B274]/16 hover:bg-[#D4B274]/26 border border-[#D4B274]/40 text-[10.5px] font-extrabold text-[#9E7835] dark:text-[#E8C98F] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            className="min-h-[34px] px-2.5 rounded-lg bg-[#D4B274]/13 hover:bg-[#D4B274]/22 border border-[#D4B274]/24 text-[10.5px] font-extrabold text-[#9E7835] dark:text-[#E8C98F] inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
             {showAddForm ? (
               <>
@@ -126,13 +197,54 @@ export function BackupVouchersTray({
               type="button"
               onClick={onClose}
               aria-label="إغلاق كروتي الاحتياطية"
-              className="text-sky-700 dark:text-[#00D9F5] px-2 py-1 rounded-lg hover:bg-[#00D9F5]/10 cursor-pointer transition-colors"
+              className="min-h-[34px] text-sky-700 dark:text-[#00D9F5] px-2 py-1 rounded-lg hover:bg-[#00D9F5]/10 cursor-pointer transition-colors"
             >
               إغلاق
             </button>
           )}
         </div>
       </div>
+
+      {/* Opt-in Auto-Failover & Smart Speed Saver Controls */}
+      {automationPrefs && onChangeAutomationPrefs && (
+        <div
+          data-testid="backup-automation-controls"
+          className="rounded-xl nn-surface-midnight px-3 py-2 flex items-center justify-between gap-2.5"
+        >
+          <div className="min-w-0">
+            <div className="text-[11px] font-extrabold text-slate-800 dark:text-[#F6F8FC] truncate">
+              التبديل التلقائي عند النفاد
+            </div>
+            <div className="text-[10px] text-slate-500 dark:text-[#9AA3B5] leading-snug">
+              عدّ تنازلي 5 ثوانٍ للانتقال للكرت الاحتياطي الأول دون انقطاع
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={automationPrefs.autoFailoverEnabled}
+            data-testid="backup-auto-failover-toggle"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              onChangeAutomationPrefs({
+                ...automationPrefs,
+                autoFailoverEnabled: !automationPrefs.autoFailoverEnabled,
+              });
+            }}
+            className="shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] rounded-full"
+          >
+            <div dir="ltr" aria-hidden="true">
+              <span
+                className={`nn-switch-track ${
+                  automationPrefs.autoFailoverEnabled ? 'nn-switch-track-on' : ''
+                }`}
+              >
+                <span className="nn-switch-thumb" />
+              </span>
+            </div>
+          </button>
+        </div>
+      )}
 
       <AnimatePresence initial={false}>
         {showAddForm && (
@@ -167,7 +279,7 @@ export function BackupVouchersTray({
                       if (errorAr) setErrorAr(null);
                     }}
                     placeholder="مثال: 88442299"
-                    className="w-full h-9 px-3 rounded-xl nn-input-shell font-mono text-xs text-slate-900 dark:text-[#F6F8FC] placeholder:text-slate-400 dark:placeholder:text-[#64748B]"
+                    className="w-full h-10 px-3 rounded-xl nn-input-shell font-mono text-xs text-slate-900 dark:text-[#F6F8FC] placeholder:text-slate-400 dark:placeholder:text-[#64748B]"
                   />
                 </div>
 
@@ -186,7 +298,7 @@ export function BackupVouchersTray({
                     maxLength={28}
                     onChange={(e) => setLabelInput(e.target.value)}
                     placeholder="مثال: للطوارئ"
-                    className="w-full h-9 px-3 rounded-xl nn-input-shell text-xs text-slate-900 dark:text-[#F6F8FC] placeholder:text-slate-400 dark:placeholder:text-[#64748B]"
+                    className="w-full h-10 px-3 rounded-xl nn-input-shell text-xs text-slate-900 dark:text-[#F6F8FC] placeholder:text-slate-400 dark:placeholder:text-[#64748B]"
                   />
                 </div>
               </div>
@@ -225,7 +337,7 @@ export function BackupVouchersTray({
                 type="button"
                 data-testid="backup-voucher-save-btn"
                 onClick={() => handleAddSubmit()}
-                className="w-full min-h-[38px] rounded-xl nn-btn-primary text-xs font-black cursor-pointer"
+                className="w-full min-h-[42px] rounded-xl nn-btn-primary text-xs font-black cursor-pointer"
               >
                 حفظ في كروتي الاحتياطية
               </button>
@@ -277,7 +389,7 @@ export function BackupVouchersTray({
                       AndroidBridge.haptic('medium');
                       onSelectVoucher(item.code, item);
                     }}
-                    className={`min-h-[34px] px-2.5 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default ${
+                    className={`min-h-[36px] px-2.5 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default ${
                       isCurrent
                         ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-[#2FE3A7]'
                         : 'bg-[#00D9F5]/12 hover:bg-[#00D9F5]/22 border-[#00D9F5]/40 text-sky-700 dark:text-[#00D9F5]'
@@ -293,13 +405,53 @@ export function BackupVouchersTray({
                   aria-label={`حذف الكرت الاحتياطي ${item.label}`}
                   data-testid={`backup-voucher-delete-${item.code}`}
                   onClick={() => handleDelete(item)}
-                  className="w-9 self-stretch flex items-center justify-center text-slate-400 hover:text-rose-500 border-r border-slate-200/60 dark:border-[#9CA7B8]/14 cursor-pointer shrink-0 transition-colors"
+                  className="w-10 self-stretch flex items-center justify-center text-slate-400 hover:text-rose-500 border-r border-slate-200/60 dark:border-[#9CA7B8]/14 cursor-pointer shrink-0 transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {readyGift && (
+        <div
+          data-testid="backup-gift-fallback-row"
+          className="rounded-xl border border-[#D4B274]/35 bg-[#D4B274]/[0.07] px-3 py-2 flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Gift className="w-3.5 h-3.5 text-[#D4B274] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[10.5px] font-extrabold text-slate-800 dark:text-[#F6F8FC] truncate">
+                هدية جاهزة: {readyGift.prizeTitle || readyGift.title || 'كرت هدية'}
+              </div>
+              <div
+                dir="ltr"
+                className="text-[10.5px] font-mono font-bold text-[#9E7835] dark:text-[#E8C98F] tabular-nums truncate text-right [unicode-bidi:isolate]"
+              >
+                {readyGift.prizeCode || readyGift.voucherCode}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="backup-gift-use-btn"
+            onClick={() => {
+              const code = String(readyGift.prizeCode || readyGift.voucherCode || '').trim();
+              if (!code) return;
+              AndroidBridge.haptic('medium');
+              onSelectVoucher(code, {
+                id: `gift-${code}`,
+                code,
+                label: String(readyGift.prizeTitle || readyGift.title || 'هدية صندوق الهدايا'),
+                createdAtMillis: Date.now(),
+              });
+            }}
+            className="min-h-[34px] px-2.5 rounded-lg bg-[#D4B274]/18 hover:bg-[#D4B274]/28 border border-[#D4B274]/45 text-[10.5px] font-black text-[#8D6A2A] dark:text-[#F0D59C] shrink-0 cursor-pointer transition-colors"
+          >
+            تفعيل الهدية
+          </button>
         </div>
       )}
     </div>

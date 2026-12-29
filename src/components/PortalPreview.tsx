@@ -20,13 +20,9 @@ import type {
   GameWinnerRecord,
   PortalBottomTab,
   PortalSubRoute,
-  PrizePoolCategory,
-  PrizeVoucherStatus,
   PublicWinnerEntry,
   UsagePeriodFilter,
-  WheelDeliveryStatus,
 } from '../types/nitroFeatures';
-import { fulfillBackordersAndPublishToCloud } from '../services/nitroCardsService';
 import { clampRevealThresholdPercent } from '../utils/wheelControlLogic';
 import {
   deleteAdCampaign,
@@ -36,23 +32,10 @@ import {
   toggleAdEnabled,
 } from '../services/adSystemService';
 import {
-  addBulkPrizeVouchersEncryptedDetailed,
-  applyCustomerTombstone,
   createEncryptedMasterBackup,
-  decryptPrizeCodeLocally,
-  deleteLocalPrizesByIds,
-  deleteLocalWheelWinnersByIds,
-  ensureLocalSupportThreadForCustomer,
   loadPendingSyncQueue,
-  updateLocalPrizeStatus,
-  updateLocalWinnerDeliveryStatus,
   upsertLocalCustomer,
 } from '../services/localNitroDb';
-import {
-  deleteCloudWheelWinnersByIds,
-  inspectLegacyFirestoreCounts,
-  pullRemoteWinnerTombstones,
-} from '../services/relaySyncService';
 import {
   loadPersistedNotifiedSupportIds,
   persistNotifiedSupportIds,
@@ -69,23 +52,10 @@ import {
   registerUserAccount,
   resendCurrentVerificationEmail,
   sendPasswordReset,
-  syncAdminCustomerCloudUpdates,
   updateUserProfileDetails,
 } from '../services/nitroFirebaseService';
 import { syncPortalStateAfterCustomerRename } from '../services/customerNameSyncService';
 import { resolvePortalPublicWinnersList } from '../utils/customerNameSyncLogic';
-import {
-  deleteGamePrizeCodesFromCloud,
-  deletePredictionPrizeCodesFromCloud,
-  deleteWelcomePrizeCodesFromCloud,
-  permanentlyDeleteCustomerAndReleaseDevice,
-  syncGamePrizeCodesToCloud,
-  syncPredictionPrizeCodesToCloud,
-  syncWelcomePrizeCodesToCloud,
-  updateGamePrizeStatusInCloud,
-  updatePredictionPrizeStatusInCloud,
-  updateWelcomePrizeStatusInCloud,
-} from '../services/welcomePrizeAndDeviceService';
 import {
   savePortalMediaConfig,
   subscribePortalMedia,
@@ -139,18 +109,15 @@ import {
   shouldEnforceMandatoryPostSignupPermissions,
 } from '../utils/permissionsOnboardingLogic';
 import { BroadcastTickerBar } from './portal/BroadcastTickerBar';
-import { FirstLaunchPermissionsModal } from './portal/FirstLaunchPermissionsModal';
 import {
   formatCountdown,
   parseDurationToSeconds,
   resolveHeaderAccountLabel,
 } from '../utils/hotspotLogic';
-import { evaluateWinnerDualDeleteResult } from '../utils/adminHubLogic';
 import {
   countUnreadAdminSupportMessages,
   getLatestTenWinners,
   getTotalUnreadSupportCount,
-  validateAdminCustomerEdit,
 } from '../utils/adminManagementLogic';
 import { useAuthDomain } from '../state/useAuthDomain';
 import { useRoleScopedDataDomain } from '../state/useRoleScopedDataDomain';
@@ -195,7 +162,6 @@ import {
   isProtectedNoirRoute,
   NoirProtectedBoundary,
 } from '../design-system';
-import { DisableNotificationsGuideModal } from './portal/DisableNotificationsGuideModal';
 import {
   isDisableNotificationsGuideDeepLink,
   isNotificationsSnoozed,
@@ -209,12 +175,16 @@ import {
 } from '../utils/notificationSnoozeLogic';
 
 import { usePortalSupportActions } from '../hooks/usePortalSupportActions';
+import { usePortalAdminMutationHandlers } from '../hooks/usePortalAdminMutationHandlers';
 import { usePortalAdminRouteHandlers } from '../hooks/usePortalAdminRouteHandlers';
 import {
   AdDisplayOverlay,
   AdminDashboardView,
   AdminSectionNotificationBanner,
+  ConnectionDiagnosticsModal,
   ConsumptionHubView,
+  DisableNotificationsGuideModal,
+  FirstLaunchPermissionsModal,
   LuckGamesView,
   ProfileAuthView,
   RewardsHubView,
@@ -223,6 +193,10 @@ import {
   SubscriberSettingsView,
   SupportChatView,
 } from './portal/PortalLazyComponents';
+import {
+  flushOfflineOutbox,
+  initOfflineOutboxAutoFlush,
+} from '../services/offlineOutboxService';
 import { PortalOverlaysHost } from './portal/PortalOverlaysHost';
 import { AppUpdateProgressCard } from './portal/AppUpdateProgressCard';
 import { useAppUpdateProgress } from '../hooks/useAppUpdateProgress';
@@ -264,6 +238,7 @@ export function PortalPreview({
   const [profileAuthModeSignal, setProfileAuthModeSignal] = useState(0);
   const [activeSheet, setActiveSheet] = useState<BottomSheetKind>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [diagnosticsModalOpen, setDiagnosticsModalOpen] = useState(false);
   const [sideDrawerOpen, setSideDrawerOpen] = useState(false);
   const [onboardingGuideOpen, setOnboardingGuideOpen] = useState(false);
   const [onboardingIsFirstTime, setOnboardingIsFirstTime] = useState(false);
@@ -441,9 +416,36 @@ export function PortalPreview({
     return () => window.removeEventListener('nitro:deep-link', handleDeepLink);
   }, []);
 
+  // Automatically flush queued offline cloud actions on reconnect, resume, or verified session login
+  useEffect(() => {
+    const activeUid =
+      isVerifiedSession && !isCloudAdmin ? (firebaseUser?.uid ?? null) : null;
+    const cleanup = initOfflineOutboxAutoFlush(() => activeUid);
+    if (activeUid) {
+      void flushOfflineOutbox(activeUid);
+    }
+    return cleanup;
+  }, [isVerifiedSession, isCloudAdmin, firebaseUser?.uid]);
+
   // Consume queued notification deep links (disable_notifications_guide opens immediately)
   useEffect(() => {
     if (!pendingDeepLink) return;
+
+    if (pendingDeepLink.alertType === 'backup_switch') {
+      if (typeof window !== 'undefined') {
+        const win = window as Window & {
+          __NITRO_PENDING_DEEP_LINK__?: NotificationDeepLinkPayload | null;
+        };
+        win.__NITRO_PENDING_DEEP_LINK__ = null;
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('nitro:open-backup-switch'));
+        }, 120);
+      }
+      setPendingDeepLink(null);
+      setForegroundPushNotice(null);
+      setActiveRoute('home');
+      return;
+    }
 
     if (isDisableNotificationsGuideDeepLink(pendingDeepLink)) {
       if (typeof window !== 'undefined') {
@@ -1525,319 +1527,37 @@ export function PortalPreview({
     showBriefNotice(result.messageAr);
   }
 
-  // Admin & Subscriber Mutations
-  async function handleUpdateAdminCustomer(
-    uid: string,
-    updates: {
-      fullName: string;
-      email: string;
-      phone: string;
-      role: 'user' | 'admin';
-      remainingAttempts: number;
-    }
-  ) {
-    const check = validateAdminCustomerEdit(updates);
-    if (!check.valid) throw new Error(check.error ?? 'بيانات غير صالحة');
-    const existing = adminCustomers.find((c) => c.uid === uid);
-    if (!existing) return;
-    const nextList = await upsertLocalCustomer(
-      { ...existing, ...check.normalized, totalAttempts: Math.max(existing.totalAttempts, check.normalized.remainingAttempts), syncStatus: 'PENDING_SYNC' },
-      true
-    );
-    setAdminCustomers(nextList);
-    await syncPortalStateAfterCustomerRename({
-      uid,
-      fullName: check.normalized.fullName,
-      prevName: existing.fullName,
-      phone: check.normalized.phone,
-      setAdminThreads, setGameWinners, setPrizeInventory, setCustomerVoucherUsages, setWeeklyTopConsumerArchives, setWeeklyWinnerShowcase,
-    });
-    if (isCloudAdmin) {
-      void syncAdminCustomerCloudUpdates(uid, {
-        fullName: check.normalized.fullName,
-        email: check.normalized.email,
-        phone: check.normalized.phone,
-        role: check.normalized.role,
-        remainingAttempts: check.normalized.remainingAttempts,
-      });
-    }
-    showBriefNotice(`تم تحديث بيانات حساب ${check.normalized.fullName}`);
-  }
-
-  async function handleDisableAdminCustomer(uid: string) {
-    const { customers } = await applyCustomerTombstone({
-      uid,
-      action: 'DISABLE',
-      actorUid: firebaseUser?.uid || 'mt-admin',
-    });
-    setAdminCustomers(customers);
-    if (isCloudAdmin) {
-      void syncAdminCustomerCloudUpdates(uid, { isDeleted: true });
-    }
-    showBriefNotice('تم تعطيل وأرشفة حساب العميل محلياً.');
-  }
-
-  async function handlePermanentDeleteAdminCustomer(uid: string) {
-    const existingCustomer = adminCustomers.find((c) => c.uid === uid);
-    const { customers } = await applyCustomerTombstone({
-      uid,
-      action: 'DELETE_PERMANENT',
-      actorUid: firebaseUser?.uid || 'mt-admin',
-    });
-    setAdminCustomers(customers);
-    if (isCloudAdmin) {
-      try {
-        await permanentlyDeleteCustomerAndReleaseDevice({
-          uid,
-          fullName: existingCustomer?.fullName,
-          phone: existingCustomer?.phone,
-          deviceHash: existingCustomer?.deviceHash ?? null,
-        });
-        showBriefNotice(
-          'تم حذف العميل نهائياً وتحرير معرف الجهاز للسماح بإعادة التسجيل مستقبلاً دون حظر.'
-        );
-      } catch {
-        void syncAdminCustomerCloudUpdates(uid, { isDeleted: true });
-        showBriefNotice(
-          'تم حذف العميل محلياً وسيكتمل تحرير السجل السحابي فور عودة الاتصال.'
-        );
-      }
-      return;
-    }
-    showBriefNotice('تم حذف العميل نهائياً مع تسجيل Tombstone لمنع عودته.');
-  }
-
-
-  async function handleDeleteWheelWinners(ids: string[]) {
-    if (!isCloudAdmin) return;
-    const cleanIds = Array.from(
-      new Set(ids.map((id) => id.trim()).filter(Boolean))
-    );
-    if (cleanIds.length === 0) return;
-
-    const actorUid = firebaseUser?.uid || 'mt-admin';
-    let localDeletedOk = false;
-    let localDeletedCount = 0;
-
-    try {
-      const localRes = await deleteLocalWheelWinnersByIds(
-        cleanIds,
-        actorUid,
-        true
-      );
-      localDeletedOk = true;
-      localDeletedCount = localRes.deletedCount;
-      setGameWinners(localRes.winners);
-    } catch {
-      localDeletedOk = false;
-    }
-
-    const cloudRes = await deleteCloudWheelWinnersByIds(cleanIds, actorUid);
-    if (isCloudAdmin && cloudRes.isOnline && cloudRes.confirmedIdsCount > 0) {
-      void pullRemoteWinnerTombstones().catch(() => undefined);
-    }
-    setPendingSyncCount((await loadPendingSyncQueue()).length);
-    await handleRefreshDbMetrics();
-
-    const dualResult = evaluateWinnerDualDeleteResult({
-      requestedCount: cleanIds.length,
-      localDeletedOk,
-      localDeletedCount,
-      isOnline: cloudRes.isOnline,
-      cloudConfirmedIdsCount: cloudRes.confirmedIdsCount,
-      cloudPendingIdsCount: cloudRes.pendingIdsCount,
-      cloudFailedIdsCount: cloudRes.failedIdsCount,
-    });
-    showBriefNotice(dualResult.messageAr);
-  }
-
-  async function handleUpdateWinnerDeliveryStatus(
-    winId: string,
-    status: WheelDeliveryStatus
-  ) {
-    const nextWinners = await updateLocalWinnerDeliveryStatus(winId, status);
-    setGameWinners(nextWinners);
-    const target = nextWinners.find((w) => w.id === winId);
-    if (
-      target?.prizeVoucherId &&
-      (status === 'DELIVERED' || status === 'REDEEMED')
-    ) {
-      setPrizeInventory(
-        await updateLocalPrizeStatus({
-          id: target.prizeVoucherId,
-          nextStatus: status,
-        })
-      );
-      void updateGamePrizeStatusInCloud(target.prizeVoucherId, status);
-    }
-  }
-
-  async function handleRevealPrizeCodeForAdmin(
-    prizeVoucherId: string
-  ): Promise<string | null> {
-    if (!isCloudAdmin) return null;
-    const item = prizeInventory.find((p) => p.id === prizeVoucherId);
-    if (!item) return null;
-    return decryptPrizeCodeLocally(item.encryptedCode);
-  }
-
-  async function handleBulkAddPrizes(
-    validCodes: string[],
-    prizeProfile: string,
-    prizeCategory: PrizePoolCategory = 'GAME_PRIZE'
-  ) {
-    if (!isCloudAdmin) return;
-    const { created, inventory: nextInventory } =
-      await addBulkPrizeVouchersEncryptedDetailed({
-        validCodes,
-        prizeProfile,
-        prizeCategory,
-      });
-    setPrizeInventory(nextInventory);
-
-    if (prizeCategory === 'NEW_USER_WELCOME') {
-      try {
-        const syncedCount = await syncWelcomePrizeCodesToCloud({
-          entries: created.map((pair) => ({
-            id: pair.record.id,
-            code: pair.rawCode,
-            prizeProfile: pair.record.prizeProfile,
-            createdAtMillis: pair.record.createdAtMillis,
-          })),
-        });
-        showBriefNotice(
-          syncedCount > 0
-            ? `تمت إضافة ${validCodes.length} كود إلى مخزون جوائز المستخدمين الجدد ومزامنتها للإرسال التلقائي عبر الدعم.`
-            : `تمت إضافة ${validCodes.length} كود إلى مخزون جوائز المستخدمين الجدد.`
-        );
-      } catch {
-        showBriefNotice(
-          `تم حفظ ${validCodes.length} كود لجوائز المستخدمين الجدد محلياً — يرجى التحقق من الاتصال للمزامنة السحابية.`
-        );
-      }
-      return;
-    }
-
-    if (prizeCategory === 'PREDICTION_PRIZE') {
-      try {
-        const syncedCount = await syncPredictionPrizeCodesToCloud({
-          entries: created.map((pair) => ({
-            id: pair.record.id,
-            code: pair.rawCode,
-            prizeProfile: pair.record.prizeProfile,
-            createdAtMillis: pair.record.createdAtMillis,
-          })),
-        });
-        showBriefNotice(
-          syncedCount > 0
-            ? `تمت إضافة ${validCodes.length} كرت إلى خزنة جوائز التوقعات ومزامنتها للاستبدال الفوري.`
-            : `تمت إضافة ${validCodes.length} كرت إلى خزنة جوائز التوقعات.`
-        );
-      } catch {
-        showBriefNotice(
-          `تم حفظ ${validCodes.length} كرت لجوائز التوقعات محلياً — يرجى التحقق من الاتصال للمزامنة السحابية.`
-        );
-      }
-      return;
-    }
-
-    const fulfillment = await fulfillBackordersAndPublishToCloud().catch(
-      () => ({ fulfilled: [], remainingPendingCount: 0 })
-    );
-    const fulfilledVoucherIds = new Set(
-      fulfillment.fulfilled
-        .map((item) => item.delivery.prizeId)
-        .filter((id): id is string => Boolean(id))
-    );
-    const remainingAvailableEntries = created
-      .filter((pair) => !fulfilledVoucherIds.has(pair.record.id))
-      .map((pair) => ({
-        id: pair.record.id,
-        code: pair.rawCode,
-        prizeProfile: pair.record.prizeProfile,
-        createdAtMillis: pair.record.createdAtMillis,
-      }));
-    if (remainingAvailableEntries.length > 0) {
-      await syncGamePrizeCodesToCloud({
-        entries: remainingAvailableEntries,
-      }).catch(() => 0);
-    }
-
-    if (fulfillment.fulfilled.length > 0) {
-      await hydrateFromLocalStore();
-      showBriefNotice(
-        `تمت إضافة ${validCodes.length} كرت لجوائز اللعبة وتسليم ${fulfillment.fulfilled.length} جائزة معلقة تلقائياً`
-      );
-      return;
-    }
-    showBriefNotice(
-      `تمت إضافة ${validCodes.length} كرت مشفّر إلى مخزون الجوائز ومزامنتها للاستبدال الفوري`
-    );
-  }
-
-  async function handleUpdatePrizeStatus(
-    id: string,
-    nextStatus: PrizeVoucherStatus
-  ) {
-    if (!isCloudAdmin) return;
-    const target = prizeInventory.find((p) => p.id === id);
-    setPrizeInventory(await updateLocalPrizeStatus({ id, nextStatus }));
-    if (target?.prizeCategory === 'NEW_USER_WELCOME') {
-      void updateWelcomePrizeStatusInCloud(id, nextStatus);
-    } else if (target?.prizeCategory === 'PREDICTION_PRIZE') {
-      void updatePredictionPrizeStatusInCloud(id, nextStatus);
-    } else {
-      void updateGamePrizeStatusInCloud(id, nextStatus);
-    }
-  }
-
-  async function handleDeletePrizes(ids: string[]) {
-    if (!isCloudAdmin) return;
-    const welcomeIds = prizeInventory
-      .filter((p) => ids.includes(p.id) && p.prizeCategory === 'NEW_USER_WELCOME')
-      .map((p) => p.id);
-    const predictionIds = prizeInventory
-      .filter((p) => ids.includes(p.id) && p.prizeCategory === 'PREDICTION_PRIZE')
-      .map((p) => p.id);
-    const gamePrizeIds = prizeInventory
-      .filter(
-        (p) =>
-          ids.includes(p.id) &&
-          p.prizeCategory !== 'NEW_USER_WELCOME' &&
-          p.prizeCategory !== 'PREDICTION_PRIZE'
-      )
-      .map((p) => p.id);
-    const res = await deleteLocalPrizesByIds(ids);
-    setPrizeInventory(res.inventory);
-    setGameWinners(res.winners);
-    if (welcomeIds.length > 0) {
-      void deleteWelcomePrizeCodesFromCloud(welcomeIds);
-    }
-    if (predictionIds.length > 0) {
-      void deletePredictionPrizeCodesFromCloud(predictionIds);
-    }
-    if (gamePrizeIds.length > 0) {
-      void deleteGamePrizeCodesFromCloud(gamePrizeIds);
-    }
-    if (res.deletedCount > 0) {
-      showBriefNotice(`تم حذف ${res.deletedCount} كود جائزة من المخزون`);
-    }
-  }
-
-  async function handleOpenCustomerChat(cust: AdminCustomerRecord) {
-    const nextThreads = await ensureLocalSupportThreadForCustomer({
-      uid: cust.uid,
-      userName: cust.fullName || 'مشترك نيترو',
-      userPhone: cust.phone || '',
-    });
-    setAdminThreads(nextThreads);
-    setAdminChatTarget({
-      uid: cust.uid,
-      userName: cust.fullName || 'مشترك نيترو',
-      userPhone: cust.phone || '',
-    });
-    openAdminSectionAndClear('inbox');
-  }
+  // Extracted Admin Mutations (lazy-loads heavy Admin cloud services on demand)
+  const {
+    handleUpdateAdminCustomer,
+    handleDisableAdminCustomer,
+    handlePermanentDeleteAdminCustomer,
+    handleDeleteWheelWinners,
+    handleUpdateWinnerDeliveryStatus,
+    handleRevealPrizeCodeForAdmin,
+    handleBulkAddPrizes,
+    handleUpdatePrizeStatus,
+    handleDeletePrizes,
+    handleOpenCustomerChat,
+  } = usePortalAdminMutationHandlers({
+    firebaseUser,
+    isCloudAdmin,
+    adminCustomers,
+    prizeInventory,
+    setAdminCustomers,
+    setAdminThreads,
+    setGameWinners,
+    setPrizeInventory,
+    setCustomerVoucherUsages,
+    setWeeklyTopConsumerArchives,
+    setWeeklyWinnerShowcase,
+    setPendingSyncCount,
+    setAdminChatTarget,
+    openAdminSectionAndClear,
+    hydrateFromLocalStore,
+    handleRefreshDbMetrics,
+    showBriefNotice,
+  });
 
   const {
     handleSelectAdminThread,
@@ -2047,26 +1767,34 @@ export function PortalPreview({
         onCloseQuickLogin={handleCloseQuickLogin}
       />
 
-      <DisableNotificationsGuideModal
-        open={disableNotificationsGuideOpen}
-        onClose={() => setDisableNotificationsGuideOpen(false)}
-        onSnooze12h={handleSnoozeNotifications12h}
-      />
+      {disableNotificationsGuideOpen && (
+        <Suspense fallback={null}>
+          <DisableNotificationsGuideModal
+            open={disableNotificationsGuideOpen}
+            onClose={() => setDisableNotificationsGuideOpen(false)}
+            onSnooze12h={handleSnoozeNotifications12h}
+          />
+        </Suspense>
+      )}
 
-      <FirstLaunchPermissionsModal
-        open={showPermissionsModal || mandatoryPostSignupPermissions}
-        mandatoryPostSignup={mandatoryPostSignupPermissions}
-        onMandatoryCompleted={() => {
-          if (firebaseUser?.uid) {
-            markPostSignupPermissionsCompleted(firebaseUser.uid);
-          }
-          setMandatoryPostSignupPermissions(false);
-        }}
-        onClose={() => {
-          setShowPermissionsModal(false);
-          setMandatoryPostSignupPermissions(false);
-        }}
-      />
+      {(showPermissionsModal || mandatoryPostSignupPermissions) && (
+        <Suspense fallback={null}>
+          <FirstLaunchPermissionsModal
+            open={showPermissionsModal || mandatoryPostSignupPermissions}
+            mandatoryPostSignup={mandatoryPostSignupPermissions}
+            onMandatoryCompleted={() => {
+              if (firebaseUser?.uid) {
+                markPostSignupPermissionsCompleted(firebaseUser.uid);
+              }
+              setMandatoryPostSignupPermissions(false);
+            }}
+            onClose={() => {
+              setShowPermissionsModal(false);
+              setMandatoryPostSignupPermissions(false);
+            }}
+          />
+        </Suspense>
+      )}
 
       {isCloudAdmin && isVerifiedSession && activeScreenNotification && (
         <Suspense fallback={null}>
@@ -2350,6 +2078,11 @@ export function PortalPreview({
                           ? customerMyPrizes
                           : undefined
                       }
+                      userUid={
+                        isVerifiedSession && !isCloudAdmin
+                          ? (firebaseUser?.uid ?? null)
+                          : null
+                      }
                       onSelectSavedCard={(username) => {
                         setCardInput(username);
                         setCardTouched(true);
@@ -2458,6 +2191,16 @@ export function PortalPreview({
                   speedOptions={config.speedOptions}
                   dailyMbSeries={isVerifiedSession ? realDailyMbSeries : undefined}
                   showDailyUsage={isVerifiedSession}
+                  userUid={
+                    isVerifiedSession && !isCloudAdmin
+                      ? (firebaseUser?.uid ?? null)
+                      : null
+                  }
+                  availableGifts={
+                    isVerifiedSession && !isCloudAdmin
+                      ? customerMyPrizes
+                      : undefined
+                  }
                   onChangeSessionSpeed={handleSwitchSessionSpeed}
                   onToggleSessionDataSaver={handleToggleSessionDataSaver}
                   isSwitchingSpeedOrUpdates={isSwitchingSpeedOrUpdates}
@@ -2470,6 +2213,7 @@ export function PortalPreview({
                         }
                       : undefined
                   }
+                  onOpenDiagnostics={() => setDiagnosticsModalOpen(true)}
                   onVoucherLogout={handleVoucherLogout}
                   onQuickSwitchVoucher={(backupCode) => {
                     handleVoucherLogout();
@@ -2721,6 +2465,7 @@ export function PortalPreview({
                 onMarkSupportNoticeRead={markNoticeAsRead}
                 onDismissSupportNotice={dismissNotice}
                 onDismissAllSupportNotices={dismissAllNotices}
+                onOpenDiagnostics={() => setDiagnosticsModalOpen(true)}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2918,7 +2663,10 @@ export function PortalPreview({
                 onRestoreEncryptedBackup={adminRouteHandlers.onRestoreEncryptedBackup}
                 onVerifyMtPassword={reauthenticateCurrentUserPassword}
                 onExecuteMasterReset={adminRouteHandlers.onExecuteMasterReset}
-                onInspectLegacyCounts={inspectLegacyFirestoreCounts}
+                onInspectLegacyCounts={async () => {
+                  const mod = await import('../services/relaySyncService');
+                  return mod.inspectLegacyFirestoreCounts();
+                }}
                 onRunLegacyMigration={adminRouteHandlers.onRunLegacyMigration}
                 onCleanupLegacyFirestore={adminRouteHandlers.onCleanupLegacyFirestore}
                 ads={adminAds}
@@ -3089,6 +2837,31 @@ export function PortalPreview({
         isMultiUseBusy={isMultiUseBusy}
         onMultiUseAction={handleOwnerAlertAction}
       />
+
+      {diagnosticsModalOpen && (
+        <Suspense fallback={null}>
+          <ConnectionDiagnosticsModal
+            isOpen={diagnosticsModalOpen}
+            onClose={() => setDiagnosticsModalOpen(false)}
+            isVoucherLoggedIn={session.loggedIn}
+            onOpenFirewall={() => {
+              setConsumptionSubTab('apps');
+              setConsumptionSubTabSignal((n) => n + 1);
+              setActiveRoute('usage-analytics');
+              scrollToTopInstant();
+            }}
+            onOpenSupport={
+              isVerifiedSession && !isCloudAdmin
+                ? () => {
+                    setActiveRoute('chat');
+                    scrollToTopInstant();
+                  }
+                : undefined
+            }
+            onRecheckPortal={handleRecheckCaptivePortalValidation}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

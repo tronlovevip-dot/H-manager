@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowRight,
   Award,
+  Flame,
   History,
   Medal,
   RefreshCw,
@@ -26,6 +27,9 @@ import {
   PredictionPointIcon,
 } from './PointIcons';
 
+import { fetchUserDailyCheckInKeys } from '../../services/dailyStreakService';
+import { loadLocalDailyCheckIns } from '../../utils/dailyStreakLogic';
+
 interface PointsHistoryLeaderboardViewProps {
   currentUserUid: string;
   currentUserDisplayName?: string;
@@ -39,7 +43,7 @@ interface PointsHistoryLeaderboardViewProps {
 }
 
 type HistoryTab = 'leaderboard' | 'ledger';
-type LedgerFilter = 'all' | 'predictions' | 'redemptions';
+type LedgerFilter = 'all' | 'predictions' | 'redemptions' | 'checkins';
 
 export function PointsHistoryLeaderboardView({
   currentUserUid,
@@ -59,6 +63,9 @@ export function PointsHistoryLeaderboardView({
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [leaderboardUpdatedAt, setLeaderboardUpdatedAt] = useState<string | null>(null);
   const [ledger, setLedger] = useState<PointsLedgerEntry[]>([]);
+  const [checkInKeys, setCheckInKeys] = useState<string[]>(() =>
+    loadLocalDailyCheckIns(currentUserUid)
+  );
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -66,18 +73,20 @@ export function PointsHistoryLeaderboardView({
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const [lbRes, ledgerRes] = await Promise.all([
+      const [lbRes, ledgerRes, loadedCheckIns] = await Promise.all([
         getLeaderboardTop50({ forceRefresh: isRefresh }),
         getMyPointsLedger(),
+        fetchUserDailyCheckInKeys(currentUserUid),
       ]);
       setLeaderboard(lbRes.entries);
       setLeaderboardUpdatedAt(lbRes.updatedAt);
       setLedger(ledgerRes.entries);
+      setCheckInKeys(loadedCheckIns);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [currentUserUid]);
 
   useEffect(() => {
     void loadData(false);
@@ -100,6 +109,7 @@ export function PointsHistoryLeaderboardView({
       ? Math.max(1, cutoffEntry.totalPoints - effectiveLeaderboardPoints + 1)
       : null;
   const filteredLedger = ledger.filter((item) => {
+    if (ledgerFilter === 'checkins') return false;
     if (ledgerFilter === 'all') return true;
     const isRedemption =
       item.scoringType === 'prizeRedemption' ||
@@ -107,6 +117,10 @@ export function PointsHistoryLeaderboardView({
       item.pointsDelta < 0;
     return ledgerFilter === 'redemptions' ? isRedemption : !isRedemption;
   });
+  const visibleCheckIns =
+    ledgerFilter === 'all' || ledgerFilter === 'checkins'
+      ? [...checkInKeys].sort().reverse()
+      : [];
 
   return (
     <section
@@ -357,17 +371,18 @@ export function PointsHistoryLeaderboardView({
             </span>
           </div>
 
-          {ledger.length > 0 && (
+          {(ledger.length > 0 || checkInKeys.length > 0) && (
             <div
               role="tablist"
               aria-label="تصفية سجل النقاط"
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-1.5 flex-wrap"
             >
               {(
                 [
                   { id: 'all', label: 'الكل' },
                   { id: 'predictions', label: 'التوقعات' },
                   { id: 'redemptions', label: 'استبدال' },
+                  { id: 'checkins', label: `الحضور اليومي (${checkInKeys.length})` },
                 ] as const
               ).map((tab) => {
                 const active = ledgerFilter === tab.id;
@@ -382,7 +397,7 @@ export function PointsHistoryLeaderboardView({
                       AndroidBridge.haptic('light');
                       setLedgerFilter(tab.id);
                     }}
-                    className={`min-h-[34px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors ${
+                    className={`min-h-[34px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors tabular-nums ${
                       active
                         ? 'bg-sky-600 text-white border-sky-500 dark:bg-[#00E5FF]/18 dark:text-[#00E5FF] dark:border-[#00E5FF]/40'
                         : 'bg-slate-100/80 dark:bg-white/[0.04] text-slate-600 dark:text-[#94A3B8] border-slate-200 dark:border-white/[0.08]'
@@ -395,7 +410,42 @@ export function PointsHistoryLeaderboardView({
             </div>
           )}
 
-          {ledger.length > 0 ? (
+          {visibleCheckIns.length > 0 && (
+            <div
+              data-testid="ledger-daily-checkins-list"
+              className="divide-y divide-slate-200/70 dark:divide-white/[0.07]"
+            >
+              {visibleCheckIns.slice(0, 14).map((dateKey) => (
+                <div
+                  key={`checkin_${dateKey}`}
+                  className="py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Flame className="w-4 h-4 text-amber-500 dark:text-amber-300 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                        حضور يومي مسجّل
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] font-mono tabular-nums">
+                        {dateKey}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                    سلسلة يومية
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {ledgerFilter === 'checkins' ? (
+            visibleCheckIns.length === 0 ? (
+              <div className="py-8 text-center text-xs font-bold text-slate-500 dark:text-[#94A3B8]">
+                لم تسجّل حضورك اليومي بعد — اضغط «سجّل حضور اليوم» من شاشة الهدايا.
+              </div>
+            ) : null
+          ) : ledger.length > 0 ? (
             filteredLedger.length === 0 ? (
               <div className="py-8 text-center text-xs font-bold text-slate-500 dark:text-[#94A3B8]">
                 لا توجد عمليات ضمن هذا التصنيف حالياً.

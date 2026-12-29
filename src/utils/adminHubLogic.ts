@@ -338,8 +338,9 @@ export function filterAdminHubCustomers(params: {
   const nowMs = params.nowMs ?? Date.now();
   const q = params.searchQuery.trim().toLowerCase();
   const sevenDaysMs = 7 * 86_400_000;
+  const topConsumerThresholdBytes = 100 * 1024 * 1024; // 100 MB+
 
-  return params.customers.filter((c) => {
+  const filtered = params.customers.filter((c) => {
     if (c.isDeleted || isAdminAccountRecord(c)) return false;
     if (params.filter === 'DISABLED' && !c.isDisabled) return false;
     if (params.filter !== 'DISABLED' && c.isDisabled) return false;
@@ -351,6 +352,18 @@ export function filterAdminHubCustomers(params: {
       params.filter === 'ACTIVE' &&
       (!c.activeVoucher || c.activeVoucher === '—') &&
       c.bytesUsedTotal <= 0
+    ) {
+      return false;
+    }
+    if (params.filter === 'INACTIVE_7D') {
+      const lastActivity = c.lastConnectedAtMillis ?? c.createdAtMillis;
+      if (nowMs - lastActivity < sevenDaysMs) {
+        return false;
+      }
+    }
+    if (
+      params.filter === 'TOP_CONSUMERS' &&
+      c.bytesUsedTotal < topConsumerThresholdBytes
     ) {
       return false;
     }
@@ -371,6 +384,11 @@ export function filterAdminHubCustomers(params: {
       c.activeVoucher.toLowerCase().includes(q)
     );
   });
+
+  if (params.filter === 'TOP_CONSUMERS') {
+    return filtered.sort((a, b) => b.bytesUsedTotal - a.bytesUsedTotal);
+  }
+  return filtered;
 }
 
 export interface WheelWinnerSummaryItem {

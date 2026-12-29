@@ -6,8 +6,14 @@ import {
   MAX_BACKUP_VOUCHERS,
   addBackupVoucherToList,
   getPrimaryBackupVoucher,
+  loadBackupAutomationPrefs,
   loadBackupVouchers,
+  mergeLocalAndCloudBackupVouchers,
   removeBackupVoucherFromList,
+  resolveAutoFailoverCandidate,
+  resolveAutoFailoverTriggerMode,
+  resolveSmartSpeedDowngradeRecommendation,
+  saveBackupAutomationPrefs,
   saveBackupVouchers,
   validateBackupVoucherCode,
 } from './backupVouchersLogic';
@@ -76,6 +82,98 @@ test('backupVouchersLogic validates, deduplicates, caps, persists, and selects b
   // Removal
   const afterRemove = removeBackupVoucherFromList(list, '88442299');
   assert.equal(afterRemove.length, MAX_BACKUP_VOUCHERS - 1);
+});
+
+test('backupVouchersLogic auto-failover, gift fallback, smart speed downgrade at <=20%, and cloud merge', () => {
+  const mem = createMemoryStorage();
+  saveBackupAutomationPrefs(
+    {
+      autoFailoverEnabled: true,
+      autoDowngradeSpeedAt20Percent: true,
+      failoverCountdownSeconds: 5,
+    },
+    mem
+  );
+  const prefs = loadBackupAutomationPrefs(mem);
+  assert.equal(prefs.autoFailoverEnabled, true);
+  assert.equal(prefs.failoverCountdownSeconds, 5);
+
+  // Prefers backup voucher, falls back to unclaimed gift when no backup exists
+  const giftCandidate = resolveAutoFailoverCandidate({
+    backupVouchers: [],
+    activeVoucherCode: 'ACTIVE111',
+    availableGifts: [
+      { prizeCode: 'GIFT7788', prizeTitle: 'جائزة نيترو', status: 'DELIVERED' },
+    ],
+  });
+  assert.equal(giftCandidate?.source, 'gift');
+  assert.equal(giftCandidate?.code, 'GIFT7788');
+
+  // Auto-countdown only when balance is exhausted AND opt-in is true
+  assert.equal(
+    resolveAutoFailoverTriggerMode({
+      isLoggedIn: true,
+      hasFiniteQuota: true,
+      remainBytesTotal: 0,
+      effectiveUsedBytes: 50_000_000,
+      remainPercentage: 0,
+      autoFailoverEnabled: true,
+      candidate: giftCandidate,
+    }),
+    'auto_countdown'
+  );
+  assert.equal(
+    resolveAutoFailoverTriggerMode({
+      isLoggedIn: true,
+      hasFiniteQuota: true,
+      remainBytesTotal: 5_000_000,
+      effectiveUsedBytes: 95_000_000,
+      remainPercentage: 5,
+      autoFailoverEnabled: true,
+      candidate: giftCandidate,
+    }),
+    'low_balance_prompt'
+  );
+
+  // Smart speed downgrade recommends slower tier when remainPercent <= 20%
+  const rec = resolveSmartSpeedDowngradeRecommendation({
+    currentSpeedValue: '2M/8M',
+    speedOptions: [
+      { name: 'اقتصادي / Eco', value: '512k/1M', visible: true },
+      { name: 'سريع / Fast', value: '2M/8M', visible: true },
+      { name: 'نيترو / VIP', value: '', visible: true },
+    ],
+    remainPercent: 18,
+    hasFiniteQuota: true,
+  });
+  assert.equal(rec?.recommendedSpeedValue, '512k/1M');
+
+  // No downgrade when already on lowest speed or > 20% balance
+  assert.equal(
+    resolveSmartSpeedDowngradeRecommendation({
+      currentSpeedValue: '512k/1M',
+      speedOptions: [
+        { name: 'اقتصادي / Eco', value: '512k/1M', visible: true },
+        { name: 'سريع / Fast', value: '2M/8M', visible: true },
+      ],
+      remainPercent: 15,
+      hasFiniteQuota: true,
+    }),
+    null
+  );
+
+  // Cloud + local deterministic merge keeps newest entry per code
+  const merged = mergeLocalAndCloudBackupVouchers(
+    [{ id: 'l1', code: '88442299', label: 'محلي أحدث', createdAtMillis: 5000 }],
+    [
+      { id: 'c1', code: '88442299', label: 'سحابي قديم', createdAtMillis: 2000 },
+      { id: 'c2', code: '77665544', label: 'سحابي ثاني', createdAtMillis: 4000 },
+    ]
+  );
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].code, '88442299');
+  assert.equal(merged[0].label, 'محلي أحدث');
+  assert.equal(merged[1].code, '77665544');
 });
 
 test('computeFirewallProfilePlan builds accurate real-device package plans and protects system packages', () => {

@@ -29,7 +29,10 @@ test('firestore.rules enforces strict support chat isolation, user list privacy,
   assert.ok(rulesContent.includes('match /uniqueness_index/{indexId}'));
   assert.ok(rulesContent.includes('isValidUniquenessIndex(incoming(), indexId)'));
   assert.ok(rulesContent.includes("'avatar_data' in data"));
-  assert.ok(rulesContent.includes('data.avatar_data.size() <= 12000'));
+  assert.ok(
+    rulesContent.includes('data.avatar_data.size() <= 12000') ||
+      rulesContent.includes('isMaxStr(data.avatar_data, 12000)'),
+  );
   assert.ok(rulesContent.includes('match /admins/{adminId}'));
   assert.ok(rulesContent.includes('isValidAdminRecord(incoming())'));
 });
@@ -204,15 +207,13 @@ test('firestore.rules enforces atomic prediction prize redemption from predictio
   assert.ok(rulesContent.includes('matchesAtomicUserPredictionAfter(data.eventId)'));
 });
 
+const normalizeWs = (value: string) => value.replace(/\s+/g, ' ').trim();
+
 test('firestore.rules allows OTA admin to toggle mandatory flag, edit/clear apkUrl, remove active update, and store chunked ad videos', () => {
+  const flatRules = normalizeWs(rulesContent);
   assert.ok(
-    rulesContent.includes(
-      "incoming().diff(existing()).affectedKeys().hasOnly([\n              'comment',\n              'mandatory',\n              'apkUrl',\n              'updatedAt'\n            ])"
-    )
-  );
-  assert.ok(
-    rulesContent.includes(
-      "incoming().diff(existing()).affectedKeys().hasOnly([\n            'comment',\n            'mandatory',\n            'apkUrl',\n            'updatedAt'\n          ])"
+    flatRules.includes(
+      "incoming().diff(existing()).affectedKeys().hasOnly([ 'comment', 'mandatory', 'apkUrl', 'updatedAt' ])"
     )
   );
   assert.ok(rulesContent.includes('allow delete: if isOtaAdminClaim();'));
@@ -416,7 +417,9 @@ test('firestore.rules isolates remaining_game_attempts-only decrement from uncha
 
   const isolatedBranch = rulesContent.slice(profileEditIdx, attemptsHelperIdx);
   assert.ok(
-    isolatedBranch.includes("affectedKeys().hasOnly([\n                  'remaining_game_attempts',\n                  'updated_at'\n                ])"),
+    normalizeWs(isolatedBranch).includes(
+      "affectedKeys().hasOnly([ 'remaining_game_attempts', 'updated_at' ])"
+    ),
     'Isolated attempt-decrement branch must only allow remaining_game_attempts and updated_at'
   );
   assert.ok(isolatedBranch.includes('incoming().remaining_game_attempts is int'));
@@ -441,7 +444,11 @@ test('firestore.rules isolates active_nitro_round_id-only update from legacy poi
     'isValidNitroRoundPointerUserUpdate must not use getAfter(nitro_card_rounds) during batched REST commits'
   );
   assert.ok(ptrBody.includes('isOwner(userId)'));
-  assert.ok(ptrBody.includes("affectedKeys().hasOnly([\n          'active_nitro_round_id',\n          'updated_at'\n        ])"));
+  assert.ok(
+    normalizeWs(ptrBody).includes(
+      "affectedKeys().hasOnly([ 'active_nitro_round_id', 'updated_at' ])"
+    )
+  );
   assert.ok(ptrBody.includes('isValidId(roundId)'));
   assert.ok(ptrBody.includes('roundId.size() >= 4'));
   assert.ok(ptrBody.includes('!exists(/databases/$(database)/documents/nitro_card_rounds/$(roundDocId))'));
@@ -476,14 +483,37 @@ test('firestore.rules enforces tightly scoped owner profile-name sync on game_wi
   const chatsEnd = rulesContent.indexOf('match /messages/{messageId}', chatsStart);
   assert.ok(chatsStart > 0 && chatsEnd > chatsStart);
   const chatsBlock = rulesContent.slice(chatsStart, chatsEnd);
-  assert.ok(chatsBlock.includes("affectedKeys().hasOnly([\n              'user_name',\n              'user_phone',\n              'updated_at'\n            ])"));
+  assert.ok(
+    normalizeWs(chatsBlock).includes(
+      "affectedKeys().hasOnly([ 'user_name', 'user_phone', 'updated_at' ])"
+    )
+  );
   assert.ok(chatsBlock.includes('isActiveUserDoc(userId)'));
 
   const fpStart = rulesContent.indexOf('match /football_profiles/{userId}');
   const fpEnd = rulesContent.indexOf('match /points_ledger/{entryId}', fpStart);
   assert.ok(fpStart > 0 && fpEnd > fpStart);
   const fpBlock = rulesContent.slice(fpStart, fpEnd);
-  assert.ok(fpBlock.includes("affectedKeys().hasOnly([\n              'displayName',\n              'updatedAt'\n            ])"));
+  assert.ok(
+    normalizeWs(fpBlock).includes(
+      "affectedKeys().hasOnly([ 'displayName', 'updatedAt' ])"
+    )
+  );
   assert.ok(fpBlock.includes('isValidFootballProfileDoc(incoming(), userId)'));
+});
+
+test('firestore.rules enforces immutable owner-only daily_checkins and preserves headroom below 256 KB limit', () => {
+  const byteSize = Buffer.byteLength(rulesContent, 'utf8');
+  assert.ok(
+    byteSize < 185 * 1024,
+    `Expected compacted firestore.rules under 185 KB, got ${byteSize} bytes`
+  );
+  const start = rulesContent.indexOf('match /daily_checkins/{dateId}');
+  const end = rulesContent.indexOf('match /vouchers/{voucherId}', start);
+  assert.ok(start > 0 && end > start, 'Expected daily_checkins match block');
+  const block = rulesContent.slice(start, end);
+  assert.ok(block.includes('isValidDailyCheckIn(incoming(), userId, dateId)'));
+  assert.ok(block.includes('incoming().created_at == request.time'));
+  assert.ok(block.includes('allow update: if false;'));
 });
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Activity,
@@ -16,6 +16,7 @@ import {
   RefreshCwOff,
   ShieldCheck,
   Timer,
+  Wifi,
   Zap,
 } from 'lucide-react';
 import { getGoogleUpdatesDisplayCopy } from '../../config/hotspotConfig';
@@ -35,9 +36,18 @@ import { calculateRemainingTimeGaugeStats } from '../../utils/telemetryVisualsLo
 import { resolveCumulativeVoucherUsage } from '../../utils/usageReorgLogic';
 import {
   getPrimaryBackupVoucher,
+  loadBackupAutomationPrefs,
   loadBackupVouchers,
+  resolveAutoFailoverCandidate,
+  resolveAutoFailoverTriggerMode,
+  resolveSmartSpeedDowngradeRecommendation,
+  saveBackupAutomationPrefs,
+  saveBackupVouchers,
+  type BackupAutomationPrefs,
   type BackupVoucherItem,
+  type GiftVoucherCandidateLike,
 } from '../../utils/backupVouchersLogic';
+import { fetchAndMergeCloudBackupVouchers } from '../../services/backupVouchersCloudService';
 import { BackupVouchersTray } from './BackupVouchersTray';
 
 interface LiveSessionTelemetryProps {
@@ -46,10 +56,13 @@ interface LiveSessionTelemetryProps {
   speedOptions?: SpeedOption[];
   dailyMbSeries?: number[];
   showDailyUsage?: boolean;
+  userUid?: string | null;
+  availableGifts?: GiftVoucherCandidateLike[];
   onChangeSessionSpeed?: (nextSpeedValue: string) => void;
   onToggleSessionDataSaver: () => void;
   isSwitchingSpeedOrUpdates?: boolean;
   onOpenUsageAnalytics?: () => void;
+  onOpenDiagnostics?: () => void;
   onVoucherLogout?: () => void;
   onQuickSwitchVoucher?: (code: string) => void;
   onRefreshTelemetry?: () => void;
@@ -64,10 +77,13 @@ export function LiveSessionTelemetry({
   speedOptions = [],
   dailyMbSeries = ZERO_SERIES,
   showDailyUsage = false,
+  userUid = null,
+  availableGifts,
   onChangeSessionSpeed,
   onToggleSessionDataSaver,
   isSwitchingSpeedOrUpdates = false,
   onOpenUsageAnalytics,
+  onOpenDiagnostics,
   onVoucherLogout,
   onQuickSwitchVoucher,
   onRefreshTelemetry,
@@ -77,7 +93,53 @@ export function LiveSessionTelemetry({
   const [backupVouchers, setBackupVouchers] = useState<BackupVoucherItem[]>(() =>
     loadBackupVouchers()
   );
+  const [automationPrefs, setAutomationPrefs] = useState<BackupAutomationPrefs>(() =>
+    loadBackupAutomationPrefs()
+  );
+  const [cloudSyncState, setCloudSyncState] = useState<'idle' | 'synced' | 'queued'>(
+    'idle'
+  );
   const [showBackupPanel, setShowBackupPanel] = useState(false);
+  const [dismissedFailoverForCode, setDismissedFailoverForCode] = useState<string | null>(
+    null
+  );
+  const [failoverCountdown, setFailoverCountdown] = useState<number | null>(null);
+  const failoverFiredForCodeRef = useRef<string | null>(null);
+  const backupSectionRef = useRef<HTMLDivElement | null>(null);
+
+  // Sync cloud backup vouchers once per authenticated uid
+  useEffect(() => {
+    if (!userUid) return;
+    let active = true;
+    void fetchAndMergeCloudBackupVouchers(userUid, loadBackupVouchers()).then(
+      ({ items, synced }) => {
+        if (!active) return;
+        if (synced) {
+          saveBackupVouchers(items);
+          setBackupVouchers(items);
+          setCloudSyncState('synced');
+        }
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [userUid]);
+
+  // Listen for native Android notification quick-switch deep link event
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOpenBackupSwitch = () => {
+      setBackupVouchers(loadBackupVouchers());
+      setShowBackupPanel(true);
+      backupSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    window.addEventListener('nitro:open-backup-switch', handleOpenBackupSwitch);
+    return () => {
+      window.removeEventListener('nitro:open-backup-switch', handleOpenBackupSwitch);
+    };
+  }, []);
+
   const primaryBackupVoucher = useMemo(
     () => getPrimaryBackupVoucher(backupVouchers, session.username),
     [backupVouchers, session.username]
@@ -178,6 +240,102 @@ export function LiveSessionTelemetry({
       ? 'bg-amber-500/10 dark:bg-amber-400/12 border-amber-500/35 text-amber-800 dark:text-amber-200'
       : 'bg-sky-500/[0.08] dark:bg-[#00E5FF]/[0.07] border-sky-500/25 dark:border-[#00E5FF]/25 text-sky-800 dark:text-sky-200';
 
+  const failoverCandidate = useMemo(
+    () =>
+      resolveAutoFailoverCandidate({
+        backupVouchers,
+        activeVoucherCode: session.username,
+        availableGifts,
+        dismissedForCode: dismissedFailoverForCode,
+      }),
+    [backupVouchers, session.username, availableGifts, dismissedFailoverForCode]
+  );
+
+  const failoverTriggerMode = useMemo(
+    () =>
+      resolveAutoFailoverTriggerMode({
+        isLoggedIn: Boolean(session.loggedIn),
+        hasFiniteQuota,
+        remainBytesTotal: session.remainBytesTotal,
+        effectiveUsedBytes: cumulativeUsage.effectiveUsedBytes,
+        remainPercentage: usageStats.percentage,
+        autoFailoverEnabled: automationPrefs.autoFailoverEnabled,
+        candidate: failoverCandidate,
+      }),
+    [
+      session.loggedIn,
+      hasFiniteQuota,
+      session.remainBytesTotal,
+      cumulativeUsage.effectiveUsedBytes,
+      usageStats.percentage,
+      automationPrefs.autoFailoverEnabled,
+      failoverCandidate,
+    ]
+  );
+
+  const speedDowngradeRec = useMemo(
+    () =>
+      onChangeSessionSpeed
+        ? resolveSmartSpeedDowngradeRecommendation({
+            currentSpeedValue: session.speedValue,
+            speedOptions,
+            remainPercent: usageStats.percentage,
+            hasFiniteQuota,
+            enabled: automationPrefs.autoDowngradeSpeedAt20Percent,
+          })
+        : null,
+    [
+      onChangeSessionSpeed,
+      session.speedValue,
+      speedOptions,
+      usageStats.percentage,
+      hasFiniteQuota,
+      automationPrefs.autoDowngradeSpeedAt20Percent,
+    ]
+  );
+
+  // Safe opt-in 5-second auto-failover countdown when voucher hits 0% balance
+  useEffect(() => {
+    if (
+      failoverTriggerMode !== 'auto_countdown' ||
+      !failoverCandidate ||
+      !onQuickSwitchVoucher
+    ) {
+      setFailoverCountdown(null);
+      return;
+    }
+    const activeKey = (session.username || '').trim().toLowerCase();
+    if (activeKey && failoverFiredForCodeRef.current === activeKey) {
+      return;
+    }
+    setFailoverCountdown(automationPrefs.failoverCountdownSeconds);
+    const interval = window.setInterval(() => {
+      setFailoverCountdown((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          if (activeKey) failoverFiredForCodeRef.current = activeKey;
+          AndroidBridge.haptic('success');
+          onQuickSwitchVoucher(failoverCandidate.code);
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [
+    failoverTriggerMode,
+    failoverCandidate,
+    onQuickSwitchVoucher,
+    session.username,
+    automationPrefs.failoverCountdownSeconds,
+  ]);
+
+  function handleUpdateAutomationPrefs(next: BackupAutomationPrefs) {
+    saveBackupAutomationPrefs(next);
+    setAutomationPrefs(next);
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -186,6 +344,70 @@ export function LiveSessionTelemetry({
       className="space-y-3.5"
       data-testid="live-session-telemetry"
     >
+      {/* 0. Safe Auto-Failover Countdown or Low-Balance Immediate Switch Strip */}
+      {onQuickSwitchVoucher &&
+        failoverCandidate &&
+        (failoverTriggerMode === 'auto_countdown' ||
+          failoverTriggerMode === 'low_balance_prompt') && (
+          <div
+            role="status"
+            data-testid="auto-failover-banner"
+            data-failover-mode={failoverTriggerMode}
+            className="rounded-[22px] hud-glass-panel border border-amber-500/45 bg-amber-500/[0.08] px-4 py-3 space-y-2.5"
+          >
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="min-w-0">
+                <div className="text-xs font-black text-amber-800 dark:text-amber-200">
+                  {failoverTriggerMode === 'auto_countdown'
+                    ? `سيتم التبديل تلقائياً خلال ${failoverCountdown ?? automationPrefs.failoverCountdownSeconds} ثوانٍ`
+                    : 'رصيد الكرت أوشك على النفاد — كرت بديل جاهز'}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-[#D5DCE8] mt-0.5 leading-snug">
+                  {failoverCandidate.source === 'gift' ? 'هدية صندوق الهدايا: ' : 'الكرت الاحتياطي: '}
+                  <span className="font-extrabold">{failoverCandidate.label}</span>{' '}
+                  <span dir="ltr" className="font-mono font-bold text-sky-700 dark:text-[#00D9F5] [unicode-bidi:isolate]">
+                    ({failoverCandidate.code})
+                  </span>
+                </p>
+              </div>
+              {failoverTriggerMode === 'auto_countdown' && failoverCountdown !== null && (
+                <span
+                  data-testid="auto-failover-countdown-value"
+                  className="text-lg font-black font-mono text-amber-700 dark:text-amber-300 tabular-nums shrink-0"
+                >
+                  {failoverCountdown}s
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="auto-failover-confirm-btn"
+                onClick={() => {
+                  AndroidBridge.haptic('success');
+                  setFailoverCountdown(null);
+                  onQuickSwitchVoucher(failoverCandidate.code);
+                }}
+                className="flex-1 min-h-[40px] rounded-xl nn-btn-primary text-xs font-black cursor-pointer"
+              >
+                اتصال فوري الآن
+              </button>
+              <button
+                type="button"
+                data-testid="auto-failover-cancel-btn"
+                onClick={() => {
+                  AndroidBridge.haptic('light');
+                  setFailoverCountdown(null);
+                  setDismissedFailoverForCode(session.username || '__dismissed__');
+                }}
+                className="min-h-[40px] px-3.5 rounded-xl nn-header-chip text-xs font-extrabold text-slate-700 dark:text-[#D5DCE8] cursor-pointer"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* 1. Active Voucher Number Top Banner — Private Banking Obsidian-Gold Card */}
       <section
         aria-label="رقم الكرت المستخدم"
@@ -627,20 +849,39 @@ export function LiveSessionTelemetry({
               </div>
             </div>
 
-            {runwayInsight.recommendDataSaver && (
-              <button
-                type="button"
-                data-testid="runway-activate-saver-btn"
-                onClick={() => {
-                  AndroidBridge.haptic('success');
-                  onToggleSessionDataSaver();
-                }}
-                className="min-h-[34px] px-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
-              >
-                <Zap className="w-3 h-3 shrink-0" />
-                <span>تفعيل التوفير</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+              {speedDowngradeRec && onChangeSessionSpeed && (
+                <button
+                  type="button"
+                  disabled={isSwitchingSpeedOrUpdates}
+                  data-testid="runway-downgrade-speed-btn"
+                  onClick={() => {
+                    AndroidBridge.haptic('medium');
+                    onChangeSessionSpeed(speedDowngradeRec.recommendedSpeedValue);
+                  }}
+                  title={speedDowngradeRec.reasonAr}
+                  className="min-h-[34px] px-2.5 rounded-xl bg-amber-500/16 hover:bg-amber-500/26 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors disabled:opacity-60"
+                >
+                  <Gauge className="w-3 h-3 shrink-0" />
+                  <span>خفض إلى {speedDowngradeRec.recommendedSpeedLabel}</span>
+                </button>
+              )}
+
+              {runwayInsight.recommendDataSaver && (
+                <button
+                  type="button"
+                  data-testid="runway-activate-saver-btn"
+                  onClick={() => {
+                    AndroidBridge.haptic('success');
+                    onToggleSessionDataSaver();
+                  }}
+                  className="min-h-[34px] px-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                >
+                  <Zap className="w-3 h-3 shrink-0" />
+                  <span>تفعيل التوفير</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Integrated Weekly Daily Consumption Curve (Authenticated subscribers only) */}
@@ -921,7 +1162,7 @@ export function LiveSessionTelemetry({
 
       {/* 4.5 Backup Vouchers Quick-Switch Strip («كروتي الاحتياطية») */}
       {onQuickSwitchVoucher && (
-        <div className="space-y-2">
+        <div ref={backupSectionRef} className="space-y-2">
           <div
             data-testid="status-backup-voucher-card"
             className={`rounded-[22px] nn-surface-midnight border px-4 py-3 flex items-center justify-between gap-2.5 ${
@@ -961,7 +1202,7 @@ export function LiveSessionTelemetry({
                     AndroidBridge.haptic('medium');
                     onQuickSwitchVoucher(primaryBackupVoucher.code);
                   }}
-                  className="min-h-[34px] px-2.5 rounded-xl bg-[#00D9F5]/14 hover:bg-[#00D9F5]/22 border border-[#00D9F5]/40 text-sky-700 dark:text-[#00D9F5] text-[10.5px] font-black cursor-pointer transition-colors whitespace-nowrap"
+                  className="min-h-[36px] px-2.5 rounded-xl bg-[#00D9F5]/14 hover:bg-[#00D9F5]/22 border border-[#00D9F5]/40 text-sky-700 dark:text-[#00D9F5] text-[10.5px] font-black cursor-pointer transition-colors whitespace-nowrap"
                 >
                   تبديل سريع
                 </button>
@@ -975,7 +1216,7 @@ export function LiveSessionTelemetry({
                   setBackupVouchers(loadBackupVouchers());
                   setShowBackupPanel((v) => !v);
                 }}
-                className="min-h-[34px] px-2.5 rounded-xl nn-header-chip text-[10.5px] font-extrabold text-slate-700 dark:text-[#D5DCE8] cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] px-2.5 rounded-xl nn-header-chip text-[10.5px] font-extrabold text-slate-700 dark:text-[#D5DCE8] cursor-pointer whitespace-nowrap"
               >
                 {showBackupPanel ? 'إخفاء' : primaryBackupVoucher ? 'الكل' : 'إضافة'}
               </button>
@@ -987,6 +1228,11 @@ export function LiveSessionTelemetry({
               compact
               items={backupVouchers}
               activeVoucherCode={session.username}
+              userUid={userUid}
+              cloudSyncState={cloudSyncState}
+              automationPrefs={automationPrefs}
+              onChangeAutomationPrefs={handleUpdateAutomationPrefs}
+              availableGifts={availableGifts}
               onItemsChange={setBackupVouchers}
               onClose={() => setShowBackupPanel(false)}
               onSelectVoucher={(code) => {
@@ -998,21 +1244,38 @@ export function LiveSessionTelemetry({
         </div>
       )}
 
-      {/* 5. Bottom MikroTik Voucher Logout Button */}
-      {onVoucherLogout && (
-        <button
-          type="button"
-          onClick={() => {
-            AndroidBridge.haptic('medium');
-            onVoucherLogout();
-          }}
-          data-testid="status-voucher-logout-btn"
-          className="w-full min-h-[52px] rounded-[20px] hud-cta-danger text-rose-700 dark:text-rose-200 text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer transition-all"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>خروج من الكرت</span>
-        </button>
-      )}
+      {/* 5. Bottom Actions: Connection Diagnostics + MikroTik Voucher Logout */}
+      <div className="flex items-center gap-2">
+        {onOpenDiagnostics && (
+          <button
+            type="button"
+            data-testid="status-open-diagnostics-btn"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              onOpenDiagnostics();
+            }}
+            className="min-h-[52px] px-4 rounded-[20px] nn-header-chip text-sky-700 dark:text-[#00D9F5] text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-all"
+          >
+            <Wifi className="w-4 h-4" />
+            <span>فحص الاتصال</span>
+          </button>
+        )}
+
+        {onVoucherLogout && (
+          <button
+            type="button"
+            onClick={() => {
+              AndroidBridge.haptic('medium');
+              onVoucherLogout();
+            }}
+            data-testid="status-voucher-logout-btn"
+            className="flex-1 min-h-[52px] rounded-[20px] hud-cta-danger text-rose-700 dark:text-rose-200 text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer transition-all"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>خروج من الكرت</span>
+          </button>
+        )}
+      </div>
     </motion.div>
   );
 }

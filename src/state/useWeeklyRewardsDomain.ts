@@ -33,6 +33,8 @@ import {
 } from '../services/adminPreferencesService';
 import {
   autoFinalizeEndedWeeksIfNeeded,
+  fetchRemoteWeeklyTopConsumerArchivesOnce,
+  persistWeeklyArchiveToCloud,
   subscribeWeeklyTopConsumerArchives,
 } from '../services/weeklyTopConsumersService';
 import {
@@ -46,6 +48,12 @@ import {
   subscribeWeeklyWinnerShowcase,
   executeWeeklyWinnerPrizeDeliveries,
 } from '../services/weeklyWinnerRewardsService';
+import {
+  applyAuditedCustomerRenameToWeeklyArchive,
+  applyCanonicalCustomerNamesToWeeklyArchives,
+  buildCustomerNameMap,
+  doesWeeklyShowcaseNeedNameSync,
+} from '../utils/customerNameSyncLogic';
 import {
   DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
   formatWeeklyWinnerCongratsMessage,
@@ -166,6 +174,7 @@ export function useWeeklyRewardsDomain({
   );
   adminUnseenCountsRef.current = sectionUnseenCounts;
   const weeklyAutoFinalizeSigRef = useRef<string>('');
+  const weeklyShowcaseSyncSigRef = useRef<string>('');
   const weeklyAutoDispatchSigRef = useRef<string>('');
   const syncedUserDeliveryIdsRef = useRef<Set<string>>(new Set());
   const onBriefNoticeRef = useRef(onBriefNotice);
@@ -313,6 +322,88 @@ export function useWeeklyRewardsDomain({
     weeklyWinnerShowcase.isVisible,
     setWeeklyTopConsumerArchives,
     setTopConsumersLastUpdatedAtMillis,
+  ]);
+
+  // Self-heal public weekly winner showcase & remote archives when canonical customer names drift
+  useEffect(() => {
+    if (
+      !isCloudAdmin ||
+      !isVerifiedSession ||
+      !firebaseUser ||
+      !localStoreHydrated ||
+      adminCustomers.length === 0 ||
+      weeklyTopConsumerArchives.length === 0
+    ) {
+      return;
+    }
+    const nameByUid = buildCustomerNameMap(adminCustomers, [
+      { uid: userProfile?.uid, fullName: userProfile?.fullName },
+    ]);
+    const canonicalArchives = applyCanonicalCustomerNamesToWeeklyArchives(
+      weeklyTopConsumerArchives,
+      nameByUid
+    );
+    const latestFinalized =
+      [...canonicalArchives]
+        .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
+        .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
+    if (!latestFinalized) return;
+    if (!doesWeeklyShowcaseNeedNameSync(weeklyWinnerShowcase, latestFinalized)) {
+      return;
+    }
+
+    const syncSig = `${latestFinalized.weekId}|${latestFinalized.winners
+      .map((w) => `${w.uid}:${w.customerName}:${w.totalBytes}`)
+      .join(',')}|${weeklyWinnerShowcase.weekId}|${weeklyWinnerShowcase.winners
+      .map((w) => `${w.customerName}:${w.totalBytes}`)
+      .join(',')}|${weeklyWinnerShowcase.isVisible}`;
+    if (weeklyShowcaseSyncSigRef.current === syncSig) return;
+    weeklyShowcaseSyncSigRef.current = syncSig;
+
+    let cancelled = false;
+    void (async () => {
+      const actorUid = firebaseUser.uid;
+      const nowMillis = Date.now();
+      const remoteArchives = await fetchRemoteWeeklyTopConsumerArchivesOnce().catch(
+        () => [] as WeeklyTopConsumerArchiveRecord[]
+      );
+      const targetRemote = remoteArchives.find(
+        (a) => a.weekId === latestFinalized.weekId && a.status === 'FINALIZED'
+      );
+      if (targetRemote) {
+        const audited = applyAuditedCustomerRenameToWeeklyArchive(
+          targetRemote,
+          nameByUid,
+          actorUid,
+          nowMillis
+        );
+        if (audited !== targetRemote) {
+          await persistWeeklyArchiveToCloud(audited, actorUid).catch(() => undefined);
+        }
+      }
+      const syncedShowcase = await saveWeeklyWinnerShowcase({
+        latestFinalizedArchive: latestFinalized,
+        isVisible: weeklyWinnerShowcase.isVisible,
+        adminUid: actorUid,
+      }).catch(() => null);
+      if (!cancelled && syncedShowcase) {
+        setWeeklyWinnerShowcase(syncedShowcase);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isCloudAdmin,
+    isVerifiedSession,
+    firebaseUser,
+    localStoreHydrated,
+    adminCustomers,
+    userProfile?.uid,
+    userProfile?.fullName,
+    weeklyTopConsumerArchives,
+    weeklyWinnerShowcase,
   ]);
 
   // Idempotent automatic weekly prize code delivery when autoSendEnabled is active

@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowRight,
   BarChart3,
+  Bell,
   Check,
   ChevronLeft,
   Clock,
@@ -58,12 +59,15 @@ interface AdminCustomersSectionProps {
   onPermanentDeleteCustomer: (uid: string) => Promise<void> | void;
   focusedCustomerRequest?: { uid: string; token: number } | null;
   onClearFocusedCustomer?: () => void;
+  onOpenNotificationsForSegment?: (segmentLabel: string, count: number) => void;
 }
 
 const CUSTOMER_FILTERS: Array<{ id: AdminCustomerFilter; label: string }> = [
   { id: 'ALL', label: 'الكل' },
   { id: 'NEW', label: 'الجدد' },
   { id: 'ACTIVE', label: 'النشطون' },
+  { id: 'INACTIVE_7D', label: 'خاملون +7 أيام' },
+  { id: 'TOP_CONSUMERS', label: 'أعلى استهلاكاً' },
   { id: 'UNSYNCED', label: 'غير المتزامنين' },
   { id: 'DISABLED', label: 'المعطّلون' },
   { id: 'MULTI_USE', label: 'استخدام متعدد' },
@@ -117,6 +121,7 @@ export function AdminCustomersSection({
   onPermanentDeleteCustomer,
   focusedCustomerRequest = null,
   onClearFocusedCustomer,
+  onOpenNotificationsForSegment,
 }: AdminCustomersSectionProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<AdminCustomerFilter>('ALL');
@@ -358,6 +363,26 @@ export function AdminCustomersSection({
               </h3>
             </div>
           </div>
+
+          {onOpenNotificationsForSegment &&
+            filter !== 'MULTI_USE' &&
+            visibleCustomers.length > 0 && (
+              <button
+                type="button"
+                data-testid="customer-segment-notify-btn"
+                onClick={() => {
+                  const activeFilterObj = CUSTOMER_FILTERS.find((f) => f.id === filter);
+                  onOpenNotificationsForSegment(
+                    activeFilterObj?.label ?? 'العملاء',
+                    visibleCustomers.length
+                  );
+                }}
+                className="min-h-[34px] px-2.5 rounded-xl bg-[#00D9F5]/12 hover:bg-[#00D9F5]/20 border border-[#00D9F5]/35 text-[11px] font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <Bell className="w-3.5 h-3.5 shrink-0" />
+                <span>إشعار الشريحة</span>
+              </button>
+            )}
         </div>
 
         {/* Filter Chips */}

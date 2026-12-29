@@ -21,12 +21,14 @@ import type {
   WeeklyWinnerShowcaseConfig,
 } from '../types/nitroFeatures';
 import {
+  applyAuditedCustomerRenameToWeeklyArchive,
   applyCanonicalCustomerNamesToDeviceLocations,
   applyCanonicalCustomerNamesToPrizes,
   applyCanonicalCustomerNamesToThreads,
   applyCanonicalCustomerNamesToVoucherUsages,
   applyCanonicalCustomerNamesToWeeklyArchives,
   applyCanonicalCustomerNamesToWinners,
+  doesWeeklyShowcaseNeedNameSync,
   renameCustomerInLeaderboardEntries,
   resolveCanonicalWeeklyShowcase,
 } from '../utils/customerNameSyncLogic';
@@ -51,11 +53,13 @@ import {
   saveAdminWifiDevicesIndex,
 } from './deviceLocationsService';
 import {
-  fetchWeeklyTopConsumerArchivesOnce,
+  fetchRemoteWeeklyTopConsumerArchivesOnce,
   persistWeeklyArchiveToCloud,
 } from './weeklyTopConsumersService';
 import {
+  fetchRemoteWeeklyWinnerShowcase,
   loadLocalWeeklyWinnerShowcase,
+  persistLocalWeeklyWinnerShowcase,
   saveWeeklyWinnerShowcase,
 } from './weeklyWinnerRewardsService';
 import { db } from './firebaseClient';
@@ -326,19 +330,23 @@ export async function syncPortalStateAfterCustomerRename(params: {
     params.setPrizeInventory(propagated.prizes);
     params.setCustomerVoucherUsages(propagated.customerVoucherUsages);
     params.setWeeklyTopConsumerArchives(propagated.weeklyArchives);
-    params.setWeeklyWinnerShowcase((prev) =>
-      resolveCanonicalWeeklyShowcase(prev, propagated.weeklyArchives, {
+    params.setWeeklyWinnerShowcase((prev) => {
+      const next = resolveCanonicalWeeklyShowcase(prev, propagated.weeklyArchives, {
         prevName: params.prevName,
         nextName: params.fullName,
-      })
-    );
+      });
+      if (next !== prev) persistLocalWeeklyWinnerShowcase(next);
+      return next;
+    });
   } else {
-    params.setWeeklyWinnerShowcase((prev) =>
-      resolveCanonicalWeeklyShowcase(prev, [], {
+    params.setWeeklyWinnerShowcase((prev) => {
+      const next = resolveCanonicalWeeklyShowcase(prev, [], {
         prevName: params.prevName,
         nextName: params.fullName,
-      })
-    );
+      });
+      if (next !== prev) persistLocalWeeklyWinnerShowcase(next);
+      return next;
+    });
   }
 }
 
@@ -510,37 +518,46 @@ export async function propagateCustomerNameToCloud(params: {
     // 8. Finalized weekly top consumers archives & public home winner showcase
     tasks.push(
       (async () => {
-        const archives = await fetchWeeklyTopConsumerArchivesOnce();
-        const updatedArchives = applyCanonicalCustomerNamesToWeeklyArchives(
-          archives,
-          nameMap
-        );
         const actorUid = params.adminActorUid || 'mt-admin';
-        let latestAffected: WeeklyTopConsumerArchiveRecord | null = null;
+        const nowMillis = Date.now();
+        // Read authoritative remote archives & showcase directly to avoid stale local-before-cloud merge races
+        const [remoteArchives, remoteShowcase] = await Promise.all([
+          fetchRemoteWeeklyTopConsumerArchivesOnce().catch(() => [] as WeeklyTopConsumerArchiveRecord[]),
+          fetchRemoteWeeklyWinnerShowcase(),
+        ]);
+        const effectiveArchives =
+          remoteArchives.length > 0
+            ? remoteArchives
+            : await loadLocalWeeklyTopConsumerArchives().catch(
+                () => [] as WeeklyTopConsumerArchiveRecord[]
+              );
+        const updatedArchives = effectiveArchives.map((arch) =>
+          applyAuditedCustomerRenameToWeeklyArchive(arch, nameMap, actorUid, nowMillis)
+        );
         for (let i = 0; i < updatedArchives.length; i++) {
-          if (updatedArchives[i] === archives[i]) continue;
+          if (updatedArchives[i] === effectiveArchives[i]) continue;
           const nextArch = updatedArchives[i];
-          await persistWeeklyArchiveToCloud(nextArch, actorUid);
-          if (
-            !latestAffected ||
-            nextArch.weekId.localeCompare(latestAffected.weekId) > 0
-          ) {
-            latestAffected = nextArch;
+          if (hasIndexedDb()) {
+            await putOneInStore('weekly_top_consumers', nextArch).catch(() => undefined);
           }
+          // Isolate per-archive write errors so public showcase update is never blocked
+          await persistWeeklyArchiveToCloud(nextArch, actorUid).catch(() => undefined);
         }
-        if (latestAffected) {
-          const currentShowcase = loadLocalWeeklyWinnerShowcase();
-          const newestFinalized =
-            [...updatedArchives]
-              .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
-              .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
-          if (newestFinalized && newestFinalized.weekId === latestAffected.weekId) {
-            await saveWeeklyWinnerShowcase({
-              latestFinalizedArchive: newestFinalized,
-              isVisible: currentShowcase.isVisible,
-              adminUid: actorUid,
-            });
-          }
+
+        const newestFinalized =
+          [...updatedArchives]
+            .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
+            .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
+        const baseShowcase = remoteShowcase ?? loadLocalWeeklyWinnerShowcase();
+        if (
+          newestFinalized &&
+          doesWeeklyShowcaseNeedNameSync(baseShowcase, newestFinalized)
+        ) {
+          await saveWeeklyWinnerShowcase({
+            latestFinalizedArchive: newestFinalized,
+            isVisible: baseShowcase.isVisible,
+            adminUid: actorUid,
+          });
         }
       })().catch(() => undefined)
     );

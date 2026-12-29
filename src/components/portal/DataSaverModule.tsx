@@ -45,8 +45,8 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
             aria-hidden="true"
             className={`relative w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-all duration-200 ${
               enabled
-                ? 'bg-[#00D9F5]/16 border-[#00D9F5]/45 text-sky-700 dark:text-[#00D9F5]'
-                : 'bg-slate-100/90 dark:bg-white/[0.04] border-slate-300/70 dark:border-[#9CA7B8]/18 text-slate-500 dark:text-[#9AA3B5]'
+                ? 'bg-[#00D9F5]/14 border-[#00D9F5]/26 text-sky-700 dark:text-[#00D9F5]'
+                : 'bg-slate-100/75 dark:bg-white/[0.035] border-slate-300/40 dark:border-white/[0.06] text-slate-500 dark:text-[#9AA3B5]'
             }`}
           >
             {enabled ? (

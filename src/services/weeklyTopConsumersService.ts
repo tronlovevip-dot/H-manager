@@ -242,6 +242,28 @@ export async function fetchWeeklyTopConsumerArchivesOnce(): Promise<
 }
 
 /**
+ * Reads finalized weekly archives directly from Firestore without merging local IndexedDB
+ * state first, preventing local-before-cloud rename races from hiding remote staleness.
+ */
+export async function fetchRemoteWeeklyTopConsumerArchivesOnce(): Promise<
+  WeeklyTopConsumerArchiveRecord[]
+> {
+  if (!auth.currentUser?.uid) return [];
+  const q = query(
+    collection(db, WEEKLY_TOP_CONSUMERS_COLLECTION),
+    orderBy('week_id', 'desc'),
+    limit(104)
+  );
+  const snap = await getDocs(q);
+  const remote: WeeklyTopConsumerArchiveRecord[] = [];
+  snap.forEach((d) => {
+    const parsed = parseFirestoreArchiveDoc(d.data() as Record<string, unknown>);
+    if (parsed) remote.push(parsed);
+  });
+  return remote;
+}
+
+/**
  * Automatically finalizes any ended week (`weekId < currentWeekId`) that has real usage records
  * and is NOT yet locked in the archive. Strictly idempotent — never overwrites an existing finalized week!
  */

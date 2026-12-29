@@ -2723,6 +2723,19 @@
         "delivered_at_millis",
         "updated_at"
       ]
+    },
+    "DailyCheckIn": {
+      "title": "DailyCheckIn",
+      "description": "Immutable per-day (Asia/Aden UTC+3) subscriber check-in record for daily streak continuity and mission progress.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date_key": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "streak_count": { "type": "integer" },
+        "missions_completed": { "type": "array", "items": { "type": "string" } },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "date_key", "streak_count", "created_at"]
     }
   },
   "firestore": {
@@ -2731,6 +2744,12 @@
         "$ref": "#/entities/UserProfile"
       },
       "description": "Stores registered user profiles indexed by Firebase Auth UID."
+    },
+    "/users/{userId}/daily_checkins/{dateId}": {
+      "schema": {
+        "$ref": "#/entities/DailyCheckIn"
+      },
+      "description": "Immutable daily subscriber check-in streak entries keyed by Asia/Aden date (YYYY-MM-DD)."
     },
     "/users/{userId}/daily_usage/{dateId}": {
       "schema": {
@@ -2742,7 +2761,7 @@
       "schema": {
         "$ref": "#/entities/VaultVoucherRecord"
       },
-      "description": "Legacy subscriber voucher vault (kept for safe read migration)."
+      "description": "Subscriber voucher vault & cloud-synced backup vouchers isolated strictly to the owning UID."
     },
     "/users/{userId}/wifi_devices/{deviceId}": {
       "schema": {

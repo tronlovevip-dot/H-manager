@@ -54,6 +54,7 @@ import {
 import { useInViewPause } from './living/useInViewPause';
 import { CardsVaultDeckScene } from './living/scenes/CardsVaultDeckScene';
 import { MatchRadarPitchScene } from './living/scenes/MatchRadarPitchScene';
+import { DailyStreakMissionsCard } from './DailyStreakMissionsCard';
 
 const AdDisplayOverlay = lazyWithRetry(() =>
   import('./AdDisplayOverlay').then((m) => ({ default: m.AdDisplayOverlay }))
@@ -640,6 +641,19 @@ export function RewardsHubView({
             )}
           </button>
         )
+      )}
+
+      {/* Daily Check-In Streak & Lightweight Daily Missions */}
+      {Boolean(userUid) && (
+        <DailyStreakMissionsCard
+          userUid={userUid}
+          todayPredictionsCount={predictions.length}
+          hasAvailableNitroPoints={unifiedNitroPoints > 0}
+          onOpenPointsHistory={() => {
+            setActiveSubView('points-history');
+            scrollToTopInstant();
+          }}
+        />
       )}
 
       {/* 2. Extensible 3D / Glassmorphic Interactive Sections Grid */}

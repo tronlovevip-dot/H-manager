@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Copy, Gift, Sparkles, Trophy, X } from 'lucide-react';
+import { Check, Copy, Gift, Sparkles, X } from 'lucide-react';
 import type {
   WeeklyWinnerDeliveryRecord,
   WeeklyWinnerShowcaseConfig,
@@ -16,8 +16,55 @@ interface WeeklyWinnerHomeBannerProps {
   showcase: WeeklyWinnerShowcaseConfig | null | undefined;
 }
 
+/** Realistic metallic gold crown rendered directly inline without a box container. */
+function MetallicGoldCrown({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 20"
+      fill="none"
+      aria-hidden="true"
+      className={`nn-gold-crown-svg shrink-0 ${className}`}
+    >
+      <defs>
+        <linearGradient id="nn-weekly-crown-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFF4C4" />
+          <stop offset="28%" stopColor="#F0CE74" />
+          <stop offset="56%" stopColor="#C9983A" />
+          <stop offset="82%" stopColor="#E9C362" />
+          <stop offset="100%" stopColor="#9B6F23" />
+        </linearGradient>
+        <linearGradient id="nn-weekly-crown-band" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#9B6F23" />
+          <stop offset="50%" stopColor="#FFF1BA" />
+          <stop offset="100%" stopColor="#A67725" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M2.2 14.8 1.2 5.4c-.08-.72.73-1.15 1.3-.7l4.3 3.45 4.45-6.6c.35-.52 1.15-.52 1.5 0l4.45 6.6 4.3-3.45c.57-.45 1.38-.02 1.3.7l-1 9.4H2.2Z"
+        fill="url(#nn-weekly-crown-gold)"
+        stroke="#7E5918"
+        strokeWidth="0.65"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="2.2"
+        y="15.3"
+        width="19.6"
+        height="2.6"
+        rx="1.1"
+        fill="url(#nn-weekly-crown-band)"
+        stroke="#7E5918"
+        strokeWidth="0.5"
+      />
+      <circle cx="12" cy="1.8" r="1.25" fill="#FFF2BF" />
+      <circle cx="1.6" cy="4.6" r="1" fill="#F0CE74" />
+      <circle cx="22.4" cy="4.6" r="1" fill="#F0CE74" />
+    </svg>
+  );
+}
+
 /**
- * Compact, celebratory Weekly Winner card positioned directly under the
+ * Compact, celebratory Weekly Winner plaque positioned directly under the
  * "Stop Google Updates" (`DataSaverModule`) button on the Home screen.
  * Displays ONLY public display name, formatted weekly consumption, and week range.
  */
@@ -38,43 +85,38 @@ export function WeeklyWinnerHomeBanner({ showcase }: WeeklyWinnerHomeBannerProps
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="relative mt-2.5 mx-auto w-full max-w-md rounded-2xl hud-glass-panel nn-membership-card px-4 py-3 overflow-hidden"
+      className="nn-weekly-gold-plaque mt-3 mx-auto px-3 py-1.5 text-center"
     >
-      <span aria-hidden="true" className="nn-hairline-top-gold" />
-      <div className="flex items-center gap-3">
-        <div
-          aria-hidden="true"
-          className="w-10 h-10 rounded-xl bg-[#D4B274]/16 border border-[#D4B274]/42 flex items-center justify-center shrink-0 text-[#9E7835] dark:text-[#E8C98F]"
-        >
-          <Trophy className="w-5 h-5" strokeWidth={2.2} />
+      <div className="flex flex-col items-center justify-center gap-1 text-center">
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[11px] font-bold">
+          <MetallicGoldCrown className="w-[15px] h-[13px] -mt-[1px]" />
+          <span className="nn-gold-shimmer-text">
+            {isJointTie ? 'فائزا الأسبوع المشتركان' : 'الفائز الأسبوعي'}
+          </span>
+          <span aria-hidden="true" className="text-[#8E6520]/65 dark:text-[#D9B45A]/65 drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
+            ·
+          </span>
+          <span className="nn-gold-shimmer-text-soft font-semibold [word-spacing:0.1em]">
+            {weekLabel}
+          </span>
         </div>
 
-        <div className="min-w-0 flex-1 text-right">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#9E7835] dark:text-[#E8C98F]">
-            <span>{isJointTie ? 'فائزا الأسبوع المشتركان' : 'الفائز الأسبوعي'}</span>
-            <span aria-hidden="true" className="text-slate-400 dark:text-[#7E8799]">
-              ·
-            </span>
-            <span className="text-slate-500 dark:text-[#9AA3B5] font-medium truncate">
-              {weekLabel}
-            </span>
-          </div>
+        <p className="text-[16px] font-black tracking-[0.01em] nn-gold-shimmer-text">
+          {winnerNames}
+        </p>
 
-          <p className="mt-0.5 text-sm font-black text-slate-900 dark:text-[#F6F8FC] truncate">
-            {winnerNames}
-          </p>
-
-          <p className="mt-0.5 text-[11px] text-slate-600 dark:text-[#9AA3B5] flex items-center gap-1.5">
-            <span>الأعلى استهلاكاً</span>
-            <span aria-hidden="true">·</span>
-            <span
-              dir="ltr"
-              className="font-mono tabular-nums font-extrabold text-[#9E7835] dark:text-[#E8C98F]"
-            >
-              {formatDataVolumeMbGb(topBytes)}
-            </span>
-          </p>
-        </div>
+        <p className="text-[11px] font-semibold flex flex-wrap items-center justify-center gap-1.5">
+          <span className="nn-gold-shimmer-text-soft">الأعلى استهلاكاً</span>
+          <span aria-hidden="true" className="text-[#8E6520]/65 dark:text-[#D9B45A]/65 drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
+            ·
+          </span>
+          <span
+            dir="ltr"
+            className="nn-gold-shimmer-text tabular-nums font-extrabold tracking-[0.02em]"
+          >
+            {formatDataVolumeMbGb(topBytes)}
+          </span>
+        </p>
       </div>
     </motion.section>
   );
@@ -136,7 +178,7 @@ export function WinnerPrizeNoticeCard({
         <div className="flex items-center gap-2.5 min-w-0">
           <div
             aria-hidden="true"
-            className="w-10 h-10 rounded-xl bg-[#D4B274]/18 border border-[#D4B274]/45 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0"
+            className="w-10 h-10 rounded-xl bg-[#D4B274]/12 border border-[#D4B274]/22 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0"
           >
             <Gift className="w-5 h-5" strokeWidth={2.2} />
           </div>

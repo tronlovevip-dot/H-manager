@@ -499,6 +499,11 @@ export function computeAdminPriorityAlerts(params: {
   metrics: AdminControlHubSummaryMetrics;
   prizes: ReadonlyArray<PrizeVoucherRecord>;
   lowStockThreshold?: number;
+  wifiDevicesSummary?: {
+    totalDevices: number;
+    mappedDevices: number;
+    crowdedDevicesCount?: number;
+  } | null;
 }): AdminPriorityAlert[] {
   const alerts: AdminPriorityAlert[] = [];
   const threshold = params.lowStockThreshold ?? 3;
@@ -627,6 +632,37 @@ export function computeAdminPriorityAlerts(params: {
       detailAr: 'عملاء بانتظار استجابة فريق الإدارة في صندوق الرسائل.',
       actionLabelAr: 'فتح الصندوق',
     });
+  }
+
+  // 3. Unmapped or crowded Wi-Fi Access Points
+  if (params.wifiDevicesSummary) {
+    const unmappedCount = Math.max(
+      0,
+      params.wifiDevicesSummary.totalDevices - params.wifiDevicesSummary.mappedDevices
+    );
+    const crowdedCount = Math.max(0, params.wifiDevicesSummary.crowdedDevicesCount ?? 0);
+
+    if (crowdedCount > 0) {
+      alerts.push({
+        id: 'wifi-aps-crowded',
+        severity: 'warning',
+        targetSection: 'device-locations',
+        titleAr: `${crowdedCount} أجهزة واي فاي عليها ضغط عملاء مرتفع`,
+        detailAr: 'راجع توزيع العملاء على نقاط البث لتخفيف الضغط وتحسين جودة الاتصال.',
+        actionLabelAr: 'فتح الخريطة',
+      });
+    }
+
+    if (unmappedCount > 0) {
+      alerts.push({
+        id: 'wifi-aps-unmapped',
+        severity: 'warning',
+        targetSection: 'device-locations',
+        titleAr: `${unmappedCount} أجهزة واي فاي بدون موقع على الخريطة`,
+        detailAr: 'ثبّت مواقع الأجهزة غير المحددة لمتابعة التغطية الجغرافية بدقة.',
+        actionLabelAr: 'تثبيت المواقع',
+      });
+    }
   }
 
   return alerts;

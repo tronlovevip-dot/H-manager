@@ -77,6 +77,24 @@ export const OnboardingGuideModal = lazyWithRetry(() =>
   }))
 );
 
+export const FirstLaunchPermissionsModal = lazyWithRetry(() =>
+  import('./FirstLaunchPermissionsModal').then((m) => ({
+    default: m.FirstLaunchPermissionsModal,
+  }))
+);
+
+export const DisableNotificationsGuideModal = lazyWithRetry(() =>
+  import('./DisableNotificationsGuideModal').then((m) => ({
+    default: m.DisableNotificationsGuideModal,
+  }))
+);
+
+export const ConnectionDiagnosticsModal = lazyWithRetry(() =>
+  import('./ConnectionDiagnosticsModal').then((m) => ({
+    default: m.ConnectionDiagnosticsModal,
+  }))
+);
+
 export function SectionLoadingFallback({ label = 'جاري التحميل...' }: { label?: string }) {
   return (
     <div

@@ -5,6 +5,7 @@ import type {
   GameWinnerRecord,
   PrizeVoucherRecord,
   PublicWinnerEntry,
+  WeeklyArchiveCorrectionEntry,
   WeeklyPrizeCodeRecord,
   WeeklyTopConsumerArchiveRecord,
   WeeklyWinnerDeliveryRecord,
@@ -305,6 +306,109 @@ export function resolveCanonicalWeeklyShowcase(
   }
 
   return showcase;
+}
+
+const MAX_WEEKLY_CORRECTION_LOGS = 200;
+
+/**
+ * Applies canonical customer name updates to a finalized weekly archive AND appends
+ * an audited `correctionLogs` entry so `correction_count` increments strictly,
+ * satisfying Firestore's immutable archive update rule (`correction_count > existing`).
+ * Returns the exact same object reference when no name changed (idempotent no-op).
+ */
+export function applyAuditedCustomerRenameToWeeklyArchive(
+  archive: WeeklyTopConsumerArchiveRecord,
+  nameByUid: ReadonlyMap<string, string>,
+  actorUid: string,
+  nowMillis = Date.now(),
+  reason = 'تحديث الاسم الرسمي للعميل'
+): WeeklyTopConsumerArchiveRecord {
+  if (!archive || archive.status !== 'FINALIZED') return archive;
+
+  let changed = false;
+  const previousWinnerNames = archive.winners.map((w) => w.customerName);
+  const nextWinners = archive.winners.map((w) => {
+    const live = cleanDisplayName(nameByUid.get(w.uid.trim())).slice(0, 80);
+    if (!live || live === w.customerName) return w;
+    changed = true;
+    return { ...w, customerName: live };
+  });
+  const nextTop10 = archive.top10.map((entry) => {
+    const live = cleanDisplayName(nameByUid.get(entry.uid.trim())).slice(0, 80);
+    if (!live || live === entry.customerName) return entry;
+    changed = true;
+    return { ...entry, customerName: live };
+  });
+
+  if (!changed) return archive;
+
+  const existingLogs = Array.isArray(archive.correctionLogs)
+    ? archive.correctionLogs
+    : [];
+  const winnerUids = nextWinners.map((w) => w.uid);
+  const newWinnerNames = nextWinners.map((w) => w.customerName);
+  const topBytes = nextWinners[0]?.totalBytes ?? archive.top10[0]?.totalBytes ?? 0;
+
+  const entry: WeeklyArchiveCorrectionEntry = {
+    id: `rename-${nowMillis}-${Math.max(1, existingLogs.length + 1)}`,
+    correctedAtMillis: nowMillis,
+    actorUid: actorUid.trim() || 'mt-admin',
+    reason: reason.trim().slice(0, 180) || 'تحديث الاسم الرسمي للعميل',
+    previousWinnerUids: winnerUids,
+    previousWinnerNames,
+    previousTopBytes: topBytes,
+    newWinnerUids: winnerUids,
+    newWinnerNames,
+    newTopBytes: topBytes,
+    previousTotalWeeklyBytes: archive.totalWeeklyBytes,
+    newTotalWeeklyBytes: archive.totalWeeklyBytes,
+  };
+
+  const nextLogs = [...existingLogs, entry].slice(-MAX_WEEKLY_CORRECTION_LOGS);
+
+  return {
+    ...archive,
+    winners: nextWinners,
+    top10: nextTop10,
+    correctionLogs: nextLogs,
+    updatedByUid: actorUid.trim() || 'mt-admin',
+    updatedAtMillis: nowMillis,
+  };
+}
+
+/**
+ * Returns true when the public Home screen weekly winner showcase is missing,
+ * points to a different weekId, or has stale winner display names / bytes
+ * compared to the canonical latest finalized archive.
+ */
+export function doesWeeklyShowcaseNeedNameSync(
+  showcase: WeeklyWinnerShowcaseConfig | null | undefined,
+  latestFinalizedArchive: WeeklyTopConsumerArchiveRecord | null | undefined
+): boolean {
+  if (
+    !latestFinalizedArchive ||
+    latestFinalizedArchive.status !== 'FINALIZED' ||
+    latestFinalizedArchive.winners.length === 0
+  ) {
+    return false;
+  }
+  if (!showcase || showcase.weekId !== latestFinalizedArchive.weekId) {
+    return true;
+  }
+  const expected = latestFinalizedArchive.winners.slice(0, 5);
+  if (showcase.winners.length !== expected.length) {
+    return true;
+  }
+  for (let i = 0; i < expected.length; i += 1) {
+    const expName =
+      cleanDisplayName(expected[i].customerName).slice(0, 80) || DEFAULT_FALLBACK_NAME;
+    const curName = cleanDisplayName(showcase.winners[i]?.customerName).slice(0, 80);
+    if (curName !== expName) return true;
+    const expBytes = Math.max(0, Math.round(expected[i].totalBytes || 0));
+    const curBytes = Math.max(0, Math.round(showcase.winners[i]?.totalBytes || 0));
+    if (curBytes !== expBytes) return true;
+  }
+  return false;
 }
 
 export function resolvePortalPublicWinnersList(params: {

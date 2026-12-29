@@ -13,6 +13,8 @@ import {
   buildCustomerNameMap,
   renameCustomerInLeaderboardEntries,
   resolveCanonicalCustomerName,
+  applyAuditedCustomerRenameToWeeklyArchive,
+  doesWeeklyShowcaseNeedNameSync,
   resolveCanonicalWeeklyShowcase,
 } from './customerNameSyncLogic';
 import type {
@@ -250,6 +252,24 @@ test('applyCanonicalCustomerNames updates weekly archives, deliveries, prize cod
   };
   const resolvedShowcase = resolveCanonicalWeeklyShowcase(showcase, resolvedArchives);
   assert.equal(resolvedShowcase.winners[0].customerName, 'سالم المحدث');
+
+  // Verify audited rename increments correctionLogs strictly for Firestore rule compliance
+  assert.equal(doesWeeklyShowcaseNeedNameSync(showcase, resolvedArchives[0]), true);
+  assert.equal(doesWeeklyShowcaseNeedNameSync(resolvedShowcase, resolvedArchives[0]), false);
+  const audited = applyAuditedCustomerRenameToWeeklyArchive(
+    archives[0],
+    nameMap,
+    'admin-1',
+    9999
+  );
+  assert.notEqual(audited, archives[0]);
+  assert.equal(audited.winners[0].customerName, 'سالم المحدث');
+  assert.equal(audited.top10[0].customerName, 'سالم المحدث');
+  assert.equal(audited.correctionLogs.length, (archives[0].correctionLogs?.length ?? 0) + 1);
+  assert.deepEqual(audited.correctionLogs[audited.correctionLogs.length - 1].previousWinnerNames, ['سالم القديم']);
+  assert.deepEqual(audited.correctionLogs[audited.correctionLogs.length - 1].newWinnerNames, ['سالم المحدث']);
+  // Re-running with identical names is an idempotent no-op
+  assert.equal(applyAuditedCustomerRenameToWeeklyArchive(audited, nameMap, 'admin-1', 10000), audited);
 
   const deviceIndex: DeviceLocationsAggregationResult = {
     schemaVersion: 1,

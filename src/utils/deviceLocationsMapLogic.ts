@@ -12,7 +12,38 @@ export const ADEN_DEFAULT_CENTER = {
 
 export type MapLayerStyleId = 'dark' | 'satellite' | 'streets';
 
-export type DeviceLocationFilterMode = 'all' | 'mapped' | 'unmapped';
+export type DeviceLocationFilterMode = 'all' | 'mapped' | 'unmapped' | 'crowded';
+
+export type ApLoadTier = 'idle' | 'active' | 'crowded';
+
+export const AP_CROWDED_THRESHOLD = 12;
+
+export function classifyApLoadTier(clientCount: number): {
+  tier: ApLoadTier;
+  labelAr: string;
+  colorClass: string;
+} {
+  const safeCount = Number.isFinite(clientCount) ? Math.max(0, Math.floor(clientCount)) : 0;
+  if (safeCount >= AP_CROWDED_THRESHOLD) {
+    return {
+      tier: 'crowded',
+      labelAr: 'مزدحم',
+      colorClass: 'text-rose-600 dark:text-rose-300',
+    };
+  }
+  if (safeCount >= 4) {
+    return {
+      tier: 'active',
+      labelAr: 'نشط',
+      colorClass: 'text-sky-700 dark:text-[#00E5FF]',
+    };
+  }
+  return {
+    tier: 'idle',
+    labelAr: 'هادئ',
+    colorClass: 'text-emerald-700 dark:text-[#2FE3A7]',
+  };
+}
 
 export interface MapTileProviderSpec {
   id: string;
@@ -320,6 +351,9 @@ export function filterDeviceLocationsByStatus(
 ): AggregatedWifiDeviceLocation[] {
   if (mode === 'mapped') return devices.filter((d) => d.isMapped);
   if (mode === 'unmapped') return devices.filter((d) => !d.isMapped);
+  if (mode === 'crowded') {
+    return devices.filter((d) => d.clientCount >= AP_CROWDED_THRESHOLD);
+  }
   return [...devices];
 }
 

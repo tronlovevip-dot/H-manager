@@ -397,6 +397,8 @@ export type AdminCustomerFilter =
   | 'ALL'
   | 'NEW'
   | 'ACTIVE'
+  | 'INACTIVE_7D'
+  | 'TOP_CONSUMERS'
   | 'UNSYNCED'
   | 'DISABLED'
   | 'MULTI_USE';

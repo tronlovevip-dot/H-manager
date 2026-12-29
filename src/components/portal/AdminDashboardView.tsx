@@ -653,7 +653,8 @@ export function AdminDashboardView({
   const [wifiDevicesSummary, setWifiDevicesSummary] = useState<{
     totalDevices: number;
     mappedDevices: number;
-  }>({ totalDevices: 0, mappedDevices: 0 });
+    crowdedDevicesCount?: number;
+  }>({ totalDevices: 0, mappedDevices: 0, crowdedDevicesCount: 0 });
   const [focusedCustomerRequest, setFocusedCustomerRequest] = useState<{
     uid: string;
     token: number;
@@ -706,8 +707,9 @@ export function AdminDashboardView({
     return computeAdminPriorityAlerts({
       metrics: hubMetrics,
       prizes,
+      wifiDevicesSummary,
     });
-  }, [needsHubMetrics, hubMetrics, prizes]);
+  }, [needsHubMetrics, hubMetrics, prizes, wifiDevicesSummary]);
 
   if (!isCloudAdmin) {
     return (
@@ -977,6 +979,7 @@ export function AdminDashboardView({
               onPermanentDeleteCustomer={onPermanentDeleteCustomer}
               focusedCustomerRequest={focusedCustomerRequest}
               onClearFocusedCustomer={() => setFocusedCustomerRequest(null)}
+              onOpenNotificationsForSegment={() => onSelectSection?.('notifications')}
             />
           )}
 

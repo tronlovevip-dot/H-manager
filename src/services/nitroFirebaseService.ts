@@ -1589,8 +1589,13 @@ export async function syncAdminCustomerCloudUpdates(
       }
     }
 
-    if (nextName && (nextName !== prevName || (nextPhone && nextPhone !== prevPhone))) {
-      void propagateCustomerNameToCloud({
+    if (
+      nextName &&
+      (updates.fullName !== undefined ||
+        nextName !== prevName ||
+        (nextPhone && nextPhone !== prevPhone))
+    ) {
+      await propagateCustomerNameToCloud({
         uid,
         fullName: nextName,
         phone: nextPhone || prevPhone,

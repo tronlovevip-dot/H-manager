@@ -164,3 +164,241 @@ export function getPrimaryBackupVoucher(
     items.find((item) => !activeKey || item.code.toLowerCase() !== activeKey) ?? null
   );
 }
+
+export interface BackupAutomationPrefs {
+  autoFailoverEnabled: boolean;
+  autoDowngradeSpeedAt20Percent: boolean;
+  failoverCountdownSeconds: number;
+}
+
+export const BACKUP_AUTOMATION_STORAGE_KEY = 'nitro_backup_automation_v1';
+
+export const DEFAULT_BACKUP_AUTOMATION_PREFS: BackupAutomationPrefs = {
+  autoFailoverEnabled: false,
+  autoDowngradeSpeedAt20Percent: true,
+  failoverCountdownSeconds: 5,
+};
+
+export function loadBackupAutomationPrefs(
+  storage: Pick<Storage, 'getItem'> | null = typeof window !== 'undefined'
+    ? window.localStorage
+    : null
+): BackupAutomationPrefs {
+  if (!storage) return { ...DEFAULT_BACKUP_AUTOMATION_PREFS };
+  try {
+    const raw = storage.getItem(BACKUP_AUTOMATION_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_BACKUP_AUTOMATION_PREFS };
+    const parsed = JSON.parse(raw) as Partial<BackupAutomationPrefs>;
+    const seconds =
+      typeof parsed.failoverCountdownSeconds === 'number' &&
+      Number.isFinite(parsed.failoverCountdownSeconds)
+        ? Math.min(15, Math.max(3, Math.round(parsed.failoverCountdownSeconds)))
+        : DEFAULT_BACKUP_AUTOMATION_PREFS.failoverCountdownSeconds;
+    return {
+      autoFailoverEnabled: Boolean(parsed.autoFailoverEnabled),
+      autoDowngradeSpeedAt20Percent:
+        parsed.autoDowngradeSpeedAt20Percent === undefined
+          ? true
+          : Boolean(parsed.autoDowngradeSpeedAt20Percent),
+      failoverCountdownSeconds: seconds,
+    };
+  } catch {
+    return { ...DEFAULT_BACKUP_AUTOMATION_PREFS };
+  }
+}
+
+export function saveBackupAutomationPrefs(
+  prefs: BackupAutomationPrefs,
+  storage: Pick<Storage, 'setItem'> | null = typeof window !== 'undefined'
+    ? window.localStorage
+    : null
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(BACKUP_AUTOMATION_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export interface GiftVoucherCandidateLike {
+  id?: string;
+  voucherCode?: string;
+  prizeCode?: string;
+  title?: string;
+  prizeTitle?: string;
+  status?: string;
+}
+
+export interface BackupFailoverCandidate {
+  source: 'backup' | 'gift';
+  code: string;
+  label: string;
+}
+
+export function resolveAutoFailoverCandidate(input: {
+  backupVouchers: BackupVoucherItem[];
+  activeVoucherCode?: string | null;
+  availableGifts?: GiftVoucherCandidateLike[] | null;
+  dismissedForCode?: string | null;
+}): BackupFailoverCandidate | null {
+  const activeKey = String(input.activeVoucherCode || '').trim().toLowerCase();
+  const dismissedKey = String(input.dismissedForCode || '').trim().toLowerCase();
+  if (activeKey && dismissedKey && activeKey === dismissedKey) {
+    return null;
+  }
+
+  const primaryBackup = getPrimaryBackupVoucher(
+    input.backupVouchers,
+    input.activeVoucherCode
+  );
+  if (primaryBackup) {
+    return {
+      source: 'backup',
+      code: primaryBackup.code,
+      label: primaryBackup.label,
+    };
+  }
+
+  if (Array.isArray(input.availableGifts)) {
+    for (const gift of input.availableGifts) {
+      if (!gift) continue;
+      const status = String(gift.status ?? '').toUpperCase();
+      if (status === 'USED' || status === 'EXPIRED' || status === 'REVOKED') {
+        continue;
+      }
+      const rawCode = String(gift.prizeCode || gift.voucherCode || '').trim();
+      const check = validateBackupVoucherCode(rawCode);
+      if (!check.ok) continue;
+      if (activeKey && check.code.toLowerCase() === activeKey) continue;
+      return {
+        source: 'gift',
+        code: check.code,
+        label: normalizeBackupVoucherLabel(
+          String(gift.prizeTitle || gift.title || 'هدية صندوق الهدايا')
+        ),
+      };
+    }
+  }
+
+  return null;
+}
+
+export type AutoFailoverTriggerMode = 'none' | 'low_balance_prompt' | 'auto_countdown';
+
+export function resolveAutoFailoverTriggerMode(input: {
+  isLoggedIn: boolean;
+  hasFiniteQuota: boolean;
+  remainBytesTotal: number;
+  effectiveUsedBytes: number;
+  remainPercentage: number;
+  autoFailoverEnabled: boolean;
+  candidate: BackupFailoverCandidate | null;
+}): AutoFailoverTriggerMode {
+  if (!input.isLoggedIn || !input.hasFiniteQuota || !input.candidate) {
+    return 'none';
+  }
+  const exhausted = input.remainBytesTotal <= 0 && input.effectiveUsedBytes > 0;
+  if (exhausted && input.autoFailoverEnabled) {
+    return 'auto_countdown';
+  }
+  if (exhausted || input.remainPercentage <= 10) {
+    return 'low_balance_prompt';
+  }
+  return 'none';
+}
+
+export interface SpeedOptionLike {
+  name: string;
+  value: string;
+  visible: boolean;
+}
+
+export interface SmartSpeedDowngradeRecommendation {
+  recommendedSpeedValue: string;
+  recommendedSpeedLabel: string;
+  currentSpeedLabel: string;
+  reasonAr: string;
+}
+
+function parseDownloadRateKbps(speedValue: string): number {
+  const raw = String(speedValue || '').trim();
+  if (!raw) return Number.POSITIVE_INFINITY; // Manager / VIP unlimited speed
+  const parts = raw.split('/');
+  const dlRaw = (parts[parts.length - 1] || raw).trim().toLowerCase();
+  const match = dlRaw.match(/^(\d+(?:\.\d+)?)\s*([km]?)/);
+  if (!match) return Number.POSITIVE_INFINITY;
+  const num = Number(match[1]);
+  if (!Number.isFinite(num) || num <= 0) return Number.POSITIVE_INFINITY;
+  const unit = match[2];
+  if (unit === 'm') return num * 1024;
+  if (unit === 'k') return num;
+  return num;
+}
+
+export function resolveSmartSpeedDowngradeRecommendation(input: {
+  currentSpeedValue: string;
+  speedOptions: SpeedOptionLike[];
+  remainPercent: number;
+  hasFiniteQuota: boolean;
+  enabled?: boolean;
+}): SmartSpeedDowngradeRecommendation | null {
+  if (input.enabled === false) return null;
+  if (!input.hasFiniteQuota) return null;
+  if (input.remainPercent <= 0 || input.remainPercent > 20) return null;
+
+  const visible = input.speedOptions.filter((opt) => opt.visible);
+  if (visible.length < 2) return null;
+
+  const currentRate = parseDownloadRateKbps(input.currentSpeedValue);
+  const currentOpt = visible.find((opt) => opt.value === input.currentSpeedValue);
+
+  const slowerOptions = visible
+    .map((opt) => ({
+      opt,
+      rate: parseDownloadRateKbps(opt.value),
+    }))
+    .filter((entry) => entry.opt.value !== input.currentSpeedValue && entry.rate < currentRate)
+    .sort((a, b) => a.rate - b.rate);
+
+  if (slowerOptions.length === 0) return null;
+
+  const target = slowerOptions[0].opt;
+  const shortTarget = target.name.split('/').pop()?.trim() || target.name;
+  const shortCurrent =
+    currentOpt?.name.split('/').pop()?.trim() ||
+    currentOpt?.name ||
+    input.currentSpeedValue ||
+    'السرعة الفائقة';
+
+  return {
+    recommendedSpeedValue: target.value,
+    recommendedSpeedLabel: shortTarget,
+    currentSpeedLabel: shortCurrent,
+    reasonAr: `تبقّى ${Math.max(1, Math.round(input.remainPercent))}% من رصيدك — خفض السرعة إلى «${shortTarget}» يطيل عمر الكرت بفعالية.`,
+  };
+}
+
+export function mergeLocalAndCloudBackupVouchers(
+  local: BackupVoucherItem[],
+  cloud: BackupVoucherItem[]
+): BackupVoucherItem[] {
+  const byCode = new Map<string, BackupVoucherItem>();
+  for (const item of [...cloud, ...local]) {
+    const check = validateBackupVoucherCode(item.code);
+    if (!check.ok) continue;
+    const key = check.code.toLowerCase();
+    const existing = byCode.get(key);
+    if (!existing || item.createdAtMillis >= existing.createdAtMillis) {
+      byCode.set(key, {
+        ...item,
+        code: check.code,
+        label: normalizeBackupVoucherLabel(item.label),
+      });
+    }
+  }
+  return Array.from(byCode.values())
+    .sort((a, b) => b.createdAtMillis - a.createdAtMillis)
+    .slice(0, MAX_BACKUP_VOUCHERS);
+}
+

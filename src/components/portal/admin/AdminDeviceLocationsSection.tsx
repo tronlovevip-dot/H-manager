@@ -33,8 +33,10 @@ import {
 import { captureForegroundGeolocationSafe } from '../../../services/customerWifiDevicesService';
 import {
   ADEN_DEFAULT_CENTER,
+  AP_CROWDED_THRESHOLD,
   MAP_LAYER_OPTIONS,
   MAP_TILE_LAYERS,
+  classifyApLoadTier,
   computeNonOverlappingMarkerPositions,
   escapeHtmlForLeafletLabel,
   filterDeviceLocationsByQuery,
@@ -62,6 +64,7 @@ interface AdminDeviceLocationsSectionProps {
   onIndexSummaryChange?: (summary: {
     totalDevices: number;
     mappedDevices: number;
+    crowdedDevicesCount?: number;
   }) => void;
 }
 
@@ -168,9 +171,13 @@ export function AdminDeviceLocationsSection({
   const publishSummary = useCallback(
     (data: DeviceLocationsAggregationResult | null) => {
       if (!onIndexSummaryChange) return;
+      const crowdedDevicesCount = (data?.devices ?? []).filter(
+        (d) => d.clientCount >= AP_CROWDED_THRESHOLD
+      ).length;
       onIndexSummaryChange({
         totalDevices: data?.summary.totalDevices ?? 0,
         mappedDevices: data?.summary.mappedDevices ?? 0,
+        crowdedDevicesCount,
       });
     },
     [onIndexSummaryChange]
@@ -1051,6 +1058,14 @@ export function AdminDeviceLocationsSection({
                   id: 'unmapped',
                   label: `بدون موقع (${summary.unmappedDevicesCount})`,
                 },
+                {
+                  id: 'crowded',
+                  label: `مزدحمة (${
+                    (resolvedIndexData?.devices ?? []).filter(
+                      (d) => d.clientCount >= AP_CROWDED_THRESHOLD
+                    ).length
+                  })`,
+                },
               ] as const
             ).map((tab) => {
               const active = filterMode === tab.id;
@@ -1480,7 +1495,11 @@ export function AdminDeviceLocationsSection({
                     {getDeviceDisplayLabel(device)}
                   </div>
                   <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] tabular-nums truncate">
-                    {device.clientCount} عميل · {formatAdenTimestampAr(device.lastSeenAt)}
+                    {device.clientCount} عميل ·{' '}
+                    <span className={`font-extrabold ${classifyApLoadTier(device.clientCount).colorClass}`}>
+                      {classifyApLoadTier(device.clientCount).labelAr}
+                    </span>{' '}
+                    · {formatAdenTimestampAr(device.lastSeenAt)}
                   </div>
                 </button>
                 <button
@@ -1554,6 +1573,10 @@ export function AdminDeviceLocationsSection({
                     </div>
                     <div className="text-[10.5px] text-slate-600 dark:text-[#9CA8C7] tabular-nums truncate">
                       {device.clientCount} عميل ·{' '}
+                      <span className={`font-extrabold ${classifyApLoadTier(device.clientCount).colorClass}`}>
+                        {classifyApLoadTier(device.clientCount).labelAr}
+                      </span>{' '}
+                      ·{' '}
                       <span
                         className={
                           sourceMeta.tone === 'manual'

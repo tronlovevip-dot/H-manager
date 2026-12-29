@@ -83,7 +83,7 @@ export function loadLocalWeeklyWinnerShowcase(): WeeklyWinnerShowcaseConfig {
   }
 }
 
-function persistLocalWeeklyWinnerShowcase(cfg: WeeklyWinnerShowcaseConfig): void {
+export function persistLocalWeeklyWinnerShowcase(cfg: WeeklyWinnerShowcaseConfig): void {
   try {
     window.localStorage.setItem(LS_SHOWCASE_KEY, JSON.stringify(cfg));
   } catch {
@@ -185,6 +185,22 @@ export function subscribeWeeklyWinnerShowcase(
       // Non-fatal on offline/guest preview; keeps cached value cleanly
     }
   );
+}
+
+/**
+ * Fetches the authoritative remote `app_settings/weekly_winner_showcase` document directly
+ * from Firestore so rename propagation preserves remote visibility and detects stale names.
+ */
+export async function fetchRemoteWeeklyWinnerShowcase(): Promise<WeeklyWinnerShowcaseConfig | null> {
+  try {
+    const snap = await getDoc(doc(db, APP_SETTINGS_COLLECTION, SHOWCASE_DOC_ID));
+    if (!snap.exists()) return null;
+    const parsed = parseShowcaseDoc(snap.data() as Record<string, unknown>);
+    persistLocalWeeklyWinnerShowcase(parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 export async function saveWeeklyWinnerShowcase(params: {

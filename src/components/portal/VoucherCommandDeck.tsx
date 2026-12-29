@@ -61,6 +61,7 @@ interface VoucherCommandDeckProps {
   savedCards: SavedCard[];
   usedVouchers?: UsedVoucherRecord[];
   availableGifts?: UserMyPrizeRecord[];
+  userUid?: string | null;
   onSelectSavedCard: (username: string) => void;
   onRemoveSavedCard: (username: string) => void;
   onOpenQrScanner: () => void;
@@ -82,6 +83,7 @@ export function VoucherCommandDeck({
   savedCards,
   usedVouchers,
   availableGifts,
+  userUid = null,
   onSelectSavedCard,
   onRemoveSavedCard,
   onOpenQrScanner,
@@ -525,9 +527,9 @@ export function VoucherCommandDeck({
                   aria-label="لوحة الأرقام التكتيكية"
                   title="لوحة الأرقام التكتيكية"
                   data-testid="toggle-tactical-keypad-btn"
-                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                     keypadExpanded
-                      ? 'bg-[#00D9F5]/14 border-[#00D9F5]/45 text-sky-700 dark:text-[#00D9F5]'
+                      ? 'bg-[#00D9F5]/12 border border-[#00D9F5]/28 text-sky-700 dark:text-[#00D9F5]'
                       : 'nn-header-chip text-slate-600 dark:text-[#9AA3B5]'
                   }`}
                 >
@@ -548,9 +550,9 @@ export function VoucherCommandDeck({
                     setShowHistoryTray(false);
                     setShowBackupTray((prev) => !prev);
                   }}
-                  className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
+                  className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
                     showBackupTray
-                      ? 'bg-[#D4B274]/20 text-[#9E7835] dark:text-[#E8C98F] border-[#D4B274]/55'
+                      ? 'bg-[#D4B274]/16 text-[#9E7835] dark:text-[#E8C98F] border border-[#D4B274]/30'
                       : 'nn-header-chip text-[#9E7835] dark:text-[#D4B274]'
                   }`}
                 >
@@ -579,9 +581,9 @@ export function VoucherCommandDeck({
                     setShowBackupTray(false);
                     setShowHistoryTray((prev) => !prev);
                   }}
-                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center cursor-pointer transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] ${
                     showHistoryTray
-                      ? 'bg-[#D4B274]/18 text-[#9E7835] dark:text-[#E8C98F] border-[#D4B274]/50'
+                      ? 'bg-[#D4B274]/14 text-[#9E7835] dark:text-[#E8C98F] border border-[#D4B274]/28'
                       : 'nn-header-chip text-slate-600 dark:text-[#D5DCE8]'
                   }`}
                 >
@@ -713,7 +715,7 @@ export function VoucherCommandDeck({
               data-testid="tactical-hud-keypad"
               data-keypad-mode={keypadMode}
               data-letter-case={letterCase}
-              className="pt-2 border-t border-slate-200/80 dark:border-[#9CA7B8]/14"
+              className="pt-2 border-t border-slate-200/45 dark:border-white/[0.055]"
             >
               {keypadMode === 'numbers' ? (
                 <div className="space-y-1.5" data-testid="tactical-numbers-pad">
@@ -936,6 +938,8 @@ export function VoucherCommandDeck({
           >
             <BackupVouchersTray
               items={backupVouchers}
+              userUid={userUid}
+              availableGifts={availableGifts}
               onItemsChange={setBackupVouchers}
               actionLabelAr="تعبئة"
               onClose={() => setShowBackupTray(false)}
