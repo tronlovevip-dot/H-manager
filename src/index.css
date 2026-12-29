@@ -2196,7 +2196,7 @@ a.glass-pill:hover,
   }
 }
 
-/* ====================== NITRO LEAFLET DARK MAP & SSID MARKERS ====================== */
+/* ====================== NITRO LEAFLET MULTI-LAYER MAP & SSID MARKERS ====================== */
 
 .nitro-leaflet-map {
   background-color: #070B19;
@@ -2204,8 +2204,22 @@ a.glass-pill:hover,
   z-index: 1;
 }
 
-.nitro-leaflet-map .leaflet-tile-pane {
-  filter: saturate(1.12) contrast(1.06);
+.nitro-leaflet-map .leaflet-tile,
+.nitro-leaflet-map .leaflet-tile-pane img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.nitro-leaflet-map.is-dark-tiles .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(1.06) saturate(1.18);
+}
+
+.nitro-leaflet-map:not(.is-dark-tiles) .leaflet-tile-pane {
+  filter: saturate(1.06) contrast(1.04);
+}
+
+.nitro-leaflet-map.is-pinning {
+  cursor: crosshair !important;
 }
 
 .nitro-leaflet-map .leaflet-control-zoom {
@@ -2252,13 +2266,13 @@ a.glass-pill:hover,
 .nitro-device-marker-tag {
   position: relative;
   transform: translate(-50%, -100%);
-  min-height: 40px;
-  min-width: 48px;
-  max-width: 196px;
-  padding: 8px 13px;
+  min-height: 38px;
+  min-width: 52px;
+  max-width: 215px;
+  padding: 7px 11px;
   border-radius: 13px;
-  background: rgba(8, 13, 31, 0.92);
-  border: 1.5px solid rgba(0, 229, 255, 0.72);
+  background: rgba(8, 13, 31, 0.94);
+  border: 1.5px solid rgba(0, 229, 255, 0.76);
   color: #F8FAFC;
   font-family: var(--font-display);
   font-size: 12px;
@@ -2268,9 +2282,10 @@ a.glass-pill:hover,
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   cursor: pointer;
   box-shadow:
-    0 8px 22px -6px rgba(0, 0, 0, 0.9),
+    0 8px 22px -6px rgba(0, 0, 0, 0.92),
     0 0 18px -4px rgba(0, 229, 255, 0.48),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
@@ -2282,6 +2297,14 @@ a.glass-pill:hover,
   box-shadow:
     0 10px 26px -6px rgba(0, 0, 0, 0.95),
     0 0 24px -2px rgba(0, 229, 255, 0.7);
+}
+
+.nitro-device-marker-tag.is-manual {
+  border-color: rgba(245, 158, 11, 0.82);
+  box-shadow:
+    0 8px 22px -6px rgba(0, 0, 0, 0.92),
+    0 0 16px -4px rgba(245, 158, 11, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .nitro-device-marker-tag.is-selected {
@@ -2296,9 +2319,31 @@ a.glass-pill:hover,
 
 .nitro-device-marker-name {
   display: block;
-  max-width: 170px;
+  max-width: 155px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.nitro-device-marker-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 7px;
+  background: rgba(0, 229, 255, 0.18);
+  border: 1px solid rgba(0, 229, 255, 0.4);
+  color: #67E8F9;
+  font-size: 10.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.nitro-device-marker-tag.is-manual .nitro-device-marker-count {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.48);
+  color: #FDE68A;
 }
 
 .nitro-device-marker-stem {
@@ -2309,14 +2354,80 @@ a.glass-pill:hover,
   height: 10px;
   transform: translateX(-50%) rotate(45deg);
   background: rgba(8, 13, 31, 0.95);
-  border-right: 1.5px solid rgba(0, 229, 255, 0.72);
-  border-bottom: 1.5px solid rgba(0, 229, 255, 0.72);
+  border-right: 1.5px solid rgba(0, 229, 255, 0.76);
+  border-bottom: 1.5px solid rgba(0, 229, 255, 0.76);
+}
+
+.nitro-device-marker-tag.is-manual .nitro-device-marker-stem {
+  border-right-color: rgba(245, 158, 11, 0.82);
+  border-bottom-color: rgba(245, 158, 11, 0.82);
 }
 
 .nitro-device-marker-tag.is-selected .nitro-device-marker-stem {
   background: rgba(24, 12, 46, 0.96);
   border-right-color: #F59E0B;
   border-bottom-color: #F59E0B;
+}
+
+.nitro-pin-draft-marker {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nitro-pin-draft-pulse {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  background: rgba(245, 158, 11, 0.34);
+  animation: nitroPinPulse 1.4s ease-out infinite;
+}
+
+.nitro-pin-draft-core {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: linear-gradient(135deg, #F59E0B 0%, #D946EF 100%);
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.75);
+}
+
+.nitro-pin-draft-core::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+}
+
+.nitro-user-gps-dot {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #00E5FF;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 0 0 6px rgba(0, 229, 255, 0.28), 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes nitroPinPulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
 }
 
 /* Low-end Android GPU relief: dial back stacked backdrop-blur while preserving obsidian depth */

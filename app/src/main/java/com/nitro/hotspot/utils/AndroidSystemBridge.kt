@@ -540,13 +540,92 @@ object AndroidSystemBridge {
         return true
     }
 
+    @Volatile
+    private var cachedForegroundLocation: Location? = null
+
+    @Volatile
+    private var lastLiveLocationRequestMillis: Long = 0L
+
+    private fun isBetterLocationCandidate(candidate: Location, currentBest: Location?): Boolean {
+        if (!isValidForegroundLocation(candidate)) return false
+        if (currentBest == null) return true
+        val bestAcc = if (currentBest.hasAccuracy()) currentBest.accuracy else Float.MAX_VALUE
+        val candAcc = if (candidate.hasAccuracy()) candidate.accuracy else Float.MAX_VALUE
+        val timeDelta = candidate.time - currentBest.time
+        val significantlyNewer = timeDelta > 2L * 60L * 1000L
+        val significantlyOlder = timeDelta < -2L * 60L * 1000L
+        return significantlyNewer || (!significantlyOlder && candAcc < bestAcc)
+    }
+
+    /**
+     * Triggers a single non-blocking foreground location refresh (throttled to 25s) so
+     * devices whose `getLastKnownLocation` cache is empty still obtain a fresh GPS/network fix.
+     */
+    @SuppressLint("MissingPermission")
+    fun requestFreshForegroundLocationAsync(
+        context: Context,
+        force: Boolean = false,
+        onLocationReady: ((Location) -> Unit)? = null
+    ) {
+        val appCtx = context.applicationContext
+        if (!hasAnyForegroundLocationPermission(appCtx)) return
+        if (!isLocationServicesEnabled(appCtx)) return
+
+        val now = System.currentTimeMillis()
+        val cached = cachedForegroundLocation
+        if (!force && cached != null && isValidForegroundLocation(cached) &&
+            cached.time > 0L && (now - cached.time) < 2L * 60L * 1000L
+        ) {
+            return
+        }
+        if (!force && (now - lastLiveLocationRequestMillis) < 25_000L) {
+            return
+        }
+        lastLiveLocationRequestMillis = now
+
+        runCatching {
+            val lm = appCtx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                ?: return
+            val candidateProviders = mutableListOf<String>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                candidateProviders.add(LocationManager.FUSED_PROVIDER)
+            }
+            candidateProviders.add(LocationManager.GPS_PROVIDER)
+            candidateProviders.add(LocationManager.NETWORK_PROVIDER)
+
+            val selectedProvider = candidateProviders.firstOrNull { provider ->
+                runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)
+            } ?: return
+
+            val executor = ContextCompat.getMainExecutor(appCtx)
+            val cancellationSignal = androidx.core.os.CancellationSignal()
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                { runCatching { cancellationSignal.cancel() } },
+                10_000L
+            )
+            LocationManagerCompat.getCurrentLocation(
+                lm,
+                selectedProvider,
+                cancellationSignal,
+                executor
+            ) { location ->
+                if (location != null && isValidForegroundLocation(location)) {
+                    if (isBetterLocationCandidate(location, cachedForegroundLocation)) {
+                        cachedForegroundLocation = location
+                    }
+                    onLocationReady?.invoke(location)
+                }
+            }
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun extractLastKnownForegroundLocation(context: Context): Location? {
         if (!hasAnyForegroundLocationPermission(context)) return null
         if (!isLocationServicesEnabled(context)) return null
         return runCatching {
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-                ?: return@runCatching null
+                ?: return@runCatching cachedForegroundLocation?.takeIf { isValidForegroundLocation(it) }
             val providers = mutableListOf<String>()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 providers.add(LocationManager.FUSED_PROVIDER)
@@ -557,23 +636,23 @@ object AndroidSystemBridge {
 
             val now = System.currentTimeMillis()
             val maxFixAgeMs = 24L * 60L * 60L * 1000L
-            var best: Location? = null
+            var best: Location? = cachedForegroundLocation?.takeIf {
+                isValidForegroundLocation(it) && (it.time <= 0L || (now - it.time) <= maxFixAgeMs)
+            }
             for (provider in providers) {
                 val candidate = runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
-                if (!isValidForegroundLocation(candidate) || candidate == null) continue
+                if (candidate == null || !isValidForegroundLocation(candidate)) continue
                 if (candidate.time > 0L && (now - candidate.time) > maxFixAgeMs) continue
-                if (best == null) {
-                    best = candidate
-                    continue
-                }
-                val bestAcc = if (best.hasAccuracy()) best.accuracy else Float.MAX_VALUE
-                val candAcc = if (candidate.hasAccuracy()) candidate.accuracy else Float.MAX_VALUE
-                val timeDelta = candidate.time - best.time
-                val significantlyNewer = timeDelta > 2L * 60L * 1000L
-                val significantlyOlder = timeDelta < -2L * 60L * 1000L
-                if (significantlyNewer || (!significantlyOlder && candAcc < bestAcc)) {
+                if (isBetterLocationCandidate(candidate, best)) {
                     best = candidate
                 }
+            }
+            if (best != null) {
+                cachedForegroundLocation = best
+            }
+            // If no fix or fix is stale (>3 min), warm up a fresh single-shot fix in background
+            if (best == null || (best.time > 0L && (now - best.time) > 3L * 60L * 1000L)) {
+                requestFreshForegroundLocationAsync(context, force = false, onLocationReady = null)
             }
             best
         }.getOrNull()

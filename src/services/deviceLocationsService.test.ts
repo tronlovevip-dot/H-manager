@@ -5,7 +5,9 @@ import {
   buildUniqueDeviceLocationId,
   computeDeviceMedianCoordinates,
   computeMedian,
+  mergeManualAdminPinsIntoAggregation,
   normalizeCanonicalSsidKey,
+  removeManualPinFromAggregation,
   toFirestoreDeviceLocationDocId,
 } from './deviceLocationsService';
 
@@ -189,3 +191,98 @@ test('aggregateCustomerWifiDeviceLocations deduplicates clients per device, comp
   assert.equal(devB.isMapped, false);
   assert.equal(devB.clientCount, 2);
 });
+
+test('mergeManualAdminPinsIntoAggregation pins unmapped devices, adds manual-only APs, and removeManualPinFromAggregation reverts cleanly', () => {
+  const base = aggregateCustomerWifiDeviceLocations(
+    [
+      {
+        customerId: 'c1',
+        displayName: 'عميل 1',
+        ssid: '5G NITRO 300',
+        bssid: null,
+        lat: null,
+        lng: null,
+        capturedAt: '2026-12-28T10:00:00.000Z',
+      },
+      {
+        customerId: 'c2',
+        displayName: 'عميل 2',
+        ssid: 'NITRO-GPS',
+        bssid: 'bb:cc:dd:ee:ff:01',
+        lat: 12.781,
+        lng: 45.012,
+        accuracy: 15,
+        capturedAt: '2026-12-28T10:05:00.000Z',
+      },
+    ],
+    { generatedAt: '2026-12-28T10:10:00.000Z' }
+  );
+
+  assert.equal(base.summary.totalDevices, 2);
+  assert.equal(base.summary.mappedDevices, 1);
+  assert.equal(base.summary.unmappedDevicesCount, 1);
+
+  const merged = mergeManualAdminPinsIntoAggregation(base, [
+    // Pin previously unmapped customer device
+    {
+      deviceId: '5g nitro 300',
+      docId: toFirestoreDeviceLocationDocId('5g nitro 300'),
+      ssid: '5G NITRO 300',
+      bssid: null,
+      lat: 12.7901,
+      lng: 45.0211,
+      updatedAt: '2026-12-28T10:12:00.000Z',
+    },
+    // Override existing GPS device with manual admin pin
+    {
+      deviceId: 'bb:cc:dd:ee:ff:01',
+      docId: toFirestoreDeviceLocationDocId('bb:cc:dd:ee:ff:01'),
+      ssid: 'NITRO-GPS',
+      bssid: 'bb:cc:dd:ee:ff:01',
+      lat: 12.7922,
+      lng: 45.0233,
+      updatedAt: '2026-12-28T10:13:00.000Z',
+    },
+    // Add brand-new manual-only AP before any customer connects
+    {
+      deviceId: 'nitro-new-tower',
+      docId: toFirestoreDeviceLocationDocId('nitro-new-tower'),
+      ssid: 'NITRO-New-Tower',
+      bssid: null,
+      lat: 12.8011,
+      lng: 45.0311,
+      updatedAt: '2026-12-28T10:14:00.000Z',
+    },
+  ]);
+
+  assert.equal(merged.appliedCount, 3);
+  assert.equal(merged.result.summary.totalDevices, 3);
+  assert.equal(merged.result.summary.mappedDevices, 3);
+  assert.equal(merged.result.summary.unmappedDevicesCount, 0);
+
+  const pinnedUnmapped = merged.result.devices.find((d) => d.deviceId === '5g nitro 300')!;
+  assert.equal(pinnedUnmapped.isMapped, true);
+  assert.equal(pinnedUnmapped.coordinateSource, 'manual_admin');
+  assert.equal(pinnedUnmapped.lat, 12.7901);
+
+  const pinnedOverride = merged.result.devices.find((d) => d.deviceId === 'bb:cc:dd:ee:ff:01')!;
+  assert.equal(pinnedOverride.coordinateSource, 'manual_admin');
+  assert.equal(pinnedOverride.lat, 12.7922);
+
+  // Removing manual pin from GPS device reverts back to customer GPS coordinates
+  const revertedGps = removeManualPinFromAggregation(merged.result, 'bb:cc:dd:ee:ff:01');
+  const revertedDev = revertedGps.devices.find((d) => d.deviceId === 'bb:cc:dd:ee:ff:01')!;
+  assert.equal(revertedDev.coordinateSource, 'median_accurate');
+  assert.equal(revertedDev.lat, 12.781);
+
+  // Removing manual pin from unmapped customer device marks it unmapped again
+  const revertedUnmapped = removeManualPinFromAggregation(revertedGps, '5g nitro 300');
+  const backToUnmapped = revertedUnmapped.devices.find((d) => d.deviceId === '5g nitro 300')!;
+  assert.equal(backToUnmapped.isMapped, false);
+  assert.equal(backToUnmapped.coordinateSource, 'unmapped');
+
+  // Removing manual-only device (0 clients) removes it completely
+  const removedManualOnly = removeManualPinFromAggregation(revertedUnmapped, 'nitro-new-tower');
+  assert.equal(removedManualOnly.summary.totalDevices, 2);
+});
+

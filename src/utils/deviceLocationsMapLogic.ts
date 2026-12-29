@@ -1,5 +1,6 @@
 import type {
   AggregatedWifiDeviceLocation,
+  DeviceCoordinateSource,
   DeviceLocationClientEntry,
 } from '../services/deviceLocationsService';
 
@@ -9,11 +10,126 @@ export const ADEN_DEFAULT_CENTER = {
   zoom: 13,
 } as const;
 
-export const CARTO_DARK_MATTER_TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+export type MapLayerStyleId = 'dark' | 'satellite' | 'streets';
 
-export const CARTO_DARK_MATTER_ATTRIBUTION =
-  '&copy; OpenStreetMap contributors &copy; CARTO';
+export type DeviceLocationFilterMode = 'all' | 'mapped' | 'unmapped';
+
+export interface MapTileProviderSpec {
+  id: string;
+  url: string;
+  attribution: string;
+  maxZoom: number;
+  maxNativeZoom: number;
+  applyDarkFilter: boolean;
+}
+
+export interface MapLayerOption {
+  id: MapLayerStyleId;
+  labelAr: string;
+  providers: MapTileProviderSpec[];
+}
+
+/**
+ * Keyless, high-availability map tile catalog (zero CartoDB API-key walls).
+ * - `dark` uses OpenStreetMap standard tiles styled via cyber-navy CSS filter for rich Arabic street detail in Yemen,
+ *   with automatic failover to Esri World Street Map and Esri Dark Gray Canvas.
+ * - `satellite` uses Esri World Imagery aerial tiles so ISP admins can pinpoint exact towers and rooftops.
+ * - `streets` uses OpenStreetMap standard daylight tiles with Esri World Street Map failover.
+ */
+export const MAP_TILE_LAYERS: Record<MapLayerStyleId, MapLayerOption> = {
+  dark: {
+    id: 'dark',
+    labelAr: 'ليلي',
+    providers: [
+      {
+        id: 'osm-night',
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+        maxNativeZoom: 19,
+        applyDarkFilter: true,
+      },
+      {
+        id: 'esri-streets-night',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+        maxNativeZoom: 18,
+        applyDarkFilter: true,
+      },
+      {
+        id: 'esri-dark-gray',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+        maxNativeZoom: 16,
+        applyDarkFilter: false,
+      },
+    ],
+  },
+  satellite: {
+    id: 'satellite',
+    labelAr: 'قمر صناعي',
+    providers: [
+      {
+        id: 'esri-world-imagery',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics',
+        maxZoom: 19,
+        maxNativeZoom: 18,
+        applyDarkFilter: false,
+      },
+      {
+        id: 'osm-fallback',
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+        maxNativeZoom: 19,
+        applyDarkFilter: false,
+      },
+    ],
+  },
+  streets: {
+    id: 'streets',
+    labelAr: 'قياسي',
+    providers: [
+      {
+        id: 'osm-standard',
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+        maxNativeZoom: 19,
+        applyDarkFilter: false,
+      },
+      {
+        id: 'esri-world-streets',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+        maxNativeZoom: 18,
+        applyDarkFilter: false,
+      },
+    ],
+  },
+};
+
+export const MAP_LAYER_OPTIONS: ReadonlyArray<MapLayerOption> = [
+  MAP_TILE_LAYERS.dark,
+  MAP_TILE_LAYERS.satellite,
+  MAP_TILE_LAYERS.streets,
+];
+
+export function getMapTileProvider(
+  layerId: MapLayerStyleId,
+  fallbackIndex = 0
+): MapTileProviderSpec {
+  const layer = MAP_TILE_LAYERS[layerId] ?? MAP_TILE_LAYERS.dark;
+  const clampedIndex = Math.max(
+    0,
+    Math.min(layer.providers.length - 1, Math.floor(fallbackIndex))
+  );
+  return layer.providers[clampedIndex];
+}
 
 export interface PositionedDeviceMarker {
   device: AggregatedWifiDeviceLocation;
@@ -36,7 +152,7 @@ export function escapeHtmlForLeafletLabel(value: string): string {
 }
 
 /**
- * Returns the pure device name label shown on map markers (SSID only; never numbers or coordinates).
+ * Returns the pure device name label shown on map markers (SSID first, then BSSID/deviceId).
  */
 export function getDeviceDisplayLabel(device: {
   ssid: string | null;
@@ -74,12 +190,57 @@ export function formatAdenTimestampAr(
       minute: '2-digit',
     }).format(new Date(millis));
   } catch {
-    // Fallback manual UTC+3 offset if ICU timezone data is missing
     const adenDate = new Date(millis + 3 * 60 * 60 * 1000);
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${adenDate.getUTCFullYear()}-${pad(adenDate.getUTCMonth() + 1)}-${pad(
       adenDate.getUTCDate()
     )} ${pad(adenDate.getUTCHours())}:${pad(adenDate.getUTCMinutes())}`;
+  }
+}
+
+export function formatCoordinatesLabel(
+  lat: number | null | undefined,
+  lng: number | null | undefined
+): string {
+  if (
+    typeof lat !== 'number' ||
+    !Number.isFinite(lat) ||
+    typeof lng !== 'number' ||
+    !Number.isFinite(lng)
+  ) {
+    return '—';
+  }
+  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}
+
+export function buildGoogleMapsUrl(lat: number, lng: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    `${lat.toFixed(6)},${lng.toFixed(6)}`
+  )}`;
+}
+
+export function getCoordinateSourceMeta(
+  source: DeviceCoordinateSource,
+  accurateReadingCount = 0
+): {
+  labelAr: string;
+  tone: 'manual' | 'accurate' | 'approx' | 'unmapped';
+} {
+  switch (source) {
+    case 'manual_admin':
+      return { labelAr: 'مثبّت يدوياً من الإدارة', tone: 'manual' };
+    case 'median_accurate':
+      return {
+        labelAr:
+          accurateReadingCount > 1
+            ? `متوسط GPS دقيق (${accurateReadingCount} قراءات)`
+            : 'موقع GPS دقيق',
+        tone: 'accurate',
+      };
+    case 'latest_valid':
+      return { labelAr: 'آخر قراءة GPS متاحة', tone: 'approx' };
+    default:
+      return { labelAr: 'بدون موقع جغرافي بعد', tone: 'unmapped' };
   }
 }
 
@@ -100,7 +261,6 @@ export function computeNonOverlappingMarkerPositions(
       Number.isFinite(d.lng)
   );
 
-  // Cluster by ~5.5m grid bucket (0.00005 deg)
   const buckets = new Map<string, AggregatedWifiDeviceLocation[]>();
   for (const device of mapped) {
     const latKey = Math.round((device.lat as number) * 20_000);
@@ -129,7 +289,6 @@ export function computeNonOverlappingMarkerPositions(
       continue;
     }
 
-    // Subtle deterministic ring spread (~22-35m) around the shared coordinate
     const baseRadiusDeg = Math.min(0.00038, 0.0002 + group.length * 0.000025);
     for (let i = 0; i < group.length; i += 1) {
       const device = group[i];
@@ -150,6 +309,18 @@ export function computeNonOverlappingMarkerPositions(
   }
 
   return output;
+}
+
+/**
+ * Filters aggregated devices by mapping status (`all` / `mapped` / `unmapped`).
+ */
+export function filterDeviceLocationsByStatus(
+  devices: ReadonlyArray<AggregatedWifiDeviceLocation>,
+  mode: DeviceLocationFilterMode
+): AggregatedWifiDeviceLocation[] {
+  if (mode === 'mapped') return devices.filter((d) => d.isMapped);
+  if (mode === 'unmapped') return devices.filter((d) => !d.isMapped);
+  return [...devices];
 }
 
 /**

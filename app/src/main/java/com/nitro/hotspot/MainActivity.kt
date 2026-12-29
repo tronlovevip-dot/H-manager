@@ -1199,6 +1199,15 @@ class MainActivity : ComponentActivity() {
                 launch {
                     appContainer.networkMonitorRepository.wifiStateFlow.collect { snapshot ->
                         dispatchWifiStatusToWeb(snapshot.toJsonObject().toString())
+                        if (snapshot.wifiConnected && snapshot.permissionGranted &&
+                            (snapshot.lat == null || snapshot.lng == null)
+                        ) {
+                            AndroidSystemBridge.requestFreshForegroundLocationAsync(
+                                this@MainActivity
+                            ) {
+                                dispatchWifiStatusToWeb()
+                            }
+                        }
                     }
                 }
             }
@@ -1222,6 +1231,20 @@ class MainActivity : ComponentActivity() {
         val script = "window.dispatchEvent(new CustomEvent('nitro:wifi-change', { detail: $detailJson }));"
         webView.post {
             webView.evaluateJavascript(script, null)
+        }
+        if (explicitJson == null) {
+            val parsed = runCatching { JSONObject(detailJson) }.getOrNull()
+            if (parsed != null &&
+                parsed.optBoolean("wifiConnected", false) &&
+                parsed.optBoolean("permissionGranted", false) &&
+                (parsed.isNull("lat") || parsed.isNull("lng"))
+            ) {
+                AndroidSystemBridge.requestFreshForegroundLocationAsync(this) {
+                    dispatchWifiStatusToWeb(
+                        appContainer.networkMonitorRepository.getCurrentWifiSnapshotJson()
+                    )
+                }
+            }
         }
     }
 

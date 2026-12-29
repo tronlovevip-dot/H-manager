@@ -1,13 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   ADEN_DEFAULT_CENTER,
+  MAP_LAYER_OPTIONS,
+  MAP_TILE_LAYERS,
+  buildGoogleMapsUrl,
   computeNonOverlappingMarkerPositions,
   escapeHtmlForLeafletLabel,
   filterDeviceClientsByQuery,
   filterDeviceLocationsByQuery,
+  filterDeviceLocationsByStatus,
   formatAdenTimestampAr,
+  formatCoordinatesLabel,
+  getCoordinateSourceMeta,
   getDeviceDisplayLabel,
+  getMapTileProvider,
 } from './deviceLocationsMapLogic';
 import type { AggregatedWifiDeviceLocation } from '../services/deviceLocationsService';
 
@@ -48,6 +57,28 @@ test('ADEN_DEFAULT_CENTER defaults to Aden, Yemen and HTML escaping blocks XSS i
     }),
     'NITRO-5G'
   );
+});
+
+test('multi-layer tile catalog uses keyless providers with zero CartoDB API-key URLs and clean failover', () => {
+  assert.equal(MAP_LAYER_OPTIONS.length, 3);
+  for (const layer of MAP_LAYER_OPTIONS) {
+    assert.ok(layer.providers.length >= 2, `Layer ${layer.id} must have a failover provider`);
+    for (const provider of layer.providers) {
+      assert.equal(
+        provider.url.includes('cartocdn.com'),
+        false,
+        `Broken CartoDB tile URL must not be used: ${provider.url}`
+      );
+      assert.ok(provider.url.startsWith('https://'));
+    }
+  }
+
+  assert.equal(getMapTileProvider('dark', 0).applyDarkFilter, true);
+  assert.equal(getMapTileProvider('satellite', 0).applyDarkFilter, false);
+  assert.equal(getMapTileProvider('streets', 0).applyDarkFilter, false);
+  // Clamping beyond fallback length returns last provider safely
+  const lastDark = MAP_TILE_LAYERS.dark.providers[MAP_TILE_LAYERS.dark.providers.length - 1];
+  assert.equal(getMapTileProvider('dark', 99).id, lastDark.id);
 });
 
 test('computeNonOverlappingMarkerPositions preserves isolated markers and spreads identical coordinates cleanly', () => {
@@ -95,12 +126,30 @@ test('computeNonOverlappingMarkerPositions preserves isolated markers and spread
   assert.equal(m3.markerLng, 45.0287);
 });
 
-test('filterDeviceLocationsByQuery, filterDeviceClientsByQuery, and formatAdenTimestampAr work accurately', () => {
-  const d1 = makeDevice({ ssid: 'NITRO-Crater', bssid: '11:22:33:44:55:66' });
-  const d2 = makeDevice({ ssid: 'NITRO-Mansoura', bssid: 'aa:bb:cc:dd:ee:ff' });
+test('filterDeviceLocationsByQuery, filterDeviceLocationsByStatus, and coordinate helpers work accurately', () => {
+  const d1 = makeDevice({ ssid: 'NITRO-Crater', bssid: '11:22:33:44:55:66', isMapped: true });
+  const d2 = makeDevice({
+    deviceId: 'nitro-mansoura',
+    ssid: 'NITRO-Mansoura',
+    bssid: null,
+    lat: null,
+    lng: null,
+    isMapped: false,
+    coordinateSource: 'unmapped',
+  });
 
   assert.equal(filterDeviceLocationsByQuery([d1, d2], 'crater').length, 1);
   assert.equal(filterDeviceLocationsByQuery([d1, d2], '').length, 2);
+  assert.equal(filterDeviceLocationsByStatus([d1, d2], 'all').length, 2);
+  assert.equal(filterDeviceLocationsByStatus([d1, d2], 'mapped').length, 1);
+  assert.equal(filterDeviceLocationsByStatus([d1, d2], 'unmapped').length, 1);
+
+  assert.equal(formatCoordinatesLabel(12.7855123, 45.0187123), '12.78551, 45.01871');
+  assert.equal(formatCoordinatesLabel(null, null), '—');
+  assert.ok(buildGoogleMapsUrl(12.7855, 45.0187).includes('google.com/maps'));
+  assert.equal(getCoordinateSourceMeta('manual_admin').tone, 'manual');
+  assert.equal(getCoordinateSourceMeta('median_accurate', 4).tone, 'accurate');
+  assert.equal(getCoordinateSourceMeta('unmapped').tone, 'unmapped');
 
   const clients = [
     {
@@ -129,3 +178,25 @@ test('filterDeviceLocationsByQuery, filterDeviceClientsByQuery, and formatAdenTi
   assert.notEqual(formatAdenTimestampAr('2026-12-21T08:00:00.000Z'), '—');
   assert.equal(formatAdenTimestampAr(null), '—');
 });
+
+test('Android Wi-Fi + GPS capture pipeline preserves coordinates and triggers live foreground location fixes', () => {
+  const networkRepo = fs.readFileSync(
+    path.resolve('app/src/main/java/com/nitro/hotspot/data/repository/NetworkMonitorRepository.kt'),
+    'utf8'
+  );
+  const sysBridge = fs.readFileSync(
+    path.resolve('app/src/main/java/com/nitro/hotspot/utils/AndroidSystemBridge.kt'),
+    'utf8'
+  );
+  const mainActivity = fs.readFileSync(
+    path.resolve('app/src/main/java/com/nitro/hotspot/MainActivity.kt'),
+    'utf8'
+  );
+
+  assert.ok(networkRepo.includes('put("lat", lat ?: JSONObject.NULL)'));
+  assert.ok(networkRepo.includes('put("lng", lng ?: JSONObject.NULL)'));
+  assert.ok(sysBridge.includes('fun requestFreshForegroundLocationAsync'));
+  assert.ok(sysBridge.includes('LocationManagerCompat.getCurrentLocation'));
+  assert.ok(mainActivity.includes('requestFreshForegroundLocationAsync'));
+});
+

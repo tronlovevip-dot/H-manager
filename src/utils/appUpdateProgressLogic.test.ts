@@ -139,6 +139,10 @@ test('Integration contracts: Android OTA progress, workflow release notes, and C
     path.join(root, 'src/components/portal/BottomNavBar.tsx'),
     'utf8'
   );
+  const updateCard = fs.readFileSync(
+    path.join(root, 'src/components/portal/AppUpdateProgressCard.tsx'),
+    'utf8'
+  );
 
   assert.ok(otaKt.includes('getProgressStateJson'), 'NitroOtaManager must expose live progress JSON');
   assert.ok(otaKt.includes('changelog'), 'NitroOtaManager must parse changelog notes');
@@ -146,6 +150,12 @@ test('Integration contracts: Android OTA progress, workflow release notes, and C
   assert.ok(bridgeKt.includes('getOtaProgressJson'), 'NitroWebBridge must expose getOtaProgressJson');
   assert.ok(bridgeKt.includes('applyReadyOtaUpdateNow'), 'NitroWebBridge must expose applyReadyOtaUpdateNow');
   assert.ok(otaWorkflow.includes('changelog'), 'OTA release workflow must emit changelog notes into version.json');
+
+  // Compact update card keeps only header metadata, transfer bytes, percentage, and progress bar
+  assert.ok(updateCard.includes('app-update-progress-bar'), 'AppUpdateProgressCard must render progress bar');
+  assert.ok(updateCard.includes('app-update-transfer-bytes'), 'AppUpdateProgressCard must render transfer bytes');
+  assert.ok(!updateCard.includes('app-update-changelog-box'), 'AppUpdateProgressCard must not render verbose changelog box');
+  assert.ok(!updateCard.includes('/ 100%'), 'AppUpdateProgressCard must not duplicate percentage as X% / 100%');
 
   // Customer Support tab uses AdminInboxSection viewport sheet + MessageSquare tab icon
   assert.ok(supportChat.includes('computeAdminChatViewportFrame'), 'SupportChatView must sync mobile viewport sheet like AdminInboxSection');

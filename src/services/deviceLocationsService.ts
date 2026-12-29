@@ -1,13 +1,18 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   limit,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  type Query,
+  type QuerySnapshot,
 } from 'firebase/firestore';
 import type { CustomerWifiDeviceRecord } from '../types/nitroFeatures';
 import {
@@ -22,6 +27,7 @@ import { auth, db } from './firebaseClient';
 
 export const ADMIN_WIFI_DEVICES_CACHE_COLLECTION = 'admin_cache';
 export const ADMIN_WIFI_DEVICES_INDEX_DOC_ID = 'wifi_devices_index';
+export const ADMIN_WIFI_DEVICES_COLLECTION = 'wifi_devices';
 export const ACCURATE_LOCATION_THRESHOLD_METERS = 100;
 const MAX_MEDIAN_WINDOW_READINGS = 25;
 const MAX_CACHED_DEVICES = 500;
@@ -52,9 +58,20 @@ export interface DeviceLocationClientEntry {
 }
 
 export type DeviceCoordinateSource =
+  | 'manual_admin'
   | 'median_accurate'
   | 'latest_valid'
   | 'unmapped';
+
+export interface ManualAdminDevicePin {
+  deviceId: string;
+  docId: string;
+  ssid: string | null;
+  bssid: string | null;
+  lat: number;
+  lng: number;
+  updatedAt: string;
+}
 
 export interface AggregatedWifiDeviceLocation {
   deviceId: string;
@@ -105,6 +122,7 @@ export interface RebuildAdminWifiDevicesIndexResult {
   persisted: boolean;
   customerCountScanned: number;
   failedCustomerCount: number;
+  manualPinsApplied: number;
   errorMessage: string | null;
 }
 
@@ -596,6 +614,7 @@ function parseCachedWifiDevicesIndex(
 
     const rawSource = d.coordinateSource;
     const coordinateSource: DeviceCoordinateSource =
+      rawSource === 'manual_admin' ||
       rawSource === 'median_accurate' ||
       rawSource === 'latest_valid' ||
       rawSource === 'unmapped'
@@ -675,11 +694,358 @@ function parseCachedWifiDevicesIndex(
   };
 }
 
+function sortAndSummarizeDevices(
+  devices: AggregatedWifiDeviceLocation[],
+  generatedAt: string
+): DeviceLocationsAggregationResult {
+  const sorted = [...devices].sort(
+    (a, b) =>
+      b.clientCount - a.clientCount ||
+      Number(b.isMapped) - Number(a.isMapped) ||
+      Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt) ||
+      a.deviceId.localeCompare(b.deviceId)
+  );
+  const totalDevices = sorted.length;
+  const mappedDevices = sorted.filter((d) => d.isMapped).length;
+  const unmappedDevicesCount = totalDevices - mappedDevices;
+  const topDevice: TopWifiDeviceSummary | null =
+    sorted.length > 0
+      ? {
+          deviceId: sorted[0].deviceId,
+          ssid: sorted[0].ssid,
+          bssid: sorted[0].bssid,
+          clientCount: sorted[0].clientCount,
+        }
+      : null;
+
+  return {
+    schemaVersion: 1,
+    generatedAt,
+    devices: sorted,
+    summary: {
+      totalDevices,
+      mappedDevices,
+      unmappedDevicesCount,
+      topDevice,
+    },
+  };
+}
+
+/**
+ * Pure merge helper: overlays Admin-pinned device coordinates onto aggregated customer devices.
+ * Manual Admin pins take precedence over missing or noisy client GPS readings, and Admin-added
+ * devices with 0 connected customers yet are preserved on the map.
+ */
+export function mergeManualAdminPinsIntoAggregation(
+  aggregation: DeviceLocationsAggregationResult,
+  manualPins: ReadonlyArray<ManualAdminDevicePin>
+): {
+  result: DeviceLocationsAggregationResult;
+  appliedCount: number;
+} {
+  if (manualPins.length === 0) {
+    return { result: aggregation, appliedCount: 0 };
+  }
+
+  const nextDevices = aggregation.devices.map((d) => ({ ...d }));
+  let appliedCount = 0;
+
+  for (const pin of manualPins) {
+    const coords = sanitizeGeoCoordinatePair(pin.lat, pin.lng);
+    if (!coords) continue;
+    const cleanDeviceId = pin.deviceId.trim().toLowerCase();
+    const cleanDocId = pin.docId.trim() || toFirestoreDeviceLocationDocId(cleanDeviceId);
+    const pinSsidKey = normalizeCanonicalSsidKey(pin.ssid);
+
+    let matchIndex = nextDevices.findIndex(
+      (d) => d.deviceId === cleanDeviceId || d.docId === cleanDocId
+    );
+    if (matchIndex < 0 && pinSsidKey) {
+      matchIndex = nextDevices.findIndex(
+        (d) =>
+          (!d.bssid || !pin.bssid) &&
+          normalizeCanonicalSsidKey(d.ssid) === pinSsidKey
+      );
+    }
+
+    if (matchIndex >= 0) {
+      const target = nextDevices[matchIndex];
+      nextDevices[matchIndex] = {
+        ...target,
+        ssid: target.ssid || pin.ssid,
+        bssid: target.bssid || pin.bssid,
+        lat: coords.lat,
+        lng: coords.lng,
+        accuracy: 5,
+        isMapped: true,
+        coordinateSource: 'manual_admin',
+      };
+      appliedCount += 1;
+    } else if (cleanDeviceId) {
+      nextDevices.push({
+        deviceId: cleanDeviceId,
+        docId: cleanDocId,
+        ssid: pin.ssid,
+        bssid: pin.bssid,
+        lat: coords.lat,
+        lng: coords.lng,
+        accuracy: 5,
+        isMapped: true,
+        coordinateSource: 'manual_admin',
+        accurateReadingCount: 1,
+        totalReadingCount: 1,
+        clientCount: 0,
+        lastSeenAt:
+          sanitizeCapturedAtUtc(pin.updatedAt, Date.now()) ??
+          aggregation.generatedAt,
+        connectedClients: [],
+      });
+      appliedCount += 1;
+    }
+  }
+
+  return {
+    result: sortAndSummarizeDevices(nextDevices, aggregation.generatedAt),
+    appliedCount,
+  };
+}
+
+/**
+ * Pure helper to remove a manual Admin pin from an existing aggregation snapshot,
+ * reverting the device to client-derived GPS coordinates (if any) or removing a manual-only device.
+ */
+export function removeManualPinFromAggregation(
+  aggregation: DeviceLocationsAggregationResult,
+  deviceId: string
+): DeviceLocationsAggregationResult {
+  const cleanId = deviceId.trim().toLowerCase();
+  const nextDevices: AggregatedWifiDeviceLocation[] = [];
+
+  for (const device of aggregation.devices) {
+    if (device.deviceId !== cleanId) {
+      nextDevices.push(device);
+      continue;
+    }
+
+    // Manual-only device with zero customer connections -> remove completely
+    if (device.connectedClients.length === 0 && device.clientCount === 0) {
+      continue;
+    }
+
+    const recomputed = computeDeviceMedianCoordinates(
+      device.connectedClients.map((c) => ({
+        lat: c.lat,
+        lng: c.lng,
+        accuracy: c.accuracy,
+        capturedAt: c.lastSeenAt,
+      }))
+    );
+
+    nextDevices.push({
+      ...device,
+      lat: recomputed.lat,
+      lng: recomputed.lng,
+      accuracy: recomputed.accuracy,
+      isMapped: recomputed.isMapped,
+      coordinateSource: recomputed.coordinateSource,
+      accurateReadingCount: recomputed.accurateReadingCount,
+      totalReadingCount: recomputed.totalReadingCount,
+    });
+  }
+
+  return sortAndSummarizeDevices(nextDevices, new Date().toISOString());
+}
+
+async function fetchQueryDocsSafe(
+  q: Query,
+  preferServer: boolean
+): Promise<QuerySnapshot> {
+  if (preferServer) {
+    try {
+      return await getDocsFromServer(q);
+    } catch {
+      return await getDocs(q);
+    }
+  }
+  return await getDocs(q);
+}
+
+/**
+ * Loads Admin-pinned device coordinates from top-level `wifi_devices` (bounded to 500 docs).
+ */
+export async function loadManualAdminDevicePins(options?: {
+  fromServer?: boolean;
+}): Promise<ManualAdminDevicePin[]> {
+  if (!auth.currentUser) return [];
+  try {
+    const q = query(
+      collection(db, ADMIN_WIFI_DEVICES_COLLECTION),
+      limit(MAX_CACHED_DEVICES)
+    );
+    const snap = await fetchQueryDocsSafe(q, options?.fromServer === true);
+    const pins: ManualAdminDevicePin[] = [];
+    for (const docSnap of snap.docs) {
+      const d = docSnap.data() as Record<string, unknown>;
+      if (d.coordinate_source !== 'manual_admin') continue;
+      const coords = sanitizeGeoCoordinatePair(d.lat, d.lng);
+      if (!coords) continue;
+      const ssid = sanitizeWifiSsid(d.ssid);
+      const bssid = sanitizeWifiBssid(d.bssid);
+      const deviceId =
+        typeof d.device_id === 'string' && d.device_id.trim()
+          ? d.device_id.trim().toLowerCase()
+          : buildUniqueDeviceLocationId(ssid, bssid);
+      if (!deviceId) continue;
+
+      pins.push({
+        deviceId,
+        docId: docSnap.id,
+        ssid,
+        bssid,
+        lat: coords.lat,
+        lng: coords.lng,
+        updatedAt:
+          sanitizeCapturedAtUtc(d.last_seen_at, Date.now()) ??
+          new Date().toISOString(),
+      });
+    }
+    return pins;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Saves an Admin-pinned location for an existing or newly added Wi-Fi device into
+ * top-level `wifi_devices/{docId}` (matching `isValidAggregatedWifiDeviceDoc` in firestore.rules)
+ * and updates the cached index `admin_cache/wifi_devices_index` atomically.
+ */
+export async function saveManualAdminDeviceLocation(params: {
+  currentIndex: DeviceLocationsAggregationResult | null;
+  device?: AggregatedWifiDeviceLocation | null;
+  ssid?: string | null;
+  bssid?: string | null;
+  lat: number;
+  lng: number;
+}): Promise<{
+  updatedIndex: DeviceLocationsAggregationResult;
+  pinnedDeviceId: string;
+}> {
+  if (!auth.currentUser) {
+    throw new Error('يتطلب تثبيت موقع الجهاز تسجيل دخول المشرف.');
+  }
+
+  const coords = sanitizeGeoCoordinatePair(params.lat, params.lng);
+  if (!coords) {
+    throw new Error('الإحداثيات المحددة غير صالحة.');
+  }
+
+  const ssid = sanitizeWifiSsid(params.ssid ?? params.device?.ssid ?? null);
+  const bssid = sanitizeWifiBssid(params.bssid ?? params.device?.bssid ?? null);
+  const deviceId =
+    params.device?.deviceId?.trim().toLowerCase() ||
+    buildUniqueDeviceLocationId(ssid, bssid);
+
+  if (!deviceId) {
+    throw new Error('يرجى إدخال اسم الشبكة (SSID) أو عنوان BSSID صالح.');
+  }
+
+  const docId =
+    params.device?.docId?.trim() || toFirestoreDeviceLocationDocId(deviceId);
+  const nowIso = new Date().toISOString();
+  const baseClients = params.device?.connectedClients ?? [];
+  const clientCount = Math.max(
+    baseClients.length,
+    params.device?.clientCount ?? 0
+  );
+  const lastSeenAt =
+    sanitizeCapturedAtUtc(params.device?.lastSeenAt, Date.now()) ?? nowIso;
+
+  // Strictly conforms to `isValidAggregatedWifiDeviceDoc` in firestore.rules
+  const wifiDocRef = doc(db, ADMIN_WIFI_DEVICES_COLLECTION, docId);
+  await setDoc(wifiDocRef, {
+    device_id: deviceId,
+    doc_id: docId,
+    ssid,
+    bssid,
+    lat: coords.lat,
+    lng: coords.lng,
+    accuracy: 5,
+    is_mapped: true,
+    coordinate_source: 'manual_admin',
+    accurate_reading_count: Math.max(1, params.device?.accurateReadingCount ?? 1),
+    total_reading_count: Math.max(1, params.device?.totalReadingCount ?? 1),
+    client_count: clientCount,
+    last_seen_at: lastSeenAt,
+    connected_clients: baseClients.slice(0, MAX_CACHED_CLIENTS_PER_DEVICE),
+    updated_at: serverTimestamp(),
+  });
+
+  const baseIndex: DeviceLocationsAggregationResult = params.currentIndex ?? {
+    schemaVersion: 1,
+    generatedAt: nowIso,
+    devices: [],
+    summary: {
+      totalDevices: 0,
+      mappedDevices: 0,
+      unmappedDevicesCount: 0,
+      topDevice: null,
+    },
+  };
+
+  const merged = mergeManualAdminPinsIntoAggregation(
+    { ...baseIndex, generatedAt: nowIso },
+    [
+      {
+        deviceId,
+        docId,
+        ssid,
+        bssid,
+        lat: coords.lat,
+        lng: coords.lng,
+        updatedAt: nowIso,
+      },
+    ]
+  );
+
+  await saveAdminWifiDevicesIndex(merged.result).catch(() => false);
+
+  return {
+    updatedIndex: merged.result,
+    pinnedDeviceId: deviceId,
+  };
+}
+
+/**
+ * Clears an Admin manual pin from `wifi_devices/{docId}`, reverting the device
+ * back to customer GPS readings (or removing it if it was a manual-only device).
+ */
+export async function clearManualAdminDeviceLocation(params: {
+  currentIndex: DeviceLocationsAggregationResult;
+  device: AggregatedWifiDeviceLocation;
+}): Promise<DeviceLocationsAggregationResult> {
+  if (!auth.currentUser) {
+    throw new Error('يتطلب تعديل موقع الجهاز تسجيل دخول المشرف.');
+  }
+
+  const wifiDocRef = doc(db, ADMIN_WIFI_DEVICES_COLLECTION, params.device.docId);
+  await deleteDoc(wifiDocRef);
+
+  const nextIndex = removeManualPinFromAggregation(
+    params.currentIndex,
+    params.device.deviceId
+  );
+  await saveAdminWifiDevicesIndex(nextIndex).catch(() => false);
+  return nextIndex;
+}
+
 /**
  * Low-read Admin fetch (1 Firestore read via `getDoc` — NO open `onSnapshot` listener).
  * Reads the pre-aggregated `admin_cache/wifi_devices_index` document.
  */
-export async function loadAdminWifiDevicesIndex(): Promise<{
+export async function loadAdminWifiDevicesIndex(options?: {
+  fromServer?: boolean;
+}): Promise<{
   data: DeviceLocationsAggregationResult | null;
   errorMessage: string | null;
 }> {
@@ -696,7 +1062,9 @@ export async function loadAdminWifiDevicesIndex(): Promise<{
       ADMIN_WIFI_DEVICES_CACHE_COLLECTION,
       ADMIN_WIFI_DEVICES_INDEX_DOC_ID
     );
-    const snap = await getDoc(ref);
+    const snap = options?.fromServer
+      ? await getDocFromServer(ref).catch(() => getDoc(ref))
+      : await getDoc(ref);
     if (!snap.exists()) {
       return { data: null, errorMessage: null };
     }
@@ -778,7 +1146,8 @@ export async function saveAdminWifiDevicesIndex(
 
 /**
  * On-demand Admin rebuild: fetches customer `users/{uid}/wifi_devices` in bounded
- * one-shot `getDocs` batches (NO `onSnapshot`), runs the pure aggregation, and writes
+ * one-shot `getDocs` batches (NO `onSnapshot`), merges any Admin-pinned coordinates
+ * from top-level `wifi_devices`, runs the pure aggregation, and writes
  * the compact cache document `admin_cache/wifi_devices_index` so subsequent reads cost 1 read.
  */
 export async function rebuildAdminWifiDevicesIndexFromCustomers(
@@ -787,6 +1156,7 @@ export async function rebuildAdminWifiDevicesIndexFromCustomers(
     batchSize?: number;
     perCustomerLimit?: number;
     persistToCache?: boolean;
+    fromServer?: boolean;
   }
 ): Promise<RebuildAdminWifiDevicesIndexResult> {
   const uniqueCustomers = new Map<string, AdminWifiDeviceCustomerRef>();
@@ -809,6 +1179,9 @@ export async function rebuildAdminWifiDevicesIndexFromCustomers(
     100,
     Math.max(1, Math.floor(options?.perCustomerLimit ?? 50))
   );
+  const preferServer = options?.fromServer === true;
+
+  const manualPinsPromise = loadManualAdminDevicePins({ fromServer: preferServer });
 
   const inputs: CustomerWifiDeviceSourceInput[] = [];
   let failedCustomerCount = 0;
@@ -817,12 +1190,25 @@ export async function rebuildAdminWifiDevicesIndexFromCustomers(
     const chunk = list.slice(i, i + batchSize);
     const settled = await Promise.allSettled(
       chunk.map(async (customer) => {
-        const q = query(
-          collection(db, 'users', customer.uid, 'wifi_devices'),
-          orderBy('last_connected_at_millis', 'desc'),
-          limit(perCustomerLimit)
-        );
-        const snap = await getDocs(q);
+        const colRef = collection(db, 'users', customer.uid, 'wifi_devices');
+        let snap: QuerySnapshot;
+        try {
+          const orderedQuery = query(
+            colRef,
+            orderBy('last_connected_at_millis', 'desc'),
+            limit(perCustomerLimit)
+          );
+          snap = await fetchQueryDocsSafe(orderedQuery, preferServer);
+          if (snap.empty) {
+            // Fallback for legacy documents missing `last_connected_at_millis`
+            const fallbackQuery = query(colRef, limit(perCustomerLimit));
+            snap = await fetchQueryDocsSafe(fallbackQuery, preferServer);
+          }
+        } catch {
+          const fallbackQuery = query(colRef, limit(perCustomerLimit));
+          snap = await fetchQueryDocsSafe(fallbackQuery, preferServer);
+        }
+
         return snap.docs.map((docSnap) => {
           const d = docSnap.data() as Record<string, unknown>;
           return {
@@ -853,13 +1239,15 @@ export async function rebuildAdminWifiDevicesIndexFromCustomers(
     }
   }
 
-  const result = aggregateCustomerWifiDeviceLocations(inputs);
+  const baseResult = aggregateCustomerWifiDeviceLocations(inputs);
+  const manualPins = await manualPinsPromise;
+  const merged = mergeManualAdminPinsIntoAggregation(baseResult, manualPins);
 
   let persisted = false;
   let errorMessage: string | null = null;
   if (options?.persistToCache !== false) {
     try {
-      persisted = await saveAdminWifiDevicesIndex(result);
+      persisted = await saveAdminWifiDevicesIndex(merged.result);
     } catch (err) {
       errorMessage =
         err instanceof Error
@@ -869,10 +1257,11 @@ export async function rebuildAdminWifiDevicesIndexFromCustomers(
   }
 
   return {
-    result,
+    result: merged.result,
     persisted,
     customerCountScanned: list.length,
     failedCustomerCount,
+    manualPinsApplied: merged.appliedCount,
     errorMessage,
   };
 }

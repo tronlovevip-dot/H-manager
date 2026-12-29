@@ -18,7 +18,11 @@ data class WifiConnectionEventSnapshot(
     val wifiConnected: Boolean,
     val ssid: String?,
     val bssid: String?,
-    val permissionGranted: Boolean
+    val permissionGranted: Boolean,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val accuracy: Double? = null,
+    val capturedAt: String? = null
 ) {
     fun toJsonObject(): JSONObject {
         return JSONObject().apply {
@@ -28,6 +32,10 @@ data class WifiConnectionEventSnapshot(
             put("bssid", bssid ?: JSONObject.NULL)
             put("permissionGranted", permissionGranted)
             put("timestampMillis", System.currentTimeMillis())
+            put("lat", lat ?: JSONObject.NULL)
+            put("lng", lng ?: JSONObject.NULL)
+            put("accuracy", accuracy ?: JSONObject.NULL)
+            put("capturedAt", capturedAt ?: JSONObject.NULL)
         }
     }
 }
@@ -78,11 +86,19 @@ class NetworkMonitorRepository(private val context: Context) {
         val json = AndroidSystemBridge.extractWifiSnapshot(appContext, latestCallbackWifiInfo)
         val rawSsid = if (json.isNull("ssid")) null else json.optString("ssid").takeIf { it.isNotBlank() }
         val rawBssid = if (json.isNull("bssid")) null else json.optString("bssid").takeIf { it.isNotBlank() }
+        val lat = if (json.isNull("lat")) null else json.optDouble("lat").takeIf { it.isFinite() }
+        val lng = if (json.isNull("lng")) null else json.optDouble("lng").takeIf { it.isFinite() }
+        val accuracy = if (json.isNull("accuracy")) null else json.optDouble("accuracy").takeIf { it.isFinite() }
+        val capturedAt = if (json.isNull("capturedAt")) null else json.optString("capturedAt").takeIf { it.isNotBlank() }
         return WifiConnectionEventSnapshot(
             wifiConnected = json.optBoolean("wifiConnected", false),
             ssid = rawSsid,
             bssid = rawBssid,
-            permissionGranted = json.optBoolean("permissionGranted", false)
+            permissionGranted = json.optBoolean("permissionGranted", false),
+            lat = lat,
+            lng = lng,
+            accuracy = accuracy,
+            capturedAt = capturedAt
         )
     }
 

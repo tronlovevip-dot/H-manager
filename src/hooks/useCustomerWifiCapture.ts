@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { AuthSessionState, NativeWifiConnectionSnapshot } from '../types/nitroFeatures';
 import { AndroidBridge } from '../utils/androidBridge';
-import { buildCustomerWifiNetworkKey } from '../utils/customerWifiDevicesLogic';
+import {
+  buildCustomerWifiNetworkKey,
+  sanitizeGeoCoordinatePair,
+} from '../utils/customerWifiDevicesLogic';
 import {
   flushPendingCustomerWifiSync,
   recordAndroidWifiConnectionForCustomer,
@@ -17,6 +20,8 @@ interface UseCustomerWifiCaptureParams {
  * Android-native-only customer Wi-Fi connection capture hook.
  * Zero-op on Web browsers. Triggered only on verified sign-in, app open/resume,
  * and native ConnectivityManager Wi-Fi network transitions (no polling loop).
+ * If an initial capture succeeds without GPS coordinates, automatically enriches
+ * the same Wi-Fi record once a live GPS fix arrives later in the session.
  */
 export function useCustomerWifiCapture({
   authState,
@@ -24,6 +29,7 @@ export function useCustomerWifiCapture({
   isCloudAdmin,
 }: UseCustomerWifiCaptureParams): void {
   const activeSessionWifiKeyRef = useRef<string | null>(null);
+  const activeSessionHasCoordsRef = useRef<boolean>(false);
   const lastEventAtRef = useRef<number>(0);
 
   useEffect(() => {
@@ -35,6 +41,7 @@ export function useCustomerWifiCapture({
       !AndroidBridge.hasWifiConnectionInfoSupport()
     ) {
       activeSessionWifiKeyRef.current = null;
+      activeSessionHasCoordsRef.current = false;
       return;
     }
 
@@ -49,6 +56,7 @@ export function useCustomerWifiCapture({
 
       if (!snap.wifiConnected) {
         activeSessionWifiKeyRef.current = null;
+        activeSessionHasCoordsRef.current = false;
         return;
       }
 
@@ -61,24 +69,40 @@ export function useCustomerWifiCapture({
 
       const key = buildCustomerWifiNetworkKey(snap.ssid, snap.bssid);
       const now = Date.now();
-      const isDuplicateBurst =
-        activeSessionWifiKeyRef.current === key &&
-        now - lastEventAtRef.current < 15_000;
+      const incomingHasCoords = Boolean(
+        sanitizeGeoCoordinatePair(snap.lat, snap.lng)
+      );
+      const sameKey = activeSessionWifiKeyRef.current === key;
 
-      if (activeSessionWifiKeyRef.current === key || isDuplicateBurst) {
-        return;
+      if (sameKey) {
+        // Already captured this Wi-Fi WITH valid coordinates -> skip duplicate work
+        if (activeSessionHasCoordsRef.current) {
+          return;
+        }
+        // Missing coordinates: allow immediate upgrade if native fix just arrived,
+        // otherwise throttle retries to once every 20 seconds on resume/focus.
+        if (!incomingHasCoords && now - lastEventAtRef.current < 20_000) {
+          return;
+        }
       }
 
       activeSessionWifiKeyRef.current = key;
       lastEventAtRef.current = now;
 
-      await recordAndroidWifiConnectionForCustomer({
+      const outcome = await recordAndroidWifiConnectionForCustomer({
         uid: cleanUid,
         snapshot: {
           ...snap,
           timestampMillis: snap.timestampMillis || now,
         },
       });
+
+      if (
+        outcome.saved &&
+        sanitizeGeoCoordinatePair(outcome.saved.lat, outcome.saved.lng)
+      ) {
+        activeSessionHasCoordsRef.current = true;
+      }
     };
 
     // Initial check on app open / login & flush any pending offline records

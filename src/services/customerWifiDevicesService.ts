@@ -42,24 +42,9 @@ export interface ForegroundGeolocationFix {
   capturedAt: string;
 }
 
-/**
- * Safely captures a one-shot foreground geolocation fix on Web / WebView using
- * `navigator.geolocation.getCurrentPosition` with a bounded timeout.
- * Never throws or blocks if the user denies permission, GPS is off, or API is unavailable.
- */
-export async function captureForegroundGeolocationSafe(
-  timeoutMs = 4500
+function requestSingleGeolocationPass(
+  options: PositionOptions
 ): Promise<ForegroundGeolocationFix | null> {
-  if (
-    typeof navigator === 'undefined' ||
-    !('geolocation' in navigator) ||
-    typeof navigator.geolocation?.getCurrentPosition !== 'function'
-  ) {
-    return null;
-  }
-
-  const safeTimeoutMs = Math.min(10_000, Math.max(1000, Math.floor(timeoutMs)));
-
   return new Promise<ForegroundGeolocationFix | null>((resolve) => {
     let settled = false;
     const finish = (value: ForegroundGeolocationFix | null) => {
@@ -69,9 +54,10 @@ export async function captureForegroundGeolocationSafe(
       resolve(value);
     };
 
+    const safeTimeout = Math.max(1000, options.timeout ?? 4500);
     const timerId = setTimeout(() => {
       finish(null);
-    }, safeTimeoutMs + 500);
+    }, safeTimeout + 500);
 
     try {
       navigator.geolocation.getCurrentPosition(
@@ -98,15 +84,45 @@ export async function captureForegroundGeolocationSafe(
         () => {
           finish(null);
         },
-        {
-          enableHighAccuracy: false,
-          timeout: safeTimeoutMs,
-          maximumAge: 60_000,
-        }
+        options
       );
     } catch {
       finish(null);
     }
+  });
+}
+
+/**
+ * Safely captures a foreground geolocation fix on Web / WebView using a dual-stage
+ * strategy: fast cached/network fix first, then high-accuracy GPS fallback if unavailable.
+ * Never throws or blocks if the user denies permission, GPS is off, or API is unavailable.
+ */
+export async function captureForegroundGeolocationSafe(
+  timeoutMs = 7500
+): Promise<ForegroundGeolocationFix | null> {
+  if (
+    typeof navigator === 'undefined' ||
+    !('geolocation' in navigator) ||
+    typeof navigator.geolocation?.getCurrentPosition !== 'function'
+  ) {
+    return null;
+  }
+
+  const totalBudgetMs = Math.min(12_000, Math.max(2000, Math.floor(timeoutMs)));
+  const fastTimeoutMs = Math.min(3000, Math.max(1200, Math.floor(totalBudgetMs * 0.4)));
+
+  const fastFix = await requestSingleGeolocationPass({
+    enableHighAccuracy: false,
+    timeout: fastTimeoutMs,
+    maximumAge: 300_000,
+  });
+  if (fastFix) return fastFix;
+
+  const gpsTimeoutMs = Math.max(2500, totalBudgetMs - fastTimeoutMs);
+  return requestSingleGeolocationPass({
+    enableHighAccuracy: true,
+    timeout: gpsTimeoutMs,
+    maximumAge: 180_000,
   });
 }
 
@@ -387,7 +403,7 @@ export async function recordAndroidWifiConnectionForCustomer(params: {
   );
 
   if (!nativeCoords && params.allowWebGeolocationFallback !== false) {
-    const webFix = await captureForegroundGeolocationSafe(4000);
+    const webFix = await captureForegroundGeolocationSafe(7500);
     if (webFix) {
       resolvedLat = webFix.lat;
       resolvedLng = webFix.lng;

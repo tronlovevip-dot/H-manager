@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   ChevronLeft,
   Clock,
+  Copy,
   Crosshair,
+  ExternalLink,
+  MapPin,
+  RotateCcw,
   Search,
   User,
   Users,
@@ -12,8 +17,11 @@ import {
 import type { AdminCustomerRecord } from '../../../types/nitroFeatures';
 import type { AggregatedWifiDeviceLocation } from '../../../services/deviceLocationsService';
 import {
+  buildGoogleMapsUrl,
   filterDeviceClientsByQuery,
   formatAdenTimestampAr,
+  formatCoordinatesLabel,
+  getCoordinateSourceMeta,
   getDeviceDisplayLabel,
 } from '../../../utils/deviceLocationsMapLogic';
 import { AndroidBridge } from '../../../utils/androidBridge';
@@ -24,6 +32,9 @@ interface DeviceLocationDetailsSheetProps {
   onClose: () => void;
   onRecenterOnDevice: (device: AggregatedWifiDeviceLocation) => void;
   onSelectCustomer: (customerId: string) => void;
+  onStartPinLocation?: (device: AggregatedWifiDeviceLocation) => void;
+  onClearManualPin?: (device: AggregatedWifiDeviceLocation) => void;
+  isUpdatingPin?: boolean;
 }
 
 export function DeviceLocationDetailsSheet({
@@ -32,11 +43,16 @@ export function DeviceLocationDetailsSheet({
   onClose,
   onRecenterOnDevice,
   onSelectCustomer,
+  onStartPinLocation,
+  onClearManualPin,
+  isUpdatingPin = false,
 }: DeviceLocationDetailsSheetProps) {
   const [clientSearch, setClientSearch] = useState('');
+  const [copiedBssid, setCopiedBssid] = useState(false);
 
   useEffect(() => {
     setClientSearch('');
+    setCopiedBssid(false);
   }, [device?.deviceId]);
 
   useEffect(() => {
@@ -95,6 +111,31 @@ export function DeviceLocationDetailsSheet({
 
   const deviceTitle = getDeviceDisplayLabel(device);
   const showClientSearch = device.connectedClients.length > 5;
+  const sourceMeta = getCoordinateSourceMeta(
+    device.coordinateSource,
+    device.accurateReadingCount
+  );
+
+  const sourceToneClass =
+    sourceMeta.tone === 'manual'
+      ? 'text-amber-300 bg-amber-500/15 border-amber-400/35'
+      : sourceMeta.tone === 'accurate'
+        ? 'text-emerald-300 bg-emerald-500/15 border-emerald-400/35'
+        : sourceMeta.tone === 'approx'
+          ? 'text-sky-300 bg-sky-500/15 border-sky-400/35'
+          : 'text-rose-300 bg-rose-500/15 border-rose-400/35';
+
+  const handleCopyBssid = async () => {
+    if (!device.bssid) return;
+    try {
+      await navigator.clipboard?.writeText(device.bssid);
+      setCopiedBssid(true);
+      AndroidBridge.haptic('light');
+      window.setTimeout(() => setCopiedBssid(false), 1800);
+    } catch {
+      // ignore clipboard restriction
+    }
+  };
 
   return (
     <div
@@ -113,7 +154,7 @@ export function DeviceLocationDetailsSheet({
       onWheel={(e) => e.stopPropagation()}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[84dvh] flex flex-col rounded-t-[26px] sm:rounded-[26px] bg-[#0B1024]/96 dark:bg-[#0B1024]/96 border border-[#00E5FF]/30 shadow-[0_-12px_48px_-12px_rgba(0,0,0,0.85),0_0_32px_-12px_rgba(0,229,255,0.28)] overflow-hidden text-white"
+        className="w-full sm:max-w-lg max-h-[86dvh] flex flex-col rounded-t-[26px] sm:rounded-[26px] bg-[#0B1024]/96 dark:bg-[#0B1024]/96 border border-[#00E5FF]/30 shadow-[0_-12px_48px_-12px_rgba(0,0,0,0.85),0_0_32px_-12px_rgba(0,229,255,0.28)] overflow-hidden text-white"
         style={{
           paddingBottom: 'calc(0.75rem + var(--nitro-safe-bottom, 0px))',
         }}
@@ -131,7 +172,7 @@ export function DeviceLocationDetailsSheet({
         </div>
 
         {/* Sheet Header */}
-        <div className="px-4 pt-3 pb-3.5 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
+        <div className="px-4 pt-2.5 pb-3 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-[#00E5FF]/14 border border-[#00E5FF]/40 flex items-center justify-center text-[#00E5FF] shrink-0">
               <Wifi className="w-5 h-5" />
@@ -174,12 +215,83 @@ export function DeviceLocationDetailsSheet({
           </button>
         </div>
 
-        {/* Actions Bar (Recenter on Map + Optional Search for >5 clients) */}
-        <div className="px-4 py-2.5 border-b border-white/[0.06] space-y-2.5 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-[#9CA8C7]">
-              العملاء المتصلون بهذا الجهاز (من الأحدث للأقدم)
+        {/* Location & Technical Metadata Strip */}
+        <div className="px-4 py-2.5 border-b border-white/[0.06] bg-white/[0.02] space-y-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold ${sourceToneClass}`}
+            >
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <span>{sourceMeta.labelAr}</span>
             </span>
+
+            {device.bssid && (
+              <button
+                type="button"
+                onClick={() => void handleCopyBssid()}
+                aria-label="نسخ عنوان BSSID"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] px-2.5 py-1 text-[11px] font-mono text-slate-200 cursor-pointer transition-colors"
+              >
+                <span dir="ltr">{device.bssid.toUpperCase()}</span>
+                {copiedBssid ? (
+                  <Check className="w-3 h-3 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3 text-slate-400" />
+                )}
+              </button>
+            )}
+          </div>
+
+          {device.isMapped && device.lat !== null && device.lng !== null && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#B4C0DC]">
+              <span dir="ltr" className="font-mono tabular-nums text-slate-200">
+                {formatCoordinatesLabel(device.lat, device.lng)}
+                {device.accuracy !== null && device.coordinateSource !== 'manual_admin'
+                  ? ` (±${Math.round(device.accuracy)}م)`
+                  : ''}
+              </span>
+
+              <a
+                href={buildGoogleMapsUrl(device.lat, device.lng)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (AndroidBridge.hasNativeInterface()) {
+                    e.preventDefault();
+                    AndroidBridge.openExternalUrl(
+                      buildGoogleMapsUrl(device.lat as number, device.lng as number)
+                    );
+                  }
+                }}
+                className="inline-flex items-center gap-1 text-[#00E5FF] hover:text-cyan-200 font-bold"
+              >
+                <span>فتح في خرائط Google</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          )}
+
+          {/* Location Actions */}
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {onStartPinLocation && (
+              <button
+                type="button"
+                data-testid="device-sheet-pin-location-btn"
+                onClick={() => {
+                  AndroidBridge.haptic('light');
+                  onStartPinLocation(device);
+                }}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-500/18 hover:bg-amber-500/28 border border-amber-400/45 text-amber-200 text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+              >
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {device.isMapped
+                    ? 'تعديل الموقع على الخريطة'
+                    : 'تحديد الموقع على الخريطة'}
+                </span>
+              </button>
+            )}
+
             {device.isMapped && (
               <button
                 type="button"
@@ -188,12 +300,39 @@ export function DeviceLocationDetailsSheet({
                   AndroidBridge.haptic('light');
                   onRecenterOnDevice(device);
                 }}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#00E5FF]/14 hover:bg-[#00E5FF]/22 border border-[#00E5FF]/40 text-[#00E5FF] text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#00E5FF]/14 hover:bg-[#00E5FF]/22 border border-[#00E5FF]/40 text-[#00E5FF] text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
               >
                 <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                <span>إعادة التمركز على الجهاز</span>
+                <span>إعادة التمركز</span>
               </button>
             )}
+
+            {device.coordinateSource === 'manual_admin' && onClearManualPin && (
+              <button
+                type="button"
+                disabled={isUpdatingPin}
+                data-testid="device-sheet-clear-pin-btn"
+                onClick={() => {
+                  AndroidBridge.haptic('light');
+                  onClearManualPin(device);
+                }}
+                className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-rose-500/14 hover:bg-rose-500/24 border border-rose-400/40 text-rose-200 text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {device.clientCount === 0
+                    ? 'حذف الجهاز اليدوي'
+                    : 'إعادة للموقع التلقائي'}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Clients Section Header + Optional Search */}
+        <div className="px-4 py-2 border-b border-white/[0.06] space-y-2 shrink-0">
+          <div className="text-[11px] font-bold text-[#9CA8C7]">
+            العملاء المتصلون بهذا الجهاز (من الأحدث للأقدم)
           </div>
 
           {showClientSearch && (
@@ -235,7 +374,7 @@ export function DeviceLocationDetailsSheet({
             <div className="rounded-2xl bg-white/[0.04] border border-white/[0.07] p-6 text-center text-xs text-[#9CA8C7]">
               {clientSearch.trim()
                 ? 'لا يوجد عميل مطابق لعبارة البحث داخل هذا الجهاز.'
-                : 'لا توجد بيانات عملاء مسجّلة لهذا الجهاز حالياً.'}
+                : 'لا توجد بيانات عملاء متصلين بهذا الجهاز حالياً.'}
             </div>
           ) : (
             enrichedClients.map((client) => (
