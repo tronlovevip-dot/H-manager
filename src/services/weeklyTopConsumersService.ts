@@ -111,7 +111,7 @@ export async function persistWeeklyArchiveToCloud(
   record: WeeklyTopConsumerArchiveRecord,
   adminUid: string
 ): Promise<void> {
-  const uid = adminUid || auth.currentUser?.uid || '';
+  const uid = auth.currentUser?.uid || adminUid || '';
   if (!uid || record.status !== 'FINALIZED') return;
   const path = `${WEEKLY_TOP_CONSUMERS_COLLECTION}/${record.weekId}`;
   const snapshotJson = serializeArchiveCompact(record);

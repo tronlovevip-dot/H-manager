@@ -12,6 +12,7 @@ import {
   applyCanonicalCustomerNamesToWinners,
   buildCustomerNameMap,
   renameCustomerInLeaderboardEntries,
+  replaceWinnerNameInShowcase,
   resolveCanonicalCustomerName,
   applyAuditedCustomerRenameToWeeklyArchive,
   doesWeeklyShowcaseNeedNameSync,
@@ -333,4 +334,41 @@ test('renameCustomerInLeaderboardEntries updates matching userId entry cleanly w
 
   const noChange = renameCustomerInLeaderboardEntries(res.entries, 'u1', 'أحمد الجديد');
   assert.equal(noChange.changed, false);
+});
+
+test('replaceWinnerNameInShowcase updates matching winner case-insensitively while preserving metadata', () => {
+  const showcase: WeeklyWinnerShowcaseConfig = {
+    isVisible: true,
+    weekId: '2026-12-19',
+    startYmd: '2026-12-19',
+    endYmd: '2026-12-25',
+    isJointTie: false,
+    winners: [{ customerName: 'Motalk', totalBytes: 9154146545 }],
+    updatedAtMillis: 1000,
+    updatedByUid: 'admin-1',
+  };
+
+  const updated = replaceWinnerNameInShowcase(showcase, '  motalk  ', 'أحمد محمد');
+  assert.ok(updated && updated !== showcase);
+  assert.equal(updated.weekId, '2026-12-19');
+  assert.equal(updated.isVisible, true);
+  assert.equal(updated.winners[0].customerName, 'أحمد محمد');
+  assert.equal(updated.winners[0].totalBytes, 9154146545);
+
+  const unchanged = replaceWinnerNameInShowcase(updated, 'شخص آخر', 'اسم جديد');
+  assert.equal(unchanged, updated);
+});
+
+test('rename sync pipeline prefers auth.currentUser.uid, tracks remote showcase, and propagates prevName', async () => {
+  const fs = await import('node:fs');
+  const rewardsSvc = fs.readFileSync('src/services/weeklyWinnerRewardsService.ts', 'utf8');
+  const routeHandlers = fs.readFileSync('src/hooks/usePortalAdminRouteHandlers.ts', 'utf8');
+  const domainHook = fs.readFileSync('src/state/useWeeklyRewardsDomain.ts', 'utf8');
+  const firebaseSvc = fs.readFileSync('src/services/nitroFirebaseService.ts', 'utf8');
+
+  assert.ok(rewardsSvc.includes('auth.currentUser?.uid || params.adminUid'));
+  assert.ok(rewardsSvc.includes('saveWeeklyWinnerShowcaseDirect'));
+  assert.ok(routeHandlers.includes('applyAuditedCustomerRenameToWeeklyArchive'));
+  assert.ok(domainHook.includes('remoteWeeklyShowcase'));
+  assert.ok(firebaseSvc.includes('prevName: prevName || updates.prevName'));
 });

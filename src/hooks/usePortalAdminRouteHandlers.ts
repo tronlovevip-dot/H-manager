@@ -38,7 +38,13 @@ import {
   autoFinalizeEndedWeeksIfNeeded,
   commitAuditedWeeklyArchiveCorrection,
   fetchWeeklyTopConsumerArchivesOnce,
+  persistWeeklyArchiveToCloud,
 } from '../services/weeklyTopConsumersService';
+import {
+  applyAuditedCustomerRenameToWeeklyArchive,
+  applyCanonicalCustomerNamesToWeeklyArchives,
+  buildCustomerNameMap,
+} from '../utils/customerNameSyncLogic';
 import {
   addBulkWeeklyPrizeCodes,
   deleteWeeklyPrizeCode,
@@ -266,17 +272,31 @@ export function usePortalAdminRouteHandlers(params: UsePortalAdminRouteHandlersP
       existingArchives: fetched,
       adminUid: firebaseUser?.uid || 'mt-admin',
     });
-    setWeeklyTopConsumerArchives(finalized.archives);
+    const nameByUid = buildCustomerNameMap(adminCustomers);
+    const canonicalArchives = applyCanonicalCustomerNamesToWeeklyArchives(
+      finalized.archives,
+      nameByUid
+    );
+    setWeeklyTopConsumerArchives(canonicalArchives);
     setTopConsumersLastUpdatedAtMillis(Date.now());
-    const latestFinalized =
+    const rawLatestFinalized =
       [...finalized.archives]
         .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
         .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
-    if (latestFinalized) {
+    if (rawLatestFinalized) {
+      const actorUid = firebaseUser?.uid || 'mt-admin';
+      const auditedLatest = applyAuditedCustomerRenameToWeeklyArchive(
+        rawLatestFinalized,
+        nameByUid,
+        actorUid
+      );
+      if (auditedLatest !== rawLatestFinalized) {
+        await persistWeeklyArchiveToCloud(auditedLatest, actorUid).catch(() => undefined);
+      }
       const synced = await saveWeeklyWinnerShowcase({
-        latestFinalizedArchive: latestFinalized,
+        latestFinalizedArchive: auditedLatest,
         isVisible: weeklyWinnerShowcase.isVisible,
-        adminUid: firebaseUser?.uid || 'mt-admin',
+        adminUid: actorUid,
       });
       setWeeklyWinnerShowcase(synced);
     }

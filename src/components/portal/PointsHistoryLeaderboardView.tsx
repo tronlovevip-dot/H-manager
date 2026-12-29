@@ -316,7 +316,7 @@ export function PointsHistoryLeaderboardView({
                           {isMe ? ' (أنت)' : ''}
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
-                          {entry.exactCount} دقيقة · {entry.goalDiffCount} فرق · {entry.settledCount} مباراة
+                          {entry.exactCount} أهداف · {entry.outcomeCount} فوز · {entry.goalDiffCount} تعادل · {entry.settledCount} مباراة
                         </p>
                       </div>
                     </div>

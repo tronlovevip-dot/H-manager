@@ -30,6 +30,7 @@ import {
   applyCanonicalCustomerNamesToWinners,
   doesWeeklyShowcaseNeedNameSync,
   renameCustomerInLeaderboardEntries,
+  replaceWinnerNameInShowcase,
   resolveCanonicalWeeklyShowcase,
 } from '../utils/customerNameSyncLogic';
 import {
@@ -61,6 +62,7 @@ import {
   loadLocalWeeklyWinnerShowcase,
   persistLocalWeeklyWinnerShowcase,
   saveWeeklyWinnerShowcase,
+  saveWeeklyWinnerShowcaseDirect,
 } from './weeklyWinnerRewardsService';
 import { db } from './firebaseClient';
 
@@ -355,17 +357,29 @@ export async function syncPortalStateAfterCustomerRename(params: {
  * Each secondary collection is isolated so primary `users/{uid}` updates never fail
  * if a secondary document does not exist or is offline.
  */
+export interface CloudCustomerNamePropagationResult {
+  showcaseUpdated: boolean;
+  showcaseError: boolean;
+  updatedShowcase: WeeklyWinnerShowcaseConfig | null;
+}
+
 export async function propagateCustomerNameToCloud(params: {
   uid: string;
   fullName: string;
+  prevName?: string;
   phone?: string;
   isAdminActor: boolean;
   adminActorUid?: string;
-}): Promise<void> {
+}): Promise<CloudCustomerNamePropagationResult> {
+  const result: CloudCustomerNamePropagationResult = {
+    showcaseUpdated: false,
+    showcaseError: false,
+    updatedShowcase: null,
+  };
   const uid = params.uid.trim();
   const fullName = params.fullName.trim().replace(/\s+/g, ' ').slice(0, 120);
   const phone = typeof params.phone === 'string' ? params.phone.trim().slice(0, 20) : '';
-  if (!uid || !fullName) return;
+  if (!uid || !fullName) return result;
 
   const tasks: Array<Promise<unknown>> = [];
 
@@ -549,17 +563,40 @@ export async function propagateCustomerNameToCloud(params: {
             .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
             .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
         const baseShowcase = remoteShowcase ?? loadLocalWeeklyWinnerShowcase();
-        if (
-          newestFinalized &&
-          doesWeeklyShowcaseNeedNameSync(baseShowcase, newestFinalized)
-        ) {
-          await saveWeeklyWinnerShowcase({
-            latestFinalizedArchive: newestFinalized,
-            isVisible: baseShowcase.isVisible,
-            adminUid: actorUid,
-          });
+
+        try {
+          if (
+            newestFinalized &&
+            doesWeeklyShowcaseNeedNameSync(baseShowcase, newestFinalized)
+          ) {
+            const saved = await saveWeeklyWinnerShowcase({
+              latestFinalizedArchive: newestFinalized,
+              isVisible: baseShowcase.isVisible,
+              adminUid: actorUid,
+            });
+            result.showcaseUpdated = true;
+            result.updatedShowcase = saved;
+          } else if (params.prevName && baseShowcase.winners.length > 0) {
+            const replaced = replaceWinnerNameInShowcase(
+              baseShowcase,
+              params.prevName,
+              fullName
+            );
+            if (replaced && replaced !== baseShowcase) {
+              const saved = await saveWeeklyWinnerShowcaseDirect({
+                showcase: replaced,
+                adminUid: actorUid,
+              });
+              result.showcaseUpdated = true;
+              result.updatedShowcase = saved;
+            }
+          }
+        } catch {
+          result.showcaseError = true;
         }
-      })().catch(() => undefined)
+      })().catch(() => {
+        result.showcaseError = true;
+      })
     );
 
     // 9. Admin cached Wi-Fi device locations index (`admin_cache/wifi_devices_index`)
@@ -575,4 +612,5 @@ export async function propagateCustomerNameToCloud(params: {
   }
 
   await Promise.allSettled(tasks);
+  return result;
 }

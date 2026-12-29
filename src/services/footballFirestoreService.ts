@@ -619,17 +619,18 @@ async function fetchLeagueScoreboardInternal(
     forceRefresh: options?.forceRefresh,
   });
   if (cdnScoreboard) {
-    const ttlMs = resolveScoreboardCacheTtlMs(cdnScoreboard.events);
+    const sortedEvents = sortMergedFootballMatches(cdnScoreboard.events);
+    const ttlMs = resolveScoreboardCacheTtlMs(sortedEvents);
     writeFootballLocalCache(
       cacheKey,
-      { events: cdnScoreboard.events, updatedAt: cdnScoreboard.updatedAt },
+      { events: sortedEvents, updatedAt: cdnScoreboard.updatedAt },
       ttlMs
     );
     return {
-      events: cdnScoreboard.events,
+      events: sortedEvents,
       updatedAt: cdnScoreboard.updatedAt,
       source: 'server_api',
-      hasLive: hasLiveMatchInScoreboard(cdnScoreboard.events),
+      hasLive: hasLiveMatchInScoreboard(sortedEvents),
     };
   }
 
@@ -641,7 +642,8 @@ async function fetchLeagueScoreboardInternal(
       const snap = await getDoc(doc(db, 'football_cache', docId));
       if (snap.exists()) {
         const data = snap.data();
-        const events = Array.isArray(data.events) ? (data.events as FootballMatchItem[]) : [];
+        const rawEvents = Array.isArray(data.events) ? (data.events as FootballMatchItem[]) : [];
+        const events = sortMergedFootballMatches(rawEvents);
         const updatedAt =
           toIsoStringMaybe(data.updatedAt) ||
           toIsoStringMaybe(data.updatedAtMillis) ||
@@ -1041,7 +1043,7 @@ export async function getMyPredictionsAndProfile(): Promise<{
     const predictionPoints =
       typeof profile?.predictionPoints === 'number'
         ? Math.max(0, Math.floor(profile.predictionPoints))
-        : leaderboardPoints;
+        : 0;
     return {
       totalPoints: leaderboardPoints,
       leaderboardPoints,
@@ -1306,8 +1308,7 @@ async function submitMatchPredictionDirectFirestore(params: {
             const prevEntries = Array.isArray(existingCache.entries)
               ? (existingCache.entries as Array<Record<string, unknown>>)
               : [];
-            const summaryAligned =
-              !isBundledAndroidWebView() || prevEntries.length === prevSummaryTotal;
+            const summaryAligned = prevEntries.length === prevSummaryTotal;
             const filtered = prevEntries.filter((e) => e && e.entryKey !== entryKey);
             const mergedEntries = [...filtered, nextEntry].slice(0, 300);
             if (
@@ -1531,7 +1532,7 @@ async function redeemPredictionPrizeDirectFirestore(): Promise<RedeemPredictionP
     const availQuery = query(
       collection(db, 'prediction_prize_pool'),
       where('status', '==', 'AVAILABLE'),
-      limit(10)
+      limit(5)
     );
     const availSnap = await getDocs(availQuery);
     if (availSnap.empty) {
@@ -1578,7 +1579,10 @@ async function redeemPredictionPrizeDirectFirestore(): Promise<RedeemPredictionP
             throw new Error('NO_PROFILE');
           }
           const profileData = profileSnap.data() as Record<string, unknown>;
-          const prevPredPoints = Number(profileData.predictionPoints || 0);
+          const prevPredPoints =
+            typeof profileData.predictionPoints === 'number'
+              ? Math.max(0, Math.floor(profileData.predictionPoints))
+              : 0;
           const totalPoints = Number(profileData.totalPoints || 0);
           if (prevPredPoints < 10) {
             throw new Error('NOT_ENOUGH_POINTS');

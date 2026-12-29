@@ -150,6 +150,9 @@ export function useWeeklyRewardsDomain({
 
   const [weeklyWinnerShowcase, setWeeklyWinnerShowcase] =
     useState<WeeklyWinnerShowcaseConfig>(() => loadLocalWeeklyWinnerShowcase());
+  const [remoteWeeklyShowcase, setRemoteWeeklyShowcase] = useState<
+    WeeklyWinnerShowcaseConfig | null | undefined
+  >(undefined);
   const [weeklyRewardConfig, setWeeklyRewardConfig] =
     useState<WeeklyWinnerRewardConfig>(() =>
       loadLocalWeeklyWinnerRewardConfig()
@@ -182,7 +185,9 @@ export function useWeeklyRewardsDomain({
 
   // Public Home Screen Weekly Winner Showcase Subscription
   useEffect(() => {
-    return subscribeWeeklyWinnerShowcase(setWeeklyWinnerShowcase);
+    return subscribeWeeklyWinnerShowcase(setWeeklyWinnerShowcase, {
+      onRemoteSnapshot: (remote) => setRemoteWeeklyShowcase(remote),
+    });
   }, []);
 
   const userProfileRef = useRef(userProfile);
@@ -348,15 +353,19 @@ export function useWeeklyRewardsDomain({
         .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
         .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
     if (!latestFinalized) return;
-    if (!doesWeeklyShowcaseNeedNameSync(weeklyWinnerShowcase, latestFinalized)) {
+
+    // Compare against the authoritative Firestore snapshot (not optimistic local state)
+    const authoritativeShowcase =
+      remoteWeeklyShowcase !== undefined ? remoteWeeklyShowcase : weeklyWinnerShowcase;
+    if (!doesWeeklyShowcaseNeedNameSync(authoritativeShowcase, latestFinalized)) {
       return;
     }
 
     const syncSig = `${latestFinalized.weekId}|${latestFinalized.winners
       .map((w) => `${w.uid}:${w.customerName}:${w.totalBytes}`)
-      .join(',')}|${weeklyWinnerShowcase.weekId}|${weeklyWinnerShowcase.winners
+      .join(',')}|${authoritativeShowcase?.weekId ?? ''}|${(authoritativeShowcase?.winners ?? [])
       .map((w) => `${w.customerName}:${w.totalBytes}`)
-      .join(',')}|${weeklyWinnerShowcase.isVisible}`;
+      .join(',')}|${authoritativeShowcase?.isVisible ?? weeklyWinnerShowcase.isVisible}`;
     if (weeklyShowcaseSyncSigRef.current === syncSig) return;
     weeklyShowcaseSyncSigRef.current = syncSig;
 
@@ -364,30 +373,38 @@ export function useWeeklyRewardsDomain({
     void (async () => {
       const actorUid = firebaseUser.uid;
       const nowMillis = Date.now();
-      const remoteArchives = await fetchRemoteWeeklyTopConsumerArchivesOnce().catch(
-        () => [] as WeeklyTopConsumerArchiveRecord[]
-      );
-      const targetRemote = remoteArchives.find(
-        (a) => a.weekId === latestFinalized.weekId && a.status === 'FINALIZED'
-      );
-      if (targetRemote) {
-        const audited = applyAuditedCustomerRenameToWeeklyArchive(
-          targetRemote,
-          nameByUid,
-          actorUid,
-          nowMillis
+      try {
+        const remoteArchives = await fetchRemoteWeeklyTopConsumerArchivesOnce().catch(
+          () => [] as WeeklyTopConsumerArchiveRecord[]
         );
-        if (audited !== targetRemote) {
-          await persistWeeklyArchiveToCloud(audited, actorUid).catch(() => undefined);
+        const targetRemote = remoteArchives.find(
+          (a) => a.weekId === latestFinalized.weekId && a.status === 'FINALIZED'
+        );
+        if (targetRemote) {
+          const audited = applyAuditedCustomerRenameToWeeklyArchive(
+            targetRemote,
+            nameByUid,
+            actorUid,
+            nowMillis
+          );
+          if (audited !== targetRemote) {
+            await persistWeeklyArchiveToCloud(audited, actorUid).catch(() => undefined);
+          }
         }
-      }
-      const syncedShowcase = await saveWeeklyWinnerShowcase({
-        latestFinalizedArchive: latestFinalized,
-        isVisible: weeklyWinnerShowcase.isVisible,
-        adminUid: actorUid,
-      }).catch(() => null);
-      if (!cancelled && syncedShowcase) {
-        setWeeklyWinnerShowcase(syncedShowcase);
+        const syncedShowcase = await saveWeeklyWinnerShowcase({
+          latestFinalizedArchive: latestFinalized,
+          isVisible: authoritativeShowcase?.isVisible ?? weeklyWinnerShowcase.isVisible,
+          adminUid: actorUid,
+        });
+        if (!cancelled && syncedShowcase) {
+          setRemoteWeeklyShowcase(syncedShowcase);
+          setWeeklyWinnerShowcase(syncedShowcase);
+        }
+      } catch {
+        // Clear signature on failure so the next render/snapshot retries cleanly
+        if (weeklyShowcaseSyncSigRef.current === syncSig) {
+          weeklyShowcaseSyncSigRef.current = '';
+        }
       }
     })();
 
@@ -404,6 +421,7 @@ export function useWeeklyRewardsDomain({
     userProfile?.fullName,
     weeklyTopConsumerArchives,
     weeklyWinnerShowcase,
+    remoteWeeklyShowcase,
   ]);
 
   // Idempotent automatic weekly prize code delivery when autoSendEnabled is active

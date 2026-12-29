@@ -1003,7 +1003,7 @@ export async function listUserPredictions(
   const predictionPoints =
     typeof profile?.predictionPoints === 'number'
       ? Math.max(0, Math.floor(profile.predictionPoints))
-      : leaderboardPoints;
+      : 0;
 
   return {
     ok: true,
@@ -1619,7 +1619,7 @@ export async function settlePredictions(
   const targetSlugs =
     Array.isArray(options.leagueSlugs) && options.leagueSlugs.length > 0
       ? [...new Set(options.leagueSlugs.map((s) => assertValidLeagueSlug(s)))]
-      : [...HIGHLIGHT_SLUGS];
+      : LEAGUE_CATALOG.map((item) => item.slug);
 
   for (const slug of targetSlugs) {
     const sb = await getStaticScoreboard(slug, { forceRefresh: true });
@@ -1678,22 +1678,24 @@ export async function settlePredictions(
         }
       }
 
-      await rebuildMatchPredictionsCache(adminCaller, {
-        eventId: String(info.id),
-        leagueSlug: slug,
-        actualHome: info.homeScore,
-        actualAway: info.awayScore,
-        lockAtMillis: info.lockAtMillis ?? Number(predRows[0]?.data.lockAtMillis || 0),
-      });
+      if (eventSettled > 0) {
+        await rebuildMatchPredictionsCache(adminCaller, {
+          eventId: String(info.id),
+          leagueSlug: slug,
+          actualHome: info.homeScore,
+          actualAway: info.awayScore,
+          lockAtMillis: info.lockAtMillis ?? Number(predRows[0]?.data.lockAtMillis || 0),
+        });
 
-      processedEvents.push({
-        leagueSlug: slug,
-        eventId: String(info.id),
-        actualHome: info.homeScore,
-        actualAway: info.awayScore,
-        settledCount: eventSettled,
-        source: 'matches_json_auto',
-      });
+        processedEvents.push({
+          leagueSlug: slug,
+          eventId: String(info.id),
+          actualHome: info.homeScore,
+          actualAway: info.awayScore,
+          settledCount: eventSettled,
+          source: 'matches_json_auto',
+        });
+      }
     }
   }
 

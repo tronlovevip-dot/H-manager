@@ -692,7 +692,7 @@ export function FootballPredictionsArena({
     if (activeTab === 'matches' || activeTab === 'my-predictions') {
       void loadScoreboard(selectedSlug, true);
     } else if (activeTab === 'standings') {
-      void loadStandings(selectedSlug, true);
+      void loadStandings(effectiveStandingsSlug, true);
     } else {
       void loadLeaderboardAndLedger(true);
     }
@@ -1149,15 +1149,30 @@ export function FootballPredictionsArena({
       {/* Save Feedback Banner */}
       {feedbackBanner && (
         <div
-          role="status"
-          className={`rounded-2xl p-3.5 text-xs sm:text-sm font-bold flex items-center gap-2.5 border backdrop-blur-md ${
+          role={feedbackBanner.type === 'error' ? 'alert' : 'status'}
+          data-testid="predictions-feedback-banner"
+          className={`rounded-2xl p-3.5 text-xs sm:text-sm font-bold flex items-center justify-between gap-2.5 border backdrop-blur-md ${
             feedbackBanner.type === 'success'
               ? 'bg-emerald-500/22 border-emerald-300/45 text-emerald-50'
               : 'bg-rose-500/25 border-rose-300/45 text-rose-50'
           }`}
         >
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{feedbackBanner.message}</span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {feedbackBanner.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <XCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{feedbackBanner.message}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="إغلاق التنبيه"
+            onClick={() => setFeedbackBanner(null)}
+            className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 inline-flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -1288,9 +1303,9 @@ export function FootballPredictionsArena({
                   >
                     {/* Header: League Name (in All mode) + Status & Prediction Badge */}
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <div className="flex items-center gap-1 text-[9.5px] sm:text-[11px] font-bold text-sky-100/85 truncate tabular-nums min-w-0">
+                      <div className="flex flex-col items-start gap-0.5 text-[9.5px] sm:text-[11px] font-bold text-sky-100/85 truncate tabular-nums min-w-0">
                         {selectedSlug === ALL_LEAGUES_SLUG && match.leagueSlug && (
-                          <span className="text-[9.5px] sm:text-[10.5px] font-extrabold text-cyan-200 truncate">
+                          <span className="text-[9.5px] sm:text-[10.5px] font-extrabold text-cyan-200 truncate max-w-full">
                             {getArabicLeagueName(
                               leagueBySlug.get(match.leagueSlug) || {
                                 slug: match.leagueSlug,
@@ -1300,16 +1315,18 @@ export function FootballPredictionsArena({
                           </span>
                         )}
                         {isLive ? (
-                          <span className="text-rose-200 font-extrabold truncate">
+                          <span className="text-rose-200 font-extrabold truncate max-w-full">
                             مباشر {match.clock || ''}
                           </span>
                         ) : match.completed ? (
-                          <span className="text-white font-extrabold truncate">
+                          <span className="text-white font-extrabold truncate max-w-full">
                             {translateMatchStatusToArabic(match.statusDetail)}
                           </span>
-                        ) : selectedSlug !== ALL_LEAGUES_SLUG ? (
-                          <span className="truncate">{schedule.kickoffShortAr}</span>
-                        ) : null}
+                        ) : (
+                          <span className="text-sky-100/80 truncate max-w-full">
+                            {schedule.kickoffShortAr}
+                          </span>
+                        )}
                       </div>
 
                       <span
@@ -1930,10 +1947,13 @@ export function FootballPredictionsArena({
                         </span>
                       </div>
 
-                      <div className="text-left shrink-0 tabular-nums">
-                        <span className="px-2.5 py-1 rounded-xl bg-rose-400/20 border border-rose-300/35 text-xs font-black text-rose-100 whitespace-nowrap">
+                      <div className="text-left shrink-0 tabular-nums space-y-1">
+                        <span className="inline-block px-2.5 py-1 rounded-xl bg-rose-400/20 border border-rose-300/35 text-xs font-black text-rose-100 whitespace-nowrap">
                           0 نقطة
                         </span>
+                        <p className="text-[10px] font-semibold text-rose-200/85 whitespace-nowrap">
+                          خُسرت نقطة الدخول
+                        </p>
                       </div>
                     </article>
                   ))}
@@ -1959,24 +1979,51 @@ export function FootballPredictionsArena({
           ) : standingsError || standingsGroups.length === 0 ? (
             <div className="py-10 text-center space-y-3">
               <p className="text-sm font-bold text-white">
-                {standingsError || 'جدول الترتيب غير متاح حالياً لهذه البطولة.'}
+                {standingsError || 'لا يتوفر جدول ترتيب لهذه البطولة حالياً (قد تكون بطولة كأس أو أدوار إقصائية).'}
               </p>
-              <button
-                type="button"
-                data-testid="standings-retry-btn"
-                onClick={() => void loadStandings(selectedSlug, true)}
-                className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-xs font-extrabold cursor-pointer"
-              >
-                إعادة المحاولة
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  data-testid="standings-retry-btn"
+                  onClick={() => void loadStandings(effectiveStandingsSlug, true)}
+                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  إعادة المحاولة
+                </button>
+                {effectiveStandingsSlug !== 'eng.1' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      setSelectedSlug('eng.1');
+                    }}
+                    className="min-h-[44px] px-4 rounded-xl bg-white/12 hover:bg-white/20 border border-white/22 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    عرض الدوري الإنجليزي
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             standingsGroups.map((group) => (
               <div key={group.id} className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs sm:text-sm font-black text-white">
-                    {group.name}
-                  </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <h3 className="text-xs sm:text-sm font-black text-white">
+                      {group.name}
+                    </h3>
+                    {selectedSlug === ALL_LEAGUES_SLUG && (
+                      <p className="text-[10.5px] font-bold text-cyan-200/90">
+                        يُعرض ترتيب:{' '}
+                        {getArabicLeagueName(
+                          leagueBySlug.get(effectiveStandingsSlug) || {
+                            slug: effectiveStandingsSlug,
+                            name: effectiveStandingsSlug,
+                          }
+                        )}
+                      </p>
+                    )}
+                  </div>
                   <span className="text-[11px] font-semibold text-sky-100/80 tabular-nums">
                     موسم {group.season}
                   </span>
@@ -2130,7 +2177,7 @@ export function FootballPredictionsArena({
                             {isMe ? '(أنت)' : ''}
                           </p>
                           <p className="text-[11px] text-sky-100/78 tabular-nums">
-                            {entry.exactCount} دقة · {entry.goalDiffCount} فرق · {entry.settledCount} مباراة
+                            {entry.exactCount} أهداف · {entry.outcomeCount} فوز · {entry.goalDiffCount} تعادل · {entry.settledCount} مباراة
                           </p>
                         </div>
                       </div>

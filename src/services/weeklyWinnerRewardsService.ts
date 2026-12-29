@@ -166,7 +166,10 @@ function parseShowcaseDoc(
  * Safe for guests and logged-in subscribers (contains zero PII or voucher codes).
  */
 export function subscribeWeeklyWinnerShowcase(
-  onUpdate: (showcase: WeeklyWinnerShowcaseConfig) => void
+  onUpdate: (showcase: WeeklyWinnerShowcaseConfig) => void,
+  options?: {
+    onRemoteSnapshot?: (showcase: WeeklyWinnerShowcaseConfig | null) => void;
+  }
 ): Unsubscribe {
   onUpdate(loadLocalWeeklyWinnerShowcase());
   const ref = doc(db, APP_SETTINGS_COLLECTION, SHOWCASE_DOC_ID);
@@ -174,11 +177,13 @@ export function subscribeWeeklyWinnerShowcase(
     ref,
     (snap) => {
       if (!snap.exists()) {
+        options?.onRemoteSnapshot?.(null);
         onUpdate(DEFAULT_WEEKLY_WINNER_SHOWCASE);
         return;
       }
       const parsed = parseShowcaseDoc(snap.data() as Record<string, unknown>);
       persistLocalWeeklyWinnerShowcase(parsed);
+      options?.onRemoteSnapshot?.(parsed);
       onUpdate(parsed);
     },
     () => {
@@ -203,18 +208,24 @@ export async function fetchRemoteWeeklyWinnerShowcase(): Promise<WeeklyWinnerSho
   }
 }
 
-export async function saveWeeklyWinnerShowcase(params: {
-  latestFinalizedArchive: WeeklyTopConsumerArchiveRecord | null;
-  isVisible: boolean;
+export async function saveWeeklyWinnerShowcaseDirect(params: {
+  showcase: WeeklyWinnerShowcaseConfig;
   adminUid: string;
 }): Promise<WeeklyWinnerShowcaseConfig> {
-  const actorUid = params.adminUid || auth.currentUser?.uid || 'mt-admin';
-  const next = buildPublicWeeklyWinnerShowcase({
-    latestFinalizedArchive: params.latestFinalizedArchive,
-    isVisible: params.isVisible,
-    actorUid,
-    nowMillis: Date.now(),
-  });
+  const actorUid = auth.currentUser?.uid || params.adminUid || 'mt-admin';
+  const next: WeeklyWinnerShowcaseConfig = {
+    isVisible: Boolean(params.showcase.isVisible),
+    weekId: params.showcase.weekId || '',
+    startYmd: params.showcase.startYmd || '',
+    endYmd: params.showcase.endYmd || '',
+    isJointTie: Boolean(params.showcase.isJointTie),
+    winners: params.showcase.winners.slice(0, 10).map((w) => ({
+      customerName: (w.customerName || 'مشترك نيترو').trim().slice(0, 80),
+      totalBytes: Math.max(0, Math.round(Number(w.totalBytes) || 0)),
+    })),
+    updatedAtMillis: Date.now(),
+    updatedByUid: actorUid,
+  };
   persistLocalWeeklyWinnerShowcase(next);
 
   const path = `${APP_SETTINGS_COLLECTION}/${SHOWCASE_DOC_ID}`;
@@ -234,6 +245,24 @@ export async function saveWeeklyWinnerShowcase(params: {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
   return next;
+}
+
+export async function saveWeeklyWinnerShowcase(params: {
+  latestFinalizedArchive: WeeklyTopConsumerArchiveRecord | null;
+  isVisible: boolean;
+  adminUid: string;
+}): Promise<WeeklyWinnerShowcaseConfig> {
+  const actorUid = auth.currentUser?.uid || params.adminUid || 'mt-admin';
+  const next = buildPublicWeeklyWinnerShowcase({
+    latestFinalizedArchive: params.latestFinalizedArchive,
+    isVisible: params.isVisible,
+    actorUid,
+    nowMillis: Date.now(),
+  });
+  return saveWeeklyWinnerShowcaseDirect({
+    showcase: next,
+    adminUid: actorUid,
+  });
 }
 
 export function subscribeWeeklyWinnerRewardConfig(

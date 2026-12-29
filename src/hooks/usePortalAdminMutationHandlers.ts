@@ -122,13 +122,23 @@ export function usePortalAdminMutationHandlers(
       setWeeklyWinnerShowcase,
     });
     if (isCloudAdmin) {
-      void syncAdminCustomerCloudUpdates(uid, {
+      const cloudRes = await syncAdminCustomerCloudUpdates(uid, {
         fullName: check.normalized.fullName,
+        prevName: existing.fullName,
         email: check.normalized.email,
         phone: check.normalized.phone,
         role: check.normalized.role,
         remainingAttempts: check.normalized.remainingAttempts,
       });
+      if (cloudRes.updatedShowcase) {
+        setWeeklyWinnerShowcase(cloudRes.updatedShowcase);
+      }
+      if (cloudRes.showcaseError) {
+        showBriefNotice(
+          `تم تحديث حساب ${check.normalized.fullName} محلياً، لكن تعذرت مزامنة شاشة الفائز الأسبوعي سحابياً حالياً.`
+        );
+        return;
+      }
     }
     showBriefNotice(`تم تحديث بيانات حساب ${check.normalized.fullName}`);
   }

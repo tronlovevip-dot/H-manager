@@ -1491,121 +1491,154 @@ export async function syncAdminCustomerCloudUpdates(
   uid: string,
   updates: {
     fullName?: string;
+    prevName?: string;
     email?: string;
     phone?: string;
     role?: 'user' | 'admin';
     isDeleted?: boolean;
     remainingAttempts?: number;
   }
-): Promise<void> {
-  if (!uid.trim()) return;
+): Promise<{
+  userUpdated: boolean;
+  showcaseUpdated: boolean;
+  showcaseError: boolean;
+  updatedShowcase: import('../types/nitroFeatures').WeeklyWinnerShowcaseConfig | null;
+}> {
+  const outcome: {
+    userUpdated: boolean;
+    showcaseUpdated: boolean;
+    showcaseError: boolean;
+    updatedShowcase: import('../types/nitroFeatures').WeeklyWinnerShowcaseConfig | null;
+  } = {
+    userUpdated: false,
+    showcaseUpdated: false,
+    showcaseError: false,
+    updatedShowcase: null,
+  };
+  if (!uid.trim()) return outcome;
+
+  const nextName =
+    updates.fullName !== undefined ? updates.fullName.trim() : undefined;
+  const nextPhone =
+    updates.phone !== undefined ? updates.phone.trim() : undefined;
+  let prevName = (updates.prevName ?? '').trim();
+  let prevPhone = '';
+
   try {
     const ref = doc(db, 'users', uid);
     const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const currentData = snap.data() as Record<string, unknown>;
-    const prevName = String(currentData.full_name ?? '').trim();
-    const prevPhone = String(currentData.phone ?? '').trim();
+    if (snap.exists()) {
+      const currentData = snap.data() as Record<string, unknown>;
+      prevName = String(currentData.full_name ?? '').trim() || prevName;
+      prevPhone = String(currentData.phone ?? '').trim();
 
-    const payload: Record<string, unknown> = {
-      updated_at: serverTimestamp(),
-    };
-    const nextName =
-      updates.fullName !== undefined ? updates.fullName.trim() : undefined;
-    const nextPhone =
-      updates.phone !== undefined ? updates.phone.trim() : undefined;
-    if (nextName !== undefined) payload.full_name = nextName;
-    if (updates.email !== undefined) payload.email = updates.email;
-    if (nextPhone !== undefined) payload.phone = nextPhone;
-    if (updates.role !== undefined) payload.role = updates.role;
-    if (updates.isDeleted !== undefined) payload.is_deleted = updates.isDeleted;
-    if (updates.remainingAttempts !== undefined) {
-      payload.remaining_game_attempts = Math.max(
-        0,
-        Math.min(1_000_000, Math.floor(updates.remainingAttempts))
-      );
-    }
-    await updateDoc(ref, payload);
+      const payload: Record<string, unknown> = {
+        updated_at: serverTimestamp(),
+      };
+      if (nextName !== undefined) payload.full_name = nextName;
+      if (updates.email !== undefined) payload.email = updates.email;
+      if (nextPhone !== undefined) payload.phone = nextPhone;
+      if (updates.role !== undefined) payload.role = updates.role;
+      if (updates.isDeleted !== undefined) payload.is_deleted = updates.isDeleted;
+      if (updates.remainingAttempts !== undefined) {
+        payload.remaining_game_attempts = Math.max(
+          0,
+          Math.min(1_000_000, Math.floor(updates.remainingAttempts))
+        );
+      }
+      await updateDoc(ref, payload);
+      outcome.userUpdated = true;
 
-    // Keep uniqueness_index synchronized when Admin renames a customer or changes phone
-    if (
-      (nextName && nextName !== prevName) ||
-      (nextPhone && nextPhone !== prevPhone)
-    ) {
-      try {
-        const idxBatch = writeBatch(db);
-        let hasIdxOps = false;
-        if (nextName && nextName !== prevName) {
-          const newNameIdx = await buildUniquenessDocId('name', nextName);
-          if (prevName) {
-            const oldNameIdx = await buildUniquenessDocId('name', prevName);
-            if (oldNameIdx.docId !== newNameIdx.docId) {
-              const oldSnap = await getUniquenessDocServer(oldNameIdx.docId);
-              if (oldSnap.exists() && oldSnap.data()?.uid === uid) {
-                idxBatch.delete(doc(db, UNIQUENESS_COLLECTION, oldNameIdx.docId));
-                hasIdxOps = true;
+      // Keep uniqueness_index synchronized when Admin renames a customer or changes phone
+      if (
+        (nextName && nextName !== prevName) ||
+        (nextPhone && nextPhone !== prevPhone)
+      ) {
+        try {
+          const idxBatch = writeBatch(db);
+          let hasIdxOps = false;
+          if (nextName && nextName !== prevName) {
+            const newNameIdx = await buildUniquenessDocId('name', nextName);
+            if (prevName) {
+              const oldNameIdx = await buildUniquenessDocId('name', prevName);
+              if (oldNameIdx.docId !== newNameIdx.docId) {
+                const oldSnap = await getUniquenessDocServer(oldNameIdx.docId);
+                if (oldSnap.exists() && oldSnap.data()?.uid === uid) {
+                  idxBatch.delete(doc(db, UNIQUENESS_COLLECTION, oldNameIdx.docId));
+                  hasIdxOps = true;
+                }
               }
             }
-          }
-          const newNameSnap = await getUniquenessDocServer(newNameIdx.docId);
-          if (!newNameSnap.exists() || newNameSnap.data()?.uid === uid) {
-            idxBatch.set(doc(db, UNIQUENESS_COLLECTION, newNameIdx.docId), {
-              kind: 'NAME',
-              hash: newNameIdx.hash,
-              uid,
-              updated_at: serverTimestamp(),
-            });
-            hasIdxOps = true;
-          }
-        }
-        if (nextPhone && nextPhone !== prevPhone && /^77\d{7}$/.test(nextPhone)) {
-          const newPhoneIdx = await buildUniquenessDocId('phone', nextPhone);
-          if (prevPhone && /^77\d{7}$/.test(prevPhone)) {
-            const oldPhoneIdx = await buildUniquenessDocId('phone', prevPhone);
-            if (oldPhoneIdx.docId !== newPhoneIdx.docId) {
-              const oldSnap = await getUniquenessDocServer(oldPhoneIdx.docId);
-              if (oldSnap.exists() && oldSnap.data()?.uid === uid) {
-                idxBatch.delete(doc(db, UNIQUENESS_COLLECTION, oldPhoneIdx.docId));
-                hasIdxOps = true;
-              }
+            const newNameSnap = await getUniquenessDocServer(newNameIdx.docId);
+            if (!newNameSnap.exists() || newNameSnap.data()?.uid === uid) {
+              idxBatch.set(doc(db, UNIQUENESS_COLLECTION, newNameIdx.docId), {
+                kind: 'NAME',
+                hash: newNameIdx.hash,
+                uid,
+                updated_at: serverTimestamp(),
+              });
+              hasIdxOps = true;
             }
           }
-          const newPhoneSnap = await getUniquenessDocServer(newPhoneIdx.docId);
-          if (!newPhoneSnap.exists() || newPhoneSnap.data()?.uid === uid) {
-            idxBatch.set(doc(db, UNIQUENESS_COLLECTION, newPhoneIdx.docId), {
-              kind: 'PHONE',
-              hash: newPhoneIdx.hash,
-              uid,
-              updated_at: serverTimestamp(),
-            });
-            hasIdxOps = true;
+          if (nextPhone && nextPhone !== prevPhone && /^77\d{7}$/.test(nextPhone)) {
+            const newPhoneIdx = await buildUniquenessDocId('phone', nextPhone);
+            if (prevPhone && /^77\d{7}$/.test(prevPhone)) {
+              const oldPhoneIdx = await buildUniquenessDocId('phone', prevPhone);
+              if (oldPhoneIdx.docId !== newPhoneIdx.docId) {
+                const oldSnap = await getUniquenessDocServer(oldPhoneIdx.docId);
+                if (oldSnap.exists() && oldSnap.data()?.uid === uid) {
+                  idxBatch.delete(doc(db, UNIQUENESS_COLLECTION, oldPhoneIdx.docId));
+                  hasIdxOps = true;
+                }
+              }
+            }
+            const newPhoneSnap = await getUniquenessDocServer(newPhoneIdx.docId);
+            if (!newPhoneSnap.exists() || newPhoneSnap.data()?.uid === uid) {
+              idxBatch.set(doc(db, UNIQUENESS_COLLECTION, newPhoneIdx.docId), {
+                kind: 'PHONE',
+                hash: newPhoneIdx.hash,
+                uid,
+                updated_at: serverTimestamp(),
+              });
+              hasIdxOps = true;
+            }
           }
+          if (hasIdxOps) {
+            await idxBatch.commit();
+          }
+        } catch {
+          // Non-fatal; uniqueness_index self-heals on next backfill
         }
-        if (hasIdxOps) {
-          await idxBatch.commit();
-        }
-      } catch {
-        // Non-fatal; uniqueness_index self-heals on next backfill
       }
     }
+  } catch {
+    // Non-fatal when offline or legacy user doc fails validation; still propagate rename below
+  }
 
-    if (
-      nextName &&
-      (updates.fullName !== undefined ||
-        nextName !== prevName ||
-        (nextPhone && nextPhone !== prevPhone))
-    ) {
-      await propagateCustomerNameToCloud({
+  if (
+    nextName &&
+    (updates.fullName !== undefined ||
+      nextName !== prevName ||
+      (nextPhone && nextPhone !== prevPhone))
+  ) {
+    try {
+      const prop = await propagateCustomerNameToCloud({
         uid,
         fullName: nextName,
+        prevName: prevName || updates.prevName,
         phone: nextPhone || prevPhone,
         isAdminActor: true,
         adminActorUid: auth.currentUser?.uid || 'mt-admin',
       });
+      outcome.showcaseUpdated = prop.showcaseUpdated;
+      outcome.showcaseError = prop.showcaseError;
+      outcome.updatedShowcase = prop.updatedShowcase;
+    } catch {
+      outcome.showcaseError = true;
     }
-  } catch {
-    // Non-fatal when offline; hybrid relay + tombstone preserves eventual consistency
   }
+
+  return outcome;
 }
 
 

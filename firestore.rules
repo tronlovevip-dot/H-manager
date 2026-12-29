@@ -4265,7 +4265,7 @@ service cloud.firestore {
     (!('maskedCode' in data) || (isMaxStr(data.maskedCode, 64))) &&
     (
      (
-      data.source in ['espn_auto', 'admin_manual_result', 'admin_manual_champion'] &&
+      data.source in ['espn_auto', 'matches_json_auto', 'admin_manual_result', 'admin_manual_champion'] &&
       data.pointsDelta >= 0 &&
       data.pointsDelta <= 100 &&
       data.newTotalPoints == data.previousTotalPoints + data.pointsDelta &&

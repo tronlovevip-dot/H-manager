@@ -308,6 +308,37 @@ export function resolveCanonicalWeeklyShowcase(
   return showcase;
 }
 
+/**
+ * Replaces a matching winner display name inside a public showcase payload
+ * (preserving weekId, dates, tie flag, visibility, and totalBytes).
+ * Returns the exact same reference when no entry matches.
+ */
+export function replaceWinnerNameInShowcase(
+  showcase: WeeklyWinnerShowcaseConfig | null | undefined,
+  prevName: string | null | undefined,
+  nextName: string | null | undefined
+): WeeklyWinnerShowcaseConfig | null {
+  if (!showcase || showcase.winners.length === 0) return showcase ?? null;
+  const prevClean = cleanDisplayName(prevName).toLowerCase();
+  const nextClean = cleanDisplayName(nextName).slice(0, 80);
+  if (!prevClean || !nextClean) return showcase;
+
+  let changed = false;
+  const nextWinners = showcase.winners.map((w) => {
+    const curNorm = cleanDisplayName(w.customerName).toLowerCase();
+    if (curNorm !== prevClean) return w;
+    if (cleanDisplayName(w.customerName) === nextClean) return w;
+    changed = true;
+    return { ...w, customerName: nextClean };
+  });
+
+  if (!changed) return showcase;
+  return {
+    ...showcase,
+    winners: nextWinners,
+  };
+}
+
 const MAX_WEEKLY_CORRECTION_LOGS = 200;
 
 /**

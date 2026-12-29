@@ -603,3 +603,65 @@ test('Club match forms are borderless/colorless in a 2-column grid and My Predic
   );
 });
 
+test('Match predictions regression fixes: rules source, prize pool limit(5), 17-league settlement, strict predictionPoints, sorting, and accurate labels', () => {
+  const rootDir = process.cwd();
+  const rulesSrc = fs.readFileSync(path.join(rootDir, 'firestore.rules'), 'utf8');
+  assert.ok(
+    rulesSrc.includes("'matches_json_auto'"),
+    'firestore.rules must permit matches_json_auto in admin-only points_ledger settlement entries'
+  );
+
+  const clientServiceSrc = fs.readFileSync(
+    path.join(rootDir, 'src/services/footballFirestoreService.ts'),
+    'utf8'
+  );
+  const prizeQueryIdx = clientServiceSrc.indexOf("collection(db, 'prediction_prize_pool')");
+  assert.ok(prizeQueryIdx !== -1);
+  const prizeQuerySnippet = clientServiceSrc.slice(prizeQueryIdx, prizeQueryIdx + 160);
+  assert.ok(
+    prizeQuerySnippet.includes('limit(5)'),
+    'Direct Firestore prediction_prize_pool query must use limit(5) to satisfy firestore.rules <= 5'
+  );
+  assert.equal(
+    prizeQuerySnippet.includes('limit(10)'),
+    false,
+    'Direct Firestore prediction_prize_pool query must not use limit(10)'
+  );
+  assert.ok(
+    clientServiceSrc.includes('const sortedEvents = sortMergedFootballMatches(cdnScoreboard.events);'),
+    'Single-league scoreboard reads must sort live and upcoming matches ahead of finished ones'
+  );
+  assert.ok(
+    clientServiceSrc.includes('const summaryAligned = prevEntries.length === prevSummaryTotal;'),
+    'Direct Firestore prediction cache update must enforce summary alignment on both web and Android'
+  );
+
+  const serverServiceSrc = fs.readFileSync(
+    path.join(rootDir, 'server/services/footballFirestoreService.ts'),
+    'utf8'
+  );
+  assert.ok(
+    serverServiceSrc.includes('LEAGUE_CATALOG.map((item) => item.slug)'),
+    'Automatic settlement Mode C must scan all supported leagues when leagueSlugs is omitted'
+  );
+  assert.ok(
+    serverServiceSrc.includes('if (eventSettled > 0)'),
+    'Automatic settlement Mode C should only rebuild match_predictions cache when new predictions were settled'
+  );
+
+  const arenaSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/football/FootballPredictionsArena.tsx'),
+    'utf8'
+  );
+  assert.ok(arenaSrc.includes('{entry.outcomeCount} فوز · {entry.goalDiffCount} تعادل'));
+  assert.equal(arenaSrc.includes('{entry.goalDiffCount} فرق'), false);
+  assert.ok(arenaSrc.includes('خُسرت نقطة الدخول'));
+  assert.ok(arenaSrc.includes("role={feedbackBanner.type === 'error' ? 'alert' : 'status'}"));
+
+  const historySrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/portal/PointsHistoryLeaderboardView.tsx'),
+    'utf8'
+  );
+  assert.ok(historySrc.includes('{entry.outcomeCount} فوز · {entry.goalDiffCount} تعادل'));
+  assert.equal(historySrc.includes('{entry.goalDiffCount} فرق'), false);
+});
