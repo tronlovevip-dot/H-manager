@@ -112,6 +112,8 @@ export {
 } from './db/adminVaultStore';
 
 export {
+  deleteLocalMultiUseBlock,
+  deleteLocalMultiUseIncident,
   deleteLocalRejectedVoucherNotice,
   deleteLocalSupportInboxNotice,
   loadLocalMultiUseBlocks,

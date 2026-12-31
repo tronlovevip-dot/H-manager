@@ -399,7 +399,7 @@ export function OnboardingAppScreenPreview({
                 <Moon className="w-2.5 h-2.5" />
               </span>
               <span className="px-1.5 h-5 rounded-md bg-white/[0.06] border border-white/10 inline-flex items-center gap-1 text-[8px] sm:text-[9px] font-bold text-slate-200">
-                <User className="w-2.5 h-2.5 text-violet-300" />
+                <User className="w-2.5 h-2.5 text-[#00D9F5]" />
                 <span>اسم المستخدم</span>
               </span>
               <span className="w-5 h-5 rounded-md bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-sky-300">
@@ -633,19 +633,19 @@ export function OnboardingAppScreenPreview({
                     activeHotspotIndex === 0
                   )}`}
                 >
-                  <div className="text-[8.5px] font-extrabold text-violet-300 flex items-center justify-between">
+                  <div className="text-[8.5px] font-extrabold text-[#D4B274] flex items-center justify-between">
                     <span>معرض القائمة (☰)</span>
                     <span className="text-slate-400">اسحب للتصفح</span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    <div className="rounded-lg bg-violet-500/15 border border-violet-400/35 p-1.5 flex items-center gap-1">
-                      <BadgeDollarSign className="w-3 h-3 text-violet-300 shrink-0" />
+                    <div className="rounded-lg bg-[#00D9F5]/14 border border-[#00D9F5]/35 p-1.5 flex items-center gap-1">
+                      <BadgeDollarSign className="w-3 h-3 text-[#00D9F5] shrink-0" />
                       <span className="text-[8.5px] font-black text-white truncate">
                         أسعار الكروت
                       </span>
                     </div>
-                    <div className="rounded-lg bg-blue-500/15 border border-blue-400/35 p-1.5 flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-blue-300 shrink-0" />
+                    <div className="rounded-lg bg-[#D4B274]/14 border border-[#D4B274]/35 p-1.5 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-[#D4B274] shrink-0" />
                       <span className="text-[8.5px] font-black text-white truncate">
                         أماكن البيع
                       </span>
@@ -685,7 +685,7 @@ export function OnboardingAppScreenPreview({
                     <Gift className="w-3 h-3 mb-0.5" />
                     الألعاب
                   </span>
-                  <span className="flex flex-col items-center text-violet-300 text-[7.5px] font-black">
+                  <span className="flex flex-col items-center text-[#D4B274] text-[7.5px] font-black">
                     <LayoutGrid className="w-3 h-3 mb-0.5" />
                     المزيد
                   </span>
@@ -723,7 +723,7 @@ export function OnboardingAppScreenPreview({
                   <motion.span
                     animate={{ y: [0, -2, 0] }}
                     transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                    className="w-8 h-8 rounded-full bg-gradient-to-br from-sky-500 to-violet-600 border border-white/30 flex items-center justify-center text-white shadow-lg shrink-0"
+                    className="w-8 h-8 rounded-full bg-gradient-to-br from-[#00D9F5] to-[#0284C7] border border-white/30 flex items-center justify-center text-[#04101B] shadow-lg shrink-0"
                   >
                     <Headphones className="w-4 h-4" />
                   </motion.span>

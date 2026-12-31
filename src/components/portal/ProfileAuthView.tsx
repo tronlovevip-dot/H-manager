@@ -60,6 +60,7 @@ import {
   AccountAvatarBadge,
   compressAvatarFileToDataUrl,
 } from './AccountAvatarDisplay';
+import { resolveAccountDisplayName } from '../../utils/supportProfileLogic';
 
 export type AuthFormMode = 'login' | 'register' | 'forgot';
 
@@ -148,9 +149,11 @@ export function ProfileAuthView({
   initialAuthMode = 'login',
   authModeSignal = 0,
 }: ProfileAuthViewProps) {
-  const resolvedOwnerName = isAdmin
-    ? 'MT'
-    : userProfile?.fullName?.trim() || fallbackDisplayName.trim() || '';
+  const resolvedOwnerName = resolveAccountDisplayName({
+    docFullName: userProfile?.fullName,
+    authDisplayName: fallbackDisplayName,
+    isAdmin,
+  });
   const visibleGiftsCount = countVisibleCustomerGifts(
     savedGifts,
     userProfile?.uid || undefined
@@ -701,7 +704,7 @@ export function ProfileAuthView({
                     data-testid="mt-admin-badge"
                     className="px-2 py-0.5 rounded-lg bg-amber-500/14 dark:bg-[#D4B274]/16 border border-amber-500/40 dark:border-[#D4B274]/45 text-[10px] font-black text-amber-800 dark:text-[#E8CFA0]"
                   >
-                    MT · الإدارة العليا
+                    {resolvedOwnerName === 'MT' ? 'MT · الإدارة العليا' : 'الإدارة العليا'}
                   </span>
                 )}
               </div>
@@ -821,7 +824,7 @@ export function ProfileAuthView({
 
             {/* Avatar Studio Gradient & Icon Picker */}
             <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 border border-slate-200/85 dark:border-white/[0.08] p-3 space-y-2.5">
-              <div className="text-[10.5px] font-bold text-violet-700 dark:text-[#C4B5FD]">
+              <div className="text-[10.5px] font-bold text-sky-700 dark:text-[#7DD3FC]">
                 استوديو الصور الرمزية NITRO
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -988,7 +991,7 @@ export function ProfileAuthView({
                     }}
                     placeholder="رقم يمن موبايل (77xxxxxxx)"
                     aria-label="رقم الهاتف لإكمال الحساب"
-                    className="w-full min-h-[44px] bg-transparent px-2.5 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
+                    className="w-full min-h-[44px] bg-transparent px-2.5 text-xs font-mono placeholder:font-sans font-bold text-slate-900 dark:text-white focus:outline-none"
                   />
                 </div>
                 {completePhoneCheck && (
@@ -1256,7 +1259,7 @@ export function ProfileAuthView({
                       }}
                       placeholder="رقم يمن موبايل (77xxxxxxx)"
                       aria-label="رقم يمن موبايل"
-                      className="w-full min-h-[52px] bg-transparent px-5 text-sm font-mono font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
+                      className="w-full min-h-[52px] bg-transparent px-5 text-sm font-mono placeholder:font-sans font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#7E8AA4] focus:outline-none text-right"
                     />
                   </div>
                   {phoneCheck && (

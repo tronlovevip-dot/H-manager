@@ -25,6 +25,7 @@ import {
   buildSupportInboxNotice,
   computeDeterministicVoucherHashHex16,
   findMatchingActiveBlock,
+  isSelfMultiUseIncident,
   multiUseActionStatusLabelAr,
   normalizeVoucherCodeForGuard,
 } from '../utils/multiUseProtectionLogic';
@@ -38,6 +39,8 @@ import {
 } from '../utils/hotspotLoginFlowLogic';
 import { auth, db, handleFirestoreError, OperationType } from './firebaseClient';
 import {
+  deleteLocalMultiUseBlock,
+  deleteLocalMultiUseIncident,
   deleteLocalSupportInboxNotice,
   getOrCreateLocalDeviceId,
   loadLocalMultiUseBlocks,
@@ -299,7 +302,21 @@ export async function checkPreLoginVoucherBlock(params: {
     }
   }
 
+  const cleanActorUid = (params.actorUid || '').trim();
   if (!matched) {
+    return {
+      blocked: false,
+      blockRecord: null,
+      denialMessageAr: null,
+      supportNotice: null,
+    };
+  }
+  const isSelfBlock =
+    Boolean(cleanActorUid) &&
+    (matched.blockedByUid || '').trim() === cleanActorUid &&
+    (matched.blockedActorUid || '').trim() === cleanActorUid;
+
+  if (isSelfBlock) {
     return {
       blocked: false,
       blockRecord: null,
@@ -310,7 +327,7 @@ export async function checkPreLoginVoucherBlock(params: {
 
   const notice = buildSupportInboxNotice({
     kind: 'MULTI_USE_BLOCK_DENIED',
-    recipientUid: params.actorUid,
+    recipientUid: cleanActorUid,
     ownerUid: matched.blockedByUid,
     ownerName: matched.blockedByName,
     voucherHash,
@@ -338,7 +355,13 @@ export async function registerVoucherGuardAndSession(params: {
 }> {
   const normCode = normalizeVoucherCodeForGuard(params.voucherCode);
   const voucherHash = await computeCanonicalVoucherHash(normCode);
-  if (!normCode || !auth.currentUser || !auth.currentUser.emailVerified) {
+  const cleanActorUid = (params.actorUid || '').trim();
+  if (
+    !normCode ||
+    !cleanActorUid ||
+    !auth.currentUser ||
+    !auth.currentUser.emailVerified
+  ) {
     return { voucherHash, guard: null };
   }
 
@@ -362,24 +385,24 @@ export async function registerVoucherGuardAndSession(params: {
       await setDoc(guardRef, {
         voucher_hash: voucherHash,
         masked_code: maskedCode,
-        owner_uid: params.actorUid,
+        owner_uid: cleanActorUid,
         owner_name: safeActorName,
         first_claimed_at_millis: now,
         updated_at_millis: now,
         active_session_id: params.sessionId,
-        active_actor_uid: params.actorUid,
+        active_actor_uid: cleanActorUid,
         active_actor_name: safeActorName,
         updated_at: serverTimestamp(),
       });
       resolvedGuard = {
         voucherHash,
         maskedCode,
-        ownerUid: params.actorUid,
+        ownerUid: cleanActorUid,
         ownerName: safeActorName,
         firstClaimedAtMillis: now,
         updatedAtMillis: now,
         activeSessionId: params.sessionId,
-        activeActorUid: params.actorUid,
+        activeActorUid: cleanActorUid,
         activeActorName: safeActorName,
       };
     } else {
@@ -389,15 +412,16 @@ export async function registerVoucherGuardAndSession(params: {
       );
       await updateDoc(guardRef, {
         active_session_id: params.sessionId,
-        active_actor_uid: params.actorUid,
+        active_actor_uid: cleanActorUid,
         active_actor_name: safeActorName,
         updated_at_millis: now,
         updated_at: serverTimestamp(),
       });
       resolvedGuard = {
         ...existingGuard,
+        ownerUid: (existingGuard.ownerUid || '').trim(),
         activeSessionId: params.sessionId,
-        activeActorUid: params.actorUid,
+        activeActorUid: cleanActorUid,
         activeActorName: safeActorName,
         updatedAtMillis: now,
       };
@@ -406,7 +430,7 @@ export async function registerVoucherGuardAndSession(params: {
     await setDoc(sessionRef, {
       session_id: params.sessionId,
       voucher_hash: voucherHash,
-      actor_uid: params.actorUid,
+      actor_uid: cleanActorUid,
       actor_name: safeActorName,
       device_id: deviceId,
       status: 'ACTIVE',
@@ -568,7 +592,7 @@ export async function markGuardSessionLoggedOut(params: {
 }
 
 export async function executeOwnerMultiUseAction(params: {
-  action: 'DISMISSED' | 'KICKED' | 'BLOCKED' | 'UNBLOCKED';
+  action: 'DISMISSED' | 'ALLOWED' | 'KICKED' | 'BLOCKED' | 'UNBLOCKED';
   incident: MultiUseIncidentRecord;
   ownerUid: string;
   ownerName: string;
@@ -580,23 +604,55 @@ export async function executeOwnerMultiUseAction(params: {
 }> {
   const now = Math.floor(Date.now());
   const { action, incident, ownerUid, ownerName } = params;
-  const effectiveOwnerUid = auth.currentUser?.uid || ownerUid;
+  const effectiveOwnerUid = (auth.currentUser?.uid || ownerUid || '').trim();
+  const incidentOwnerUid = (incident.ownerUid || '').trim();
+  const otherActorUid = (incident.otherActorUid || '').trim();
   const safeOwnerName = ((ownerName || '').trim() || 'صاحب البطاقة').slice(0, 120);
+
+  // Never allow recording, kicking, blocking, or notifying the owner's own account
+  if (
+    isSelfMultiUseIncident({ ownerUid: effectiveOwnerUid, otherActorUid }) ||
+    isSelfMultiUseIncident(incident)
+  ) {
+    if (incident.id) {
+      await deleteLocalMultiUseIncident(incident.id).catch(() => undefined);
+    }
+    const [incidents, blocks] = await Promise.all([
+      loadLocalMultiUseIncidents(),
+      loadLocalMultiUseBlocks(),
+    ]);
+    return {
+      incidents: incidents.filter(
+        (item) =>
+          (item.ownerUid || '').trim() === effectiveOwnerUid &&
+          !isSelfMultiUseIncident(item)
+      ),
+      blocks: blocks.filter(
+        (item) =>
+          (item.blockedByUid || '').trim() === effectiveOwnerUid &&
+          (item.blockedActorUid || '').trim() !== effectiveOwnerUid
+      ),
+    };
+  }
 
   // Guard against stale/cross-account local incidents where the signed-in account is not the voucher owner
   if (
     action !== 'DISMISSED' &&
-    incident.ownerUid &&
+    incidentOwnerUid &&
     effectiveOwnerUid &&
-    incident.ownerUid !== effectiveOwnerUid
+    incidentOwnerUid !== effectiveOwnerUid
   ) {
     const [incidents, blocks] = await Promise.all([
       loadLocalMultiUseIncidents(),
       loadLocalMultiUseBlocks(),
     ]);
     return {
-      incidents: incidents.filter((item) => item.ownerUid === effectiveOwnerUid),
-      blocks: blocks.filter((item) => item.blockedByUid === effectiveOwnerUid),
+      incidents: incidents.filter(
+        (item) => (item.ownerUid || '').trim() === effectiveOwnerUid
+      ),
+      blocks: blocks.filter(
+        (item) => (item.blockedByUid || '').trim() === effectiveOwnerUid
+      ),
       deniedByOwnership: true,
       errorAr: 'لا يمكن تنفيذ هذا الإجراء لأن هذه البطاقة مملوكة لحساب آخر.',
     };
@@ -621,8 +677,12 @@ export async function executeOwnerMultiUseAction(params: {
             loadLocalMultiUseBlocks(),
           ]);
           return {
-            incidents: incidents.filter((item) => item.ownerUid === effectiveOwnerUid),
-            blocks: blocks.filter((item) => item.blockedByUid === effectiveOwnerUid),
+            incidents: incidents.filter(
+              (item) => (item.ownerUid || '').trim() === effectiveOwnerUid
+            ),
+            blocks: blocks.filter(
+              (item) => (item.blockedByUid || '').trim() === effectiveOwnerUid
+            ),
             deniedByOwnership: true,
             errorAr: 'لا يمكن تنفيذ هذا الإجراء لأن هذه البطاقة مسجلة باسم مالك آخر.',
           };
@@ -636,6 +696,8 @@ export async function executeOwnerMultiUseAction(params: {
 
   const nextIncident: MultiUseIncidentRecord = {
     ...incident,
+    ownerUid: effectiveOwnerUid || incidentOwnerUid,
+    otherActorUid,
     actionTaken: action,
     statusLabelAr: multiUseActionStatusLabelAr(action),
     resolvedAtMillis: now,
@@ -671,7 +733,7 @@ export async function executeOwnerMultiUseAction(params: {
             kicked_by_name: safeOwnerName,
             updated_at: serverTimestamp(),
           });
-        } else {
+        } else if (otherActorUid) {
           attemptedOp = OperationType.CREATE;
           const safeStartedAt =
             Number.isFinite(incident.detectedAtMillis) && incident.detectedAtMillis > 0
@@ -680,7 +742,7 @@ export async function executeOwnerMultiUseAction(params: {
           await setDoc(sessionRef, {
             session_id: incident.sessionId,
             voucher_hash: incident.voucherHash,
-            actor_uid: incident.otherActorUid || effectiveOwnerUid,
+            actor_uid: otherActorUid,
             actor_name: ((incident.otherActorName || '').trim() || 'مستخدم آخر').slice(0, 120),
             device_id: (incident.otherDeviceId || '').slice(0, 128),
             status: nextStatus,
@@ -697,10 +759,10 @@ export async function executeOwnerMultiUseAction(params: {
       }
     }
 
-    if (cloudOwnerVerified) {
+    if (cloudOwnerVerified && otherActorUid && otherActorUid !== effectiveOwnerUid) {
       const notice = buildSupportInboxNotice({
         kind: action === 'KICKED' ? 'MULTI_USE_KICKED' : 'MULTI_USE_BLOCKED',
-        recipientUid: incident.otherActorUid,
+        recipientUid: otherActorUid,
         ownerUid: effectiveOwnerUid,
         ownerName: safeOwnerName,
         voucherHash: incident.voucherHash,
@@ -711,57 +773,71 @@ export async function executeOwnerMultiUseAction(params: {
     }
   }
 
-  if (action === 'BLOCKED' || action === 'UNBLOCKED') {
-    const isSameAccountBlock = incident.otherActorUid === effectiveOwnerUid;
-    const blockId = isSameAccountBlock && incident.otherDeviceId
-      ? `blk_${incident.voucherHash}_${incident.otherDeviceId}`
-      : `blk_${incident.voucherHash}_${incident.otherActorUid}`;
-    const nextBlock: VoucherGuardBlockRecord = {
-      id: blockId,
-      voucherHash: incident.voucherHash,
-      maskedCode: incident.maskedCode,
-      blockedActorUid: incident.otherActorUid,
-      blockedActorName: (incident.otherActorName || '').slice(0, 120),
-      blockedDeviceId: (incident.otherDeviceId || '').slice(0, 128),
-      blockedByUid: effectiveOwnerUid,
-      blockedByName: safeOwnerName,
-      isActive: action === 'BLOCKED',
-      createdAtMillis:
-        Number.isFinite(incident.detectedAtMillis) && incident.detectedAtMillis > 0
-          ? Math.floor(incident.detectedAtMillis)
-          : now,
-      unblockedAtMillis: action === 'UNBLOCKED' ? now : null,
-    };
+  if (
+    (action === 'BLOCKED' || action === 'UNBLOCKED' || action === 'ALLOWED') &&
+    otherActorUid &&
+    otherActorUid !== effectiveOwnerUid
+  ) {
+    const blockId = `blk_${incident.voucherHash}_${otherActorUid}`;
+    const existingLocalBlocks = action === 'ALLOWED' ? await loadLocalMultiUseBlocks() : [];
+    const hasExistingActiveBlock =
+      action !== 'ALLOWED' ||
+      existingLocalBlocks.some(
+        (b) =>
+          b.isActive &&
+          (b.voucherHash || '').trim().toLowerCase() ===
+            (incident.voucherHash || '').trim().toLowerCase() &&
+          (b.blockedActorUid || '').trim() === otherActorUid
+      );
 
-    await saveLocalMultiUseBlock(nextBlock);
+    if (hasExistingActiveBlock) {
+      const isBlocking = action === 'BLOCKED';
+      const nextBlock: VoucherGuardBlockRecord = {
+        id: blockId,
+        voucherHash: incident.voucherHash,
+        maskedCode: incident.maskedCode,
+        blockedActorUid: otherActorUid,
+        blockedActorName: (incident.otherActorName || '').slice(0, 120),
+        blockedDeviceId: (incident.otherDeviceId || '').slice(0, 128),
+        blockedByUid: effectiveOwnerUid,
+        blockedByName: safeOwnerName,
+        isActive: isBlocking,
+        createdAtMillis:
+          Number.isFinite(incident.detectedAtMillis) && incident.detectedAtMillis > 0
+            ? Math.floor(incident.detectedAtMillis)
+            : now,
+        unblockedAtMillis: isBlocking ? null : now,
+      };
 
-    const canSyncCloudBlock =
-      cloudOwnerVerified &&
-      Boolean(auth.currentUser && auth.currentUser.emailVerified) &&
-      (!isSameAccountBlock || nextBlock.blockedDeviceId.length >= 4);
+      await saveLocalMultiUseBlock(nextBlock);
 
-    if (canSyncCloudBlock) {
-      const blockPath = `voucher_guards/${incident.voucherHash}/blocks/${blockId}`;
-      try {
-        await setDoc(
-          doc(db, VOUCHER_GUARDS_COLLECTION, incident.voucherHash, 'blocks', blockId),
-          {
-            id: nextBlock.id,
-            voucher_hash: nextBlock.voucherHash,
-            masked_code: nextBlock.maskedCode,
-            blocked_actor_uid: nextBlock.blockedActorUid,
-            blocked_actor_name: nextBlock.blockedActorName,
-            blocked_device_id: nextBlock.blockedDeviceId,
-            blocked_by_uid: nextBlock.blockedByUid,
-            blocked_by_name: nextBlock.blockedByName,
-            is_active: nextBlock.isActive,
-            created_at_millis: nextBlock.createdAtMillis,
-            unblocked_at_millis: nextBlock.unblockedAtMillis,
-            updated_at: serverTimestamp(),
-          }
-        );
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, blockPath);
+      const canSyncCloudBlock =
+        cloudOwnerVerified &&
+        Boolean(auth.currentUser && auth.currentUser.emailVerified);
+
+      if (canSyncCloudBlock) {
+        const blockPath = `voucher_guards/${incident.voucherHash}/blocks/${blockId}`;
+        try {
+          await setDoc(
+            doc(db, VOUCHER_GUARDS_COLLECTION, incident.voucherHash, 'blocks', blockId),
+            {
+              id: nextBlock.id,
+              voucher_hash: nextBlock.voucherHash,
+              masked_code: nextBlock.maskedCode,
+              blocked_actor_uid: nextBlock.blockedActorUid,
+              blocked_actor_name: nextBlock.blockedActorName,
+              blocked_device_id: nextBlock.blockedDeviceId,
+              blocked_by_uid: nextBlock.blockedByUid,
+              blocked_by_name: nextBlock.blockedByName,
+              is_active: nextBlock.isActive,
+              created_at_millis: nextBlock.createdAtMillis,
+              unblocked_at_millis: nextBlock.unblockedAtMillis,
+              updated_at: serverTimestamp(),
+            }
+          );
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, blockPath);
+        }
       }
     }
   }
@@ -770,10 +846,18 @@ export async function executeOwnerMultiUseAction(params: {
   const allBlocks = await loadLocalMultiUseBlocks();
   return {
     incidents: effectiveOwnerUid
-      ? allIncidents.filter((item) => item.ownerUid === effectiveOwnerUid)
+      ? allIncidents.filter(
+          (item) =>
+            (item.ownerUid || '').trim() === effectiveOwnerUid &&
+            !isSelfMultiUseIncident(item)
+        )
       : allIncidents,
     blocks: effectiveOwnerUid
-      ? allBlocks.filter((item) => item.blockedByUid === effectiveOwnerUid)
+      ? allBlocks.filter(
+          (item) =>
+            (item.blockedByUid || '').trim() === effectiveOwnerUid &&
+            (item.blockedActorUid || '').trim() !== effectiveOwnerUid
+        )
       : allBlocks,
   };
 }
@@ -785,7 +869,17 @@ export async function toggleVoucherBlockStatus(params: {
   actorName: string;
 }): Promise<VoucherGuardBlockRecord[]> {
   const now = Math.floor(Date.now());
-  const effectiveActorUid = auth.currentUser?.uid || params.actorUid;
+  const effectiveActorUid = (auth.currentUser?.uid || params.actorUid || '').trim();
+  const blockedActorUid = (params.block.blockedActorUid || '').trim();
+  if (effectiveActorUid && blockedActorUid === effectiveActorUid) {
+    await deleteLocalMultiUseBlock(params.block.id).catch(() => undefined);
+    const cleaned = await loadLocalMultiUseBlocks();
+    return cleaned.filter(
+      (item) =>
+        (item.blockedByUid || '').trim() === effectiveActorUid &&
+        (item.blockedActorUid || '').trim() !== effectiveActorUid
+    );
+  }
   const safeActorName = (
     (params.actorName || params.block.blockedByName || '').trim() || 'صاحب البطاقة'
   ).slice(0, 120);
@@ -809,10 +903,7 @@ export async function toggleVoucherBlockStatus(params: {
       const cloudOwnerUid = guardSnap.exists()
         ? String(guardSnap.data()?.owner_uid ?? '').trim()
         : '';
-      const isSameAccountBlock = updated.blockedActorUid === effectiveActorUid;
-      const canWriteCloudBlock =
-        cloudOwnerUid === effectiveActorUid &&
-        (!isSameAccountBlock || updated.blockedDeviceId.length >= 4);
+      const canWriteCloudBlock = cloudOwnerUid === effectiveActorUid;
 
       if (canWriteCloudBlock) {
         await setDoc(
@@ -827,7 +918,7 @@ export async function toggleVoucherBlockStatus(params: {
             id: updated.id,
             voucher_hash: updated.voucherHash,
             masked_code: updated.maskedCode,
-            blocked_actor_uid: updated.blockedActorUid,
+            blocked_actor_uid: blockedActorUid,
             blocked_actor_name: (updated.blockedActorName || '').slice(0, 120),
             blocked_device_id: (updated.blockedDeviceId || '').slice(0, 128),
             blocked_by_uid: effectiveActorUid,
@@ -848,7 +939,11 @@ export async function toggleVoucherBlockStatus(params: {
   }
 
   return effectiveActorUid
-    ? nextBlocks.filter((item) => item.blockedByUid === effectiveActorUid)
+    ? nextBlocks.filter(
+        (item) =>
+          (item.blockedByUid || '').trim() === effectiveActorUid &&
+          (item.blockedActorUid || '').trim() !== effectiveActorUid
+      )
     : nextBlocks;
 }
 

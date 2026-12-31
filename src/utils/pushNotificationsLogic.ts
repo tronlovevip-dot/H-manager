@@ -113,6 +113,7 @@ const ALLOWED_CLIENT_ROUTES = new Set<PortalSubRoute>([
   'profile',
   'usage-analytics',
   'voucher-vault',
+  'voucher-protection',
 ]);
 
 const ALLOWED_ADMIN_SECTIONS = new Set<AdminTabSection>([

@@ -37,22 +37,22 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
           transition={{ type: 'spring', stiffness: 460, damping: 28 }}
           onClick={handleToggle}
           data-testid="data-saver-toggle"
-          className={`nn-header-chip min-w-0 max-w-full min-h-[44px] rounded-2xl px-3 sm:px-3.5 py-2 inline-flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer select-none text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
-            enabled ? 'border-[#00D9F5]/50 shadow-[0_8px_22px_-10px_rgba(0,217,245,0.4)]' : ''
+          className={`glass-tier-1 glass-specular-edge glass-interactive min-w-0 max-w-full min-h-[44px] rounded-2xl px-3 sm:px-3.5 py-2 inline-flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer select-none text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F3FF] ${
+            enabled ? 'glass-accent-cyan shadow-[0_8px_22px_-10px_rgba(0,243,255,0.38)]' : ''
           }`}
         >
           <span
             aria-hidden="true"
             className={`relative w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-all duration-200 ${
               enabled
-                ? 'bg-[#00D9F5]/14 border-[#00D9F5]/26 text-sky-700 dark:text-[#00D9F5]'
-                : 'bg-slate-100/75 dark:bg-white/[0.035] border-slate-300/40 dark:border-white/[0.06] text-slate-500 dark:text-[#9AA3B5]'
+                ? 'bg-[#00F3FF]/12 border-[#00F3FF]/30 text-sky-700 dark:text-[#00F3FF]'
+                : 'bg-slate-100/75 dark:bg-white/[0.035] border-slate-300/40 dark:border-white/[0.08] text-slate-500 dark:text-[#9AA3B5]'
             }`}
           >
             {enabled ? (
-              <ShieldCheck className="w-4 h-4" strokeWidth={2} />
+              <ShieldCheck className="w-4 h-4" strokeWidth={1.85} />
             ) : (
-              <Shield className="w-4 h-4" strokeWidth={1.75} />
+              <Shield className="w-4 h-4" strokeWidth={1.65} />
             )}
           </span>
 
@@ -72,15 +72,15 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
             </span>
           </div>
 
-          {/* Precision NITRO NOIR Switch Track */}
+          {/* Precision Obsidian Liquid Glass Toggle Switch */}
           <span
             aria-hidden="true"
             dir="ltr"
-            className={`nn-switch-track scale-90 shrink-0 ${
-              enabled ? 'nn-switch-track-on' : ''
+            className={`glass-switch-track scale-90 shrink-0 ${
+              enabled ? 'glass-switch-track-on' : ''
             }`}
           >
-            <span className="nn-switch-thumb" />
+            <span className="glass-switch-thumb" />
           </span>
         </motion.button>
 

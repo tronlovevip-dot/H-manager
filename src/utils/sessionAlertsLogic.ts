@@ -192,7 +192,7 @@ export function resolveNotificationDeepLinkTarget(
     rawAlertType === 'multi_use'
   ) {
     return {
-      portalRoute: 'more',
+      portalRoute: 'voucher-protection',
       openMultiUseSection: true,
     };
   }

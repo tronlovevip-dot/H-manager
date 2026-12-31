@@ -95,7 +95,7 @@ export class ErrorBoundary extends Component<
       return (
         <div className={wrapperClass} role="alert" data-testid="feature-error-boundary">
           <div className="w-full max-w-md rounded-2xl hud-glass-panel p-6 text-center space-y-4">
-            <AlertTriangle className="w-10 h-10 text-violet-700 dark:text-[#C4B5FD] mx-auto" />
+            <AlertTriangle className="w-10 h-10 text-[#9E7835] dark:text-[#D4B274] mx-auto" />
             <h2 className="text-base sm:text-lg font-black">{heading}</h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {this.state.isChunkError

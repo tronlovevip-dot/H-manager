@@ -36,11 +36,14 @@ test('NITRO NOIR palette and color budget are balanced and complete', () => {
     NITRO_NOIR_COLOR_BUDGET.royalVioletSecondaryPct;
   assert.equal(budgetSum, 100);
 
-  assert.equal(NITRO_NOIR_PALETTE.obsidianBlack, '#06070B');
-  assert.equal(NITRO_NOIR_PALETTE.midnightNavy, '#0C1220');
-  assert.equal(NITRO_NOIR_PALETTE.champagneGold, '#D4B274');
-  assert.equal(NITRO_NOIR_PALETTE.electricCyan, '#00D9F5');
-  assert.equal(NITRO_NOIR_PALETTE.royalViolet, '#7C5CFF');
+  assert.equal(NITRO_NOIR_PALETTE.obsidianBlack, '#020306');
+  assert.equal(NITRO_NOIR_PALETTE.midnightNavy, '#070A10');
+  assert.equal(NITRO_NOIR_PALETTE.deepCobalt, '#0D111A');
+  assert.equal(NITRO_NOIR_PALETTE.champagneGold, '#D4AF37');
+  assert.equal(NITRO_NOIR_PALETTE.champagneGoldBright, '#F3D999');
+  assert.equal(NITRO_NOIR_PALETTE.electricCyan, '#00F3FF');
+  assert.equal(NITRO_NOIR_PALETTE.royalViolet, '#7B5CFF');
+  assert.equal(NITRO_NOIR_PALETTE.inkDarkPrimary, '#F4F6FB');
 });
 
 test('Protected route guards block rewards & games even when explicitly requested', () => {

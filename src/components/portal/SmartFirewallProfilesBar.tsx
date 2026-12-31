@@ -28,17 +28,13 @@ function renderProfileIcon(id: FirewallProfileId) {
 function getToneClasses(tone: 'cyan' | 'emerald' | 'amber' | 'slate', active: boolean): string {
   if (active) {
     switch (tone) {
-      case 'amber':
-        return 'bg-amber-500/18 border-amber-500/55 text-amber-800 dark:text-[#F0D59C]';
-      case 'emerald':
-        return 'bg-emerald-500/18 border-emerald-500/55 text-emerald-800 dark:text-[#2FE3A7]';
       case 'cyan':
-        return 'bg-[#00D9F5]/18 border-[#00D9F5]/55 text-sky-800 dark:text-[#00D9F5]';
+        return 'bg-sky-600/15 dark:bg-white/[0.14] border-sky-500/45 dark:border-[#67E8F9]/45 text-sky-900 dark:text-white';
       default:
-        return 'bg-slate-200/80 dark:bg-white/[0.12] border-slate-400/50 dark:border-white/[0.25] text-slate-900 dark:text-white';
+        return 'bg-slate-200/80 dark:bg-white/[0.14] border-slate-400/50 dark:border-white/25 text-slate-900 dark:text-white';
     }
   }
-  return 'bg-slate-50/90 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-[#CBD5E1] hover:border-sky-400/40 dark:hover:border-[#00D9F5]/35';
+  return 'bg-slate-50/90 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-[#CBD5E1] hover:border-sky-400/40 dark:hover:border-[#67E8F9]/35';
 }
 
 export function SmartFirewallProfilesBar({

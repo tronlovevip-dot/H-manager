@@ -63,7 +63,7 @@ export function UtilityActionGrid({
                 onToggleSlider();
               }}
               aria-expanded={!sliderHidden}
-              className="min-h-[44px] px-3.5 py-1 rounded-xl hud-action-tile text-xs font-bold text-violet-700 dark:text-[#C4B5FD] cursor-pointer"
+              className="min-h-[44px] px-3.5 py-1 rounded-xl hud-action-tile text-xs font-bold text-sky-700 dark:text-[#7DD3FC] cursor-pointer"
             >
               {sliderHidden ? 'إظهار' : 'إخفاء'}
             </motion.button>

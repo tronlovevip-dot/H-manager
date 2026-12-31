@@ -9,10 +9,13 @@ import type {
   PrizeVoucherRecord,
   PrizeVoucherStatus,
   AdminSupportThread,
+  UserProfile,
   WeeklyTopConsumerArchiveRecord,
   WeeklyWinnerShowcaseConfig,
   WheelDeliveryStatus,
 } from '../types/nitroFeatures';
+import { SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
+import { normalizeSupportAdminDisplayName } from '../utils/supportProfileLogic';
 import {
   addBulkPrizeVouchersEncryptedDetailed,
   applyCustomerTombstone,
@@ -42,6 +45,8 @@ export interface UsePortalAdminMutationHandlersParams {
   setWeeklyTopConsumerArchives: Dispatch<SetStateAction<WeeklyTopConsumerArchiveRecord[]>>;
   setWeeklyWinnerShowcase: Dispatch<SetStateAction<WeeklyWinnerShowcaseConfig>>;
   setPendingSyncCount: Dispatch<SetStateAction<number>>;
+  setUserProfile?: Dispatch<SetStateAction<UserProfile | null>>;
+  onAdminDisplayNameChanged?: (nextName: string) => void;
   setAdminChatTarget: Dispatch<
     SetStateAction<{ uid: string; userName: string; userPhone: string } | null>
   >;
@@ -71,6 +76,8 @@ export function usePortalAdminMutationHandlers(
     setWeeklyTopConsumerArchives,
     setWeeklyWinnerShowcase,
     setPendingSyncCount,
+    setUserProfile,
+    onAdminDisplayNameChanged,
     setAdminChatTarget,
     openAdminSectionAndClear,
     hydrateFromLocalStore,
@@ -92,18 +99,113 @@ export function usePortalAdminMutationHandlers(
     if (!check.valid) throw new Error(check.error ?? 'بيانات غير صالحة');
     const existing = adminCustomers.find((c) => c.uid === uid);
     if (!existing) return;
-    const nextList = await upsertLocalCustomer(
-      {
-        ...existing,
-        ...check.normalized,
-        totalAttempts: Math.max(
-          existing.totalAttempts,
-          check.normalized.remainingAttempts
-        ),
-        syncStatus: 'PENDING_SYNC',
-      },
-      true
+
+    const normalizedNameLower = check.normalized.fullName.trim().toLowerCase();
+    const normalizedPhone = check.normalized.phone.trim();
+    const duplicateLocal = adminCustomers.find(
+      (c) =>
+        c.uid !== uid &&
+        !c.isDeleted &&
+        ((normalizedNameLower && c.fullName.trim().toLowerCase() === normalizedNameLower) ||
+          (normalizedPhone && c.phone.trim() === normalizedPhone))
     );
+    if (duplicateLocal) {
+      throw new Error(
+        duplicateLocal.fullName.trim().toLowerCase() === normalizedNameLower
+          ? 'اسم المستخدم مسجل مسبقاً لحساب عميل آخر.'
+          : 'رقم الهاتف مسجل مسبقاً لحساب عميل آخر.'
+      );
+    }
+
+    const updatedRecord = {
+      ...existing,
+      ...check.normalized,
+      totalAttempts: Math.max(
+        existing.totalAttempts,
+        check.normalized.remainingAttempts
+      ),
+      syncStatus: 'PENDING_SYNC' as const,
+    };
+
+    if (isCloudAdmin) {
+      const cloudRes = await syncAdminCustomerCloudUpdates(uid, {
+        fullName: check.normalized.fullName,
+        prevName: existing.fullName,
+        email: check.normalized.email,
+        phone: check.normalized.phone,
+        role: check.normalized.role,
+        remainingAttempts: check.normalized.remainingAttempts,
+      });
+      if (cloudRes.conflictError) {
+        throw new Error(cloudRes.conflictError);
+      }
+
+      const nextList = await upsertLocalCustomer(
+        {
+          ...updatedRecord,
+          syncStatus: cloudRes.userUpdated ? 'SYNCED' : 'PENDING_SYNC',
+        },
+        !cloudRes.userUpdated
+      );
+      setAdminCustomers(nextList);
+
+      const { syncPortalStateAfterCustomerRename } = await import(
+        '../services/customerNameSyncService'
+      );
+      await syncPortalStateAfterCustomerRename({
+        uid,
+        fullName: check.normalized.fullName,
+        prevName: existing.fullName,
+        phone: check.normalized.phone,
+        setAdminThreads,
+        setGameWinners,
+        setPrizeInventory,
+        setCustomerVoucherUsages,
+        setWeeklyTopConsumerArchives,
+        setWeeklyWinnerShowcase,
+      });
+
+      const isEditedAdminAccount =
+        check.normalized.role === 'admin' ||
+        existing.role === 'admin' ||
+        existing.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+      if (isEditedAdminAccount) {
+        onAdminDisplayNameChanged?.(
+          normalizeSupportAdminDisplayName(check.normalized.fullName)
+        );
+        if (firebaseUser?.uid === uid) {
+          setUserProfile?.((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  fullName: check.normalized.fullName,
+                  phone: check.normalized.phone,
+                }
+              : prev
+          );
+        }
+      }
+
+      if (cloudRes.updatedShowcase) {
+        setWeeklyWinnerShowcase(cloudRes.updatedShowcase);
+      }
+      if (!cloudRes.userUpdated) {
+        showBriefNotice(
+          `تم تحديث حساب ${check.normalized.fullName} محلياً فقط، وتعذر الحفظ السحابي حالياً.`
+        );
+        return;
+      }
+      if (cloudRes.showcaseError || cloudRes.archiveSyncError) {
+        showBriefNotice(
+          `تم تحديث حساب ${check.normalized.fullName}، لكن تعذرت مزامنة سجل الفائز الأسبوعي سحابياً حالياً.`
+        );
+        return;
+      }
+      showBriefNotice(`تم تحديث ومزامنة بيانات حساب ${check.normalized.fullName}`);
+      return;
+    }
+
+    const nextList = await upsertLocalCustomer(updatedRecord, true);
     setAdminCustomers(nextList);
 
     const { syncPortalStateAfterCustomerRename } = await import(
@@ -121,26 +223,7 @@ export function usePortalAdminMutationHandlers(
       setWeeklyTopConsumerArchives,
       setWeeklyWinnerShowcase,
     });
-    if (isCloudAdmin) {
-      const cloudRes = await syncAdminCustomerCloudUpdates(uid, {
-        fullName: check.normalized.fullName,
-        prevName: existing.fullName,
-        email: check.normalized.email,
-        phone: check.normalized.phone,
-        role: check.normalized.role,
-        remainingAttempts: check.normalized.remainingAttempts,
-      });
-      if (cloudRes.updatedShowcase) {
-        setWeeklyWinnerShowcase(cloudRes.updatedShowcase);
-      }
-      if (cloudRes.showcaseError) {
-        showBriefNotice(
-          `تم تحديث حساب ${check.normalized.fullName} محلياً، لكن تعذرت مزامنة شاشة الفائز الأسبوعي سحابياً حالياً.`
-        );
-        return;
-      }
-    }
-    showBriefNotice(`تم تحديث بيانات حساب ${check.normalized.fullName}`);
+    showBriefNotice(`تم تحديث بيانات حساب ${check.normalized.fullName} محلياً`);
   }
 
   async function handleDisableAdminCustomer(uid: string) {

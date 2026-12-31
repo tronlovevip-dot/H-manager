@@ -834,17 +834,17 @@ export function NitroScratchCardsView({
       className="space-y-4 pb-2"
     >
       {/* SECTION 1: Main Game Hero Stage Header */}
-      <section className="relative rounded-[26px] nitro-cockpit-screen border border-violet-300/75 dark:border-[#8B5CF6]/45 p-4 sm:p-5 overflow-hidden">
-        {/* Ambient violet/cyan radial backlight */}
+      <section className="relative rounded-[26px] nitro-cockpit-screen border border-sky-400/45 dark:border-[#00D9F5]/26 p-4 sm:p-5 overflow-hidden">
+        {/* Ambient refined cyan/champagne radial backlight */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-[min(340px,100%)] h-[180px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.28)_0%,rgba(0,229,255,0.14)_45%,transparent_75%)] blur-2xl"
+          className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-[min(340px,100%)] h-[180px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,217,245,0.18)_0%,rgba(212,178,116,0.08)_48%,transparent_75%)] blur-2xl"
         />
 
         {/* Unified Brand Header Form: Larger NITRO Logo + Title + Subtitles + Attempts Counter */}
         <div
           data-testid="nitro-cards-brand-header-form"
-          className="relative z-10 rounded-2xl bg-slate-900/[0.035] dark:bg-[#0D1128]/72 border border-violet-300/45 dark:border-cyan-400/25 p-3.5 sm:p-4"
+          className="relative z-10 rounded-2xl bg-slate-900/[0.035] dark:bg-[#0A101D]/82 border border-sky-400/35 dark:border-[#00D9F5]/22 p-3.5 sm:p-4"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1 space-y-2">
@@ -858,7 +858,7 @@ export function NitroScratchCardsView({
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                   بطائق نيترو
                 </h1>
-                <p className="text-xs sm:text-sm font-extrabold text-violet-700 dark:text-cyan-200">
+                <p className="text-xs sm:text-sm font-extrabold text-sky-700 dark:text-[#00D9F5]">
                   اختر بطاقتك واكتشف حظك
                 </p>
                 <p className="text-[11.5px] text-slate-600 dark:text-[#A5B4D4]">
@@ -871,7 +871,7 @@ export function NitroScratchCardsView({
               data-testid="nitro-attempts-counter"
               className={`shrink-0 rounded-2xl px-3.5 py-2 text-center tabular-nums border ${
                 remainingAttempts > 0
-                  ? 'bg-gradient-to-b from-violet-600/16 to-cyan-500/14 dark:from-[#5B21B6]/45 dark:to-[#0E7490]/35 border-violet-400/50 dark:border-cyan-400/45 shadow-[0_8px_22px_-10px_rgba(0,229,255,0.45)]'
+                  ? 'bg-gradient-to-b from-sky-500/14 to-cyan-500/10 dark:from-[#0E243D]/85 dark:to-[#081526]/90 border-sky-400/45 dark:border-[#00D9F5]/38 shadow-[0_8px_22px_-12px_rgba(0,217,245,0.35)]'
                   : 'bg-rose-500/10 dark:bg-rose-500/15 border-rose-400/45'
               }`}
             >
@@ -882,7 +882,7 @@ export function NitroScratchCardsView({
               <div
                 className={`text-xl sm:text-2xl font-bold font-mono leading-tight mt-0.5 ${
                   remainingAttempts > 0
-                    ? 'text-violet-800 dark:text-white'
+                    ? 'text-sky-800 dark:text-white'
                     : 'text-rose-700 dark:text-rose-200'
                 }`}
               >
@@ -898,7 +898,7 @@ export function NitroScratchCardsView({
             اختر بطاقة لتلتف في الهواء وتكشف نتيجتك
           </span>
           {activeRound && (
-            <span className="text-[11px] font-mono font-bold text-violet-700 dark:text-cyan-200/90 tabular-nums whitespace-nowrap shrink-0">
+            <span className="text-[11px] font-mono font-bold text-sky-700 dark:text-[#7DD3FC] tabular-nums whitespace-nowrap shrink-0">
               المكشوف: {revealedCount} / {activeRound.totalCards}
             </span>
           )}
@@ -942,7 +942,7 @@ export function NitroScratchCardsView({
             hasActiveRound: Boolean(activeRound),
           }) ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs font-bold text-slate-600 dark:text-cyan-100/85">
-              <Loader2 className="w-6 h-6 animate-spin text-violet-600 dark:text-cyan-300" />
+              <Loader2 className="w-6 h-6 animate-spin text-sky-600 dark:text-[#00D9F5]" />
               <span>جاري تجهيز مجموعة بطائق نيترو...</span>
             </div>
           ) : (
@@ -980,7 +980,7 @@ export function NitroScratchCardsView({
                     data-testid="nitro-start-first-round-btn"
                     disabled={isCreatingRound || !isOnline}
                     onClick={() => void handleLoadMoreBatch()}
-                    className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-violet-600 via-purple-600 to-cyan-500 text-white text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_28px_-10px_rgba(139,92,246,0.65)] disabled:opacity-50"
+                    className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#00D9F5] text-white dark:text-[#04101B] text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_28px_-12px_rgba(0,217,245,0.45)] disabled:opacity-50"
                   >
                     {isCreatingRound ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1011,7 +1011,7 @@ export function NitroScratchCardsView({
               {allSixRevealed && (
                 <div
                   data-testid="nitro-batch-completed-panel"
-                  className="mt-4 max-w-lg mx-auto rounded-2xl bg-gradient-to-b from-violet-600/14 to-cyan-500/10 dark:from-[#25114D]/92 dark:to-[#13092B]/95 border border-cyan-400/45 p-4 text-center space-y-3"
+                  className="mt-4 max-w-lg mx-auto rounded-2xl bg-gradient-to-b from-sky-500/12 to-cyan-500/8 dark:from-[#0E1B30]/94 dark:to-[#08101E]/96 border border-sky-400/40 dark:border-[#00D9F5]/38 p-4 text-center space-y-3"
                 >
                   <div className="space-y-1">
                     <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
@@ -1029,7 +1029,7 @@ export function NitroScratchCardsView({
                       data-testid="nitro-load-more-btn"
                       disabled={!canLoadMore || isCreatingRound}
                       onClick={() => void handleLoadMoreBatch()}
-                      className="w-full min-h-[48px] rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_28px_-10px_rgba(0,229,255,0.55)] disabled:opacity-50 active:scale-[0.99] transition-transform"
+                      className="w-full min-h-[48px] rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#00D9F5] text-white dark:text-[#04101B] text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_28px_-12px_rgba(0,217,245,0.45)] disabled:opacity-50 active:scale-[0.99] transition-transform"
                     >
                       {isCreatingRound ? (
                         <>
@@ -1098,7 +1098,7 @@ export function NitroScratchCardsView({
               <span>{adCtaLabelAr}</span>
             </span>
             {nextWheelAdRewardAttempts > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold font-mono text-violet-700 dark:text-[#E9D5FF] shrink-0 whitespace-nowrap tabular-nums">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold font-mono text-[#9E7835] dark:text-[#E8C98F] shrink-0 whitespace-nowrap tabular-nums">
                 <NitroPointIcon size="xs" alt="" />
                 <span>
                   +{nextWheelAdRewardAttempts}{' '}
@@ -1185,7 +1185,7 @@ export function NitroScratchCardsView({
             className="w-full flex items-center justify-between gap-2 text-xs font-black text-slate-900 dark:text-white cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
-              <History className="w-4 h-4 text-violet-600 dark:text-cyan-300" />
+              <History className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
               <span>سجل المجموعات السابقة ({completedHistoryRounds.length})</span>
             </span>
             {showHistoryDrawer ? (
@@ -1216,7 +1216,7 @@ export function NitroScratchCardsView({
                         · {dateLabel}
                       </span>
                     </div>
-                    <div className="text-[11px] font-mono font-bold text-violet-700 dark:text-cyan-200 tabular-nums">
+                    <div className="text-[11px] font-mono font-bold text-sky-700 dark:text-[#7DD3FC] tabular-nums">
                       فوز: {winsCount} · مكشوف: {round.revealedCount}/{round.totalCards}
                     </div>
                   </div>
@@ -1235,10 +1235,10 @@ export function NitroScratchCardsView({
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-              <Trophy className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
+              <Trophy className="w-4 h-4 text-[#A9833C] dark:text-[#D4B274] shrink-0" />
               <span>أسماء حسابات آخر 10 فائزين</span>
             </div>
-            <span className="text-[11px] font-black font-mono text-violet-700 dark:text-[#E9D5FF] tabular-nums shrink-0">
+            <span className="text-[11px] font-black font-mono text-[#9E7835] dark:text-[#E8C98F] tabular-nums shrink-0">
               {recentTenWinners.length} / 10
             </span>
           </div>
@@ -1253,9 +1253,9 @@ export function NitroScratchCardsView({
                 <span
                   className={`w-6 h-6 rounded-lg text-[11px] font-black font-mono flex items-center justify-center shrink-0 tabular-nums border ${
                     idx === 0
-                      ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-[#D4B274]/20 dark:bg-[#D4B274]/22 border-[#D4B274]/50 dark:border-[#D4B274]/55 text-[#8D6A2A] dark:text-[#F6E3B8]'
                       : idx < 3
-                      ? 'bg-violet-500/15 dark:bg-[#8B5CF6]/25 border-violet-400/45 dark:border-[#C084FC]/50 text-violet-700 dark:text-[#E9D5FF]'
+                      ? 'bg-sky-500/14 dark:bg-[#00D9F5]/16 border-sky-400/40 dark:border-[#00D9F5]/40 text-sky-700 dark:text-[#7DD3FC]'
                       : 'bg-slate-900/5 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.10] text-slate-600 dark:text-[#9CA8C7]'
                   }`}
                 >

@@ -29,7 +29,8 @@ import {
 import {
   buildBottomNavPopoverConfig,
   computeClampedPopoverPosition,
-  getPopoverHorizontalBiasPx,
+  getPopoverHorizontalBiasForTab,
+  resolveUnifiedPopoverPreferredWidth,
   tabHasPopover,
   type BottomNavPopoverContext,
   type BottomNavSubActionId,
@@ -39,6 +40,7 @@ import {
 import { ADMIN_CONTROL_ICON_MAP } from './admin/AdminControlHub';
 import { BottomNavPopoverMenu } from './BottomNavPopoverMenu';
 import { AndroidBridge } from '../../utils/androidBridge';
+import { LUXURY_SPRING, SHARED_PILL_LAYOUT_IDS } from '../../lib/motion';
 
 interface BottomNavBarProps {
   activeRoute: PortalSubRoute;
@@ -103,6 +105,9 @@ export function BottomNavBar({
   const [openPopoverTab, setOpenPopoverTab] = useState<PopoverTabId | null>(null);
   const [popoverPosition, setPopoverPosition] =
     useState<ClampedPopoverPosition | null>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 393
+  );
   const dockRef = useRef<HTMLDivElement | null>(null);
   const tabButtonRefs = useRef<Partial<Record<PortalBottomTab, HTMLButtonElement | null>>>({});
 
@@ -126,28 +131,33 @@ export function BottomNavBar({
         isConsumptionLocked,
         activeRoute,
       });
-      const viewportWidth = window.innerWidth;
-      const viewportHeight = window.innerHeight;
+      const currentViewportWidth = window.innerWidth;
+      const currentViewportHeight = window.innerHeight;
+      setViewportWidth(currentViewportWidth);
       const btnRect = btnEl?.getBoundingClientRect();
       const dockRect = dockEl?.getBoundingClientRect();
 
       const anchorCenterX = btnRect
         ? btnRect.left + btnRect.width / 2
-        : viewportWidth / 2;
+        : currentViewportWidth / 2;
       const dockTopY = dockRect
         ? dockRect.top
         : btnRect
         ? btnRect.top
-        : viewportHeight - 74;
+        : currentViewportHeight - 74;
+
+      const effectivePreferredWidth =
+        resolveUnifiedPopoverPreferredWidth(currentViewportWidth);
 
       setPopoverPosition(
         computeClampedPopoverPosition({
           anchorCenterX,
           dockTopY,
-          viewportWidth,
-          viewportHeight,
-          preferredWidth: cfg.preferredWidth,
-          horizontalBiasPx: getPopoverHorizontalBiasPx(cfg.geometry),
+          viewportWidth: currentViewportWidth,
+          viewportHeight: currentViewportHeight,
+          preferredWidth: effectivePreferredWidth,
+          gapAboveDock: 14,
+          horizontalBiasPx: getPopoverHorizontalBiasForTab(tabId),
         })
       );
     },
@@ -193,7 +203,7 @@ export function BottomNavBar({
         data-testid="bottom-nav-bar"
         data-noir-scope="true"
       >
-        <div className="pointer-events-auto relative w-full max-w-[720px] mx-auto rounded-[24px] nn-bottom-dock p-1.5 overflow-hidden">
+        <div className="pointer-events-auto relative w-full max-w-[720px] mx-auto rounded-[24px] glass-tier-2 glass-specular-edge nn-bottom-dock p-1.5 overflow-hidden">
           <span aria-hidden="true" className="nn-specular-ridge" />
           <button
             type="button"
@@ -208,9 +218,9 @@ export function BottomNavBar({
                 onSelectTab('profile');
               }
             }}
-            className="nn-btn nn-btn-primary relative z-10 w-full min-h-[50px] rounded-[18px] text-xs sm:text-sm font-black"
+            className="glass-tier-3 glass-accent-cyan glass-sheen-once glass-interactive relative z-10 w-full min-h-[50px] rounded-[18px] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2"
           >
-            <LogIn className="w-4 h-4 shrink-0" />
+            <LogIn className="w-4 h-4 shrink-0" strokeWidth={1.85} />
             <span className="whitespace-nowrap">قم بتسجيل الدخول</span>
           </button>
         </div>
@@ -259,7 +269,7 @@ export function BottomNavBar({
         data-pinned-count={cleanPinned.length}
         data-noir-scope="true"
       >
-        <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] nn-bottom-dock nn-bottom-dock-admin px-1.5 py-1.5 overflow-hidden">
+        <div className="pointer-events-auto relative w-full max-w-[740px] mx-auto rounded-[24px] glass-tier-2 glass-specular-edge glass-accent-gold nn-bottom-dock nn-bottom-dock-admin px-1.5 py-1.5 overflow-hidden">
           <span aria-hidden="true" className="nn-specular-ridge nn-specular-ridge-gold" />
           <div className={`relative z-10 grid ${gridColsClass} items-center gap-1`}>
             <button
@@ -281,12 +291,20 @@ export function BottomNavBar({
               }`}
             >
               {isHomeActive && (
-                <motion.span
-                  layoutId="bottom-nav-active-beam"
-                  aria-hidden="true"
-                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00D9F5] to-transparent"
-                />
+                <>
+                  <motion.span
+                    layoutId={SHARED_PILL_LAYOUT_IDS.bottomNav}
+                    aria-hidden="true"
+                    transition={LUXURY_SPRING}
+                    className="motion-glass-pill pointer-events-none absolute inset-0 rounded-[16px]"
+                  />
+                  <motion.span
+                    layoutId={SHARED_PILL_LAYOUT_IDS.bottomNavBeam}
+                    aria-hidden="true"
+                    transition={LUXURY_SPRING}
+                    className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00F3FF] to-transparent"
+                  />
+                </>
               )}
               <Home
                 className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
@@ -294,7 +312,7 @@ export function BottomNavBar({
                     ? 'text-sky-700 dark:text-[#00D9F5] scale-105'
                     : 'text-slate-500 group-hover:text-slate-800 dark:text-[#8A99B8] dark:group-hover:text-white'
                 }`}
-                strokeWidth={isHomeActive ? 2.3 : 1.85}
+                strokeWidth={isHomeActive ? 2.05 : 1.65}
               />
               <span
                 className={`${
@@ -330,12 +348,20 @@ export function BottomNavBar({
               }`}
             >
               {isAdminHubActive && (
-                <motion.span
-                  layoutId="bottom-nav-active-beam"
-                  aria-hidden="true"
-                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#EBD29D] to-transparent"
-                />
+                <>
+                  <motion.span
+                    layoutId={SHARED_PILL_LAYOUT_IDS.bottomNav}
+                    aria-hidden="true"
+                    transition={LUXURY_SPRING}
+                    className="motion-glass-pill-gold pointer-events-none absolute inset-0 rounded-[16px]"
+                  />
+                  <motion.span
+                    layoutId={SHARED_PILL_LAYOUT_IDS.bottomNavBeam}
+                    aria-hidden="true"
+                    transition={LUXURY_SPRING}
+                    className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#F3D999] to-transparent"
+                  />
+                </>
               )}
               <span className="relative inline-flex items-center justify-center">
                 <LayoutDashboard
@@ -344,7 +370,7 @@ export function BottomNavBar({
                       ? 'text-[#A9833C] dark:text-[#EBD29D] scale-105'
                       : 'text-slate-500 group-hover:text-slate-800 dark:text-[#8A99B8] dark:group-hover:text-white'
                   }`}
-                  strokeWidth={isAdminHubActive ? 2.3 : 1.85}
+                  strokeWidth={isAdminHubActive ? 2.05 : 1.65}
                 />
                 {hasPinnedShortcuts && totalUnseenBadge > 0 && (
                   <span
@@ -411,12 +437,20 @@ export function BottomNavBar({
                   }`}
                 >
                   {isShortcutActive && (
-                    <motion.span
-                      layoutId="bottom-nav-active-beam"
-                      aria-hidden="true"
-                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                      className="pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#EBD29D] to-transparent"
-                    />
+                    <>
+                      <motion.span
+                        layoutId={SHARED_PILL_LAYOUT_IDS.bottomNav}
+                        aria-hidden="true"
+                        transition={LUXURY_SPRING}
+                        className="motion-glass-pill-gold pointer-events-none absolute inset-0 rounded-[16px]"
+                      />
+                      <motion.span
+                        layoutId={SHARED_PILL_LAYOUT_IDS.bottomNavBeam}
+                        aria-hidden="true"
+                        transition={LUXURY_SPRING}
+                        className="pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#F3D999] to-transparent"
+                      />
+                    </>
                   )}
                   <span className="relative inline-flex items-center justify-center">
                     <ShortcutIcon
@@ -425,7 +459,7 @@ export function BottomNavBar({
                           ? 'text-[#A9833C] dark:text-[#EBD29D] scale-105'
                           : 'text-slate-500 group-hover:text-slate-800 dark:text-[#8A99B8] dark:group-hover:text-white'
                       }`}
-                      strokeWidth={isShortcutActive ? 2.3 : 1.85}
+                      strokeWidth={isShortcutActive ? 2.05 : 1.65}
                     />
                     {badgeCount > 0 && (
                       <span
@@ -458,6 +492,8 @@ export function BottomNavBar({
       ? 'usage-analytics'
       : activeRoute === 'games'
       ? 'rewards'
+      : activeRoute === 'voucher-protection'
+      ? 'more'
       : activeRoute === 'voucher-vault' || activeRoute === 'admin'
       ? 'home'
       : activeRoute === 'profile'
@@ -476,8 +512,16 @@ export function BottomNavBar({
       Boolean(onSelectPopoverAction) &&
       tabHasPopover(tab.id, mergedPopoverContext);
     const isPopoverOpen = hasPopoverMenu && openPopoverTab === tab.id;
-    const isVisuallyHighlighted = isActive || isPopoverOpen;
+    const isPopoverOnlyOpen = isPopoverOpen && !isActive;
     const Icon = tab.Icon;
+
+    const tabStateClasses = isActive
+      ? isRewardsTab
+        ? 'nn-dock-tab-gold text-slate-900 dark:text-[#F8E7C2]'
+        : 'nn-dock-tab-active text-slate-950 dark:text-[#F4F7FC]'
+      : isPopoverOnlyOpen
+      ? 'nn-dock-tab-trigger-open text-slate-900 dark:text-[#E6EEF9]'
+      : 'border border-transparent text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.035] dark:text-[#8897B4] dark:hover:text-[#E6EEF9] dark:hover:bg-white/[0.035]';
 
     return (
       <button
@@ -490,6 +534,7 @@ export function BottomNavBar({
         aria-haspopup={hasPopoverMenu ? 'menu' : undefined}
         aria-expanded={hasPopoverMenu ? isPopoverOpen : undefined}
         data-testid={`bottom-nav-tab-${tab.id}`}
+        data-active={isActive ? 'true' : 'false'}
         data-locked={isLockedTab ? 'true' : undefined}
         data-has-popover={hasPopoverMenu ? 'true' : undefined}
         data-popover-open={isPopoverOpen ? 'true' : undefined}
@@ -510,76 +555,39 @@ export function BottomNavBar({
           setOpenPopoverTab(null);
           onSelectTab(tab.id);
         }}
-        className={`group relative min-w-0 min-h-[54px] rounded-[17px] px-0.5 sm:px-2 ${
-          hasPopoverMenu ? 'pt-2.5 pb-1.5' : 'py-1.5'
-        } flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] ${
-          isVisuallyHighlighted
-            ? isRewardsTab
-              ? 'nn-dock-tab-gold text-slate-900 dark:text-[#F8E7C2]'
-              : 'nn-dock-tab-active text-slate-900 dark:text-[#F4F7FC]'
-            : 'border border-transparent text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.04] dark:text-[#8E9DBB] dark:hover:text-[#F4F7FC] dark:hover:bg-white/[0.04]'
-        } ${isLockedTab ? 'opacity-75' : ''}`}
+        className={`group relative min-w-0 min-h-[52px] rounded-full px-0.5 min-[360px]:px-1 sm:px-2.5 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#22D3EE] ${tabStateClasses} ${
+          isLockedTab ? 'opacity-75' : ''
+        }`}
       >
         {isActive && (
           <motion.span
-            layoutId="bottom-nav-active-beam"
+            layoutId={SHARED_PILL_LAYOUT_IDS.bottomNav}
             aria-hidden="true"
-            transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-            className={`pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent ${
-              isRewardsTab
-                ? 'via-[#A9833C] dark:via-[#EBD29D]'
-                : 'via-sky-500 dark:via-[#00D9F5]'
-            } to-transparent`}
-          />
-        )}
-
-        {/* Subtle geometric chevron indicator exclusively on tabs with floating sub-menus */}
-        {hasPopoverMenu && (
-          <span
-            aria-hidden="true"
-            data-testid={`bottom-nav-popover-indicator-${tab.id}`}
-            className={`pointer-events-none absolute top-[5px] inset-x-0 flex justify-center transition-all duration-200 ${
-              isPopoverOpen
-                ? isRewardsTab
-                  ? 'text-[#A9833C] dark:text-[#F4D9A0] opacity-100 rotate-180'
-                  : 'text-sky-600 dark:text-[#00E5FF] opacity-100 rotate-180'
-                : isRewardsTab
-                ? 'text-[#A9833C]/65 dark:text-[#EBD29D]/65 group-hover:opacity-100'
-                : 'text-sky-600/60 dark:text-[#00D9F5]/60 group-hover:opacity-100'
+            transition={LUXURY_SPRING}
+            className={`pointer-events-none absolute inset-0 rounded-full ${
+              isRewardsTab ? 'motion-glass-pill-gold' : 'motion-glass-pill'
             }`}
-          >
-            <svg
-              viewBox="0 0 10 5"
-              fill="none"
-              className="w-[8.5px] h-[4.5px]"
-            >
-              <path
-                d="M1 4L5 1L9 4"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
+          />
         )}
 
         <span className="relative flex items-center justify-center">
           <Icon
-            className={`w-[18px] h-[18px] transition-transform duration-200 ${
-              isVisuallyHighlighted
+            className={`w-[19px] h-[19px] shrink-0 transition-colors duration-150 ${
+              isActive
                 ? isRewardsTab
-                  ? 'text-[#A9833C] dark:text-[#EBD29D] scale-105'
-                  : 'text-sky-700 dark:text-[#00D9F5] scale-105'
-                : 'text-slate-500 group-hover:text-slate-900 dark:text-[#8E9DBB] dark:group-hover:text-white'
+                  ? 'text-[#A9833C] dark:text-[#EBD29D]'
+                  : 'text-sky-600 dark:text-[#00D9F5]'
+                : isPopoverOnlyOpen
+                ? 'text-slate-900 dark:text-[#E8F0FC]'
+                : 'text-slate-500 group-hover:text-slate-900 dark:text-[#8897B4] dark:group-hover:text-[#E6EEF9]'
             }`}
-            strokeWidth={isVisuallyHighlighted ? 2.3 : 1.8}
+            strokeWidth={isActive ? 2.05 : isPopoverOnlyOpen ? 1.9 : 1.65}
           />
           {isLockedTab && (
             <span
               data-testid="bottom-nav-consumption-lock-badge"
               aria-label="مغلق خارج شبكة نيترو"
-              className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-[#D4B274] text-[#06070B] flex items-center justify-center ring-1 ring-white dark:ring-[#06070B]"
+              className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-200 dark:bg-white/15 border border-slate-300 dark:border-white/25 text-slate-800 dark:text-white flex items-center justify-center ring-1 ring-white dark:ring-[#06070B]"
             >
               <Lock className="w-2.5 h-2.5" strokeWidth={2.75} />
             </span>
@@ -596,12 +604,14 @@ export function BottomNavBar({
         </span>
 
         <span
-          className={`text-[8px] min-[390px]:text-[8.5px] sm:text-[10.5px] leading-none whitespace-nowrap truncate max-w-full tracking-tight ${
-            isVisuallyHighlighted
+          className={`text-[9.5px] min-[360px]:text-[10px] sm:text-[11px] leading-[1.15] whitespace-nowrap ${
+            isActive
               ? isRewardsTab
-                ? 'font-extrabold text-slate-900 dark:text-[#F8E7C2]'
-                : 'font-extrabold text-slate-900 dark:text-[#F4F7FC]'
-              : 'font-semibold text-slate-600 group-hover:text-slate-950 dark:text-[#8E9DBB] dark:group-hover:text-white'
+                ? 'font-bold text-slate-950 dark:text-[#F8E7C2]'
+                : 'font-bold text-slate-950 dark:text-[#F4F7FC]'
+              : isPopoverOnlyOpen
+              ? 'font-bold text-slate-900 dark:text-[#E8F0FC]'
+              : 'font-medium text-slate-600 group-hover:text-slate-950 dark:text-[#8E9DBB] dark:group-hover:text-[#E6EEF9]'
           }`}
         >
           {tab.label}
@@ -616,6 +626,7 @@ export function BottomNavBar({
         <BottomNavPopoverMenu
           config={activePopoverConfig}
           position={popoverPosition}
+          viewportWidth={viewportWidth}
           onSelectAction={(actionId) => {
             onSelectPopoverAction(actionId);
           }}
@@ -632,10 +643,9 @@ export function BottomNavBar({
       >
         <div
           ref={dockRef}
-          className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-[24px] nn-bottom-dock px-1 sm:px-1.5 py-1.5 overflow-hidden"
+          className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-full nn-bottom-dock px-1 min-[360px]:px-1.5 sm:px-2.5 py-1.5 overflow-hidden"
         >
-          <span aria-hidden="true" className="nn-specular-ridge" />
-          <div dir="rtl" className="relative z-10 grid grid-cols-6 items-center gap-0.5 sm:gap-1">
+          <div dir="rtl" className="relative z-10 grid grid-cols-6 items-center gap-0 sm:gap-1">
             {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}
           </div>
         </div>

@@ -50,6 +50,8 @@ export interface BottomNavPopoverItem {
   accent?: 'cyan' | 'gold' | 'emerald' | 'amber' | 'violet';
   locked?: boolean;
   isActive?: boolean;
+  /** Reflects the user's selected/remembered view mode even when opened from another tab */
+  isSelected?: boolean;
 }
 
 export interface BottomNavPopoverContext {
@@ -66,16 +68,97 @@ export interface BottomNavPopoverContext {
 export interface BottomNavPopoverConfig {
   tabId: PopoverTabId;
   title: string;
+  /** Secondary prompt shown opposite the popover title */
+  headerPrompt?: string;
   geometry: PopoverGeometry;
   tone: 'cyan' | 'gold';
   preferredWidth: number;
   items: BottomNavPopoverItem[];
 }
 
+export type ConsumptionPopoverLayoutMode = 'horizontal-3col' | 'compact-rows';
+
+export const CONSUMPTION_SUBTAB_STORAGE_KEY = 'nitro_consumption_subtab_v1';
+export const CONSUMPTION_HORIZONTAL_MIN_VIEWPORT_PX = 380;
+export const UNIFIED_POPOVER_PREFERRED_WIDTH_PX = 268;
 export const POPOVER_EDGE_MARGIN_PX = 12;
 export const POPOVER_POINTER_SAFE_INSET_PX = 22;
-export const POPOVER_STAGGER_BASE_SECONDS = 0.04;
-export const POPOVER_STAGGER_STEP_SECONDS = 0.038;
+export const POPOVER_STAGGER_BASE_SECONDS = 0.032;
+export const POPOVER_STAGGER_STEP_SECONDS = 0.034;
+
+export function isValidConsumptionSubTab(
+  value: unknown
+): value is ConsumptionHubSubTab {
+  return value === 'all' || value === 'apps' || value === 'cards';
+}
+
+export function loadStoredConsumptionSubTab(
+  storage?: Pick<Storage, 'getItem'> | null
+): ConsumptionHubSubTab {
+  try {
+    const target =
+      storage !== undefined
+        ? storage
+        : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+    const raw = target?.getItem(CONSUMPTION_SUBTAB_STORAGE_KEY);
+    return isValidConsumptionSubTab(raw) ? raw : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+export function saveStoredConsumptionSubTab(
+  subTab: ConsumptionHubSubTab,
+  storage?: Pick<Storage, 'setItem'> | null
+): void {
+  if (!isValidConsumptionSubTab(subTab)) return;
+  try {
+    const target =
+      storage !== undefined
+        ? storage
+        : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+    target?.setItem(CONSUMPTION_SUBTAB_STORAGE_KEY, subTab);
+  } catch {
+    // Ignore restricted WebView storage errors cleanly
+  }
+}
+
+/**
+ * Returns the unified compact vertical-stack popover width clamped safely to
+ * narrow viewports (320px+) without ever clipping Arabic labels or subtitles.
+ */
+export function resolveUnifiedPopoverPreferredWidth(
+  viewportWidth: number
+): number {
+  const safeW = Math.max(
+    280,
+    Math.round(Number.isFinite(viewportWidth) ? viewportWidth : 393)
+  );
+  const maxContentW = safeW - POPOVER_EDGE_MARGIN_PX * 2;
+  if (safeW >= 768) {
+    return Math.min(284, maxContentW);
+  }
+  return Math.min(UNIFIED_POPOVER_PREFERRED_WIDTH_PX, maxContentW);
+}
+
+/**
+ * Retained for compatibility; all section popovers now use the unified vertical-stack layout.
+ */
+export function resolveConsumptionPopoverLayout(
+  _viewportWidth: number
+): ConsumptionPopoverLayoutMode {
+  return 'compact-rows';
+}
+
+export function resolveConsumptionPopoverPreferredWidth(
+  viewportWidth: number
+): number {
+  return resolveUnifiedPopoverPreferredWidth(viewportWidth);
+}
 
 export function isPopoverCapableTab(tab: PortalBottomTab): tab is PopoverTabId {
   return (
@@ -117,9 +200,10 @@ export function buildBottomNavPopoverConfig(
     return {
       tabId: 'usage-analytics',
       title: 'أقسام الاستهلاك',
-      geometry: 'inward-arc',
+      headerPrompt: 'اختر طريقة العرض',
+      geometry: 'vertical-stack',
       tone: 'cyan',
-      preferredWidth: 306,
+      preferredWidth: UNIFIED_POPOVER_PREFERRED_WIDTH_PX,
       items: [
         {
           id: 'consumption-all',
@@ -128,22 +212,25 @@ export function buildBottomNavPopoverConfig(
           iconKey: 'all',
           accent: 'cyan',
           isActive: onConsumption && currentSub === 'all',
+          isSelected: currentSub === 'all',
         },
         {
           id: 'consumption-apps',
           label: 'التطبيقات',
-          subtitle: 'والجدار الناري',
+          subtitle: 'التطبيقات والجدار الناري',
           iconKey: 'apps',
-          accent: 'emerald',
+          accent: 'cyan',
           isActive: onConsumption && currentSub === 'apps',
+          isSelected: currentSub === 'apps',
         },
         {
           id: 'consumption-cards',
           label: 'الكروت',
           subtitle: 'سجل الاستهلاك',
           iconKey: 'cards',
-          accent: 'violet',
+          accent: 'cyan',
           isActive: onConsumption && currentSub === 'cards',
+          isSelected: currentSub === 'cards',
         },
       ],
     };
@@ -158,9 +245,10 @@ export function buildBottomNavPopoverConfig(
     return {
       tabId: 'rewards',
       title: 'هدايا نيترو وربح النقاط',
-      geometry: 'bento-2x2',
+      headerPrompt: 'اختر وجهة',
+      geometry: 'vertical-stack',
       tone: 'gold',
-      preferredWidth: 342,
+      preferredWidth: UNIFIED_POPOVER_PREFERRED_WIDTH_PX,
       items: [
         {
           id: 'rewards-cards',
@@ -208,25 +296,26 @@ export function buildBottomNavPopoverConfig(
           ? 'مغلق خارج الجلسة'
           : 'قنوات محلية',
         iconKey: 'broadcast',
-        accent: context.isLiveBroadcastLocked ? 'amber' : 'emerald',
+        accent: 'cyan',
         locked: Boolean(context.isLiveBroadcastLocked),
       });
     }
     items.push({
       id: 'more-protection',
-      label: 'حماية الكرت',
-      subtitle: 'الاستخدام المتعدد',
+      label: 'حماية الكروت',
+      subtitle: 'قسم خاص ومستقل',
       iconKey: 'protection',
       accent: 'cyan',
-      isActive: activeRoute === 'more',
+      isActive: activeRoute === 'voucher-protection',
     });
 
     return {
       tabId: 'more',
       title: 'خدمات إضافية',
-      geometry: 'dual-capsule',
+      headerPrompt: 'اختر خدمة',
+      geometry: 'vertical-stack',
       tone: 'cyan',
-      preferredWidth: items.length > 1 ? 326 : 216,
+      preferredWidth: UNIFIED_POPOVER_PREFERRED_WIDTH_PX,
       items,
     };
   }
@@ -235,23 +324,24 @@ export function buildBottomNavPopoverConfig(
   return {
     tabId: 'settings',
     title: 'إعدادات سريعة',
+    headerPrompt: 'اختر إعداداً',
     geometry: 'vertical-stack',
     tone: 'cyan',
-    preferredWidth: 236,
+    preferredWidth: UNIFIED_POPOVER_PREFERRED_WIDTH_PX,
     items: [
       {
         id: 'settings-theme',
         label: isDark ? 'الوضع النهاري' : 'الوضع الليلي',
         subtitle: isDark ? 'تبديل فوري للمظهر الفاتح' : 'تبديل فوري للمظهر الداكن',
         iconKey: isDark ? 'theme-light' : 'theme-dark',
-        accent: 'amber',
+        accent: 'cyan',
       },
       {
         id: 'settings-permissions',
         label: 'الأذونات والبطارية',
         subtitle: 'تشغيل سلس بالخلفية',
         iconKey: 'permissions',
-        accent: 'emerald',
+        accent: 'cyan',
       },
       {
         id: 'settings-updates',
@@ -265,7 +355,7 @@ export function buildBottomNavPopoverConfig(
         label: 'كل الإعدادات',
         subtitle: 'التنبيهات والإشعار الذكي',
         iconKey: 'settings-all',
-        accent: 'violet',
+        accent: 'cyan',
         isActive: activeRoute === 'settings',
       },
     ],
@@ -306,7 +396,7 @@ export function computeClampedPopoverPosition({
   viewportHeight,
   preferredWidth,
   edgeMargin = POPOVER_EDGE_MARGIN_PX,
-  gapAboveDock = 12,
+  gapAboveDock = 10,
   horizontalBiasPx = 0,
 }: ClampedPopoverPositionInput): ClampedPopoverPosition {
   const safeViewportW = Math.max(280, Math.round(viewportWidth));
@@ -341,17 +431,30 @@ export function computeClampedPopoverPosition({
   };
 }
 
+export function getPopoverHorizontalBiasForTab(tabId: PopoverTabId): number {
+  switch (tabId) {
+    case 'usage-analytics':
+      // Near right edge in RTL: gentle leftward offset keeps panel comfortably balanced
+      return -12;
+    case 'rewards':
+      return 0;
+    case 'more':
+      // Near left edge in RTL: gentle rightward offset keeps panel comfortably balanced
+      return 14;
+    case 'settings':
+      // Far left edge in RTL: align cleanly above left edge without overflowing
+      return 26;
+  }
+}
+
 export function getPopoverHorizontalBiasPx(geometry: PopoverGeometry): number {
   switch (geometry) {
     case 'inward-arc':
-      // Tab is near the right edge in RTL; subtle leftward bias pulls arc smoothly toward thumb center
-      return -14;
+      return -12;
     case 'dual-capsule':
-      // Tab is near the left edge in RTL; subtle rightward bias keeps both capsules centered
       return 14;
     case 'vertical-stack':
-      // Far-left edge in RTL; align cleanly above left edge without overflowing
-      return 28;
+      return 26;
     case 'bento-2x2':
     default:
       return 0;

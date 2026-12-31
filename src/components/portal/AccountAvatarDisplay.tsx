@@ -114,7 +114,7 @@ export function AccountAvatarBadge({
 
   return (
     <div
-      className={`${dims} relative shrink-0 bg-violet-500/16 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-violet-600 dark:text-[#E9D5FF] ${className}`}
+      className={`${dims} relative shrink-0 bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/40 flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] ${className}`}
     >
       {fullName.trim() ? (
         <span className={`${textSize} font-black tracking-wide`}>

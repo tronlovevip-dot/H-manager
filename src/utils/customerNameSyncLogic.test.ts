@@ -368,7 +368,23 @@ test('rename sync pipeline prefers auth.currentUser.uid, tracks remote showcase,
 
   assert.ok(rewardsSvc.includes('auth.currentUser?.uid || params.adminUid'));
   assert.ok(rewardsSvc.includes('saveWeeklyWinnerShowcaseDirect'));
+  assert.ok(rewardsSvc.includes('fetchRemoteWeeklyWinnerShowcaseStatus'));
   assert.ok(routeHandlers.includes('applyAuditedCustomerRenameToWeeklyArchive'));
   assert.ok(domainHook.includes('remoteWeeklyShowcase'));
   assert.ok(firebaseSvc.includes('prevName: prevName || updates.prevName'));
+  assert.ok(firebaseSvc.includes('await propagateCustomerNameToCloud('));
+  assert.ok(firebaseSvc.includes('outcome.conflictError ='));
+
+  const syncSvc = fs.readFileSync('src/services/customerNameSyncService.ts', 'utf8');
+  assert.ok(syncSvc.includes('skipLocalShowcaseUpdate'));
+  assert.ok(syncSvc.includes('if (!remoteShowcaseRes.ok)'));
+  assert.ok(syncSvc.includes('result.archiveSyncError = true'));
+
+  const mutationHook = fs.readFileSync('src/hooks/usePortalAdminMutationHandlers.ts', 'utf8');
+  assert.ok(mutationHook.includes('if (cloudRes.conflictError)'));
+  assert.ok(mutationHook.includes("syncStatus: cloudRes.userUpdated ? 'SYNCED' : 'PENDING_SYNC'"));
+
+  const portalSrc = fs.readFileSync('src/components/PortalPreview.tsx', 'utf8');
+  assert.ok(portalSrc.includes('skipLocalShowcaseUpdate: !isCloudAdmin'));
 });
+

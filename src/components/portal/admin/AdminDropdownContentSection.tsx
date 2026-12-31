@@ -269,7 +269,7 @@ export function AdminDropdownContentSection({
               data-testid="dropdown-save-btn"
               disabled={isSaving}
               onClick={() => void handleSave()}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-l from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.5)] disabled:opacity-60 transition-all"
+              className="min-h-[42px] px-4 py-2 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 transition-all"
             >
               <Save className="w-4 h-4" />
               <span>{isSaving ? 'جارٍ الحفظ...' : isDirty ? 'حفظ التعديلات *' : 'حفظ التعديلات'}</span>
@@ -357,7 +357,7 @@ export function AdminDropdownContentSection({
               }}
               className={`min-h-[52px] sm:min-h-[48px] px-1.5 sm:px-2.5 py-2 rounded-2xl border text-[10.5px] sm:text-xs font-black flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 cursor-pointer transition-all ${
                 active
-                  ? 'bg-gradient-to-l from-sky-500/18 to-violet-500/18 dark:from-[#00E5FF]/18 dark:to-[#8B5CF6]/22 border-sky-500/50 dark:border-[#00E5FF]/55 text-slate-900 dark:text-white shadow-sm'
+                  ? 'bg-gradient-to-l from-sky-500/16 to-[#A9833C]/14 dark:from-[#00D9F5]/16 dark:to-[#D4B274]/16 border-sky-500/50 dark:border-[#00D9F5]/55 text-slate-900 dark:text-white shadow-sm'
                   : 'hud-subpanel text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -475,7 +475,7 @@ export function AdminDropdownContentSection({
                         value={pkg.price}
                         onChange={(e) => updatePackageField(idx, 'price', e.target.value)}
                         placeholder="مثال: 200 ريال"
-                        className="w-full min-h-[42px] px-3 rounded-xl hud-input-chassis text-xs font-black text-violet-700 dark:text-[#E9D5FF] focus:outline-none"
+                        className="w-full min-h-[42px] px-3 rounded-xl hud-input-chassis text-xs font-black text-[#9E7835] dark:text-[#E8C98F] focus:outline-none"
                       />
                     </label>
                     <label className="space-y-1 block">
@@ -833,7 +833,7 @@ export function AdminDropdownContentSection({
                   key={idx}
                   className="rounded-xl hud-subpanel p-2.5 flex items-center gap-2"
                 >
-                  <span className="w-6 h-6 rounded-lg bg-violet-500/12 text-violet-700 dark:text-[#C4B5FD] text-[10px] font-mono font-black flex items-center justify-center shrink-0 tabular-nums">
+                  <span className="w-6 h-6 rounded-lg bg-sky-500/12 dark:bg-[#00D9F5]/12 text-sky-700 dark:text-[#7DD3FC] text-[10px] font-mono font-black flex items-center justify-center shrink-0 tabular-nums">
                     {idx + 1}
                   </span>
                   <input

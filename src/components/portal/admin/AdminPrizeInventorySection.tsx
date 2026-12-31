@@ -74,7 +74,7 @@ const INVENTORY_STATUS_BADGE: Record<PrizeVoucherStatus, string> = {
   ASSIGNED:
     'bg-sky-500/14 dark:bg-[#00E5FF]/16 border-sky-500/40 dark:border-[#00E5FF]/45 text-sky-700 dark:text-[#00E5FF]',
   DELIVERED:
-    'bg-violet-500/14 dark:bg-[#8B5CF6]/20 border-violet-500/40 dark:border-[#C084FC]/50 text-violet-700 dark:text-[#E9D5FF]',
+    'bg-[#A9833C]/14 dark:bg-[#D4B274]/18 border-[#A9833C]/40 dark:border-[#D4B274]/50 text-[#7A591F] dark:text-[#E8C98F]',
   REDEEMED:
     'bg-slate-500/14 dark:bg-slate-500/20 border-slate-300 dark:border-white/20 text-slate-700 dark:text-slate-300',
 };
@@ -624,7 +624,7 @@ export function AdminPrizeInventorySection({
               onClick={() => handleSelectPrizeCategory('PREDICTION_PRIZE')}
               className={`min-h-[42px] px-3 rounded-lg text-xs font-black inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
                 selectedPrizeCategory === 'PREDICTION_PRIZE'
-                  ? 'bg-violet-600 dark:bg-[#8B5CF6]/28 text-white dark:text-[#E9D5FF] border border-violet-500/60 dark:border-[#C084FC]/60 shadow-sm'
+                  ? 'bg-[#A9833C] dark:bg-[#D4B274]/22 text-white dark:text-[#E8C98F] border border-[#A9833C]/65 dark:border-[#D4B274]/60 shadow-sm'
                   : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white border border-transparent'
               }`}
             >
@@ -684,7 +684,7 @@ export function AdminPrizeInventorySection({
                       type="button"
                       data-testid="inventory-edit-prize-tier-btn"
                       onClick={handleStartEditSelectedTier}
-                      className="min-h-[32px] px-2.5 rounded-lg hud-action-tile text-[10.5px] font-bold text-violet-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[32px] px-2.5 rounded-lg hud-action-tile text-[10.5px] font-bold text-sky-700 dark:text-[#7DD3FC] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Pencil className="w-3 h-3" />
                       <span>تعديل الاسم</span>
@@ -780,7 +780,7 @@ export function AdminPrizeInventorySection({
             {editingTierId && (
               <div
                 data-testid="inventory-edit-prize-tier-form"
-                className="rounded-xl bg-violet-500/[0.08] dark:bg-[#8B5CF6]/[0.1] border border-violet-500/35 dark:border-[#C084FC]/35 p-3 space-y-2"
+                className="rounded-xl bg-[#A9833C]/[0.08] dark:bg-[#D4B274]/[0.09] border border-[#A9833C]/35 dark:border-[#D4B274]/35 p-3 space-y-2"
               >
                 <label className="block space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
                   <span>تعديل اسم الباقة المحددة</span>
@@ -880,7 +880,7 @@ export function AdminPrizeInventorySection({
                         <span
                           className={
                             isActiveOdds
-                              ? 'text-violet-700 dark:text-[#C084FC]'
+                              ? 'text-[#9E7835] dark:text-[#E8C98F]'
                               : 'text-slate-500 dark:text-[#9CA8C7]'
                           }
                         >
@@ -1116,7 +1116,7 @@ export function AdminPrizeInventorySection({
               onClick={() => setProfileFilter('ALL')}
               className={`min-h-[30px] px-2.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap cursor-pointer border ${
                 profileFilter === 'ALL'
-                  ? 'bg-violet-600/18 dark:bg-[#8B5CF6]/25 border-violet-500/50 text-violet-800 dark:text-[#E9D5FF]'
+                  ? 'bg-[#A9833C]/16 dark:bg-[#D4B274]/18 border-[#A9833C]/45 dark:border-[#D4B274]/50 text-[#7A591F] dark:text-[#E8C98F]'
                   : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
               }`}
             >
@@ -1129,7 +1129,7 @@ export function AdminPrizeInventorySection({
                 onClick={() => setProfileFilter(prof)}
                 className={`min-h-[30px] px-2.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap cursor-pointer border ${
                   profileFilter === prof
-                    ? 'bg-violet-600/18 dark:bg-[#8B5CF6]/25 border-violet-500/50 text-violet-800 dark:text-[#E9D5FF]'
+                    ? 'bg-[#A9833C]/16 dark:bg-[#D4B274]/18 border-[#A9833C]/45 dark:border-[#D4B274]/50 text-[#7A591F] dark:text-[#E8C98F]'
                     : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
                 }`}
               >
@@ -1298,7 +1298,7 @@ export function AdminPrizeInventorySection({
                             itemCategory === 'NEW_USER_WELCOME'
                               ? 'text-emerald-700 dark:text-emerald-300'
                               : itemCategory === 'PREDICTION_PRIZE'
-                                ? 'text-violet-700 dark:text-[#C084FC]'
+                                ? 'text-[#9E7835] dark:text-[#E8C98F]'
                                 : 'text-sky-700 dark:text-[#00E5FF]'
                           }`}
                         >
@@ -1334,7 +1334,7 @@ export function AdminPrizeInventorySection({
                           onClick={() =>
                             void handleStatusTransition(item.id, 'DELIVERED')
                           }
-                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-violet-700 dark:text-[#E9D5FF] cursor-pointer disabled:opacity-50"
+                          className="h-7 px-2.5 rounded-lg hud-action-tile text-[10px] font-bold text-[#9E7835] dark:text-[#E8C98F] cursor-pointer disabled:opacity-50"
                         >
                           تأكيد التسليم
                         </button>

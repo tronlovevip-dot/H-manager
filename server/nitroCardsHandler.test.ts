@@ -516,3 +516,58 @@ test('buildCreateRound403Diag emits compact non-PII NCR codes for user/round rul
   assert.deepEqual(roundDenied.diagFlags, []);
 });
 
+test('buildRevealCardWrites claims game_prize_pool and delivers user_my_prizes on WIN without creating backorder or stock alert', () => {
+  const writes = buildRevealCardWrites({
+    uid: 'uid_alice_1234',
+    roundId: 'rnd_win_123456',
+    roundDocId: 'uid_alice_1234_rnd_win_123456',
+    roundUpdateTime: '2026-12-29T10:00:00Z',
+    userUpdateTime: '2026-12-29T10:00:00Z',
+    cardId: 'nc_rnd_win_123456_0_abcd',
+    cardIndex: 0,
+    createdAtMillis: 1_700_000_000_000,
+    nowMillis: 1_700_000_005_000,
+    outcome: 'WIN',
+    isWinner: true,
+    prizeProfile: 'كرت 200 ريال',
+    requestId: 'rev_nc_rnd_win_123456_0_abcd',
+    statusMessageAr: 'مبروك! ربحت كرت هدية.',
+    isNowCompleted: false,
+    nextRevealedCount: 1,
+    nextRevealedIds: ['nc_rnd_win_123456_0_abcd'],
+    nextRemainingAttempts: 4,
+    userName: 'Alice',
+    userPhone: '771234567',
+    claimedPrize: {
+      id: 'pool_code_01',
+      code: 'NITRO-WIN-9988',
+      maskedCode: 'NI****88',
+      prizeProfile: 'كرت 200 ريال',
+      updateTime: '2026-12-29T09:59:00Z',
+    },
+  });
+
+  assert.equal(writes.length, 5);
+  const paths = writes.map((w) => ((w.update as { name: string }).name));
+  assert.ok(paths[0].endsWith('/nitro_card_records/nc_rnd_win_123456_0_abcd'));
+  assert.ok(paths[1].endsWith('/nitro_card_rounds/uid_alice_1234_rnd_win_123456'));
+  assert.ok(paths[2].endsWith('/users/uid_alice_1234'));
+  assert.ok(paths[3].endsWith('/game_prize_pool/pool_code_01'));
+  assert.ok(paths[4].endsWith('/user_my_prizes/nc_rnd_win_123456_0_abcd'));
+  assert.equal(paths.some((p) => p.includes('/nitro_prize_backorders/')), false);
+  assert.equal(paths.some((p) => p.includes('/admin_alerts/')), false);
+
+  const cardFields = (writes[0].update as { fields: Record<string, { stringValue?: string }> }).fields;
+  assert.equal(cardFields.outcome.stringValue, 'WIN');
+  assert.equal(cardFields.prize_id.stringValue, 'pool_code_01');
+  assert.equal(cardFields.prize_code.stringValue, 'NITRO-WIN-9988');
+
+  const poolFields = (writes[3].update as { fields: Record<string, { stringValue?: string }> }).fields;
+  assert.equal(poolFields.status.stringValue, 'REWARDED');
+  assert.equal(poolFields.assigned_to_uid.stringValue, 'uid_alice_1234');
+
+  const deliveryFields = (writes[4].update as { fields: Record<string, { stringValue?: string }> }).fields;
+  assert.equal(deliveryFields.source_game.stringValue, 'NITRO_CARDS');
+  assert.equal(deliveryFields.status.stringValue, 'DELIVERED');
+  assert.equal(deliveryFields.prize_code.stringValue, 'NITRO-WIN-9988');
+});

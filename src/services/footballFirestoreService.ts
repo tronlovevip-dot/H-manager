@@ -1181,7 +1181,7 @@ async function submitMatchPredictionDirectFirestore(params: {
   if (!user) {
     return { ok: false, error: 'يرجى تسجيل الدخول بحسابك أولاً لحفظ التوقع.' };
   }
-  if (isBundledAndroidWebView() && !user.emailVerified) {
+  if (!user.emailVerified) {
     return { ok: false, error: 'يرجى تأكيد بريدك الإلكتروني أولاً لحفظ التوقع.' };
   }
 
@@ -1189,6 +1189,17 @@ async function submitMatchPredictionDirectFirestore(params: {
   const cleanSlug = params.leagueSlug.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(cleanEventId) || cleanSlug.length < 2) {
     return { ok: false, error: 'بيانات المباراة غير صالحة لحفظ التوقع.' };
+  }
+
+  if (
+    !Number.isInteger(params.predictedHome) ||
+    !Number.isInteger(params.predictedAway) ||
+    params.predictedHome < 0 ||
+    params.predictedHome > 99 ||
+    params.predictedAway < 0 ||
+    params.predictedAway > 99
+  ) {
+    return { ok: false, error: 'يجب إدخال عدد أهداف صحيح بين 0 و 99.' };
   }
 
   const parsedLockAt =
@@ -1200,6 +1211,9 @@ async function submitMatchPredictionDirectFirestore(params: {
 
   if (!Number.isFinite(parsedLockAt) || parsedLockAt <= 0) {
     return { ok: false, error: 'تعذر التحقق من توقيت بدء المباراة. حاول تحديث القائمة.' };
+  }
+  if (Date.now() >= parsedLockAt) {
+    return { ok: false, error: 'أُغلق وقت التوقع لهذه المباراة.' };
   }
 
   const safeHomeName = (params.homeTeamName || 'الفريق المستضيف').trim().slice(0, 100);
@@ -1310,8 +1324,10 @@ async function submitMatchPredictionDirectFirestore(params: {
               : [];
             const summaryAligned = prevEntries.length === prevSummaryTotal;
             const filtered = prevEntries.filter((e) => e && e.entryKey !== entryKey);
-            const mergedEntries = [...filtered, nextEntry].slice(0, 300);
+            const canIncludeInCache = filtered.length < 300;
+            const mergedEntries = canIncludeInCache ? [...filtered, nextEntry] : filtered;
             if (
+              canIncludeInCache &&
               summaryAligned &&
               mergedEntries.length >= prevSummaryTotal &&
               mergedEntries.length <= prevSummaryTotal + 1

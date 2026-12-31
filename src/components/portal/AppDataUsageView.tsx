@@ -416,7 +416,7 @@ export function AppDataUsageView({
           aria-label="تحديث بيانات استهلاك الواي فاي"
           disabled={isLoading}
           onClick={() => void handleRefreshClick()}
-          className="w-11 h-11 rounded-xl nn-header-chip flex items-center justify-center text-sky-700 dark:text-[#00D9F5] hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0 disabled:opacity-60"
+          className="w-11 h-11 rounded-xl bg-slate-200/70 dark:bg-white/[0.07] border border-slate-300/70 dark:border-white/12 flex items-center justify-center text-sky-700 dark:text-[#67E8F9] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0 disabled:opacity-60"
         >
           <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
@@ -443,7 +443,7 @@ export function AppDataUsageView({
               }}
               className={`min-h-[42px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer ${
                 active
-                  ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border border-sky-500/45 dark:border-[#00D9F5]/40 shadow-[0_4px_12px_rgba(0,217,245,0.16)]'
+                  ? 'bg-sky-600 text-white dark:bg-white/[0.14] dark:text-white border border-sky-500/45 dark:border-white/20 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
                   : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB] border border-transparent'
               }`}
             >
@@ -489,10 +489,10 @@ export function AppDataUsageView({
         /* 2. Native Android without Usage Access permission yet */
         <section
           data-testid="missing-usage-stats-permission"
-          className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-surface-smoked border border-amber-500/35 dark:border-[#D4B274]/35 p-5 text-center space-y-4"
+          className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-surface-smoked p-5 text-center space-y-4"
         >
-          <div className="nn-hairline-top-gold" />
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 dark:bg-[#D4B274]/14 border border-amber-500/40 dark:border-[#D4B274]/35 flex items-center justify-center text-amber-600 dark:text-[#EAD2A2]">
+          <div className="nn-hairline-top-cyan" />
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-200/70 dark:bg-white/[0.08] border border-slate-300/70 dark:border-white/20 flex items-center justify-center text-sky-700 dark:text-[#67E8F9]">
             <ShieldAlert className="w-6 h-6" />
           </div>
 
@@ -561,7 +561,7 @@ export function AppDataUsageView({
                 <ArrowDown className="w-3.5 h-3.5" />
                 <span>التحميل: {formatWifiUsageBytes(usageResult.totalRxBytes)}</span>
               </span>
-              <span className="inline-flex items-center gap-1 text-violet-700 dark:text-[#C4B5FD]">
+              <span className="inline-flex items-center gap-1 text-slate-600 dark:text-[#CBD5E1]">
                 <ArrowUp className="w-3.5 h-3.5" />
                 <span>الرفع: {formatWifiUsageBytes(usageResult.totalTxBytes)}</span>
               </span>
@@ -574,17 +574,18 @@ export function AppDataUsageView({
             firewallState.blockedCount > 0 && (
               <div
                 data-testid="firewall-active-banner"
-                className="rounded-2xl bg-emerald-500/12 dark:bg-emerald-500/14 border border-emerald-500/40 dark:border-emerald-400/40 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                className="rounded-2xl bg-sky-500/10 dark:bg-white/[0.06] border border-sky-500/30 dark:border-[#67E8F9]/30 p-3.5 flex flex-wrap items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-[#22D3EE]/12 border border-sky-500/30 dark:border-[#67E8F9]/30 flex items-center justify-center text-sky-700 dark:text-[#67E8F9] shrink-0">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-black text-slate-900 dark:text-white">
-                      الجدار الناري المحلي نشط ({firewallState.blockedCount} موقوف)
+                    <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      <span>الجدار الناري المحلي نشط ({firewallState.blockedCount} موقوف)</span>
                     </div>
-                    <div className="text-[11px] text-slate-700 dark:text-emerald-100/80">
+                    <div className="text-[11px] text-slate-700 dark:text-[#CBD5E1]">
                       يتم حجب بيانات التطبيقات المحددة عبر VPN محلي على الجهاز دون التأثير على بقية التطبيقات
                     </div>
                   </div>
@@ -595,7 +596,7 @@ export function AppDataUsageView({
                   data-testid="firewall-stop-all-btn"
                   disabled={isStoppingAll}
                   onClick={handleStopAllFirewall}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-black whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-[#22D3EE]/20 dark:hover:bg-[#22D3EE]/30 border border-sky-500/40 dark:border-[#67E8F9]/45 text-white text-xs font-black whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 transition-colors"
                 >
                   {isStoppingAll ? 'جاري الإيقاف...' : 'إيقاف الحظر للكل'}
                 </button>
@@ -665,7 +666,7 @@ export function AppDataUsageView({
               </span>
             </span>
             {usageResult.fetchedAtMillis > 0 && (
-              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-amber-700 dark:text-[#D4B274] shrink-0 tabular-nums">
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-600 dark:text-[#CBD5E1] shrink-0 tabular-nums">
                 <Clock className="w-3 h-3" />
                 {new Intl.DateTimeFormat('ar-YE', {
                   numberingSystem: 'latn',
@@ -710,7 +711,7 @@ export function AppDataUsageView({
                     data-highlighted={isAlertHighlighted ? 'true' : undefined}
                     className={`rounded-2xl nn-surface-midnight p-3 space-y-2 border transition-colors ${
                       isAlertHighlighted
-                        ? 'border-amber-500/80 dark:border-[#D4B274]/80'
+                        ? 'border-sky-500/70 dark:border-[#67E8F9]/65'
                         : isBlocked
                         ? 'border-rose-500/45 dark:border-rose-400/45'
                         : 'border-transparent'
@@ -726,7 +727,7 @@ export function AppDataUsageView({
                             className="w-9 h-9 rounded-xl shrink-0 bg-slate-100 dark:bg-black/30 object-cover"
                           />
                         ) : (
-                          <div className="w-9 h-9 rounded-xl bg-violet-500/15 dark:bg-[#8B5CF6]/20 border border-violet-400/45 dark:border-[#C084FC]/40 flex items-center justify-center text-xs font-black text-violet-700 dark:text-[#E9D5FF] shrink-0">
+                          <div className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/40 flex items-center justify-center text-xs font-black text-sky-700 dark:text-[#7DD3FC] shrink-0">
                             {app.appName.slice(0, 2).toUpperCase()}
                           </div>
                         )}
@@ -738,7 +739,7 @@ export function AppDataUsageView({
                             {isAlertHighlighted && !isBlocked && (
                               <span
                                 data-testid={`app-alert-highlight-${app.packageName}`}
-                                className="text-[10px] font-black text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0"
+                                className="text-[10px] font-black text-sky-700 dark:text-[#67E8F9] whitespace-nowrap shrink-0"
                               >
                                 • استهلاك مرتفع
                               </span>
@@ -765,7 +766,7 @@ export function AppDataUsageView({
                         <div className="text-xs sm:text-sm font-black text-sky-700 dark:text-[#00D9F5]">
                           {formatWifiUsageBytes(app.totalBytes)}
                         </div>
-                        <div className="text-[10px] font-mono font-bold text-amber-700 dark:text-[#D4B274]">
+                        <div className="text-[10px] font-mono font-bold text-slate-500 dark:text-[#CBD5E1]">
                           {app.percentOfTotal}%
                         </div>
                       </div>
@@ -788,7 +789,7 @@ export function AppDataUsageView({
                           <ArrowDown className="w-3 h-3" />
                           <span>التحميل: {formatWifiUsageBytes(app.rxBytes)}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-[#D4B274]">
+                        <span className="inline-flex items-center gap-1 text-slate-600 dark:text-[#CBD5E1]">
                           <ArrowUp className="w-3 h-3" />
                           <span>الرفع: {formatWifiUsageBytes(app.txBytes)}</span>
                         </span>
@@ -812,7 +813,7 @@ export function AppDataUsageView({
                           }
                           className={`min-h-[40px] px-3 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors cursor-pointer disabled:opacity-60 ${
                             isBlocked
-                              ? 'bg-emerald-500/14 hover:bg-emerald-500/22 dark:bg-emerald-500/18 dark:hover:bg-emerald-500/28 border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                              ? 'bg-sky-500/12 hover:bg-sky-500/20 dark:bg-[#22D3EE]/14 dark:hover:bg-[#22D3EE]/22 border-sky-500/40 dark:border-[#67E8F9]/40 text-sky-700 dark:text-[#67E8F9]'
                               : 'bg-rose-500/12 hover:bg-rose-500/20 dark:bg-rose-500/16 dark:hover:bg-rose-500/26 border-rose-500/40 text-rose-700 dark:text-rose-200'
                           }`}
                         >

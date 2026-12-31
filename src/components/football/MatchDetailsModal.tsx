@@ -396,7 +396,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
                   : 'text-slate-600 dark:text-[#94A3B8]'
               }`}
             >
-              <Users className="w-3.5 h-3.5 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
+              <Users className="w-3.5 h-3.5 text-[#9E7835] dark:text-[#E8C98F] shrink-0" />
               <span className="truncate">
                 التوقعات ({matchPredictions?.summary.total ?? 0})
               </span>

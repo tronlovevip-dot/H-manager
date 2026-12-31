@@ -196,16 +196,24 @@ export function subscribeWeeklyWinnerShowcase(
  * Fetches the authoritative remote `app_settings/weekly_winner_showcase` document directly
  * from Firestore so rename propagation preserves remote visibility and detects stale names.
  */
-export async function fetchRemoteWeeklyWinnerShowcase(): Promise<WeeklyWinnerShowcaseConfig | null> {
+export async function fetchRemoteWeeklyWinnerShowcaseStatus(): Promise<{
+  ok: boolean;
+  showcase: WeeklyWinnerShowcaseConfig | null;
+}> {
   try {
     const snap = await getDoc(doc(db, APP_SETTINGS_COLLECTION, SHOWCASE_DOC_ID));
-    if (!snap.exists()) return null;
+    if (!snap.exists()) return { ok: true, showcase: null };
     const parsed = parseShowcaseDoc(snap.data() as Record<string, unknown>);
     persistLocalWeeklyWinnerShowcase(parsed);
-    return parsed;
+    return { ok: true, showcase: parsed };
   } catch {
-    return null;
+    return { ok: false, showcase: null };
   }
+}
+
+export async function fetchRemoteWeeklyWinnerShowcase(): Promise<WeeklyWinnerShowcaseConfig | null> {
+  const res = await fetchRemoteWeeklyWinnerShowcaseStatus();
+  return res.showcase;
 }
 
 export async function saveWeeklyWinnerShowcaseDirect(params: {

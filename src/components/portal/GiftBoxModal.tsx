@@ -199,18 +199,18 @@ export function GiftBoxModal({
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-        className="relative w-full max-w-lg max-h-[88vh] flex flex-col rounded-[28px] hud-glass-panel border border-violet-400/50 dark:border-cyan-400/45 shadow-[0_24px_60px_-14px_rgba(91,33,182,0.45)] dark:shadow-[0_28px_70px_-12px_rgba(0,0,0,0.92)] overflow-hidden"
+        className="relative w-full max-w-lg max-h-[88vh] flex flex-col rounded-[28px] hud-glass-panel border border-[#D4B274]/45 dark:border-[#00D9F5]/35 shadow-[0_24px_60px_-14px_rgba(15,23,42,0.32)] dark:shadow-[0_28px_70px_-12px_rgba(0,0,0,0.92)] overflow-hidden"
       >
         {/* Decorative top glow line */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/80 via-cyan-300/80 to-transparent"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#D4B274]/80 via-[#00D9F5]/75 to-transparent"
         />
 
         {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0 bg-gradient-to-l from-violet-600/[0.08] via-transparent to-amber-400/[0.08]">
+        <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0 bg-gradient-to-l from-[#00D9F5]/[0.06] via-transparent to-[#D4B274]/[0.08]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400/25 via-violet-500/20 to-cyan-400/20 border border-amber-400/55 flex items-center justify-center text-amber-600 dark:text-amber-300 shadow-[0_6px_18px_-6px_rgba(251,191,36,0.5)] shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#D4B274]/26 via-[#D4B274]/14 to-[#00D9F5]/16 border border-[#D4B274]/50 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shadow-[0_6px_18px_-8px_rgba(212,178,116,0.45)] shrink-0">
               <Gift className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -309,7 +309,7 @@ export function GiftBoxModal({
               data-testid="gift-box-empty-state"
               className="rounded-2xl hud-subpanel p-8 text-center space-y-3"
             >
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-violet-500/12 dark:bg-[#8B5CF6]/20 border border-violet-400/35 flex items-center justify-center text-violet-600 dark:text-cyan-300">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-400/35 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-600 dark:text-[#00D9F5]">
                 <Sparkles className="w-7 h-7" />
               </div>
               <div className="space-y-1">
@@ -373,7 +373,7 @@ export function GiftBoxModal({
                         {gift.prizeProfile || 'جائزة نيترو'}
                       </h3>
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-                        <Calendar className="w-3.5 h-3.5 shrink-0 text-violet-600 dark:text-cyan-300" />
+                        <Calendar className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-[#00D9F5]" />
                         <span>
                           {formatGiftDateAr(
                             gift.awardedAtMillis || gift.deliveredAtMillis
@@ -394,7 +394,7 @@ export function GiftBoxModal({
                   <div
                     dir="ltr"
                     data-testid={`gift-code-value-${gift.prizeDeliveryId}`}
-                    className="rounded-xl bg-slate-900/[0.06] dark:bg-[#080416]/90 border border-cyan-500/40 dark:border-cyan-400/45 px-3 py-2.5 font-mono text-sm sm:text-base font-black tracking-widest text-center text-violet-900 dark:text-cyan-200 select-all"
+                    className="rounded-xl bg-slate-900/[0.06] dark:bg-[#070B14]/92 border border-sky-500/40 dark:border-[#00D9F5]/40 px-3 py-2.5 font-mono text-sm sm:text-base font-black tracking-widest text-center text-sky-900 dark:text-[#00D9F5] select-all"
                   >
                     {gift.prizeCode}
                   </div>

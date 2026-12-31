@@ -53,6 +53,14 @@ export async function saveLocalMultiUseIncident(
   return loadLocalMultiUseIncidents();
 }
 
+export async function deleteLocalMultiUseIncident(
+  id: string
+): Promise<MultiUseIncidentRecord[]> {
+  await deleteOneFromStore('multi_use_incidents', id);
+  broadcastSyncNotification('multi_use_incidents');
+  return loadLocalMultiUseIncidents();
+}
+
 export async function loadLocalMultiUseBlocks(): Promise<
   VoucherGuardBlockRecord[]
 > {
@@ -66,6 +74,14 @@ export async function saveLocalMultiUseBlock(
   block: VoucherGuardBlockRecord
 ): Promise<VoucherGuardBlockRecord[]> {
   await putOneInStore('multi_use_blocks', block);
+  broadcastSyncNotification('multi_use_blocks');
+  return loadLocalMultiUseBlocks();
+}
+
+export async function deleteLocalMultiUseBlock(
+  id: string
+): Promise<VoucherGuardBlockRecord[]> {
+  await deleteOneFromStore('multi_use_blocks', id);
   broadcastSyncNotification('multi_use_blocks');
   return loadLocalMultiUseBlocks();
 }

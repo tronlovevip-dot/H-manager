@@ -45,6 +45,12 @@ export const SubscriberSettingsView = lazyWithRetry(() =>
   }))
 );
 
+export const VoucherProtectionPage = lazyWithRetry(() =>
+  import('./VoucherProtectionPage').then((m) => ({
+    default: m.VoucherProtectionPage,
+  }))
+);
+
 export const ProfileAuthView = lazyWithRetry(() =>
   import('./ProfileAuthView').then((m) => ({
     default: m.ProfileAuthView,
@@ -101,30 +107,30 @@ export function SectionLoadingFallback({ label = 'جاري التحميل...' }:
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="my-4 rounded-[24px] hud-glass-panel p-5 sm:p-6 space-y-4 overflow-hidden"
+      className="my-4 rounded-[24px] glass-tier-1 glass-specular-edge p-5 sm:p-6 space-y-4 overflow-hidden"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl hud-skeleton shrink-0" />
+          <div className="w-10 h-10 rounded-xl glass-skeleton shrink-0" />
           <div className="space-y-1.5">
-            <div className="h-3.5 w-32 rounded-md hud-skeleton" />
-            <div className="h-2.5 w-24 rounded-md hud-skeleton" />
+            <div className="h-3.5 w-32 rounded-md glass-skeleton" />
+            <div className="h-2.5 w-24 rounded-md glass-skeleton" />
           </div>
         </div>
         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00F3FF]" strokeWidth={1.85} />
           <span>{label}</span>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="h-20 rounded-2xl hud-skeleton" />
-        <div className="h-20 rounded-2xl hud-skeleton" />
+        <div className="h-20 rounded-2xl glass-skeleton" />
+        <div className="h-20 rounded-2xl glass-skeleton" />
       </div>
 
       <div className="space-y-2.5">
-        <div className="h-12 w-full rounded-xl hud-skeleton" />
-        <div className="h-12 w-4/5 rounded-xl hud-skeleton" />
+        <div className="h-12 w-full rounded-xl glass-skeleton" />
+        <div className="h-12 w-4/5 rounded-xl glass-skeleton" />
       </div>
     </div>
   );

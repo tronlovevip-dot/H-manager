@@ -52,11 +52,11 @@ export function BroadcastTickerBar({
       aria-live="polite"
       data-testid={previewMode ? 'broadcast-ticker-preview' : 'broadcast-marquee-ticker'}
       data-noir-scope="true"
-      className="relative w-full rounded-2xl hud-glass-panel nn-surface-smoked border-[#D4B274]/30 px-2.5 py-2 flex items-center gap-2 overflow-hidden"
+      className="relative w-full rounded-2xl hud-glass-panel nn-surface-smoked px-2.5 py-2 flex items-center gap-2 overflow-hidden"
     >
-      {/* Champagne Gold Alert Badge */}
-      <div className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-[#D4B274]/14 border border-[#D4B274]/35 px-2.5 py-1 text-[11px] font-bold text-[#9E7835] dark:text-[#E8C98F]">
-        <Megaphone className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
+      {/* Frosted Pearl Alert Badge */}
+      <div className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-slate-200/70 dark:bg-white/[0.08] border border-slate-300/70 dark:border-white/20 px-2.5 py-1 text-[11px] font-bold text-slate-800 dark:text-[#E2E8F0]">
+        <Megaphone className="w-3.5 h-3.5 shrink-0 text-sky-700 dark:text-[#67E8F9]" strokeWidth={1.85} />
         <span>تنبيه</span>
       </div>
 
@@ -80,7 +80,7 @@ export function BroadcastTickerBar({
               } as CSSProperties
             }
           >
-            <span className="text-[#9E7835] dark:text-[#E8C98F] font-black">
+            <span className="text-sky-700 dark:text-[#67E8F9] font-black">
               {alert.title}:
             </span>
             <span className="text-slate-800 dark:text-[#D5DCE8] font-bold">

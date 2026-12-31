@@ -635,25 +635,25 @@ function LuxuryVoiceAudioPlayer({
         }}
       />
 
-      {/* Smoked Obsidian Glass Audio Capsule */}
+      {/* Brushed Obsidian Glass Audio Instrument Capsule */}
       <div
         dir="ltr"
-        className={`relative flex items-center rounded-2xl bg-[#0f1322]/75 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_28px_-14px_rgba(3,5,14,0.85)] ${
+        className={`relative flex items-center rounded-2xl glass-tier-1 glass-specular-edge ${
           compact ? 'gap-1.5 px-2 py-1.5' : 'gap-2 px-2.5 py-2'
         }`}
       >
-        {/* Circular Dark-Glass Play/Pause Button with Cyan-to-Violet Gradient Ring */}
+        {/* Circular Dark-Glass Play/Pause Button with Refined Cyan-to-Slate Ring */}
         <button
           type="button"
           onClick={togglePlay}
           aria-label={isPlaying ? 'إيقاف مؤقت للرسالة الصوتية' : 'تشغيل الرسالة الصوتية'}
           data-testid={testId ? `${testId}-play-btn` : undefined}
-          className={`relative shrink-0 rounded-full p-[1.5px] bg-gradient-to-br from-cyan-400 via-indigo-400 to-purple-500 transition-all duration-200 cursor-pointer touch-manipulation active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70 ${
+          className={`relative shrink-0 rounded-full p-[1.5px] bg-gradient-to-br from-[#00D9F5] via-sky-500 to-[#0284C7] transition-all duration-200 cursor-pointer touch-manipulation active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70 ${
             compact ? 'w-8 h-8' : 'w-9 h-9'
           } ${
             isPlaying
-              ? 'shadow-[0_0_18px_rgba(34,211,238,0.45),0_0_26px_rgba(168,85,247,0.3)]'
-              : 'shadow-[0_4px_14px_-4px_rgba(34,211,238,0.28)] hover:shadow-[0_0_14px_rgba(99,102,241,0.42)]'
+              ? 'shadow-[0_0_16px_rgba(0,217,245,0.42)]'
+              : 'shadow-[0_4px_14px_-4px_rgba(0,217,245,0.24)] hover:shadow-[0_0_14px_rgba(0,217,245,0.38)]'
           }`}
         >
           <span className="w-full h-full rounded-full bg-[#0c1020]/95 flex items-center justify-center text-white">
@@ -705,8 +705,8 @@ function LuxuryVoiceAudioPlayer({
                 style={{ height: `${barHeightPx}px` }}
                 className={`w-[2.5px] shrink-0 rounded-full transition-colors duration-150 ${
                   played
-                    ? 'bg-gradient-to-t from-cyan-400 via-indigo-400 to-purple-400 shadow-[0_0_8px_rgba(34,211,238,0.45)]'
-                    : 'bg-white/15'
+                    ? 'bg-gradient-to-t from-[#0284C7] via-[#0EA5E9] to-[#00F3FF]'
+                    : 'bg-white/20'
                 }`}
               />
             );
@@ -849,20 +849,18 @@ function LuxuryVoiceRecordingBar({
   return (
     <div
       data-testid="support-voice-recording-bar"
-      className="relative overflow-hidden rounded-2xl bg-[#10121f]/80 backdrop-blur-xl border border-rose-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_14px_34px_-14px_rgba(4,6,14,0.9)] px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2.5"
+      className="relative overflow-hidden rounded-2xl glass-tier-1 glass-specular-edge border-rose-500/28 px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2.5"
     >
       {/* Subtle ambient radial ruby glow along the RTL right edge near live indicator */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_48%_120%_at_96%_50%,rgba(225,29,72,0.20)_0%,rgba(139,92,246,0.07)_42%,transparent_72%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_48%_120%_at_96%_50%,rgba(225,29,72,0.16)_0%,rgba(0,243,255,0.05)_42%,transparent_72%)]"
       />
 
-      {/* Right side (RTL start): Live indicator + Status text + Timer */}
+      {/* Right side (RTL start): Live indicator + Specular Pulse Ring + Status text + Timer */}
       <div className="relative z-10 flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-        <span className="relative flex h-3 w-3 items-center justify-center shrink-0">
-          <span className="absolute inline-flex h-full w-full rounded-full bg-rose-500/55 animate-ping" />
-          <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-rose-500/30" />
-          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.95)]" />
+        <span className="glass-rec-pulse relative flex h-3 w-3 items-center justify-center shrink-0">
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.92)]" />
         </span>
 
         <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs whitespace-nowrap">
@@ -883,7 +881,7 @@ function LuxuryVoiceRecordingBar({
             <span
               data-testid="support-voice-recording-size"
               className={`hidden sm:inline font-mono text-[10px] font-bold tabular-nums ${
-                budget.nearLimit ? 'text-amber-300' : 'text-slate-400'
+                budget.nearLimit ? 'text-amber-300' : 'text-[#9AA6BD]'
               }`}
             >
               {budget.rawKb}/{budget.maxKb}KB
@@ -900,12 +898,12 @@ function LuxuryVoiceRecordingBar({
         className="relative z-10 flex-1 min-w-0 max-w-[168px] h-7 flex items-center justify-center gap-[2px] sm:gap-[2.5px] overflow-hidden"
       >
         {bars.map((level, idx) => {
-          const heightPx = Math.max(4, Math.round(level * 24));
+          const scale = Math.max(0.18, Math.min(1, level));
           return (
             <span
               key={idx}
-              style={{ height: `${heightPx}px` }}
-              className="w-[2.5px] shrink-0 rounded-full bg-gradient-to-t from-rose-500 via-pink-500/85 to-violet-400/75 shadow-[0_0_8px_rgba(244,63,94,0.35)] transition-[height] duration-75"
+              style={{ transform: `scaleY(${scale.toFixed(3)})` }}
+              className="w-[2.5px] h-6 shrink-0 rounded-full bg-gradient-to-t from-rose-500 via-rose-400/90 to-[#F3D999]/85 origin-center transition-transform duration-75"
             />
           );
         })}
@@ -934,16 +932,16 @@ function LuxuryVoiceRecordingBar({
         </button>
       </div>
 
-      {/* Live audio byte-budget hairline progress */}
+      {/* Live audio byte-budget hairline progress (GPU scaleX) */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.06]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.08]"
       >
         <span
-          className={`block h-full transition-[width] duration-200 ${
-            budget.nearLimit ? 'bg-amber-400' : 'bg-rose-500/80'
+          className={`block w-full h-full origin-right transition-transform duration-200 ${
+            budget.nearLimit ? 'bg-amber-400' : 'bg-rose-500/85'
           }`}
-          style={{ width: `${Math.round(budget.ratio * 100)}%` }}
+          style={{ transform: `scaleX(${Math.max(0, Math.min(1, budget.ratio)).toFixed(3)})` }}
         />
       </span>
     </div>
@@ -1410,9 +1408,9 @@ export function SupportMediaComposer({
             onClick={() => void startRecording()}
             aria-label="تسجيل رسالة صوتية"
             data-testid="support-record-voice-btn"
-            className={`${btnHeight} w-10 rounded-xl hud-action-tile text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50`}
+            className={`${btnHeight} w-10 rounded-xl glass-tier-3 glass-interactive text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50`}
           >
-            <Mic className="w-4 h-4" />
+            <Mic className="w-4 h-4" strokeWidth={1.75} />
           </button>
 
           <input
@@ -1433,7 +1431,7 @@ export function SupportMediaComposer({
             className={`${btnHeight} px-3.5 sm:px-4 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-black cursor-pointer whitespace-nowrap shrink-0 ${
               canSend
                 ? 'hud-cta-primary'
-                : 'hud-subpanel text-slate-400 dark:text-slate-400 cursor-not-allowed'
+                : 'hud-subpanel text-slate-500 dark:text-[#9AA6BD] cursor-not-allowed opacity-75'
             }`}
           >
             <Send className="w-4 h-4" />

@@ -935,13 +935,13 @@ export function AdminDeviceLocationsSection({
           }}
           className={`relative rounded-[20px] hud-glass-panel border p-4 text-right overflow-hidden transition-all ${
             topDeviceRecord
-              ? 'border-fuchsia-500/30 dark:border-[#D946EF]/35 hover:border-amber-400/60 dark:hover:border-[#F59E0B]/60 cursor-pointer hover:-translate-y-0.5'
-              : 'border-indigo-500/15 dark:border-white/[0.08] opacity-85 cursor-default'
+              ? 'border-[#A9833C]/35 dark:border-[#D4B274]/35 hover:border-[#A9833C]/60 dark:hover:border-[#D4B274]/60 cursor-pointer hover:-translate-y-0.5'
+              : 'border-slate-200 dark:border-white/[0.08] opacity-85 cursor-default'
           }`}
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#D946EF]/65 to-transparent"
+            className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#D4B274]/65 to-transparent"
           />
           <div className="flex items-start justify-between gap-2">
             <div className="space-y-1 min-w-0">
@@ -966,7 +966,7 @@ export function AdminDeviceLocationsSection({
                     <span aria-hidden="true" className="opacity-45">
                       ·
                     </span>
-                    <span className="text-fuchsia-700 dark:text-[#F0ABFC]">
+                    <span className="text-sky-700 dark:text-[#00D9F5]">
                       اضغط للانتقال
                     </span>
                   </span>
@@ -1033,7 +1033,7 @@ export function AdminDeviceLocationsSection({
                 AndroidBridge.haptic('light');
                 void handleRebuildIndex(true);
               }}
-              className="min-h-[42px] px-3.5 rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 dark:from-[#00E5FF]/22 dark:to-[#D946EF]/25 border border-sky-400/50 dark:border-[#00E5FF]/45 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 transition-opacity"
+              className="min-h-[42px] px-3.5 rounded-xl hud-cta-primary text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 transition-opacity"
             >
               <RefreshCw
                 className={`w-4 h-4 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`}

@@ -186,6 +186,7 @@ export function FootballPredictionsArena({
   // Per-match draft score state & active editor inside "توقعاتي"
   const [draftScores, setDraftScores] = useState<Record<string, { home: number; away: number }>>({});
   const [editingPredictionEventId, setEditingPredictionEventId] = useState<string | null>(null);
+  const [hiddenPredictedEventIds, setHiddenPredictedEventIds] = useState<Set<string>>(() => new Set());
   const [savingEventId, setSavingEventId] = useState<string | null>(null);
   const [redeemingPrize, setRedeemingPrize] = useState<boolean>(false);
   const [redeemedPrize, setRedeemedPrize] = useState<RedeemPredictionPrizeResult | null>(null);
@@ -236,7 +237,10 @@ export function FootballPredictionsArena({
   const predictionByEventId = useMemo(() => {
     const map = new Map<string, UserMatchPrediction>();
     for (const p of predictions) {
-      map.set(p.eventId, p);
+      const normalizedId = String(p.eventId || '').trim();
+      if (normalizedId) {
+        map.set(normalizedId, p);
+      }
     }
     return map;
   }, [predictions]);
@@ -440,8 +444,12 @@ export function FootballPredictionsArena({
 
   // Hide match forms from the Matches tab once the user has registered a prediction for them
   const unpredictedFilteredMatches = useMemo(
-    () => filteredMatches.filter((m) => !predictionByEventId.has(m.id)),
-    [filteredMatches, predictionByEventId]
+    () =>
+      filteredMatches.filter((m) => {
+        const normalizedId = String(m.id || '').trim();
+        return !predictionByEventId.has(normalizedId) && !hiddenPredictedEventIds.has(normalizedId);
+      }),
+    [filteredMatches, predictionByEventId, hiddenPredictedEventIds]
   );
 
   const INITIAL_VISIBLE_LEAGUES = 3;
@@ -558,11 +566,32 @@ export function FootballPredictionsArena({
       if (!mountedRef.current) return;
 
       if (res.ok && res.prediction) {
+        const savedEventId = String(res.prediction.eventId || target.eventId).trim();
+        const targetEventId = String(target.eventId).trim();
         if (typeof res.nitroPoints === 'number') {
           onNitroPointsChange?.(res.nitroPoints);
         }
+        setHiddenPredictedEventIds((prev) => {
+          const next = new Set(prev);
+          if (targetEventId) next.add(targetEventId);
+          if (savedEventId) next.add(savedEventId);
+          return next;
+        });
+        setExpandedScheduleIds((prev) => {
+          if (!prev[target.eventId] && !prev[savedEventId]) return prev;
+          const next = { ...prev };
+          delete next[target.eventId];
+          delete next[savedEventId];
+          return next;
+        });
+        setSelectedMatchForModal((prev) => {
+          if (!prev) return prev;
+          const modalId = String(prev.id || '').trim();
+          return modalId === targetEventId || modalId === savedEventId ? null : prev;
+        });
         onPredictionSaved({
           ...res.prediction,
+          eventId: savedEventId || target.eventId,
           homeTeamName: res.prediction.homeTeamName || target.homeTeamName,
           awayTeamName: res.prediction.awayTeamName || target.awayTeamName,
         });
@@ -716,7 +745,7 @@ export function FootballPredictionsArena({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed bottom-10 left-1/4 -z-10 h-72 w-72 rounded-full bg-fuchsia-500/12 blur-3xl"
+        className="pointer-events-none fixed bottom-10 left-1/4 -z-10 h-72 w-72 rounded-full bg-[#00D9F5]/10 blur-3xl"
       />
 
       {/* 1. External Top Bar (Outside & Above the Form): Back + Total Points + Refresh */}
@@ -818,7 +847,7 @@ export function FootballPredictionsArena({
                 </div>
                 <div
                   data-testid="predictions-leaderboard-points-label"
-                  className="flex items-center gap-1.5 text-fuchsia-100 tabular-nums"
+                  className="flex items-center gap-1.5 text-[#F6E3B8] tabular-nums"
                 >
                   <LeaderboardPointIcon size="sm" alt="" />
                   <span className="truncate">
@@ -831,8 +860,8 @@ export function FootballPredictionsArena({
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
                     canRedeemPrize
-                      ? 'bg-gradient-to-l from-cyan-300 via-sky-400 to-fuchsia-500 shadow-[0_0_12px_rgba(34,211,238,0.6)]'
-                      : 'bg-gradient-to-l from-cyan-300 via-sky-400 to-fuchsia-400/90'
+                      ? 'bg-gradient-to-l from-[#00D9F5] via-sky-400 to-[#D4B274] shadow-[0_0_12px_rgba(0,217,245,0.5)]'
+                      : 'bg-gradient-to-l from-[#00D9F5] via-sky-400 to-[#0EA5E9]/90'
                   }`}
                   style={{ width: `${redeemProgressPct}%` }}
                 />
@@ -849,7 +878,7 @@ export function FootballPredictionsArena({
                 onClick={() => void handleRedeemPredictionPrize()}
                 className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
                   canRedeemPrize
-                    ? 'bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white cursor-pointer shadow-[0_8px_22px_-8px_rgba(232,121,249,0.7)] hover:brightness-110 active:scale-[0.98]'
+                    ? 'bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white cursor-pointer shadow-[0_8px_22px_-8px_rgba(0,217,245,0.55)] hover:brightness-110 active:scale-[0.98]'
                     : 'bg-white/[0.12] text-white/90 border border-cyan-100/25 cursor-not-allowed'
                 }`}
               >
@@ -929,7 +958,7 @@ export function FootballPredictionsArena({
                   }}
                   className={`min-h-[36px] px-2.5 sm:px-3 rounded-xl border inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
                     selectedSlug === ALL_LEAGUES_SLUG
-                      ? 'bg-gradient-to-l from-cyan-400/42 via-sky-500/42 to-fuchsia-500/38 border-cyan-200/85 text-white shadow-[0_0_16px_-6px_rgba(34,211,238,0.65)]'
+                      ? 'bg-gradient-to-l from-[#00D9F5]/34 via-sky-500/38 to-[#0284C7]/34 border-cyan-200/80 text-white shadow-[0_0_16px_-6px_rgba(0,217,245,0.55)]'
                       : 'bg-[#001A57]/68 border-cyan-100/22 text-sky-50 hover:bg-[#002D85]/85 hover:border-cyan-200/50 hover:text-white'
                   }`}
                 >
@@ -956,7 +985,7 @@ export function FootballPredictionsArena({
                         }}
                         className={`min-h-[36px] px-2.5 rounded-xl border inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
                           isSelected
-                            ? 'bg-gradient-to-l from-cyan-400/42 via-sky-500/42 to-fuchsia-500/38 border-cyan-200/85 text-white shadow-[0_0_16px_-6px_rgba(34,211,238,0.65)]'
+                            ? 'bg-gradient-to-l from-[#00D9F5]/34 via-sky-500/38 to-[#0284C7]/34 border-cyan-200/80 text-white shadow-[0_0_16px_-6px_rgba(0,217,245,0.55)]'
                             : 'bg-[#001A57]/68 border-cyan-100/22 text-sky-50 hover:bg-[#002D85]/85 hover:border-cyan-200/50 hover:text-white'
                         }`}
                       >
@@ -996,7 +1025,7 @@ export function FootballPredictionsArena({
             </div>
           )}
 
-          {/* 3. Four Internal Tabs (Harmonized Cyan / Royal Blue / Magenta Rail) */}
+          {/* 3. Four Internal Tabs (Harmonized Cyan / Royal Blue / Champagne Rail) */}
           <div
             role="tablist"
             aria-label="تبويبات توقعات المباريات"
@@ -1033,7 +1062,7 @@ export function FootballPredictionsArena({
               }}
               className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
                 activeTab === 'my-predictions'
-                  ? 'bg-gradient-to-l from-cyan-400/38 to-fuchsia-500/36 text-white border border-cyan-200/70 shadow-[0_4px_14px_-6px_rgba(34,211,238,0.65)]'
+                  ? 'bg-gradient-to-l from-[#00D9F5]/36 to-[#0284C7]/40 text-white border border-cyan-200/70 shadow-[0_4px_14px_-6px_rgba(0,217,245,0.55)]'
                   : 'text-sky-100/85 hover:text-white hover:bg-white/[0.08]'
               }`}
             >
@@ -1073,11 +1102,11 @@ export function FootballPredictionsArena({
               }}
               className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
                 activeTab === 'leaderboard'
-                  ? 'bg-gradient-to-l from-fuchsia-500/40 to-sky-500/38 text-white border border-fuchsia-200/70 shadow-[0_4px_14px_-6px_rgba(232,121,249,0.65)]'
+                  ? 'bg-gradient-to-l from-[#D4B274]/34 to-sky-500/36 text-white border border-[#D4B274]/70 shadow-[0_4px_14px_-6px_rgba(212,178,116,0.55)]'
                   : 'text-sky-100/85 hover:text-white hover:bg-white/[0.08]'
               }`}
             >
-              <Crown className="w-3.5 h-3.5 text-fuchsia-200 shrink-0" />
+              <Crown className="w-3.5 h-3.5 text-[#E8C98F] shrink-0" />
               <span className="truncate">المتصدرون وسجل نقاطي</span>
             </button>
           </div>
@@ -1130,7 +1159,7 @@ export function FootballPredictionsArena({
               type="button"
               data-testid="copy-redeemed-prize-code-btn"
               onClick={() => void handleCopyRedeemedCode(redeemedPrize.prizeCode || '')}
-              className="min-h-[42px] px-3.5 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white inline-flex items-center gap-1.5 text-xs font-extrabold cursor-pointer shrink-0"
+              className="min-h-[42px] px-3.5 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white inline-flex items-center gap-1.5 text-xs font-extrabold cursor-pointer shrink-0"
             >
               <Copy className="w-3.5 h-3.5 shrink-0" />
               <span>{copiedRedeemedCode ? 'تم النسخ!' : 'نسخ الكود'}</span>
@@ -1222,7 +1251,7 @@ export function FootballPredictionsArena({
                 type="button"
                 data-testid="matches-retry-btn"
                 onClick={() => void loadScoreboard(selectedSlug, true)}
-                className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-xs font-extrabold cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
               >
                 إعادة المحاولة
               </button>
@@ -1247,7 +1276,7 @@ export function FootballPredictionsArena({
                     AndroidBridge.haptic('light');
                     setActiveTab('my-predictions');
                   }}
-                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
                 >
                   الانتقال إلى توقعاتي
                 </button>
@@ -1288,7 +1317,7 @@ export function FootballPredictionsArena({
                     : statusBadge.tone === 'saved' || statusBadge.tone === 'diff'
                     ? 'bg-cyan-400/20 text-cyan-100 border-cyan-300/45'
                     : statusBadge.tone === 'outcome'
-                    ? 'bg-fuchsia-400/20 text-fuchsia-100 border-fuchsia-300/45'
+                    ? 'bg-[#D4B274]/22 text-[#F6E3B8] border-[#D4B274]/50'
                     : statusBadge.tone === 'wrong'
                     ? 'bg-rose-400/20 text-rose-100 border-rose-300/45'
                     : 'bg-white/12 text-sky-100/85 border-white/20';
@@ -1504,7 +1533,7 @@ export function FootballPredictionsArena({
                               disabled={isSaving}
                               data-testid={`save-prediction-btn-${match.id}`}
                               onClick={() => void handleSavePrediction(match)}
-                              className="flex-1 min-h-[36px] sm:min-h-[42px] px-2 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-[10.5px] sm:text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60 whitespace-nowrap shadow-[0_6px_16px_-8px_rgba(34,211,238,0.75)]"
+                              className="flex-1 min-h-[36px] sm:min-h-[42px] px-2 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-[10.5px] sm:text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60 whitespace-nowrap shadow-[0_6px_16px_-8px_rgba(0,217,245,0.6)]"
                             >
                               <span>{isSaving ? 'جاري التسجيل...' : 'تسجيل'}</span>
                             </button>
@@ -1618,7 +1647,7 @@ export function FootballPredictionsArena({
                     AndroidBridge.haptic('light');
                     setActiveTab('matches');
                   }}
-                  className="min-h-[40px] px-4 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
                 >
                   تصفح المباريات للتوقع
                 </button>
@@ -1774,7 +1803,7 @@ export function FootballPredictionsArena({
                               disabled={isSaving}
                               data-testid={`save-edited-prediction-btn-${pred.eventId}`}
                               onClick={() => void handleSaveEditedPrediction(pred, linkedMatch)}
-                              className="flex-1 min-h-[38px] px-3 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60"
+                              className="flex-1 min-h-[38px] px-3 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60"
                             >
                               <span>{isSaving ? 'جاري الحفظ...' : 'حفظ التعديل'}</span>
                             </button>
@@ -1986,7 +2015,7 @@ export function FootballPredictionsArena({
                   type="button"
                   data-testid="standings-retry-btn"
                   onClick={() => void loadStandings(effectiveStandingsSlug, true)}
-                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
                 >
                   إعادة المحاولة
                 </button>
@@ -2129,7 +2158,7 @@ export function FootballPredictionsArena({
                 <button
                   type="button"
                   onClick={() => void loadLeaderboardAndLedger(true)}
-                  className="min-h-[42px] px-4 rounded-xl bg-gradient-to-l from-cyan-400 via-sky-500 to-fuchsia-500 text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
                 >
                   إعادة المحاولة
                 </button>

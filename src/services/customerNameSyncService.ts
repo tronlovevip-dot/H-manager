@@ -58,7 +58,7 @@ import {
   persistWeeklyArchiveToCloud,
 } from './weeklyTopConsumersService';
 import {
-  fetchRemoteWeeklyWinnerShowcase,
+  fetchRemoteWeeklyWinnerShowcaseStatus,
   loadLocalWeeklyWinnerShowcase,
   persistLocalWeeklyWinnerShowcase,
   saveWeeklyWinnerShowcase,
@@ -319,6 +319,7 @@ export async function syncPortalStateAfterCustomerRename(params: {
     SetStateAction<WeeklyTopConsumerArchiveRecord[]>
   >;
   setWeeklyWinnerShowcase: Dispatch<SetStateAction<WeeklyWinnerShowcaseConfig>>;
+  skipLocalShowcaseUpdate?: boolean;
 }): Promise<void> {
   const propagated = await propagateCustomerNameLocally({
     uid: params.uid,
@@ -332,15 +333,17 @@ export async function syncPortalStateAfterCustomerRename(params: {
     params.setPrizeInventory(propagated.prizes);
     params.setCustomerVoucherUsages(propagated.customerVoucherUsages);
     params.setWeeklyTopConsumerArchives(propagated.weeklyArchives);
-    params.setWeeklyWinnerShowcase((prev) => {
-      const next = resolveCanonicalWeeklyShowcase(prev, propagated.weeklyArchives, {
-        prevName: params.prevName,
-        nextName: params.fullName,
+    if (!params.skipLocalShowcaseUpdate) {
+      params.setWeeklyWinnerShowcase((prev) => {
+        const next = resolveCanonicalWeeklyShowcase(prev, propagated.weeklyArchives, {
+          prevName: params.prevName,
+          nextName: params.fullName,
+        });
+        if (next !== prev) persistLocalWeeklyWinnerShowcase(next);
+        return next;
       });
-      if (next !== prev) persistLocalWeeklyWinnerShowcase(next);
-      return next;
-    });
-  } else {
+    }
+  } else if (!params.skipLocalShowcaseUpdate) {
     params.setWeeklyWinnerShowcase((prev) => {
       const next = resolveCanonicalWeeklyShowcase(prev, [], {
         prevName: params.prevName,
@@ -360,6 +363,7 @@ export async function syncPortalStateAfterCustomerRename(params: {
 export interface CloudCustomerNamePropagationResult {
   showcaseUpdated: boolean;
   showcaseError: boolean;
+  archiveSyncError: boolean;
   updatedShowcase: WeeklyWinnerShowcaseConfig | null;
 }
 
@@ -374,6 +378,7 @@ export async function propagateCustomerNameToCloud(params: {
   const result: CloudCustomerNamePropagationResult = {
     showcaseUpdated: false,
     showcaseError: false,
+    archiveSyncError: false,
     updatedShowcase: null,
   };
   const uid = params.uid.trim();
@@ -535,9 +540,12 @@ export async function propagateCustomerNameToCloud(params: {
         const actorUid = params.adminActorUid || 'mt-admin';
         const nowMillis = Date.now();
         // Read authoritative remote archives & showcase directly to avoid stale local-before-cloud merge races
-        const [remoteArchives, remoteShowcase] = await Promise.all([
-          fetchRemoteWeeklyTopConsumerArchivesOnce().catch(() => [] as WeeklyTopConsumerArchiveRecord[]),
-          fetchRemoteWeeklyWinnerShowcase(),
+        const [remoteArchives, remoteShowcaseRes] = await Promise.all([
+          fetchRemoteWeeklyTopConsumerArchivesOnce().catch(() => {
+            result.archiveSyncError = true;
+            return [] as WeeklyTopConsumerArchiveRecord[];
+          }),
+          fetchRemoteWeeklyWinnerShowcaseStatus(),
         ]);
         const effectiveArchives =
           remoteArchives.length > 0
@@ -555,14 +563,22 @@ export async function propagateCustomerNameToCloud(params: {
             await putOneInStore('weekly_top_consumers', nextArch).catch(() => undefined);
           }
           // Isolate per-archive write errors so public showcase update is never blocked
-          await persistWeeklyArchiveToCloud(nextArch, actorUid).catch(() => undefined);
+          await persistWeeklyArchiveToCloud(nextArch, actorUid).catch(() => {
+            result.archiveSyncError = true;
+          });
         }
 
         const newestFinalized =
           [...updatedArchives]
             .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
             .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null;
-        const baseShowcase = remoteShowcase ?? loadLocalWeeklyWinnerShowcase();
+
+        if (!remoteShowcaseRes.ok) {
+          // Never overwrite remote visibility using stale localStorage when fetch failed transiently
+          result.showcaseError = true;
+          return;
+        }
+        const baseShowcase = remoteShowcaseRes.showcase ?? loadLocalWeeklyWinnerShowcase();
 
         try {
           if (

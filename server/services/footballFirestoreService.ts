@@ -1089,7 +1089,7 @@ async function settleMatchPredictionInTransaction(params: {
       const previousPredictionPoints =
         typeof profileDoc.data.predictionPoints === 'number'
           ? Math.max(0, Math.floor(profileDoc.data.predictionPoints))
-          : previousTotalPoints;
+          : 0;
       const newPredictionPoints = previousPredictionPoints + scoreResult.points;
 
       const exactCount =
@@ -1289,7 +1289,7 @@ async function settleChampionPredictionInTransaction(params: {
       const previousPredictionPoints =
         typeof profileDoc.data.predictionPoints === 'number'
           ? Math.max(0, Math.floor(profileDoc.data.predictionPoints))
-          : previousTotalPoints;
+          : 0;
       const newPredictionPoints = previousPredictionPoints + points;
       const existingProfileName = profileDoc.data.displayName;
       const displayName =

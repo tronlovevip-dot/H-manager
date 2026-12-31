@@ -81,7 +81,7 @@ const AD_TYPE_META: Record<
     label: 'فيديو',
     Icon: Film,
     badgeClass:
-      'bg-fuchsia-500/15 dark:bg-fuchsia-500/20 border-fuchsia-500/40 dark:border-fuchsia-400/40 text-fuchsia-700 dark:text-fuchsia-200',
+      'bg-[#A9833C]/14 dark:bg-[#D4B274]/18 border-[#A9833C]/40 dark:border-[#D4B274]/45 text-[#7A591F] dark:text-[#E8C98F]',
   },
 };
 
@@ -449,7 +449,7 @@ export function AdminAdsControlSection({
       {/* Header & CTA */}
       <div className="rounded-[22px] hud-glass-panel p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500/15 to-violet-500/20 dark:from-[#00E5FF]/20 dark:to-[#8B5CF6]/30 border border-sky-500/40 dark:border-[#00E5FF]/45 flex items-center justify-center text-sky-600 dark:text-[#00E5FF]">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500/14 to-[#A9833C]/14 dark:from-[#00D9F5]/16 dark:to-[#D4B274]/16 border border-sky-500/40 dark:border-[#00D9F5]/45 flex items-center justify-center text-sky-600 dark:text-[#00D9F5]">
             <Megaphone className="w-5 h-5" />
           </div>
           <div>
@@ -678,7 +678,7 @@ export function AdminAdsControlSection({
                   <div className="h-2 rounded-full bg-slate-200 dark:bg-black/40 overflow-hidden">
                     <div
                       style={{ width: `${uploadPercent}%` }}
-                      className="h-full bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] transition-all"
+                      className="h-full bg-gradient-to-r from-[#0284C7] via-[#00D9F5] to-[#D4B274] transition-all"
                     />
                   </div>
                 </div>
@@ -1004,7 +1004,7 @@ export function AdminAdsControlSection({
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
                             ad.requirementMode === 'MANDATORY'
-                              ? 'bg-purple-500/15 dark:bg-purple-500/25 text-purple-800 dark:text-purple-200'
+                              ? 'bg-[#A9833C]/15 dark:bg-[#D4B274]/20 text-[#7A591F] dark:text-[#E8C98F]'
                               : 'bg-slate-200 dark:bg-slate-700/40 text-slate-700 dark:text-slate-200'
                           }`}
                         >
@@ -1218,7 +1218,7 @@ export function AdminAdsControlSection({
             <div className="h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
               <div
                 style={{ width: `${mediaUploadPct}%` }}
-                className="h-full bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] transition-all"
+                className="h-full bg-gradient-to-r from-[#0284C7] via-[#00D9F5] to-[#D4B274] transition-all"
               />
             </div>
           )}
@@ -1258,7 +1258,7 @@ export function AdminAdsControlSection({
             </div>
 
             {onUploadPortalMediaFile && (
-              <label className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl hud-action-tile text-xs font-black text-violet-700 dark:text-[#E9D5FF] cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl hud-action-tile text-xs font-black text-sky-700 dark:text-[#7DD3FC] cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
                 <span>رفع صورة جديدة للسلايدر</span>
                 <input

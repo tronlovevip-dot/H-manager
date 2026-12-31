@@ -13,6 +13,7 @@ import type {
 } from '../types/nitroFeatures';
 import {
   computeDeterministicVoucherHashHex16,
+  isLocalPlaceholderUid,
   normalizeVoucherCodeForGuard,
 } from './multiUseProtectionLogic';
 import { maskUsedVoucherCode } from './usageReorgLogic';
@@ -276,6 +277,10 @@ export function computeVoucherAccountShares(params: {
     }
   >();
 
+  const cleanCurrentUid = (params.currentUid || '').trim();
+  const ignorePlaceholderUid =
+    cleanCurrentUid.length > 0 && !isLocalPlaceholderUid(cleanCurrentUid);
+
   const upsert = (entry: {
     uid: string;
     accountName: string;
@@ -285,6 +290,7 @@ export function computeVoucherAccountShares(params: {
   }) => {
     const cleanUid = (entry.uid || '').trim();
     if (!cleanUid) return;
+    if (ignorePlaceholderUid && isLocalPlaceholderUid(cleanUid)) return;
     const prev = byUid.get(cleanUid);
     const cleanName = (entry.accountName || '').trim() || 'حساب مشترك';
     if (!prev) {
@@ -365,31 +371,33 @@ export function computeVoucherAccountShares(params: {
   }
 
   // Include owner/active actor metadata from VoucherGuard if not already added
-  if (params.guard?.ownerUid) {
-    const existing = byUid.get(params.guard.ownerUid);
+  const guardOwnerUid = (params.guard?.ownerUid || '').trim();
+  if (guardOwnerUid) {
+    const existing = byUid.get(guardOwnerUid);
     if (existing && (!existing.accountName || existing.accountName === 'حساب مشترك')) {
-      existing.accountName = params.guard.ownerName;
-    } else if (!existing && params.guard.ownerUid !== params.currentUid) {
+      existing.accountName = params.guard?.ownerName || existing.accountName;
+    } else if (!existing && guardOwnerUid !== cleanCurrentUid) {
       upsert({
-        uid: params.guard.ownerUid,
-        accountName: params.guard.ownerName || 'صاحب البطاقة',
+        uid: guardOwnerUid,
+        accountName: params.guard?.ownerName || 'صاحب البطاقة',
         bytesUsed: 0,
         secondsUsed: 0,
-        lastUsedAtMillis: params.guard.firstClaimedAtMillis || 0,
+        lastUsedAtMillis: params.guard?.firstClaimedAtMillis || 0,
       });
     }
   }
+  const guardActiveActorUid = (params.guard?.activeActorUid || '').trim();
   if (
-    params.guard?.activeActorUid &&
-    params.guard.activeActorUid !== params.currentUid &&
-    !byUid.has(params.guard.activeActorUid)
+    guardActiveActorUid &&
+    guardActiveActorUid !== cleanCurrentUid &&
+    !byUid.has(guardActiveActorUid)
   ) {
     upsert({
-      uid: params.guard.activeActorUid,
-      accountName: params.guard.activeActorName || 'مستخدم آخر',
+      uid: guardActiveActorUid,
+      accountName: params.guard?.activeActorName || 'مستخدم آخر',
       bytesUsed: 0,
       secondsUsed: 0,
-      lastUsedAtMillis: params.guard.updatedAtMillis || 0,
+      lastUsedAtMillis: params.guard?.updatedAtMillis || 0,
     });
   }
 

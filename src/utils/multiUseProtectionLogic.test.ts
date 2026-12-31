@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildAllowedActorKey,
   buildMultiUseIncidentRecord,
   buildSupportInboxNotice,
   computeDeterministicVoucherHashHex16,
   findActiveMultiUseIntrusion,
   findMatchingActiveBlock,
+  isSelfMultiUseIncident,
+  multiUseActionStatusLabelAr,
   normalizeVoucherCodeForGuard,
 } from './multiUseProtectionLogic';
 import type {
@@ -124,35 +127,44 @@ test('findActiveMultiUseIntrusion with excludeOwnerAccount ignores same-owner ac
     kickedByName: null,
   };
 
-  // Without excludeOwnerAccount, a second device for the owner is still detected
-  const defaultFound = findActiveMultiUseIntrusion({
+  // By default, excludeOwnerAccount is true so the same owner account is NEVER flagged as multi-use
+  const defaultExcluded = findActiveMultiUseIntrusion({
     guard: ownerOnlyGuard,
     sessions: [ownerDev2Session],
     ownerUid: 'owner_1',
     ownerDeviceId: 'dev_owner_primary',
   });
-  assert.ok(defaultFound);
+  assert.equal(defaultExcluded, null);
 
-  // With excludeOwnerAccount: true, same-owner sessions and guard metadata are ignored
-  const excludedFromSessions = findActiveMultiUseIntrusion({
+  // Whitespace-padded same-owner UID must also be ignored
+  const paddedSameOwner = findActiveMultiUseIntrusion({
+    guard: ownerOnlyGuard,
+    sessions: [{ ...ownerDev2Session, actorUid: '  owner_1  ' }],
+    ownerUid: 'owner_1',
+    ownerDeviceId: 'dev_owner_primary',
+  });
+  assert.equal(paddedSameOwner, null);
+
+  // Explicit excludeOwnerAccount: false still detects a second device when opted in
+  const optInDeviceDetection = findActiveMultiUseIntrusion({
     guard: ownerOnlyGuard,
     sessions: [ownerDev2Session],
     ownerUid: 'owner_1',
     ownerDeviceId: 'dev_owner_primary',
-    excludeOwnerAccount: true,
+    excludeOwnerAccount: false,
   });
-  assert.equal(excludedFromSessions, null);
+  assert.ok(optInDeviceDetection);
 
+  // Guard metadata fallback must also ignore same-owner account by default
   const excludedFromGuardFallback = findActiveMultiUseIntrusion({
     guard: ownerOnlyGuard,
     sessions: [],
     ownerUid: 'owner_1',
     ownerDeviceId: 'dev_owner_primary',
-    excludeOwnerAccount: true,
   });
   assert.equal(excludedFromGuardFallback, null);
 
-  // Another user's session must still be detected when excludeOwnerAccount: true
+  // Another user's session must still be detected by default
   const otherUserSession: VoucherGuardSessionRecord = {
     sessionId: 'sess_other',
     voucherHash: ownerOnlyGuard.voucherHash,
@@ -171,11 +183,22 @@ test('findActiveMultiUseIntrusion with excludeOwnerAccount ignores same-owner ac
     sessions: [ownerDev2Session, otherUserSession],
     ownerUid: 'owner_1',
     ownerDeviceId: 'dev_owner_primary',
-    excludeOwnerAccount: true,
   });
   assert.ok(foundOther);
   assert.equal(foundOther.sessionId, 'sess_other');
   assert.equal(foundOther.actorUid, 'intruder_9');
+
+  // Allowed actor key skips the permitted user from future alerts
+  const allowedKey = buildAllowedActorKey(ownerOnlyGuard.voucherHash, 'intruder_9');
+  assert.ok(allowedKey);
+  const skippedAllowed = findActiveMultiUseIntrusion({
+    guard: ownerOnlyGuard,
+    sessions: [ownerDev2Session, otherUserSession],
+    ownerUid: 'owner_1',
+    ownerDeviceId: 'dev_owner_primary',
+    allowedActorKeys: new Set([allowedKey]),
+  });
+  assert.equal(skippedAllowed, null);
 });
 
 test('findMatchingActiveBlock matches active block by uid or deviceId and ignores inactive blocks', () => {
@@ -344,4 +367,51 @@ test('buildSupportInboxNotice & buildMultiUseIncidentRecord produce exact Arabic
   assert.equal(incident.otherPercent, 25);
   assert.equal(incident.actionTaken, 'DISMISSED');
   assert.equal(incident.isRead, false);
+
+  const allowedIncident = buildMultiUseIncidentRecord({
+    voucherCode: '99887766',
+    voucherHash: 'abcd1234abcd1234',
+    guard: {
+      voucherHash: 'abcd1234abcd1234',
+      maskedCode: '•••• 7766',
+      ownerUid: 'u1',
+      ownerName: 'خالد',
+      firstClaimedAtMillis: 1000,
+      updatedAtMillis: 2000,
+      activeSessionId: 's2',
+      activeActorUid: 'u2',
+      activeActorName: 'طارق',
+    },
+    intrudingSession: {
+      sessionId: 's2',
+      voucherHash: 'abcd1234abcd1234',
+      actorUid: 'u2',
+      actorName: 'طارق',
+      deviceId: 'dev_2',
+      status: 'ACTIVE',
+      startedAtMillis: 2000,
+      lastSeenAtMillis: 3000,
+      endedAtMillis: null,
+      kickedByUid: null,
+      kickedByName: null,
+    },
+    actionTaken: 'ALLOWED',
+    ownerBytesUsed: 500,
+    otherBytesUsed: 500,
+    nowMillis: 4500,
+  });
+  assert.equal(allowedIncident.actionTaken, 'ALLOWED');
+  assert.equal(allowedIncident.isRead, true);
+  assert.equal(
+    multiUseActionStatusLabelAr('ALLOWED'),
+    'تم السماح للمستخدم باستخدام البطاقة'
+  );
+  assert.equal(
+    isSelfMultiUseIncident({ ownerUid: 'u1', otherActorUid: ' u1 ' }),
+    true
+  );
+  assert.equal(
+    isSelfMultiUseIncident({ ownerUid: 'u1', otherActorUid: 'u2' }),
+    false
+  );
 });

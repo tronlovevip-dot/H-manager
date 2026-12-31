@@ -2,7 +2,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export const THEME_MODE_STORAGE_KEY = 'nitro_theme_mode_v1';
 export const LIGHT_THEME_COLOR = '#F3F5FC';
-export const DARK_THEME_COLOR = '#06070B';
+export const DARK_THEME_COLOR = '#030408';
 
 export interface ThemeStorageLike {
   getItem(key: string): string | null;
@@ -52,7 +52,7 @@ export function applyThemeMode(mode: ThemeMode): void {
   const root = document.documentElement;
   const isDark = mode === 'dark';
   const canvasBg = isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
-  const inkColor = isDark ? '#F4F6FA' : '#0F1326';
+  const inkColor = isDark ? '#F4F6FB' : '#0B1120';
   const schemeValue = isDark ? 'only dark' : 'only light';
 
   root.classList.toggle('dark', isDark);
@@ -62,7 +62,7 @@ export function applyThemeMode(mode: ThemeMode): void {
   root.style.color = inkColor;
 
   if (document.body) {
-    document.body.style.backgroundColor = canvasBg;
+    document.body.style.backgroundColor = 'transparent';
     document.body.style.color = inkColor;
   }
 

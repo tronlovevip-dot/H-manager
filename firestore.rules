@@ -15,6 +15,18 @@ service cloud.firestore {
    return resource.data;
   }
 
+  function isStr(v, minLen, maxLen) {
+   return v is string && v.size() >= minLen && v.size() <= maxLen;
+  }
+
+  function isMaxStr(v, maxLen) {
+   return v is string && v.size() <= maxLen;
+  }
+
+  function hasExactKeys(data, keys) {
+   return data.keys().hasAll(keys) && data.keys().hasOnly(keys);
+  }
+
   function isValidId(id) {
    return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
   }
@@ -2095,11 +2107,27 @@ service cloud.firestore {
     data.updated_at is timestamp;
   }
 
+  function isValidSupportProfileDoc(data, settingId) {
+   return settingId == 'support_profile' &&
+    hasExactKeys(data, [
+     'setting_id',
+     'display_name',
+     'updated_by_uid',
+     'updated_at'
+    ]) &&
+    data.setting_id == 'support_profile' &&
+    isStr(data.display_name, 2, 120) &&
+    isValidId(data.updated_by_uid) &&
+    data.updated_by_uid == request.auth.uid &&
+    data.updated_at is timestamp;
+  }
+
   match /app_settings/{settingId} {
    allow get: if isValidId(settingId) && (
     settingId == 'portal_media' ||
     settingId == 'portal_content' ||
     settingId == 'weekly_winner_showcase' ||
+    settingId == 'support_profile' ||
     isAdmin() ||
     (settingId != 'weekly_winner_reward_config' && isEmailVerified())
    );
@@ -2113,7 +2141,8 @@ service cloud.firestore {
      (settingId == 'portal_media' && isValidPortalMediaDoc(incoming(), settingId)) ||
      (settingId == 'portal_content' && isValidPortalContentDoc(incoming(), settingId)) ||
      (settingId == 'weekly_winner_showcase' && isValidWeeklyWinnerShowcaseDoc(incoming(), settingId)) ||
-     (settingId == 'weekly_winner_reward_config' && isValidWeeklyWinnerRewardConfigDoc(incoming(), settingId))
+     (settingId == 'weekly_winner_reward_config' && isValidWeeklyWinnerRewardConfigDoc(incoming(), settingId)) ||
+     (settingId == 'support_profile' && isValidSupportProfileDoc(incoming(), settingId))
     );
 
    allow delete: if isValidId(settingId) && isAdmin();

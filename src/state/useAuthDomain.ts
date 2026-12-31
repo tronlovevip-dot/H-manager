@@ -10,7 +10,8 @@ import {
   logoutAccount,
   verifyUserIsCloudAdmin,
 } from '../services/nitroFirebaseService';
-import { SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
+import { SUPER_ADMIN_DISPLAY_NAME, SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
+import { resolveAccountDisplayName } from '../utils/supportProfileLogic';
 import { hasEmailVerifiedReturnParam } from '../utils/emailVerificationLogic';
 import { ensurePendingWelcomeGiftDeliveredIfEligible } from '../services/welcomePrizeAndDeviceService';
 import { shouldRetryWelcomeGiftClaim } from '../utils/welcomePrizeDeliveryLogic';
@@ -30,13 +31,10 @@ function readCachedUserProfile(uid: string): UserProfile | null {
     if (!parsed || typeof parsed !== 'object' || parsed.uid !== uid) return null;
     const cachedEmail = typeof parsed.email === 'string' ? parsed.email : '';
     const isMtEmail = cachedEmail.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+    const cachedName = typeof parsed.fullName === 'string' ? parsed.fullName.trim() : '';
     return {
       uid,
-      fullName: isMtEmail
-        ? 'MT'
-        : typeof parsed.fullName === 'string'
-        ? parsed.fullName
-        : '',
+      fullName: cachedName || (isMtEmail ? SUPER_ADMIN_DISPLAY_NAME : ''),
       email: cachedEmail,
       phone: typeof parsed.phone === 'string' ? parsed.phone : '',
       role: isMtEmail || parsed.role === 'admin' ? 'admin' : 'user',
@@ -90,12 +88,18 @@ function mapFirestoreUserDocToProfile(
   const isMtEmail =
     resolvedEmail.trim().toLowerCase() === SUPER_ADMIN_EMAIL &&
     firebaseUser.emailVerified;
+  const isAdminAccount = isMtEmail || d.role === 'admin';
   return {
     uid: String(d.uid ?? firebaseUser.uid),
-    fullName: isMtEmail ? 'MT' : docFullName || authDisplayName,
+    fullName: resolveAccountDisplayName({
+      docFullName,
+      authDisplayName,
+      email: resolvedEmail,
+      isAdmin: isAdminAccount,
+    }),
     email: resolvedEmail,
     phone: String(d.phone ?? ''),
-    role: isMtEmail || d.role === 'admin' ? 'admin' : 'user',
+    role: isAdminAccount ? 'admin' : 'user',
     isDeleted: false,
     remainingGameAttempts:
       typeof d.remaining_game_attempts === 'number'
@@ -434,13 +438,12 @@ export function useAuthDomain({ onBriefNotice }: UseAuthDomainParams) {
   ]);
 
   const localActorUid = firebaseUser?.uid || 'local-device-subscriber';
-  const resolvedAccountName = isCloudAdmin
-    ? 'MT'
-    : userProfile?.fullName?.trim() ||
-      firebaseUser?.displayName?.trim() ||
-      (firebaseUser?.email && !firebaseUser.email.endsWith('@nitro.local')
-        ? firebaseUser.email.split('@')[0]?.trim() || ''
-        : '');
+  const resolvedAccountName = resolveAccountDisplayName({
+    docFullName: userProfile?.fullName,
+    authDisplayName: firebaseUser?.displayName,
+    email: firebaseUser?.email,
+    isAdmin: isCloudAdmin,
+  });
 
   return {
     firebaseUser,

@@ -14,7 +14,6 @@ import {
   History,
   Keyboard,
   Loader2,
-  Power,
   QrCode,
   RotateCcw,
   Trash2,
@@ -322,10 +321,10 @@ export function VoucherCommandDeck({
     glowState === 'error'
       ? 'border-rose-500/75 shadow-[0_0_26px_-8px_rgba(244,63,94,0.5)]'
       : glowState === 'valid'
-      ? 'border-[#00D9F5]/60 shadow-[0_0_28px_-10px_rgba(0,217,245,0.45)]'
+      ? 'glass-accent-cyan border-[#00F3FF]/55 shadow-[0_0_28px_-10px_rgba(0,243,255,0.40)]'
       : glowState === 'typing' || glowState === 'focused'
-      ? 'border-[#9CA7B8]/38'
-      : 'border-[#9CA7B8]/24';
+      ? 'border-white/18'
+      : '';
 
   const ignitionClass =
     ignitionState.mode === 'igniting'
@@ -340,11 +339,11 @@ export function VoucherCommandDeck({
 
   return (
     <div className="space-y-2.5" data-testid="voucher-command-deck">
-      {/* Unified Form Container: NITRO NOIR Obsidian-Titanium Cockpit Vault */}
+      {/* Unified Form Container: Luxury Technology Liquid Glass Cockpit Vault */}
       <div
         data-testid="voucher-unified-form"
         data-glow-state={glowState}
-        className={`relative hud-unified-command-form nn-cockpit-vault rounded-[26px] p-3.5 space-y-3 overflow-hidden ${
+        className={`relative glass-tier-1 nn-cockpit-vault rounded-[26px] p-3.5 space-y-3 overflow-hidden ${
           isShaking ? 'animate-shake ' : ''
         }${unifiedBorderClass}`}
       >
@@ -357,8 +356,8 @@ export function VoucherCommandDeck({
             glowState === 'error'
               ? 'bg-gradient-to-r from-transparent via-rose-500 to-transparent'
               : glowState === 'valid'
-              ? 'bg-gradient-to-r from-transparent via-[#00D9F5] to-transparent'
-              : 'bg-gradient-to-r from-transparent via-[#D4B274]/75 to-transparent'
+              ? 'bg-gradient-to-r from-transparent via-[#00F3FF] to-transparent'
+              : 'bg-gradient-to-r from-transparent via-[#D4AF37]/75 to-transparent'
           }`}
         />
 
@@ -387,15 +386,17 @@ export function VoucherCommandDeck({
               {/* Soft-Square Fingerprint Button (74x74px mobile, 82x82px desktop) */}
               <span
                 aria-hidden="true"
-                className={`hud-ignition-trigger nn-ignition-core ${ignitionClass} relative w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] rounded-[22px] flex items-center justify-center overflow-hidden transition-all duration-300`}
+                className={`hud-ignition-trigger nn-ignition-core ${ignitionClass} ${
+                  ignitionState.isReady ? 'glass-sheen-once' : ''
+                } relative w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] rounded-[22px] flex items-center justify-center overflow-hidden transition-all duration-300`}
               >
                 {/* Top Metallic Specular Hairline */}
                 <span
                   aria-hidden="true"
                   className={`pointer-events-none absolute inset-x-3 top-0 h-px ${
                     ignitionState.isReady
-                      ? 'bg-gradient-to-r from-transparent via-[#00D9F5] to-transparent'
-                      : 'bg-gradient-to-r from-transparent via-[#D4B274]/60 to-transparent'
+                      ? 'bg-gradient-to-r from-transparent via-[#00F3FF] to-transparent'
+                      : 'bg-gradient-to-r from-transparent via-[#D4AF37]/60 to-transparent'
                   }`}
                 />
 
@@ -418,18 +419,31 @@ export function VoucherCommandDeck({
                   />
                 ) : (
                   <div className="relative z-10 flex items-center justify-center">
+                    <svg
+                      width="0"
+                      height="0"
+                      aria-hidden="true"
+                      className="absolute pointer-events-none"
+                    >
+                      <defs>
+                        <linearGradient id="nitro-fp-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#FFFFFF" />
+                          <stop offset="52%" stopColor="#9DF6FF" />
+                          <stop offset="100%" stopColor="#00E5FF" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
                     <Fingerprint
-                      className={`w-9 h-9 sm:w-10 sm:h-10 transition-transform duration-200 group-hover:scale-105 ${
+                      strokeWidth={1.6}
+                      style={{
+                        stroke: ignitionState.isReady
+                          ? '#00E5FF'
+                          : 'url(#nitro-fp-gradient)',
+                      }}
+                      className={`w-10 h-10 sm:w-11 sm:h-11 transition-transform duration-200 group-hover:scale-105 ${
                         ignitionState.isReady
-                          ? 'text-[#00D9F5] drop-shadow-[0_0_12px_rgba(0,217,245,0.75)]'
-                          : 'text-slate-700 dark:text-[#D5DCE8]'
-                      }`}
-                    />
-                    <Power
-                      className={`w-3.5 h-3.5 absolute -bottom-1 -right-1 rounded-full bg-white dark:bg-[#0B0E17] p-[1.5px] shadow-sm ${
-                        ignitionState.isReady
-                          ? 'text-emerald-600 dark:text-[#2FE3A7]'
-                          : 'text-slate-400 dark:text-[#7E8799]'
+                          ? 'drop-shadow-[0_0_16px_rgba(0,229,255,0.85)]'
+                          : 'drop-shadow-[0_0_12px_rgba(0,229,255,0.45)]'
                       }`}
                     />
                   </div>
@@ -611,7 +625,7 @@ export function VoucherCommandDeck({
                   ? 'nn-slot-cell-filled text-slate-900 dark:text-[#F6F8FC]'
                   : slot.isCursor
                   ? 'nn-slot-cell-cursor text-sky-700 dark:text-[#00D9F5]'
-                  : 'text-slate-400 dark:text-[#5B6478]';
+                  : 'text-slate-500 dark:text-[#8E9BB3]';
 
                 return (
                   <div
@@ -623,16 +637,14 @@ export function VoucherCommandDeck({
                     } h-10 sm:h-11 rounded-xl flex flex-col items-center justify-center font-mono font-black text-sm sm:text-base tabular-nums`}
                   >
                     {slot.isFilled ? (
-                      <span className="dark:drop-shadow-[0_0_8px_rgba(0,217,245,0.45)]">
-                        {slot.char}
-                      </span>
+                      <span>{slot.char}</span>
                     ) : slot.isCursor ? (
                       <span
                         aria-hidden="true"
-                        className="hud-slot-cursor-bar w-2.5 h-0.5 rounded-full bg-sky-600 dark:bg-[#00D9F5] shadow-[0_0_8px_rgba(0,217,245,0.7)]"
+                        className="hud-slot-cursor-bar w-2.5 h-0.5 rounded-full bg-sky-600 dark:bg-[#00F3FF]"
                       />
                     ) : (
-                      <span aria-hidden="true" className="text-[11px] opacity-50 dark:opacity-35">
+                      <span aria-hidden="true" className="text-[11px] opacity-65 dark:opacity-55">
                         ·
                       </span>
                     )}
@@ -640,12 +652,12 @@ export function VoucherCommandDeck({
                     {/* Bottom Slot Index LED Dot */}
                     <span
                       aria-hidden="true"
-                      className={`mt-0.5 w-1 h-1 rounded-full transition-all ${
+                      className={`mt-0.5 w-1 h-1 rounded-full transition-colors ${
                         slot.isFilled
-                          ? 'bg-[#00A8CC] dark:bg-[#00D9F5] shadow-[0_0_6px_rgba(0,217,245,0.65)]'
+                          ? 'bg-[#00A8CC] dark:bg-[#00F3FF]'
                           : slot.isCursor
-                          ? 'bg-[#C49E5C] dark:bg-[#D4B274]'
-                          : 'bg-slate-300 dark:bg-white/[0.12]'
+                          ? 'bg-[#C49E5C] dark:bg-[#D4AF37]'
+                          : 'bg-slate-300 dark:bg-white/[0.18]'
                       }`}
                     />
                   </div>
@@ -783,7 +795,7 @@ export function VoucherCommandDeck({
                       disabled={cardInput.length === 0}
                       aria-label="حذف آخر رقم"
                       data-testid="tactical-key-backspace"
-                      className="nn-tactile-key h-[36px] sm:h-[38px] rounded-xl flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                      className="nn-tactile-key h-[36px] sm:h-[38px] rounded-xl flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-rose-600 dark:text-rose-300 disabled:opacity-55 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                     >
                       <Delete className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                       <span>مسح</span>
@@ -903,7 +915,7 @@ export function VoucherCommandDeck({
                       disabled={cardInput.length === 0}
                       aria-label="حذف آخر حرف"
                       data-testid="tactical-key-backspace"
-                      className="nn-tactile-key min-w-[38px] sm:min-w-[42px] h-[34px] sm:h-[36px] rounded-lg flex items-center justify-center text-rose-600 dark:text-rose-300 disabled:opacity-40 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                      className="nn-tactile-key min-w-[38px] sm:min-w-[42px] h-[34px] sm:h-[36px] rounded-lg flex items-center justify-center text-rose-600 dark:text-rose-300 disabled:opacity-55 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                     >
                       <Delete className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                     </button>
@@ -963,7 +975,7 @@ export function VoucherCommandDeck({
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 420, damping: 30 }}
             data-testid="recent-vouchers-tray"
-            className="relative rounded-2xl nn-surface-floating p-3.5 space-y-2.5 overflow-hidden"
+            className="relative rounded-2xl glass-tier-1 glass-specular-edge p-3.5 space-y-2.5 overflow-hidden"
           >
             <span aria-hidden="true" className="nn-hairline-top-gold" />
             <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700 dark:text-[#D5DCE8]">

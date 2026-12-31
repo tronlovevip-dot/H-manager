@@ -24,6 +24,7 @@ import {
   buildSupportMessagePreviewText,
   type SupportMediaAttachment,
 } from '../utils/supportMediaLogic';
+import { normalizeSupportAdminDisplayName } from '../utils/supportProfileLogic';
 
 interface UsePortalSupportActionsParams {
   firebaseUser: User | null;
@@ -31,6 +32,7 @@ interface UsePortalSupportActionsParams {
   isVerifiedSession: boolean;
   localActorUid: string;
   resolvedAccountName: string;
+  adminDisplayName?: string;
   userProfile: UserProfile | null;
   setAdminThreads: Dispatch<SetStateAction<AdminSupportThread[]>>;
   setPendingSyncCount: Dispatch<SetStateAction<number>>;
@@ -44,12 +46,16 @@ export function usePortalSupportActions({
   isVerifiedSession,
   localActorUid,
   resolvedAccountName,
+  adminDisplayName,
   userProfile,
   setAdminThreads,
   setPendingSyncCount,
   setIsChatSending,
   showBriefNotice,
 }: UsePortalSupportActionsParams) {
+  const effectiveAdminName = normalizeSupportAdminDisplayName(
+    adminDisplayName || (isCloudAdmin ? resolvedAccountName : undefined)
+  );
   const handleSelectAdminThread = useCallback(
     (uid: string) => {
       const cleanUid = (uid || '').trim();
@@ -202,21 +208,21 @@ export function usePortalSupportActions({
             queueForSync: false,
           });
           setAdminThreads(deliveredThreads);
-          showBriefNotice(`تم إرسال رد MT إلى ${params.customerName}`);
+          showBriefNotice(`تم إرسال رد ${effectiveAdminName} إلى ${params.customerName}`);
         } else {
           showBriefNotice(
             mirrorRes.messageAr ||
-              `تم حفظ رد MT محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند توفر الاتصال.`
+              `تم حفظ رد ${effectiveAdminName} محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند توفر الاتصال.`
           );
         }
         setPendingSyncCount((await loadPendingSyncQueue()).length);
       } else {
         showBriefNotice(
-          `تم حفظ رد MT محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند تسجيل الدخول والاتصال.`
+          `تم حفظ رد ${effectiveAdminName} محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند تسجيل الدخول والاتصال.`
         );
       }
     },
-    [firebaseUser, setAdminThreads, setPendingSyncCount, showBriefNotice]
+    [effectiveAdminName, firebaseUser, setAdminThreads, setPendingSyncCount, showBriefNotice]
   );
 
   const handleSendSupportMessage = useCallback(

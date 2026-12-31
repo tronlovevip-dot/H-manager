@@ -196,7 +196,7 @@ export function RejectedVoucherNoticeModal({
               <div className="rounded-2xl hud-subpanel border border-slate-900/10 dark:border-white/[0.1] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-white">
-                    <Users className="w-4 h-4 text-violet-600 dark:text-[#C084FC]" />
+                    <Users className="w-4 h-4 text-[#9E7835] dark:text-[#D4B274]" />
                     <span>الحسابات المستخدمة للكرت ونسب الاستهلاك</span>
                   </div>
                   <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
@@ -236,7 +236,7 @@ export function RejectedVoucherNoticeModal({
                                 className={`h-full rounded-sm transition-all ${
                                   share.isCurrentUser
                                     ? 'bg-sky-600 dark:bg-[#00E5FF]'
-                                    : 'bg-violet-600 dark:bg-[#A855F7]'
+                                    : 'bg-[#A9833C] dark:bg-[#D4B274]'
                                 }`}
                                 style={{
                                   width: `${Math.max(4, Math.min(100, share.percentOfTotal))}%`,

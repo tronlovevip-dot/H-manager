@@ -178,7 +178,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       {/* Top specular glass rim highlight */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px] bg-gradient-to-r from-cyan-300/80 via-white/70 to-violet-300/65"
+        className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px] bg-gradient-to-r from-[#00D9F5]/80 via-white/70 to-[#D4B274]/70"
       />
 
       {/* Precision Geometric Collector Frame + Central NITRO Prism Emblem */}
@@ -190,19 +190,19 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       >
         <defs>
           <linearGradient id={ringGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#67E8F9" stopOpacity="0.92" />
-            <stop offset="50%" stopColor="#818CF8" stopOpacity="0.65" />
-            <stop offset="100%" stopColor="#C084FC" stopOpacity="0.92" />
+            <stop offset="0%" stopColor="#00D9F5" stopOpacity="0.92" />
+            <stop offset="50%" stopColor="#7DD3FC" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#D4B274" stopOpacity="0.92" />
           </linearGradient>
           <radialGradient id={crestGradId} cx="50%" cy="46%" r="50%">
-            <stop offset="0%" stopColor="#22D3EE" stopOpacity="0.32" />
-            <stop offset="60%" stopColor="#6366F1" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#0F172A" stopOpacity="0" />
+            <stop offset="0%" stopColor="#00D9F5" stopOpacity="0.28" />
+            <stop offset="60%" stopColor="#0284C7" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#05070B" stopOpacity="0" />
           </radialGradient>
           <linearGradient id={boltGradId} x1="20%" y1="0%" x2="80%" y2="100%">
             <stop offset="0%" stopColor="#E0F2FE" />
-            <stop offset="50%" stopColor="#67E8F9" />
-            <stop offset="100%" stopColor="#C084FC" />
+            <stop offset="50%" stopColor="#00D9F5" />
+            <stop offset="100%" stopColor="#E8C98F" />
           </linearGradient>
         </defs>
 
@@ -278,7 +278,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       {/* Top row: crisp NITRO brand logo + tabular slot index */}
       <div className="relative z-10 w-full flex items-center justify-between gap-1 px-1 pt-0.5">
         <NitroCardsBrandLogo size="card" />
-        <span className="text-[8.5px] sm:text-[9.5px] font-mono font-bold text-violet-200/90 tabular-nums drop-shadow-[0_1px_5px_rgba(0,0,0,0.85)]">
+        <span className="text-[8.5px] sm:text-[9.5px] font-mono font-bold text-[#E8C98F]/90 tabular-nums drop-shadow-[0_1px_5px_rgba(0,0,0,0.85)]">
           #{slotNumber}
         </span>
       </div>

@@ -7,7 +7,8 @@ export type PreloadTargetId =
   | 'settings'
   | 'chat'
   | 'luck-games'
-  | 'match-predictions';
+  | 'match-predictions'
+  | 'voucher-protection';
 
 export interface RolePreloadContext {
   isAuthenticated: boolean;
@@ -29,7 +30,15 @@ export function getIdlePreloadTargets(
   if (context.isAdmin) {
     return ['admin', 'profile'];
   }
-  return ['consumption', 'rewards', 'more', 'settings', 'chat', 'profile'];
+  return [
+    'consumption',
+    'rewards',
+    'more',
+    'voucher-protection',
+    'settings',
+    'chat',
+    'profile',
+  ];
 }
 
 export interface IdlePrefetchOptions {

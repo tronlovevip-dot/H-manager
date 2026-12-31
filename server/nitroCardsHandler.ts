@@ -44,6 +44,7 @@ import {
   getFirebaseConfig,
   getFirestoreDocPath,
   readJsonBody,
+  runQueryRest,
   sanitizeArabicServerError,
   sendJson,
   serverSha256Hex16,
@@ -988,7 +989,15 @@ export function buildRevealCardWrites(params: {
   nextRemainingAttempts: number;
   userName: string;
   userPhone: string;
+  claimedPrize?: {
+    id: string;
+    code: string;
+    maskedCode: string;
+    prizeProfile: string;
+    updateTime?: string;
+  } | null;
 }): Array<Record<string, unknown>> {
+  const claimedPrize = params.claimedPrize ?? null;
   const writes: Array<Record<string, unknown>> = [
     // 1. Auditable per-card record (strictly once via exists: false)
     {
@@ -1003,10 +1012,10 @@ export function buildRevealCardWrites(params: {
           revealed_at_millis: params.nowMillis,
           outcome: params.outcome,
           is_winner: params.isWinner,
-          prize_id: null,
-          prize_profile: params.prizeProfile,
-          prize_code: null,
-          masked_prize_code: null,
+          prize_id: claimedPrize ? claimedPrize.id : null,
+          prize_profile: claimedPrize ? claimedPrize.prizeProfile : params.prizeProfile,
+          prize_code: claimedPrize ? claimedPrize.code : null,
+          masked_prize_code: claimedPrize ? claimedPrize.maskedCode : null,
           attempt_consumed: true,
           reveal_request_id: params.requestId,
           status_message_ar: params.statusMessageAr,
@@ -1063,7 +1072,62 @@ export function buildRevealCardWrites(params: {
     },
   ];
 
-  if (params.isWinner && params.prizeProfile) {
+  if (claimedPrize) {
+    writes.push(
+      // 4a. Atomically claim voucher from game_prize_pool (matches firestore.rules isAtomicNitroCardPoolClaim)
+      {
+        update: {
+          name: getFirestoreDocPath('game_prize_pool', claimedPrize.id),
+          fields: toFirestoreFields({
+            status: 'REWARDED',
+            assigned_to_uid: params.uid,
+            assigned_to_name: params.userName,
+            delivered_at_millis: params.nowMillis,
+          }),
+        },
+        updateMask: {
+          fieldPaths: [
+            'status',
+            'assigned_to_uid',
+            'assigned_to_name',
+            'delivered_at_millis',
+          ],
+        },
+        updateTransforms: [
+          { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+        ],
+        currentDocument: claimedPrize.updateTime
+          ? { updateTime: claimedPrize.updateTime }
+          : { exists: true },
+      },
+      // 4b. Instant delivery into customer's Gift Box (user_my_prizes/{cardId})
+      {
+        update: {
+          name: getFirestoreDocPath('user_my_prizes', params.cardId),
+          fields: toFirestoreFields({
+            prize_delivery_id: params.cardId,
+            uid: params.uid,
+            card_id: params.cardId,
+            round_id: params.roundId,
+            prize_id: claimedPrize.id,
+            prize_profile: claimedPrize.prizeProfile,
+            prize_code: claimedPrize.code,
+            masked_code: claimedPrize.maskedCode,
+            source_game: 'NITRO_CARDS',
+            status: 'DELIVERED',
+            awarded_at_millis: params.nowMillis,
+            delivered_at_millis: params.nowMillis,
+            acknowledged_at_millis: null,
+            fulfilled_from_backorder: false,
+          }),
+        },
+        updateTransforms: [
+          { fieldPath: 'delivered_at', setToServerValue: 'REQUEST_TIME' },
+        ],
+        currentDocument: { exists: false },
+      }
+    );
+  } else if (params.isWinner && params.prizeProfile) {
     writes.push(
       {
         update: {
@@ -1725,87 +1789,198 @@ async function handleRevealCard(
     ).slice(0, 120);
     const userPhone = String(userDoc.data.phone ?? '').trim().slice(0, 32);
 
-    // Determine outcome:
-    // On Starter Tier, customer Bearer token intentionally has NO read access to Admin's encrypted voucher vault,
-    // so winning cards enter PENDING_STOCK atomically (zero fake codes ever!) and emit a backorder + admin stock alert.
-    // MT Admin app either auto-fulfills immediately if encrypted vault has stock, or queues until Admin restocks!
+    // Determine outcome: on WIN, attempt atomic instant claim from game_prize_pool
+    // (matching direct Firestore rules) before falling back to PENDING_STOCK + backorder.
     const isWinner = sealedCard.isWinner;
-    const outcome: NitroScratchCardOutcome = isWinner ? 'PENDING_STOCK' : 'LOSS';
-    const prizeProfile = isWinner
+    const targetPrizeProfile = isWinner
       ? (sealedCard.prizeProfile || DEFAULT_PRIZE_PROFILE_LABEL).slice(0, 120)
       : null;
-    const statusMessageAr = (
-      isWinner
-        ? NITRO_CARDS_OUT_OF_STOCK_CUSTOMER_MESSAGE_AR
-        : NITRO_CARDS_LOSS_MESSAGE_AR
-    ).slice(0, 300);
+    const activeRoundMatchesUser =
+      typeof userDoc.data.active_nitro_round_id === 'string' &&
+      userDoc.data.active_nitro_round_id.trim() === roundId;
+
+    const poolCandidates: Array<{
+      id: string;
+      code: string;
+      maskedCode: string;
+      prizeProfile: string;
+      updateTime?: string;
+    }> = [];
+
+    if (isWinner && targetPrizeProfile && activeRoundMatchesUser) {
+      try {
+        const poolRows = await runQueryRest(
+          {
+            from: [{ collectionId: 'game_prize_pool' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'status' },
+                op: 'EQUAL',
+                value: { stringValue: 'AVAILABLE' },
+              },
+            },
+            limit: 5,
+          },
+          idToken
+        );
+        const prefNorm = targetPrizeProfile.trim().toLowerCase();
+        const validRows = poolRows
+          .map((row) => {
+            const raw = row.data;
+            const code = typeof raw.code === 'string' ? raw.code.trim() : '';
+            const rawProfile =
+              typeof raw.prize_profile === 'string' ? raw.prize_profile.trim() : '';
+            const rawMasked =
+              typeof raw.masked_code === 'string' ? raw.masked_code.trim() : '';
+            const createdAtMillis =
+              typeof raw.created_at_millis === 'number' &&
+              Number.isFinite(raw.created_at_millis)
+                ? raw.created_at_millis
+                : Number.MAX_SAFE_INTEGER;
+            return {
+              id: row.docId,
+              code,
+              maskedCode: (rawMasked || maskVoucherForAdRecord(code) || '••••').slice(0, 64),
+              prizeProfile: (rawProfile || targetPrizeProfile).slice(0, 120),
+              createdAtMillis,
+              updateTime: row.updateTime,
+              valid:
+                raw.status === 'AVAILABLE' &&
+                code.length >= 4 &&
+                code.length <= 64 &&
+                typeof raw.code_hash === 'string' &&
+                /^[0-9a-f]{64}$/.test(raw.code_hash),
+              matchesProfile:
+                prefNorm.length > 0 && rawProfile.toLowerCase() === prefNorm,
+            };
+          })
+          .filter((item) => item.valid)
+          .sort((a, b) => {
+            if (a.matchesProfile !== b.matchesProfile) {
+              return a.matchesProfile ? -1 : 1;
+            }
+            return a.createdAtMillis - b.createdAtMillis;
+          });
+        for (const item of validRows) {
+          poolCandidates.push({
+            id: item.id,
+            code: item.code,
+            maskedCode: item.maskedCode,
+            prizeProfile: item.prizeProfile,
+            updateTime: item.updateTime,
+          });
+        }
+      } catch (poolErr) {
+        console.warn('[NITRO] server reveal-card could not query game_prize_pool; falling back to PENDING_STOCK:', poolErr);
+      }
+    }
 
     const safeCardIndex = Math.max(
       0,
       Math.min(NITRO_CARDS_PER_ROUND - 1, Math.floor(Number(sealedCard.cardIndex) || 0))
     );
 
-    const cardRecord: NitroScratchCardRecord = {
-      cardId,
-      cardIndex: safeCardIndex,
-      roundId,
-      uid,
-      createdAtMillis: cardCreatedAtMillis,
-      revealedAtMillis: nowMillis,
-      outcome,
-      isWinner,
-      prizeId: null,
-      prizeProfile,
-      prizeCode: null,
-      maskedPrizeCode: null,
-      attemptConsumed: true,
-      revealRequestId: requestId,
-      statusMessageAr,
+    const buildAttempt = (
+      candidate: (typeof poolCandidates)[number] | null
+    ) => {
+      const outcome: NitroScratchCardOutcome = !isWinner
+        ? 'LOSS'
+        : candidate
+        ? 'WIN'
+        : 'PENDING_STOCK';
+      const prizeProfile = !isWinner
+        ? null
+        : candidate
+        ? candidate.prizeProfile
+        : targetPrizeProfile;
+      const statusMessageAr = (
+        !isWinner
+          ? NITRO_CARDS_LOSS_MESSAGE_AR
+          : candidate
+          ? NITRO_CARDS_WIN_MESSAGE_AR
+          : NITRO_CARDS_OUT_OF_STOCK_CUSTOMER_MESSAGE_AR
+      ).slice(0, 300);
+
+      const cardRecord: NitroScratchCardRecord = {
+        cardId,
+        cardIndex: safeCardIndex,
+        roundId,
+        uid,
+        createdAtMillis: cardCreatedAtMillis,
+        revealedAtMillis: nowMillis,
+        outcome,
+        isWinner,
+        prizeId: candidate ? candidate.id : null,
+        prizeProfile,
+        prizeCode: candidate ? candidate.code : null,
+        maskedPrizeCode: candidate ? candidate.maskedCode : null,
+        attemptConsumed: true,
+        revealRequestId: requestId,
+        statusMessageAr,
+      };
+
+      const backorderCreated: NitroPrizeBackorderRecord | null =
+        isWinner && !candidate && prizeProfile
+          ? {
+              backorderId: cardId,
+              cardId,
+              roundId,
+              uid,
+              userName,
+              userPhone,
+              prizeProfile,
+              status: 'PENDING_STOCK',
+              createdAtMillis: nowMillis,
+              fulfilledAtMillis: null,
+              fulfilledPrizeId: null,
+              fulfilledMaskedCode: null,
+              customerNotifiedAtMillis: null,
+            }
+          : null;
+
+      const writes = buildRevealCardWrites({
+        uid,
+        roundId,
+        roundDocId: hydrated.roundDocId,
+        roundUpdateTime: hydrated.roundUpdateTime,
+        userUpdateTime: userDoc.updateTime,
+        cardId,
+        cardIndex: safeCardIndex,
+        createdAtMillis: cardCreatedAtMillis,
+        nowMillis,
+        outcome,
+        isWinner,
+        prizeProfile,
+        requestId,
+        statusMessageAr,
+        isNowCompleted,
+        nextRevealedCount,
+        nextRevealedIds,
+        nextRemainingAttempts,
+        userName,
+        userPhone,
+        claimedPrize: candidate,
+      });
+
+      return { cardRecord, backorderCreated, writes, prizeProfile, statusMessageAr };
     };
 
-    const backorderCreated: NitroPrizeBackorderRecord | null =
-      isWinner && prizeProfile
-        ? {
-            backorderId: cardId,
-            cardId,
-            roundId,
-            uid,
-            userName,
-            userPhone,
-            prizeProfile,
-            status: 'PENDING_STOCK',
-            createdAtMillis: nowMillis,
-            fulfilledAtMillis: null,
-            fulfilledPrizeId: null,
-            fulfilledMaskedCode: null,
-            customerNotifiedAtMillis: null,
-          }
-        : null;
+    const candidatesToTry: Array<(typeof poolCandidates)[number] | null> =
+      poolCandidates.length > 0 ? [...poolCandidates, null] : [null];
 
-    const writes = buildRevealCardWrites({
-      uid,
-      roundId,
-      roundDocId: hydrated.roundDocId,
-      roundUpdateTime: hydrated.roundUpdateTime,
-      userUpdateTime: userDoc.updateTime,
-      cardId,
-      cardIndex: safeCardIndex,
-      createdAtMillis: cardCreatedAtMillis,
-      nowMillis,
-      outcome,
-      isWinner,
-      prizeProfile,
-      requestId,
-      statusMessageAr,
-      isNowCompleted,
-      nextRevealedCount,
-      nextRevealedIds,
-      nextRemainingAttempts,
-      userName,
-      userPhone,
-    });
+    let attemptData = buildAttempt(candidatesToTry[0]);
+    let commitRes = await commitRest(attemptData.writes, idToken);
 
-    const commitRes = await commitRest(writes, idToken);
+    for (let i = 1; !commitRes.ok && i < candidatesToTry.length; i++) {
+      if (commitRes.status !== 403 && commitRes.status !== 409 && commitRes.status !== 412) {
+        break;
+      }
+      attemptData = buildAttempt(candidatesToTry[i]);
+      commitRes = await commitRest(attemptData.writes, idToken);
+    }
+
+    const { cardRecord, backorderCreated, writes, prizeProfile, statusMessageAr } = attemptData;
+
     if (!commitRes.ok) {
       const failure = classifyNitroCommitFailure({
         status: commitRes.status,

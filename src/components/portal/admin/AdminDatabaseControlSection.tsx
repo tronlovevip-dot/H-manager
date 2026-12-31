@@ -471,7 +471,7 @@ export function AdminDatabaseControlSection({
       <div className="rounded-[22px] hud-glass-panel p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Cloud className="w-4 h-4 text-violet-600 dark:text-[#C084FC]" />
+            <Cloud className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
             <div>
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 مراقب وسيط المزامنة المؤقت (Firestore Relay)
@@ -488,9 +488,9 @@ export function AdminDatabaseControlSection({
             disabled={isBusy}
             onClick={() => void onCleanupRelayDocs()}
             data-testid="cleanup-relay-docs-btn"
-            className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-black text-violet-700 dark:text-[#E9D5FF] inline-flex items-center gap-1 cursor-pointer"
+            className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-black text-sky-700 dark:text-[#7DD3FC] inline-flex items-center gap-1 cursor-pointer"
           >
-            <Trash2 className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC]" />
+            <Trash2 className="w-3.5 h-3.5 text-sky-600 dark:text-[#00D9F5]" />
             <span>تنظيف وثائق Relay المستلمة/المنتهية</span>
           </button>
         </div>
@@ -639,7 +639,7 @@ export function AdminDatabaseControlSection({
 
           {/* Restore Backup */}
           <div className="rounded-2xl hud-subpanel p-3 space-y-2">
-            <div className="text-xs font-black text-violet-700 dark:text-[#C4B5FD]">
+            <div className="text-xs font-black text-sky-700 dark:text-[#7DD3FC]">
               استعادة نسخة احتياطية مشفرة
             </div>
             <input
@@ -837,7 +837,7 @@ export function AdminDatabaseControlSection({
       {/* 6. Database Operations Log */}
       <div className="rounded-[22px] hud-glass-panel p-4 space-y-2.5">
         <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD]" />
+          <History className="w-4 h-4 text-sky-600 dark:text-[#7DD3FC]" />
           <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
             سجل عمليات قاعدة البيانات ({dbOpsLogs.length})
           </h3>
@@ -894,7 +894,7 @@ export function AdminDatabaseControlSection({
             <Megaphone className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
             <div>
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                <BarChart3 className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC]" />
+                <BarChart3 className="w-3.5 h-3.5 text-[#9E7835] dark:text-[#D4B274]" />
                 <span>استهلاك بيانات الإعلانات</span>
               </h3>
               <p className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">
@@ -969,7 +969,7 @@ export function AdminDatabaseControlSection({
           </div>
           <div className="rounded-xl hud-subpanel p-2.5">
             <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">إجمالي حجم الفيديوهات المرفوعة</div>
-            <div dir="ltr" className="font-mono font-black text-fuchsia-700 dark:text-fuchsia-300 text-right tabular-nums">
+            <div dir="ltr" className="font-mono font-black text-[#9E7835] dark:text-[#E8C98F] text-right tabular-nums">
               {formatAdBytes(adAnalytics?.videoStorageBytes ?? 0)}
             </div>
           </div>
@@ -1004,7 +1004,7 @@ export function AdminDatabaseControlSection({
               <span className="text-slate-400 dark:text-[#64748B]"> / </span>
               <span className="text-rose-700 dark:text-rose-300">{adAnalytics?.totalSkippedViews ?? 0}</span>
               <span className="text-slate-400 dark:text-[#64748B]"> / </span>
-              <span className="text-violet-700 dark:text-[#C084FC]">{adAnalytics?.totalAttemptsGranted ?? 0}</span>
+              <span className="text-[#9E7835] dark:text-[#E8C98F]">{adAnalytics?.totalAttemptsGranted ?? 0}</span>
             </div>
           </div>
         </div>
@@ -1057,7 +1057,7 @@ export function AdminDatabaseControlSection({
                       <span className="text-slate-400 dark:text-[#64748B]"> / </span>
                       <span className="text-rose-700 dark:text-rose-300">{row.skippedViews}</span>
                     </td>
-                    <td className="py-1.5 px-2 font-mono font-bold text-violet-700 dark:text-[#C084FC] tabular-nums">
+                    <td className="py-1.5 px-2 font-mono font-bold text-[#9E7835] dark:text-[#E8C98F] tabular-nums">
                       +{row.attemptsGranted}
                     </td>
                   </tr>

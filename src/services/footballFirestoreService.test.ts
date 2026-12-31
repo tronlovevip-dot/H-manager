@@ -664,4 +664,43 @@ test('Match predictions regression fixes: rules source, prize pool limit(5), 17-
   );
   assert.ok(historySrc.includes('{entry.outcomeCount} فوز · {entry.goalDiffCount} تعادل'));
   assert.equal(historySrc.includes('{entry.goalDiffCount} فرق'), false);
+
+  // Deep audit regression checks
+  assert.equal(
+    serverServiceSrc.includes(': previousTotalPoints;'),
+    false,
+    'Settlement must never fall back predictionPoints to previousTotalPoints'
+  );
+  assert.ok(
+    clientServiceSrc.includes('if (Date.now() >= parsedLockAt)'),
+    'Direct prediction submission must reject locked matches before starting a transaction'
+  );
+  assert.ok(
+    clientServiceSrc.includes('const canIncludeInCache = filtered.length < 300;'),
+    'Direct prediction cache merge must not silently drop the 301st entry'
+  );
+  assert.ok(
+    arenaSrc.includes('void loadStandings(effectiveStandingsSlug, true);'),
+    'Standings refresh and retry buttons must use effectiveStandingsSlug'
+  );
+  assert.equal(
+    arenaSrc.includes('void loadStandings(selectedSlug, true)'),
+    false,
+    'Standings buttons must not pass invalid selectedSlug "all"'
+  );
+  assert.ok(
+    arenaSrc.includes('hiddenPredictedEventIds'),
+    'FootballPredictionsArena must track hiddenPredictedEventIds so a match card disappears immediately on prediction save'
+  );
+  const hubSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/portal/RewardsHubView.tsx'),
+    'utf8'
+  );
+  const savedIdx = hubSrc.indexOf('const handlePredictionSaved = useCallback');
+  assert.ok(savedIdx !== -1);
+  assert.ok(
+    hubSrc.slice(savedIdx, savedIdx + 900).includes('rewardsProfileCache.set(userUid'),
+    'handlePredictionSaved must update rewardsProfileCache so predicted match boxes do not reappear within 60s'
+  );
 });
+

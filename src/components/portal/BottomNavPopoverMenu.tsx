@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   BarChart3,
+  Check,
   ChevronLeft,
   CreditCard,
   Gift,
@@ -35,6 +36,7 @@ import {
 interface BottomNavPopoverMenuProps {
   config: BottomNavPopoverConfig | null;
   position: ClampedPopoverPosition | null;
+  viewportWidth?: number;
   onSelectAction: (actionId: BottomNavSubActionId) => void;
   onClose: () => void;
 }
@@ -76,20 +78,27 @@ function renderPopoverIcon(
 }
 
 function getAccentBadgeClasses(
-  accent: BottomNavPopoverItem['accent'] = 'cyan'
+  accent: BottomNavPopoverItem['accent'] = 'cyan',
+  allowGold = false
 ): string {
+  if (allowGold) {
+    switch (accent) {
+      case 'gold':
+        return 'bg-amber-500/14 dark:bg-[#E6C27A]/16 border-amber-500/35 dark:border-[#E6C27A]/38 text-amber-700 dark:text-[#F4D9A0]';
+      case 'amber':
+        return 'bg-amber-500/14 dark:bg-amber-400/14 border-amber-500/35 dark:border-amber-300/35 text-amber-700 dark:text-amber-300';
+      case 'emerald':
+        return 'bg-white/[0.08] border-white/20 text-slate-700 dark:text-[#E2E8F0]';
+      case 'cyan':
+      default:
+        return 'bg-sky-500/12 dark:bg-[#22D3EE]/12 border-sky-500/30 dark:border-[#67E8F9]/30 text-sky-700 dark:text-[#67E8F9]';
+    }
+  }
   switch (accent) {
-    case 'gold':
-      return 'bg-amber-500/14 dark:bg-[#D4B274]/18 border-amber-500/35 dark:border-[#D4B274]/40 text-amber-700 dark:text-[#F4D9A0]';
-    case 'emerald':
-      return 'bg-emerald-500/14 dark:bg-emerald-500/18 border-emerald-500/35 dark:border-emerald-400/38 text-emerald-700 dark:text-emerald-300';
-    case 'amber':
-      return 'bg-amber-500/14 dark:bg-amber-400/16 border-amber-500/35 dark:border-amber-300/38 text-amber-700 dark:text-amber-300';
-    case 'violet':
-      return 'bg-violet-500/14 dark:bg-violet-500/18 border-violet-500/35 dark:border-violet-400/38 text-violet-700 dark:text-violet-300';
     case 'cyan':
+      return 'bg-sky-500/12 dark:bg-[#22D3EE]/12 border-sky-500/30 dark:border-[#67E8F9]/30 text-sky-700 dark:text-[#67E8F9]';
     default:
-      return 'bg-sky-500/14 dark:bg-[#00D9F5]/16 border-sky-500/35 dark:border-[#00D9F5]/40 text-sky-700 dark:text-[#00E5FF]';
+      return 'bg-slate-200/60 dark:bg-white/[0.08] border-slate-300/70 dark:border-white/20 text-slate-700 dark:text-[#E2E8F0]';
   }
 }
 
@@ -101,6 +110,8 @@ export function BottomNavPopoverMenu({
 }: BottomNavPopoverMenuProps) {
   const prefersReducedMotion = useReducedMotion();
   const isOpen = Boolean(config && position);
+  const isConsumptionPopover = config?.tabId === 'usage-analytics';
+  const isRewardsPopover = config?.tabId === 'rewards';
 
   useHardwareBackHandler(
     isOpen,
@@ -124,7 +135,7 @@ export function BottomNavPopoverMenu({
   }, [isOpen, onClose]);
 
   const shellTransition = prefersReducedMotion
-    ? { duration: 0.12 }
+    ? { duration: 0.09 }
     : { type: 'spring' as const, stiffness: 520, damping: 32, mass: 0.82 };
 
   const getItemTransition = (idx: number) =>
@@ -151,7 +162,7 @@ export function BottomNavPopoverMenu({
           data-noir-scope="true"
           className="fixed inset-0 z-[45] pointer-events-none"
         >
-          {/* Subtle dim & blur scrim behind the floating geometric menu */}
+          {/* Measured soft scrim without expensive full-screen backdrop-blur */}
           <motion.div
             key="bottom-nav-popover-backdrop"
             data-testid="bottom-nav-popover-backdrop"
@@ -159,29 +170,30 @@ export function BottomNavPopoverMenu({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.1 : 0.18 }}
+            transition={{ duration: prefersReducedMotion ? 0.08 : 0.14 }}
             onClick={onClose}
-            className="pointer-events-auto fixed inset-0 bg-slate-950/32 dark:bg-[#02040A]/58 backdrop-blur-[3px]"
+            className="pointer-events-auto fixed inset-0 bg-slate-950/30 dark:bg-[#020206]/[0.52] backdrop-blur-[6px]"
           />
 
-          {/* Anchored Cyber-Glass Geometric Frame */}
+          {/* Unified Luxury Gold Shell (Rewards finish) + Vertical Stack Structure (Settings layout) */}
           <motion.div
             key={`popover-shell-${config.tabId}`}
             role="menu"
             dir="rtl"
             aria-label={config.title}
             data-testid={`bottom-nav-popover-${config.tabId}`}
-            data-geometry={config.geometry}
+            data-geometry="vertical-stack"
+            data-unified-theme={isRewardsPopover ? 'rewards-gold' : 'obsidian-cyan'}
             initial={
               prefersReducedMotion
-                ? { opacity: 0, y: 8 }
-                : { opacity: 0, scale: 0.78, y: 20 }
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.88, y: 14 }
             }
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={
               prefersReducedMotion
-                ? { opacity: 0, y: 6 }
-                : { opacity: 0, scale: 0.78, y: 18 }
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.90, y: 12 }
             }
             transition={shellTransition}
             style={{
@@ -190,186 +202,88 @@ export function BottomNavPopoverMenu({
               bottom: `${position.bottom}px`,
               transformOrigin: `${position.originXPercent}% 100%`,
             }}
-            className={`pointer-events-auto fixed rounded-[24px] p-3 nn-nav-popover-shell ${
-              config.tone === 'gold' ? 'nn-nav-popover-shell-gold' : ''
+            className={`pointer-events-auto fixed rounded-[28px] p-3 nn-nav-popover-shell ${
+              isRewardsPopover ? 'nn-nav-popover-shell-gold' : ''
             }`}
           >
-            {/* Top specular luminous ridge */}
+            {/* Top Specular Ridge — Gold strictly for Rewards/VIP, Pearl-White/Cyan elsewhere */}
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute top-0 inset-x-6 h-[2px] rounded-full bg-gradient-to-r from-transparent ${
-                config.tone === 'gold'
-                  ? 'via-[#A9833C] dark:via-[#EBD29D]'
-                  : 'via-sky-500 dark:via-[#00D9F5]'
-              } to-transparent opacity-90`}
+              className={`pointer-events-none absolute top-0 inset-x-7 h-[2px] opacity-90 rounded-full bg-gradient-to-r from-transparent to-transparent ${
+                isRewardsPopover
+                  ? 'via-[#A9833C] dark:via-[#E6C27A]'
+                  : 'via-sky-500/70 dark:via-[#67E8F9]/60'
+              }`}
             />
 
-            {/* Compact header title */}
-            <div className="flex items-center justify-between gap-2 px-1 pb-1.5 mb-2 border-b border-slate-200/75 dark:border-white/[0.08]">
+            {/* Header Row */}
+            <div
+              className={`flex items-center justify-between gap-2 px-1 pb-2 mb-2 border-b ${
+                isRewardsPopover
+                  ? 'border-amber-900/10 dark:border-[#E6C27A]/16'
+                  : 'border-slate-900/10 dark:border-white/10'
+              }`}
+            >
               <span
-                className={`text-[11px] font-black tracking-tight ${
-                  config.tone === 'gold'
+                className={`text-[11.5px] font-black tracking-tight ${
+                  isRewardsPopover
                     ? 'text-amber-800 dark:text-[#F3D79B]'
-                    : 'text-sky-800 dark:text-[#7CEEFF]'
+                    : 'text-slate-900 dark:text-white'
                 }`}
               >
                 {config.title}
               </span>
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-[#8E9DBB]">
-                اختر وجهة
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-[#94A3B8] shrink-0">
+                {config.headerPrompt ?? 'اختر وجهة'}
               </span>
             </div>
 
-            {/* Geometry 1: Asymmetric Inward Arc (3 modules, center elevated) */}
-            {config.geometry === 'inward-arc' && (
-              <div className="grid grid-cols-3 gap-2 pt-1.5 pb-0.5 items-end">
-                {config.items.map((item, idx) => {
-                  const isCenterArcNode = idx === 1;
-                  const activeCls = item.isActive
-                    ? 'nn-nav-popover-item-active'
-                    : '';
-                  return (
-                    <motion.button
-                      key={item.id}
-                      type="button"
-                      role="menuitem"
-                      data-testid={`bottom-nav-popover-item-${item.id}`}
-                      initial={
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.74, y: 14 }
-                      }
-                      animate={{
-                        opacity: 1,
-                        scale: 1,
-                        y: isCenterArcNode ? -6 : 2,
-                      }}
-                      exit={
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.8, y: 10 }
-                      }
-                      whileHover={prefersReducedMotion ? undefined : { scale: 1.03 }}
-                      whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
-                      transition={getItemTransition(idx)}
-                      onClick={() => handleSelectItem(item)}
-                      className={`group relative min-h-[82px] rounded-[18px] px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] nn-nav-popover-item ${activeCls}`}
-                    >
-                      <span
-                        className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${getAccentBadgeClasses(
-                          item.accent
-                        )}`}
-                      >
-                        {renderPopoverIcon(item.iconKey, 'w-4 h-4')}
-                      </span>
-                      <span className="text-[11px] font-black text-slate-900 dark:text-[#F4F7FC] leading-tight whitespace-nowrap truncate max-w-full">
-                        {item.label}
-                      </span>
-                      {item.subtitle && (
-                        <span className="text-[9.5px] font-semibold text-slate-500 dark:text-[#8E9DBB] leading-none whitespace-nowrap truncate max-w-full">
-                          {item.subtitle}
-                        </span>
-                      )}
-                    </motion.button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Geometry 2: 2x2 Glass Bento Grid (Rewards Hub) */}
-            {config.geometry === 'bento-2x2' && (
-              <div className="grid grid-cols-2 gap-2">
-                {config.items.map((item, idx) => {
-                  const activeCls = item.isActive
-                    ? 'nn-nav-popover-item-gold-active'
-                    : '';
-                  return (
-                    <motion.button
-                      key={item.id}
-                      type="button"
-                      role="menuitem"
-                      data-testid={`bottom-nav-popover-item-${item.id}`}
-                      initial={
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.82, y: 12 }
-                      }
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.84, y: 8 }
-                      }
-                      whileHover={prefersReducedMotion ? undefined : { scale: 1.02 }}
-                      whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-                      transition={getItemTransition(idx)}
-                      onClick={() => handleSelectItem(item)}
-                      className={`group relative min-h-[64px] rounded-[18px] px-2.5 py-2 text-right flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B274] nn-nav-popover-item ${activeCls}`}
-                    >
+            {/* Unified Vertical Stack Rows (Settings structure + Rewards luxury finish) */}
+            <div className="flex flex-col gap-1.5">
+              {config.items.map((item, idx) => {
+                const isSelected = Boolean(item.isActive || item.isSelected);
+                return (
+                  <motion.button
+                    key={item.id}
+                    type="button"
+                    role={isConsumptionPopover ? 'menuitemradio' : 'menuitem'}
+                    aria-checked={isConsumptionPopover ? isSelected : undefined}
+                    aria-disabled={item.locked ? 'true' : undefined}
+                    data-locked={item.locked ? 'true' : undefined}
+                    data-selected={isSelected ? 'true' : 'false'}
+                    data-testid={`bottom-nav-popover-item-${item.id}`}
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, y: 8, scale: 0.96 }
+                    }
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, y: 6, scale: 0.96 }
+                    }
+                    whileHover={prefersReducedMotion ? undefined : { scale: 1.012 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.975 }}
+                    transition={getItemTransition(idx)}
+                    onClick={() => handleSelectItem(item)}
+                    className={`group relative w-full min-h-[50px] rounded-[16px] px-2.5 py-2 text-right flex items-center justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+                      isRewardsPopover
+                        ? 'focus-visible:ring-[#E6C27A]'
+                        : 'focus-visible:ring-[#22D3EE]'
+                    } nn-nav-popover-item ${
+                      isSelected
+                        ? isRewardsPopover
+                          ? 'nn-nav-popover-item-gold-active'
+                          : 'nn-nav-popover-item-active'
+                        : ''
+                    } ${item.locked ? 'opacity-85' : ''}`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${getAccentBadgeClasses(
-                          item.accent
-                        )}`}
-                      >
-                        {renderPopoverIcon(item.iconKey, 'w-4 h-4')}
-                      </span>
-                      <span className="min-w-0 flex flex-col gap-0.5">
-                        <span className="text-[11px] font-black text-slate-900 dark:text-[#F4F7FC] leading-tight whitespace-nowrap truncate">
-                          {item.label}
-                        </span>
-                        {item.subtitle && (
-                          <span className="text-[9.5px] font-semibold text-slate-500 dark:text-[#8E9DBB] leading-tight whitespace-nowrap truncate">
-                            {item.subtitle}
-                          </span>
-                        )}
-                      </span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Geometry 3: Dual Floating Capsule Row (More services) */}
-            {config.geometry === 'dual-capsule' && (
-              <div
-                className={`grid gap-2 ${
-                  config.items.length > 1 ? 'grid-cols-2' : 'grid-cols-1'
-                }`}
-              >
-                {config.items.map((item, idx) => {
-                  const activeCls = item.isActive
-                    ? 'nn-nav-popover-item-active'
-                    : '';
-                  return (
-                    <motion.button
-                      key={item.id}
-                      type="button"
-                      role="menuitem"
-                      aria-disabled={item.locked ? 'true' : undefined}
-                      data-locked={item.locked ? 'true' : undefined}
-                      data-testid={`bottom-nav-popover-item-${item.id}`}
-                      initial={
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.82, y: 12 }
-                      }
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.84, y: 8 }
-                      }
-                      whileHover={prefersReducedMotion ? undefined : { scale: 1.02 }}
-                      whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-                      transition={getItemTransition(idx)}
-                      onClick={() => handleSelectItem(item)}
-                      className={`group relative min-h-[68px] rounded-[18px] px-2.5 py-2 text-right flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] nn-nav-popover-item ${activeCls} ${
-                        item.locked ? 'opacity-85' : ''
-                      }`}
-                    >
-                      <span
-                        className={`relative w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${getAccentBadgeClasses(
-                          item.accent
+                          item.accent,
+                          isRewardsPopover
                         )}`}
                       >
                         {item.locked ? (
@@ -379,87 +293,80 @@ export function BottomNavPopoverMenu({
                         )}
                       </span>
                       <span className="min-w-0 flex flex-col gap-0.5">
-                        <span className="text-[11px] font-black text-slate-900 dark:text-[#F4F7FC] leading-tight whitespace-nowrap truncate">
+                        <span
+                          className={`text-[12px] font-black leading-tight ${
+                            isSelected
+                              ? isRewardsPopover
+                                ? 'text-amber-950 dark:text-[#FDF3DC]'
+                                : 'text-slate-950 dark:text-white'
+                              : 'text-slate-900 dark:text-[#F4F7FC]'
+                          }`}
+                        >
                           {item.label}
                         </span>
                         {item.subtitle && (
-                          <span className="text-[9.5px] font-semibold text-slate-500 dark:text-[#8E9DBB] leading-tight whitespace-nowrap truncate">
+                          <span
+                            className={`text-[10px] font-semibold leading-snug ${
+                              isSelected
+                                ? isRewardsPopover
+                                  ? 'text-amber-900/75 dark:text-[#E5D3AD]'
+                                  : 'text-sky-800/80 dark:text-[#CBD5E1]'
+                                : 'text-slate-500 dark:text-[#94A3B8]'
+                            }`}
+                          >
                             {item.subtitle}
                           </span>
                         )}
                       </span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            )}
+                    </span>
 
-            {/* Geometry 4: Edge-Anchored Compact Vertical Stack (Settings) */}
-            {config.geometry === 'vertical-stack' && (
-              <div className="flex flex-col gap-1.5">
-                {config.items.map((item, idx) => {
-                  const activeCls = item.isActive
-                    ? 'nn-nav-popover-item-active'
-                    : '';
-                  return (
-                    <motion.button
-                      key={item.id}
-                      type="button"
-                      role="menuitem"
-                      data-testid={`bottom-nav-popover-item-${item.id}`}
-                      initial={
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, x: -8, y: 10, scale: 0.92 }
-                      }
-                      animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                      exit={
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, y: 8, scale: 0.92 }
-                      }
-                      whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }}
-                      whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
-                      transition={getItemTransition(idx)}
-                      onClick={() => handleSelectItem(item)}
-                      className={`group relative min-h-[48px] rounded-[16px] px-2.5 py-2 text-right flex items-center justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] nn-nav-popover-item ${activeCls}`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${getAccentBadgeClasses(
-                            item.accent
-                          )}`}
-                        >
-                          {renderPopoverIcon(item.iconKey, 'w-4 h-4')}
-                        </span>
-                        <span className="min-w-0 flex flex-col gap-0.5">
-                          <span className="text-[11.5px] font-black text-slate-900 dark:text-[#F4F7FC] leading-tight truncate">
-                            {item.label}
-                          </span>
-                          {item.subtitle && (
-                            <span className="text-[9.5px] font-semibold text-slate-500 dark:text-[#8E9DBB] leading-tight truncate">
-                              {item.subtitle}
-                            </span>
-                          )}
-                        </span>
+                    {isSelected ? (
+                      <span
+                        aria-hidden="true"
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          isRewardsPopover
+                            ? 'bg-[#A9833C]/16 dark:bg-[#E6C27A]/18 text-[#A9833C] dark:text-[#F3D79B] border-[#A9833C]/30 dark:border-[#E6C27A]/35'
+                            : 'bg-sky-500/16 dark:bg-[#22D3EE]/16 text-sky-700 dark:text-[#67E8F9] border-sky-500/30 dark:border-[#67E8F9]/35'
+                        }`}
+                      >
+                        <Check className="w-3 h-3" strokeWidth={2.75} />
                       </span>
-                      <ChevronLeft className="w-3.5 h-3.5 text-slate-400 dark:text-[#6B7E9E] group-hover:text-sky-600 dark:group-hover:text-[#00D9F5] shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5" />
-                    </motion.button>
-                  );
-                })}
-              </div>
-            )}
+                    ) : (
+                      <ChevronLeft
+                        className={`w-3.5 h-3.5 text-slate-400 dark:text-[#7889A8] shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5 ${
+                          isRewardsPopover
+                            ? 'group-hover:text-[#A9833C] dark:group-hover:text-[#F3D79B]'
+                            : 'group-hover:text-sky-600 dark:group-hover:text-[#67E8F9]'
+                        }`}
+                      />
+                    )}
+                  </motion.button>
+                );
+              })}
+            </div>
 
-            {/* Geometric glowing downward anchor caret pointing directly to the clicked tab */}
-            <span
+            {/* Subtle translucent champagne-gold anchor caret (no opaque black triangle) */}
+            <svg
               aria-hidden="true"
+              width="14"
+              height="7"
+              viewBox="0 0 14 7"
+              fill="none"
               style={{ left: `${position.pointerOffsetPx}px` }}
-              className={`pointer-events-none absolute -bottom-[7px] -translate-x-1/2 w-3.5 h-3.5 rotate-45 rounded-[3px] border-r border-b ${
-                config.tone === 'gold'
-                  ? 'bg-[#F8F5EE] dark:bg-[#090C16] border-[#A9833C]/45 dark:border-[#D4B274]/50'
-                  : 'bg-[#F3F6FD] dark:bg-[#070B14] border-sky-500/40 dark:border-[#00D9F5]/45'
-              }`}
-            />
+              className="pointer-events-none absolute -bottom-[6px] -translate-x-1/2 overflow-visible"
+            >
+              <path
+                d="M1 0.5L7 6L13 0.5"
+                className={
+                  isRewardsPopover
+                    ? 'stroke-[#A9833C]/45 dark:stroke-[#E6C27A]/55'
+                    : 'stroke-slate-400/50 dark:stroke-white/30'
+                }
+                strokeWidth="1.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </motion.div>
         </div>
       )}

@@ -24,14 +24,9 @@ import type {
   SimulatedSession,
 } from '../../types/hotspot';
 import type {
-  MultiUseIncidentRecord,
   PortalBottomTab,
-  RejectedVoucherAnalysisReport,
   SmartAlertSensitivity,
   SmartAlertSettings,
-  VoucherGuardBlockRecord,
-  VoucherGuardRecord,
-  VoucherGuardSessionRecord,
 } from '../../types/nitroFeatures';
 import { AndroidBridge } from '../../utils/androidBridge';
 import { parseDurationToSeconds } from '../../utils/hotspotLogic';
@@ -49,44 +44,33 @@ import {
   type NitroSectionLockPolicy,
 } from '../../utils/networkGuardLogic';
 import type { ThemeMode } from '../../utils/themeMode';
-import { MultiUseProtectionView } from './MultiUseProtectionView';
 import { NitroNetworkSectionLockCard } from './NitroNetworkSectionLockCard';
 import { SmartLiveNotificationCard } from './SmartLiveNotificationCard';
 
-export interface SubscriberMoreMultiUseProps {
-  ownedGuards: VoucherGuardRecord[];
-  activeConnectedSessions: VoucherGuardSessionRecord[];
-  incidents: MultiUseIncidentRecord[];
-  blocks: VoucherGuardBlockRecord[];
-  archivedRejectedNotices: RejectedVoucherAnalysisReport[];
-  isBusy: boolean;
-  onIncidentAction: (
-    incident: MultiUseIncidentRecord,
-    action: 'KICKED' | 'BLOCKED' | 'UNBLOCKED'
-  ) => Promise<void> | void;
-  onToggleBlock: (
-    block: VoucherGuardBlockRecord,
-    nextIsActive: boolean
-  ) => Promise<void> | void;
-  onDeleteArchivedNotice: (id: string) => Promise<void> | void;
+export interface VoucherProtectionSummary {
+  guardsCount: number;
+  activeSessionsCount: number;
+  alertsCount: number;
 }
 
 interface SubscriberMoreViewProps {
   config: HotspotConfig;
-  multiUseProps?: SubscriberMoreMultiUseProps;
   isHotspotLoggedIn?: boolean;
   isCloudAdmin?: boolean;
   onBlockedAction?: (message: string) => void;
   onNavigateTab?: (tab: PortalBottomTab) => void;
+  onOpenVoucherProtection?: () => void;
+  voucherProtectionSummary?: VoucherProtectionSummary;
 }
 
 export function SubscriberMoreView({
   config,
-  multiUseProps,
   isHotspotLoggedIn = false,
   isCloudAdmin = false,
   onBlockedAction,
   onNavigateTab,
+  onOpenVoucherProtection,
+  voucherProtectionSummary,
 }: SubscriberMoreViewProps) {
   const hasBroadcast = Boolean(config.moba?.trim());
   const liveBroadcastPolicy = resolveLiveBroadcastAccessPolicy({
@@ -96,10 +80,10 @@ export function SubscriberMoreView({
 
   return (
     <div className="space-y-4" data-testid="subscriber-more-view">
-      <section className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-membership-card p-4 sm:p-5 space-y-3.5">
-        <div className="nn-hairline-top-gold" />
+      <section className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 space-y-3.5">
+        <div className="nn-hairline-top-cyan" />
         <div>
-          <div className="nn-eyebrow text-amber-700/90 dark:text-[#D4B274] mb-0.5">
+          <div className="nn-eyebrow text-sky-700/90 dark:text-[#67E8F9] mb-0.5">
             LIVE ENTERTAINMENT
           </div>
           <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F7FB]">
@@ -122,10 +106,10 @@ export function SubscriberMoreView({
                   AndroidBridge.haptic('error');
                   onBlockedAction?.(liveBroadcastPolicy.alertMessageAr);
                 }}
-                className="w-full text-right rounded-2xl p-4 flex items-center justify-between gap-3 nn-surface-midnight border border-amber-500/35 dark:border-[#D4B274]/30 opacity-85 cursor-not-allowed transition-all"
+                className="w-full text-right rounded-2xl p-4 flex items-center justify-between gap-3 nn-surface-midnight border border-slate-300/60 dark:border-white/15 opacity-85 cursor-not-allowed transition-all"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-11 h-11 rounded-xl bg-amber-500/14 dark:bg-[#D4B274]/14 border border-amber-500/40 dark:border-[#D4B274]/35 flex items-center justify-center text-amber-700 dark:text-[#EAD2A2] shrink-0">
+                  <span className="w-11 h-11 rounded-xl bg-slate-200/60 dark:bg-white/[0.08] border border-slate-300/70 dark:border-white/20 flex items-center justify-center text-slate-700 dark:text-[#E2E8F0] shrink-0">
                     <Lock className="w-5 h-5" />
                   </span>
                   <div className="min-w-0">
@@ -133,7 +117,7 @@ export function SubscriberMoreView({
                       <span className="text-sm font-black text-slate-800 dark:text-[#F4F7FB]">
                         البث المباشر
                       </span>
-                      <span className="text-[11px] font-bold text-amber-800 dark:text-[#EAD2A2]">
+                      <span className="text-[11px] font-bold text-slate-600 dark:text-[#CBD5E1]">
                         {liveBroadcastPolicy.badgeLabelAr}
                       </span>
                     </div>
@@ -142,7 +126,7 @@ export function SubscriberMoreView({
                     </div>
                   </div>
                 </div>
-                <Lock className="w-4 h-4 text-amber-700 dark:text-[#EAD2A2] shrink-0" />
+                <Lock className="w-4 h-4 text-slate-600 dark:text-[#CBD5E1] shrink-0" />
               </button>
             ) : (
               <a
@@ -157,10 +141,10 @@ export function SubscriberMoreView({
                     AndroidBridge.openExternalUrl(config.moba);
                   }
                 }}
-                className="rounded-2xl nn-surface-midnight p-4 flex items-center justify-between gap-3 border border-emerald-500/35 dark:border-emerald-400/30 hover:border-emerald-500/60 transition-all"
+                className="rounded-2xl nn-surface-midnight p-4 flex items-center justify-between gap-3 border border-sky-500/30 dark:border-[#67E8F9]/25 hover:border-sky-500/55 dark:hover:border-[#67E8F9]/45 transition-all"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-11 h-11 rounded-xl bg-emerald-500/14 dark:bg-emerald-500/16 border border-emerald-500/40 dark:border-emerald-400/35 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                  <span className="w-11 h-11 rounded-xl bg-sky-500/12 dark:bg-[#22D3EE]/12 border border-sky-500/35 dark:border-[#67E8F9]/30 flex items-center justify-center text-sky-700 dark:text-[#67E8F9] shrink-0">
                     <Tv className="w-5 h-5" />
                   </span>
                   <div className="min-w-0">
@@ -172,7 +156,7 @@ export function SubscriberMoreView({
                     </div>
                   </div>
                 </div>
-                <ChevronLeft className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                <ChevronLeft className="w-4 h-4 text-sky-700 dark:text-[#67E8F9] shrink-0" />
               </a>
             ))}
 
@@ -207,28 +191,28 @@ export function SubscriberMoreView({
                   title: 'لوحة الاتصال',
                   subtitle: 'الكرت والسرعة والرصيد',
                   icon: Gauge,
-                  accent: 'text-sky-700 dark:text-[#00D9F5] bg-sky-500/12 border-sky-500/30',
+                  accent: 'text-sky-700 dark:text-[#67E8F9] bg-sky-500/12 dark:bg-[#22D3EE]/12 border-sky-500/30 dark:border-[#67E8F9]/25',
                 },
                 {
                   tab: 'rewards',
                   title: 'هدايا نيترو',
                   subtitle: 'البطائق وتوقعات المباريات',
                   icon: Gift,
-                  accent: 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 border-emerald-500/30',
+                  accent: 'text-slate-700 dark:text-[#E2E8F0] bg-slate-500/10 dark:bg-white/[0.08] border-slate-300/60 dark:border-white/20',
                 },
                 {
                   tab: 'chat',
                   title: 'الدعم الفني',
                   subtitle: 'رسائل وصوت مباشر',
                   icon: Headset,
-                  accent: 'text-amber-700 dark:text-[#EAD2A2] bg-amber-500/12 border-amber-500/30',
+                  accent: 'text-slate-700 dark:text-[#CBD5E1] bg-slate-500/10 dark:bg-white/[0.08] border-slate-300/60 dark:border-white/20',
                 },
                 {
                   tab: 'settings',
                   title: 'الإعدادات والتنبيهات',
                   subtitle: 'الإشعار الحي والصوت',
                   icon: Settings,
-                  accent: 'text-violet-700 dark:text-[#C4B5FD] bg-violet-500/12 border-violet-500/30',
+                  accent: 'text-sky-700 dark:text-[#67E8F9] bg-sky-500/12 dark:bg-[#22D3EE]/12 border-sky-500/30 dark:border-[#67E8F9]/25',
                 },
               ] as const
             ).map((item) => {
@@ -264,7 +248,49 @@ export function SubscriberMoreView({
         </section>
       )}
 
-      {multiUseProps && <MultiUseProtectionView {...multiUseProps} />}
+      {onOpenVoucherProtection && (
+        <section
+          data-testid="more-voucher-protection-entry"
+          className="relative overflow-hidden rounded-[24px] hud-glass-panel nn-surface-smoked p-4 sm:p-5"
+        >
+          <div className="nn-hairline-top-cyan" />
+          <button
+            type="button"
+            data-testid="more-service-card-voucher-protection"
+            onClick={() => {
+              AndroidBridge.haptic('light');
+              onOpenVoucherProtection();
+            }}
+            className="w-full text-right rounded-2xl nn-surface-midnight border border-sky-500/35 dark:border-[#00D9F5]/30 hover:border-sky-500/60 dark:hover:border-[#00D9F5]/55 p-4 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-11 h-11 rounded-xl bg-sky-500/14 dark:bg-[#00D9F5]/14 border border-sky-500/40 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+                <Shield className="w-5 h-5" />
+              </span>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm font-black text-slate-900 dark:text-[#F4F7FB]">
+                    حماية الكروت
+                  </span>
+                  {voucherProtectionSummary &&
+                    (voucherProtectionSummary.alertsCount > 0 ||
+                      voucherProtectionSummary.activeSessionsCount > 0) && (
+                      <span className="text-[11px] font-black text-sky-700 dark:text-[#67E8F9] tabular-nums">
+                        {voucherProtectionSummary.alertsCount > 0
+                          ? `${voucherProtectionSummary.alertsCount} تنبيه`
+                          : `${voucherProtectionSummary.activeSessionsCount} جلسة نشطة`}
+                      </span>
+                    )}
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-[#8E9BB0] truncate">
+                  قسم خاص لمراقبة الاستخدام المتعدد، السماح أو الحظر، وسجل الكروت المنتهية
+                </div>
+              </div>
+            </div>
+            <ChevronLeft className="w-4 h-4 text-sky-700 dark:text-[#00D9F5] shrink-0" />
+          </button>
+        </section>
+      )}
     </div>
   );
 }
@@ -298,10 +324,10 @@ function AlertToggleSwitch({
         className={`text-[11px] font-black transition-colors ${
           checked
             ? accent === 'sky'
-              ? 'text-sky-700 dark:text-[#00D9F5]'
+              ? 'text-sky-700 dark:text-[#67E8F9]'
               : accent === 'violet'
-              ? 'text-amber-700 dark:text-[#EAD2A2]'
-              : 'text-emerald-700 dark:text-emerald-300'
+              ? 'text-slate-700 dark:text-[#E2E8F0]'
+              : 'text-sky-700 dark:text-[#67E8F9]'
             : 'text-slate-500 dark:text-[#8E9BB0]'
         }`}
       >
@@ -430,13 +456,13 @@ export function SubscriberSettingsView({
           data-testid="settings-theme-mode-section"
           className="relative rounded-[22px] nn-console-band p-4 flex items-center justify-between gap-3 overflow-hidden"
         >
-          <div className="nn-hairline-top-gold" />
+          <div className="nn-hairline-top-cyan" />
           <div className="flex items-center gap-3 min-w-0">
             <span
               className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
                 isDarkMode
-                  ? 'bg-amber-500/14 dark:bg-[#D4B274]/14 border-amber-500/35 dark:border-[#D4B274]/35 text-amber-700 dark:text-[#EAD2A2]'
-                  : 'bg-amber-500/14 border-amber-500/35 text-amber-600'
+                  ? 'bg-sky-500/12 dark:bg-white/[0.08] border-sky-500/30 dark:border-white/20 text-sky-700 dark:text-[#67E8F9]'
+                  : 'bg-sky-500/12 border-sky-500/30 text-sky-700'
               }`}
             >
               {isDarkMode ? (
@@ -446,7 +472,7 @@ export function SubscriberSettingsView({
               )}
             </span>
             <div className="min-w-0">
-              <div className="nn-eyebrow text-amber-700/80 dark:text-[#D4B274] mb-0.5">
+              <div className="nn-eyebrow text-sky-700/80 dark:text-[#67E8F9] mb-0.5">
                 DISPLAY CONSOLE
               </div>
               <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F7FB] leading-snug">
@@ -502,10 +528,10 @@ export function SubscriberSettingsView({
             className="w-full min-h-[50px] px-4 rounded-xl nn-btn-secondary flex items-center justify-between gap-2 text-xs font-extrabold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]"
           >
             <span className="inline-flex items-center gap-2">
-              <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+              <Shield className="w-4 h-4 text-sky-700 dark:text-[#CBD5E1] shrink-0" />
               <span>مراجعة وتفعيل جميع الأذونات المطلوبة</span>
             </span>
-            <ChevronLeft className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+            <ChevronLeft className="w-4 h-4 text-sky-700 dark:text-[#CBD5E1] shrink-0" />
           </button>
         </section>
       )}
@@ -532,14 +558,14 @@ export function SubscriberSettingsView({
             <span
               className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
                 isAlertsLocked
-                  ? 'bg-amber-500/14 dark:bg-[#D4B274]/14 border-amber-500/40 dark:border-[#D4B274]/35 text-amber-700 dark:text-[#EAD2A2]'
-                  : 'bg-sky-500/12 dark:bg-[#00D9F5]/12 border-sky-500/35 dark:border-[#00D9F5]/30 text-sky-700 dark:text-[#00D9F5]'
+                  ? 'bg-slate-200/70 dark:bg-white/[0.08] border-slate-300/70 dark:border-white/20 text-slate-700 dark:text-[#E2E8F0]'
+                  : 'bg-sky-500/12 dark:bg-[#22D3EE]/12 border-sky-500/35 dark:border-[#67E8F9]/30 text-sky-700 dark:text-[#67E8F9]'
               }`}
             >
               {isAlertsLocked ? <Lock className="w-5 h-5" /> : <Bell className="w-5 h-5" />}
             </span>
             <div className="min-w-0">
-              <div className="nn-eyebrow text-sky-700/80 dark:text-[#00D9F5]/80 mb-0.5">
+              <div className="nn-eyebrow text-sky-700/80 dark:text-[#67E8F9]/80 mb-0.5">
                 ALERT MATRIX
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -547,7 +573,7 @@ export function SubscriberSettingsView({
                   التنبيهات المتخصصة
                 </h3>
                 {isAlertsLocked && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-[#EAD2A2]">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-[#CBD5E1]">
                     <Lock className="w-3 h-3 shrink-0" />
                     <span>{networkLock?.badgeLabelAr ?? 'مغلق خارج الشبكة'}</span>
                   </span>
@@ -585,14 +611,14 @@ export function SubscriberSettingsView({
             data-testid="settings-notification-snooze-card"
             className={`rounded-[22px] nn-surface-midnight p-3.5 sm:p-4 space-y-3 border transition-colors ${
               notificationsSnoozed
-                ? 'border-amber-500/45 dark:border-[#D4B274]/40'
+                ? 'border-sky-500/35 dark:border-[#67E8F9]/30'
                 : 'border-slate-200/80 dark:border-white/[0.08]'
             }`}
           >
             {notificationsSnoozed ? (
               <div className="space-y-3">
                 <div className="flex items-start gap-2.5">
-                  <span className="w-9 h-9 rounded-xl bg-amber-500/16 dark:bg-amber-500/20 border border-amber-500/35 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-white/[0.08] border border-sky-500/30 dark:border-white/20 text-sky-700 dark:text-[#CBD5E1] flex items-center justify-center shrink-0">
                     <MoonStar className="w-4 h-4" />
                   </span>
                   <div className="min-w-0 space-y-0.5">
@@ -601,7 +627,7 @@ export function SubscriberSettingsView({
                     </div>
                     <p
                       data-testid="settings-snooze-remaining-text"
-                      className="text-[11px] font-bold text-amber-800 dark:text-amber-200 tabular-nums"
+                      className="text-[11px] font-bold text-sky-700 dark:text-[#67E8F9] tabular-nums"
                     >
                       {formatSnoozeRemainingAr(notificationSnoozeUntil)}
                       {formatSnoozeResumeTimeAr(notificationSnoozeUntil)
@@ -616,7 +642,7 @@ export function SubscriberSettingsView({
                     type="button"
                     data-testid="settings-resume-notifications-btn"
                     onClick={onResumeNotifications}
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-white/[0.14] dark:hover:bg-white/[0.20] dark:border dark:border-white/20 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] text-white text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                   >
                     <BellRing className="w-4 h-4 shrink-0" />
                     <span>إعادة التفعيل الآن</span>
@@ -629,7 +655,8 @@ export function SubscriberSettingsView({
                   <span className="text-xs font-black text-slate-900 dark:text-white">
                     التحكم السريع بالإشعارات المنسدلة
                   </span>
-                  <span className="text-[10.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                  <span className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold text-slate-600 dark:text-[#CBD5E1]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
                     نشطة
                   </span>
                 </div>
@@ -724,8 +751,8 @@ export function SubscriberSettingsView({
               <span
                 className={`text-[11px] font-extrabold tabular-nums ${
                   isBalanceInAlertZone
-                    ? 'text-amber-700 dark:text-[#EAD2A2]'
-                    : 'text-emerald-700 dark:text-emerald-300'
+                    ? 'text-sky-700 dark:text-[#67E8F9]'
+                    : 'text-slate-600 dark:text-[#CBD5E1]'
                 }`}
               >
                 المتبقي الآن: {liveRemainPct}% ·{' '}
@@ -743,7 +770,7 @@ export function SubscriberSettingsView({
               <div
                 className={`h-full rounded-full transition-all duration-200 ${
                   quotaEnabled
-                    ? 'bg-gradient-to-r from-rose-500 via-[#D4B274] to-[#00D9F5]'
+                    ? 'bg-gradient-to-r from-[#CBD5E1] via-[#67E8F9] to-[#22D3EE]'
                     : 'bg-slate-400/60 dark:bg-white/20'
                 }`}
                 style={{ width: `${quotaPct}%` }}
@@ -752,7 +779,7 @@ export function SubscriberSettingsView({
                 <span
                   title={`الرصيد الحالي ${liveRemainPct}%`}
                   className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#0B1026] shadow-sm transition-all ${
-                    isBalanceInAlertZone ? 'bg-amber-500' : 'bg-emerald-500'
+                    isBalanceInAlertZone ? 'bg-[#67E8F9]' : 'bg-emerald-400'
                   }`}
                   style={{ left: `${Math.min(98, Math.max(2, liveRemainPct))}%` }}
                 />
@@ -802,8 +829,8 @@ export function SubscriberSettingsView({
                   }}
                   className={`min-h-[40px] rounded-xl text-xs font-black font-mono tabular-nums border transition-all cursor-pointer disabled:cursor-not-allowed ${
                     isSelected
-                      ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border-sky-500/60 dark:border-[#00D9F5]/55'
-                      : 'bg-white/75 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-[#CBD5E1] hover:border-sky-400/50'
+                      ? 'bg-sky-600 text-white dark:bg-white/[0.14] dark:text-white border-sky-500/60 dark:border-white/20 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+                      : 'bg-white/75 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-[#CBD5E1] hover:border-sky-400/50 dark:hover:border-white/20'
                   }`}
                 >
                   {pct}%
@@ -818,18 +845,18 @@ export function SubscriberSettingsView({
           data-testid="time-alert-card"
           className={`relative rounded-[22px] nn-surface-midnight p-4 space-y-3.5 border transition-all overflow-hidden ${
             timeEnabled
-              ? 'border-amber-500/35 dark:border-[#D4B274]/30'
+              ? 'border-sky-500/35 dark:border-[#67E8F9]/25'
               : 'border-slate-200/80 dark:border-white/[0.08] opacity-80'
           }`}
         >
-          {timeEnabled && <div className="nn-hairline-top-gold" />}
+          {timeEnabled && <div className="nn-hairline-top-cyan" />}
 
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-center gap-3 min-w-0">
               <span
                 className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
                   timeEnabled
-                    ? 'bg-amber-500/14 dark:bg-[#D4B274]/14 border-amber-500/40 dark:border-[#D4B274]/35 text-amber-700 dark:text-[#EAD2A2]'
+                    ? 'bg-sky-500/12 dark:bg-white/[0.08] border-sky-500/30 dark:border-white/20 text-sky-700 dark:text-[#CBD5E1]'
                     : 'bg-slate-200/70 dark:bg-white/[0.05] border-slate-300 dark:border-white/[0.1] text-slate-500 dark:text-[#8E9BB0]'
                 }`}
               >
@@ -863,7 +890,7 @@ export function SubscriberSettingsView({
           {/* Primary Readout + Live Remaining Session Time */}
           <div className="flex flex-wrap items-baseline justify-between gap-2 pt-0.5">
             <div className="flex items-baseline gap-2">
-              <span className="text-xl sm:text-2xl font-black font-mono tabular-nums text-amber-700 dark:text-[#EAD2A2]">
+              <span className="text-xl sm:text-2xl font-black font-mono tabular-nums text-sky-700 dark:text-[#67E8F9]">
                 {timeWarnMins}
               </span>
               <span className="text-[11px] font-bold text-slate-600 dark:text-[#8E9BB0]">
@@ -875,8 +902,8 @@ export function SubscriberSettingsView({
               <span
                 className={`text-[11px] font-extrabold tabular-nums ${
                   isTimeInAlertZone
-                    ? 'text-amber-700 dark:text-[#EAD2A2]'
-                    : 'text-emerald-700 dark:text-emerald-300'
+                    ? 'text-sky-700 dark:text-[#67E8F9]'
+                    : 'text-slate-600 dark:text-[#CBD5E1]'
                 }`}
               >
                 المتبقي الآن: {liveRemainMins} دقيقة
@@ -893,7 +920,7 @@ export function SubscriberSettingsView({
             <div
               className={`h-full rounded-full transition-all duration-200 ${
                 timeEnabled
-                  ? 'bg-gradient-to-r from-rose-500 via-[#D4B274] to-[#EAD2A2]'
+                  ? 'bg-gradient-to-r from-[#64748B] via-[#CBD5E1] to-[#67E8F9]'
                   : 'bg-slate-400/60 dark:bg-white/20'
               }`}
               style={{ width: `${timeThresholdFillPct}%` }}
@@ -902,7 +929,7 @@ export function SubscriberSettingsView({
               <span
                 title={`الوقت المتبقي ${liveRemainMins} دقيقة`}
                 className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#0B1026] shadow-sm transition-all ${
-                  isTimeInAlertZone ? 'bg-amber-500' : 'bg-emerald-500'
+                  isTimeInAlertZone ? 'bg-[#67E8F9]' : 'bg-emerald-400'
                 }`}
                 style={{ left: `${liveTimeMarkerPct}%` }}
               />
@@ -928,8 +955,8 @@ export function SubscriberSettingsView({
                   }}
                   className={`min-h-[44px] px-1 rounded-xl flex flex-col items-center justify-center border transition-all cursor-pointer disabled:cursor-not-allowed ${
                     isSelected
-                      ? 'bg-amber-500/18 dark:bg-[#D4B274]/20 border-amber-500/65 dark:border-[#D4B274]/65 text-amber-900 dark:text-[#EAD2A2]'
-                      : 'bg-white/75 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-[#CBD5E1] hover:border-amber-400/50'
+                      ? 'bg-sky-600 text-white dark:bg-white/[0.14] border-sky-500/60 dark:border-white/20 dark:text-white dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+                      : 'bg-white/75 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-[#CBD5E1] hover:border-sky-400/50 dark:hover:border-white/20'
                   }`}
                 >
                   <span className="text-xs font-black font-mono tabular-nums leading-none">

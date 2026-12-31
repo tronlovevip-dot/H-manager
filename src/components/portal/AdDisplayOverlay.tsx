@@ -399,7 +399,7 @@ export function AdDisplayOverlay({
             <div className="text-[10px] text-slate-500 dark:text-[#9CA8C7] flex items-center gap-1.5">
               <span>{isMandatory ? 'إعلان بمكافأة' : 'إعلان اختياري'}</span>
               {isMandatory && ad.rewardAttempts > 0 && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-violet-500/15 dark:bg-purple-500/25 text-violet-700 dark:text-[#E9D5FF] font-black">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#A9833C]/16 dark:bg-[#D4B274]/20 text-[#7A591F] dark:text-[#E8C98F] font-black">
                   <Gift className="w-2.5 h-2.5" />+{ad.rewardAttempts}{' '}
                   {ad.rewardAttempts === 1 ? 'نقطة نيترو' : 'نقاط نيترو'}
                 </span>
@@ -464,7 +464,7 @@ export function AdDisplayOverlay({
 
           {/* Mandatory Full-Screen Enforcement Notice */}
           {isMandatory && (
-            <div className="rounded-xl bg-violet-500/12 dark:bg-purple-500/15 border border-violet-500/35 dark:border-purple-400/40 px-3 py-1.5 text-[11px] font-black text-violet-800 dark:text-purple-200 text-center">
+            <div className="rounded-xl bg-[#A9833C]/12 dark:bg-[#D4B274]/14 border border-[#A9833C]/35 dark:border-[#D4B274]/40 px-3 py-1.5 text-[11px] font-black text-[#7A591F] dark:text-[#E8C98F] text-center">
               مشاهدة إلزامية بكامل الشاشة — لا يمكن تخطي الشاشة قبل انتهاء العرض والتحقق من الخادم
             </div>
           )}

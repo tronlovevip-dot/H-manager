@@ -42,11 +42,19 @@ import {
   extractWelcomeGiftCodeFromMessage,
   isWelcomeSystemMessage,
 } from '../../utils/welcomePrizeDeliveryLogic';
+import {
+  DEFAULT_SUPPORT_ADMIN_NAME,
+  formatSupportAdminSenderLabel,
+  formatSupportChatSubtitle,
+  formatSupportConnectionBadge,
+  formatSupportEmptyPrompt,
+} from '../../utils/supportProfileLogic';
 
 interface SupportChatViewProps {
   messages: ChatMessage[];
   isCloudSynced: boolean;
   isSending: boolean;
+  supportAdminName?: string;
   onSendMessage: (
     text: string,
     media?: SupportMediaAttachment | null
@@ -76,6 +84,7 @@ export function SupportChatView({
   messages,
   isCloudSynced,
   isSending,
+  supportAdminName = DEFAULT_SUPPORT_ADMIN_NAME,
   onSendMessage,
   onRetryMessage,
   onBack,
@@ -459,10 +468,14 @@ export function SupportChatView({
               <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate inline-flex items-center gap-1.5 max-w-full">
                 <span className="truncate">الدعم الفني المباشر</span>
               </div>
-              <div className="text-[10.5px] font-semibold text-sky-700 dark:text-[#93C5FD] truncate">
-                {isCloudSynced
-                  ? 'قناة محادثة مباشرة مع الإدارة MT'
-                  : 'وضع محلي · تُزامن رسائلك تلقائياً مع الإدارة MT'}
+              <div
+                data-testid="support-chat-admin-subtitle"
+                className="text-[10.5px] font-semibold text-sky-700 dark:text-[#93C5FD] truncate"
+              >
+                {formatSupportChatSubtitle({
+                  displayName: supportAdminName,
+                  isCloudSynced,
+                })}
               </div>
             </div>
           </div>
@@ -495,7 +508,13 @@ export function SupportChatView({
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>{!isOnline ? 'غير متصل' : isCloudSynced ? 'متصل · MT' : 'محلي'}</span>
+              <span>
+                {formatSupportConnectionBadge({
+                  isOnline,
+                  isCloudSynced,
+                  displayName: supportAdminName,
+                })}
+              </span>
             </span>
           </div>
         </div>
@@ -586,7 +605,7 @@ export function SupportChatView({
               مرحباً بك في دعم نيترو
             </div>
             <p className="text-xs text-slate-600 dark:text-[#9AA5BC] max-w-xs leading-relaxed">
-              اكتب استفسارك حول الكروت أو الباقات وسيصل إلى مركز الإدارة MT وتصلك الردود هنا مباشرة.
+              {formatSupportEmptyPrompt(supportAdminName)}
             </p>
           </div>
         ) : (
@@ -627,7 +646,7 @@ export function SupportChatView({
                         {isWelcomeMsg
                           ? 'هدية ترحيب نيترو'
                           : msg.isAdmin
-                            ? 'الإدارة MT'
+                            ? formatSupportAdminSenderLabel(supportAdminName)
                             : 'أنت'}
                       </span>
                     </span>

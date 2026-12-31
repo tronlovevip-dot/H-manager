@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { BarChart3, CreditCard, Lock, Smartphone } from 'lucide-react';
 import type { PackageItem } from '../../types/hotspot';
 import type {
@@ -13,6 +14,8 @@ import {
   getNitroLockedSectionLabelAr,
   type NitroSectionLockPolicy,
 } from '../../utils/networkGuardLogic';
+import { LUXURY_SPRING, SHARED_PILL_LAYOUT_IDS } from '../../lib/motion';
+import { HeroFocusHeading, StaggeredReveal } from '../motion/MotionPrimitives';
 import { AppDataUsageView } from './AppDataUsageView';
 import { NitroNetworkSectionLockCard } from './NitroNetworkSectionLockCard';
 import { UsageAnalyticsView } from './UsageAnalyticsView';
@@ -103,13 +106,13 @@ export function ConsumptionHubView({
         data-locked="true"
       >
         <section className="relative rounded-[24px] hud-glass-panel nn-surface-smoked p-4 overflow-hidden">
-          <div className="nn-hairline-top-gold" />
+          <div className="nn-hairline-top-cyan" />
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-amber-500/14 dark:bg-[#D4B274]/14 border border-amber-500/40 dark:border-[#D4B274]/35 flex items-center justify-center text-amber-700 dark:text-[#EAD2A2] shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-white/[0.08] border border-slate-300/70 dark:border-white/20 flex items-center justify-center text-sky-700 dark:text-[#67E8F9] shrink-0">
               <Lock className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <div className="nn-eyebrow text-amber-700/90 dark:text-[#D4B274] mb-0.5">
+              <div className="nn-eyebrow text-sky-700/80 dark:text-[#67E8F9] mb-0.5">
                 NETWORK GUARD
               </div>
               <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F7FB] tracking-tight">
@@ -151,9 +154,12 @@ export function ConsumptionHubView({
               <div className="nn-eyebrow text-sky-700/80 dark:text-[#00D9F5]/80 mb-0.5">
                 DATA TELEMETRY
               </div>
-              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F7FB] tracking-tight">
+              <HeroFocusHeading
+                as="h1"
+                className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F7FB] tracking-tight"
+              >
                 الاستهلاك
-              </h1>
+              </HeroFocusHeading>
               <p className="text-xs text-slate-600 dark:text-[#8E9BB0] leading-relaxed">
                 استهلاك التطبيقات للواي فاي وتقارير استهلاك الكروت في واجهة واحدة
               </p>
@@ -179,14 +185,22 @@ export function ConsumptionHubView({
                   AndroidBridge.haptic('light');
                   setActiveSubTab(id);
                 }}
-                className={`min-h-[42px] px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                className={`relative min-h-[42px] px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border border-sky-500/50 dark:border-[#00D9F5]/45 shadow-[0_4px_14px_rgba(0,217,245,0.18)]'
-                    : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB] border border-transparent'
+                    ? 'text-sky-950 dark:text-white'
+                    : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{label}</span>
+                {active && (
+                  <motion.span
+                    layoutId={SHARED_PILL_LAYOUT_IDS.consumptionHub}
+                    aria-hidden="true"
+                    transition={LUXURY_SPRING}
+                    className="motion-glass-pill pointer-events-none absolute inset-0 rounded-xl"
+                  />
+                )}
+                <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" />
+                <span className="relative z-10">{label}</span>
               </button>
             );
           })}
@@ -202,44 +216,48 @@ export function ConsumptionHubView({
         }
       >
         {showApps && (
-          <div
-            data-testid="consumption-hub-apps-panel"
+          <StaggeredReveal
+            index={0}
             className={activeSubTab === 'all' ? 'xl:col-span-5 min-w-0' : 'min-w-0'}
           >
-            <AppDataUsageView
-              period={appUsagePeriod}
-              onSelectPeriod={onSelectAppUsagePeriod}
-              onRefresh={onRefresh}
-              sessionStartMillis={sessionStartMillis}
-              highlightedPackageName={highlightedPackageName}
-              embedded
-            />
-          </div>
+            <div data-testid="consumption-hub-apps-panel">
+              <AppDataUsageView
+                period={appUsagePeriod}
+                onSelectPeriod={onSelectAppUsagePeriod}
+                onRefresh={onRefresh}
+                sessionStartMillis={sessionStartMillis}
+                highlightedPackageName={highlightedPackageName}
+                embedded
+              />
+            </div>
+          </StaggeredReveal>
         )}
 
         {showCards && (
-          <div
-            data-testid="consumption-hub-cards-panel"
+          <StaggeredReveal
+            index={1}
             className={activeSubTab === 'all' ? 'xl:col-span-7 min-w-0' : 'min-w-0'}
           >
-            <UsageAnalyticsView
-              records={records}
-              usedVouchers={usedVouchers}
-              voucherSessions={voucherSessions}
-              packages={packages}
-              selectedPeriod={selectedUsagePeriod}
-              onSelectPeriod={onSelectUsagePeriod}
-              activeVoucherCode={activeVoucherCode}
-              remainingBytes={remainingBytes}
-              remainingTimeSeconds={remainingTimeSeconds}
-              hasDataQuota={hasDataQuota}
-              hasTimeLimit={hasTimeLimit}
-              onRefresh={onRefresh}
-              onAutoRefresh={onAutoRefresh}
-              isRefreshing={isRefreshing}
-              embedded
-            />
-          </div>
+            <div data-testid="consumption-hub-cards-panel">
+              <UsageAnalyticsView
+                records={records}
+                usedVouchers={usedVouchers}
+                voucherSessions={voucherSessions}
+                packages={packages}
+                selectedPeriod={selectedUsagePeriod}
+                onSelectPeriod={onSelectUsagePeriod}
+                activeVoucherCode={activeVoucherCode}
+                remainingBytes={remainingBytes}
+                remainingTimeSeconds={remainingTimeSeconds}
+                hasDataQuota={hasDataQuota}
+                hasTimeLimit={hasTimeLimit}
+                onRefresh={onRefresh}
+                onAutoRefresh={onAutoRefresh}
+                isRefreshing={isRefreshing}
+                embedded
+              />
+            </div>
+          </StaggeredReveal>
         )}
       </div>
     </div>

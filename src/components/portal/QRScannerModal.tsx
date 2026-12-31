@@ -319,7 +319,7 @@ export function QRScannerModal({
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.96, y: 14, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-            className="relative w-full max-w-md rounded-[26px] hud-glass-panel nn-surface-floating p-5 space-y-4 max-h-[92dvh] overflow-y-auto"
+            className="relative w-full max-w-md rounded-[26px] glass-tier-2 glass-specular-edge glass-accent-cyan p-5 space-y-4 max-h-[92dvh] overflow-y-auto"
           >
             <span aria-hidden="true" className="nn-hairline-top-cyan" />
 
@@ -363,19 +363,19 @@ export function QRScannerModal({
                 }`}
               />
 
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="relative w-44 h-44">
-                  <span className="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-[#00D9F5] rounded-tr-xl" />
-                  <span className="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-[#D4B274] rounded-tl-xl" />
-                  <span className="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-[#D4B274] rounded-br-xl" />
-                  <span className="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-[#00D9F5] rounded-bl-xl" />
-                  <span className="animate-qr-laser absolute inset-x-2 top-1/2 h-[2px] rounded-full bg-[#00D9F5] shadow-[0_0_12px_rgba(0,217,245,0.85)]" />
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                <div className="relative w-44 h-44 glass-corner-bracket-glint">
+                  <span className="absolute top-0 right-0 w-7 h-7 border-t-[2.5px] border-r-[2.5px] border-[#00F3FF] rounded-tr-xl" />
+                  <span className="absolute top-0 left-0 w-7 h-7 border-t-[2.5px] border-l-[2.5px] border-[#D4AF37] rounded-tl-xl" />
+                  <span className="absolute bottom-0 right-0 w-7 h-7 border-b-[2.5px] border-r-[2.5px] border-[#D4AF37] rounded-br-xl" />
+                  <span className="absolute bottom-0 left-0 w-7 h-7 border-b-[2.5px] border-l-[2.5px] border-[#00F3FF] rounded-bl-xl" />
+                  <span className="animate-qr-laser absolute inset-x-2 top-1/2 h-[1.5px] rounded-full bg-[#00F3FF] shadow-[0_0_12px_rgba(0,243,255,0.85)]" />
                 </div>
               </div>
 
               {cameraState !== 'active' && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6 gap-2.5 bg-[#06070B]/90">
-                  <Camera className="w-8 h-8 text-[#00D9F5]" />
+                <div className="absolute inset-0 z-0 flex flex-col items-center justify-center text-center px-6 gap-2.5 bg-[#06070B]/88">
+                  <Camera className="w-8 h-8 text-[#00F3FF]" strokeWidth={1.65} />
                   <p className="text-xs font-semibold text-slate-200 leading-relaxed">
                     {cameraMessage}
                   </p>
@@ -398,11 +398,11 @@ export function QRScannerModal({
                 />
                 <motion.button
                   type="button"
-                  whileTap={{ scale: 0.95 }}
+                  whileTap={{ scale: 0.96 }}
                   onClick={handleApplyManualPayload}
-                  className="min-h-[48px] px-4 rounded-xl nn-btn-primary text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="min-h-[48px] px-4 rounded-xl glass-tier-3 glass-accent-cyan glass-sheen-once glass-interactive text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
+                  <CheckCircle2 className="w-4 h-4" strokeWidth={1.85} />
                   <span>تعبئة</span>
                 </motion.button>
               </div>

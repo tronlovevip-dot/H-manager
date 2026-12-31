@@ -46,10 +46,16 @@ import {
   BACK_PRIORITY_MODAL,
   useHardwareBackHandler,
 } from '../../../utils/hardwareBackNavigation';
+import {
+  DEFAULT_SUPPORT_ADMIN_NAME,
+  formatSupportAdminSenderLabel,
+  normalizeSupportAdminDisplayName,
+} from '../../../utils/supportProfileLogic';
 
 interface AdminInboxSectionProps {
   threads: AdminSupportThread[];
   customers?: AdminCustomerRecord[];
+  adminDisplayName?: string;
   selectedChatTarget?: {
     uid: string;
     userName: string;
@@ -99,6 +105,7 @@ function formatTime(millis: number): string {
 export function AdminInboxSection({
   threads,
   customers = [],
+  adminDisplayName = DEFAULT_SUPPORT_ADMIN_NAME,
   selectedChatTarget,
   openHiddenModalToken = 0,
   onClearChatTarget,
@@ -837,7 +844,9 @@ export function AdminInboxSection({
                         >
                           {msg.isAdmin && <ShieldCheck className="w-3 h-3" />}
                           <span>
-                            {msg.isAdmin ? 'الإدارة MT' : activeThread.userName}
+                            {msg.isAdmin
+                              ? formatSupportAdminSenderLabel(adminDisplayName)
+                              : activeThread.userName}
                           </span>
                         </span>
                         <span className="text-slate-500 dark:text-[#9AA5BC] font-mono tabular-nums">
@@ -896,7 +905,7 @@ export function AdminInboxSection({
               <SupportMediaComposer
                 draft={replyText}
                 onDraftChange={setReplyText}
-                placeholder={`اكتب رد MT لـ ${activeThread.userName}...`}
+                placeholder={`اكتب رد ${normalizeSupportAdminDisplayName(adminDisplayName)} لـ ${activeThread.userName}...`}
                 inputAriaLabel="كتابة رد الإدارة"
                 inputTestId="admin-reply-input"
                 submitTestId="admin-reply-submit"

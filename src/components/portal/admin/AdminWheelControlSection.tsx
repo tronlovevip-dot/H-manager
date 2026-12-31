@@ -527,7 +527,7 @@ export function AdminWheelControlSection({
       <section className="rounded-[22px] hud-glass-panel p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-9 h-9 rounded-xl bg-violet-500/15 dark:bg-[#8B5CF6]/20 border border-violet-400/45 dark:border-[#C084FC]/45 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF]">
+            <span className="w-9 h-9 rounded-xl bg-[#A9833C]/14 dark:bg-[#D4B274]/16 border border-[#A9833C]/40 dark:border-[#D4B274]/45 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F]">
               <SlidersHorizontal className="w-4 h-4" />
             </span>
             <div>
@@ -669,7 +669,7 @@ export function AdminWheelControlSection({
             </div>
             <div
               data-testid="wheel-lose-probability"
-              className="text-lg font-black font-mono tabular-nums text-violet-700 dark:text-[#C4B5FD] mt-0.5"
+              className="text-lg font-black font-mono tabular-nums text-[#9E7835] dark:text-[#E8C98F] mt-0.5"
             >
               {validation.loseProbability}%
             </div>
@@ -681,7 +681,7 @@ export function AdminWheelControlSection({
             className={`h-full transition-all duration-300 ${
               validation.totalWinProbability > 100
                 ? 'bg-rose-500'
-                : 'bg-gradient-to-l from-emerald-500 via-sky-500 to-violet-500'
+                : 'bg-gradient-to-l from-emerald-500 via-[#00D9F5] to-[#D4B274]'
             }`}
             style={{ width: `${Math.min(100, validation.totalWinProbability)}%` }}
           />
@@ -984,7 +984,7 @@ export function AdminWheelControlSection({
       <section className="rounded-[22px] hud-glass-panel p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Percent className="w-4 h-4 text-violet-600 dark:text-[#C084FC] shrink-0" />
+            <Percent className="w-4 h-4 text-[#9E7835] dark:text-[#D4B274] shrink-0" />
             <div>
               <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 ثانياً: التحكم باحتمالات الفوز وفئات الجوائز
@@ -1003,7 +1003,7 @@ export function AdminWheelControlSection({
                 setPrizeFormFeedback(null);
                 setShowAddPrizeForm((prev) => !prev);
               }}
-              className="min-h-[38px] px-3 rounded-xl bg-violet-500/15 dark:bg-[#8B5CF6]/20 border border-violet-500/45 dark:border-[#C084FC]/45 text-[11px] font-black text-violet-800 dark:text-[#E9D5FF] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="min-h-[38px] px-3 rounded-xl bg-[#A9833C]/14 dark:bg-[#D4B274]/16 border border-[#A9833C]/40 dark:border-[#D4B274]/45 text-[11px] font-black text-[#7A591F] dark:text-[#E8C98F] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               {showAddPrizeForm ? (
                 <>
@@ -1032,9 +1032,9 @@ export function AdminWheelControlSection({
                   setIsDirty(true);
                   setOddsMode('CUSTOM');
                 }}
-                className={`min-h-[38px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                className={`min-h-[38px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                   oddsMode === 'CUSTOM'
-                    ? 'bg-violet-600 text-white shadow-sm'
+                    ? 'bg-[#A9833C] dark:bg-[#D4B274] text-white dark:text-[#05070B] shadow-sm'
                     : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -1065,10 +1065,10 @@ export function AdminWheelControlSection({
         {showAddPrizeForm && (
           <div
             data-testid="wheel-add-prize-form"
-            className="rounded-2xl bg-violet-500/[0.08] dark:bg-[#8B5CF6]/[0.1] border border-violet-500/35 dark:border-[#C084FC]/35 p-3.5 space-y-2.5"
+            className="rounded-2xl bg-[#A9833C]/[0.08] dark:bg-[#D4B274]/[0.09] border border-[#A9833C]/35 dark:border-[#D4B274]/35 p-3.5 space-y-2.5"
           >
             <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5 text-violet-600 dark:text-[#C084FC]" />
+              <Plus className="w-3.5 h-3.5 text-[#9E7835] dark:text-[#D4B274]" />
               <span>إضافة باقة جائزة جديدة</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1276,7 +1276,7 @@ export function AdminWheelControlSection({
                             aria-label={`تعديل اسم ${rule.prizeProfile}`}
                             title="تعديل اسم الباقة"
                             data-testid={`wheel-prize-edit-btn-${rule.tierId}`}
-                            className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] border border-slate-300/70 dark:border-white/[0.12] flex items-center justify-center text-violet-700 dark:text-[#C084FC] cursor-pointer shrink-0 hover:bg-violet-500/15"
+                            className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] border border-slate-300/70 dark:border-white/[0.12] flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] cursor-pointer shrink-0 hover:bg-sky-500/15"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -1343,7 +1343,7 @@ export function AdminWheelControlSection({
                         data-testid={`wheel-prize-toggle-${rule.tierId}`}
                         className={`min-h-[38px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors ${
                           rule.enabled
-                            ? 'bg-violet-500/15 dark:bg-[#8B5CF6]/25 border-violet-500/45 dark:border-[#C084FC]/50 text-violet-800 dark:text-[#E9D5FF]'
+                            ? 'bg-[#A9833C]/16 dark:bg-[#D4B274]/18 border-[#A9833C]/45 dark:border-[#D4B274]/50 text-[#7A591F] dark:text-[#E8C98F]'
                             : 'bg-slate-200/70 dark:bg-white/[0.05] border-slate-300 dark:border-white/[0.12] text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -1462,7 +1462,7 @@ export function AdminWheelControlSection({
           </div>
           <div className="rounded-xl hud-subpanel p-2.5">
             <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">حظ أوفر</div>
-            <div className="text-sm font-black font-mono text-violet-700 dark:text-[#C4B5FD] tabular-nums">
+            <div className="text-sm font-black font-mono text-[#9E7835] dark:text-[#E8C98F] tabular-nums">
               {nitroStats?.totalLosses ?? 0}
             </div>
           </div>

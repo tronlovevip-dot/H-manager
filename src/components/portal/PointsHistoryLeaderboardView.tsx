@@ -236,11 +236,11 @@ export function PointsHistoryLeaderboardView({
             }}
             className={`min-h-[44px] rounded-xl px-3 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'ledger'
-                ? 'bg-white dark:bg-[#131B36] text-slate-900 dark:text-white shadow-sm border border-violet-500/35 dark:border-[#A78BFA]/40'
+                ? 'bg-white dark:bg-[#0D1628] text-slate-900 dark:text-white shadow-sm border border-sky-500/40 dark:border-[#00D9F5]/40'
                 : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <History className="w-4 h-4 text-violet-600 dark:text-[#A78BFA] shrink-0" />
+            <History className="w-4 h-4 text-sky-600 dark:text-[#00D9F5] shrink-0" />
             <span>سجل نقاطي</span>
           </button>
         </div>

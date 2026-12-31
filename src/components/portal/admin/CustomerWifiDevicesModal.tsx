@@ -242,7 +242,7 @@ export function CustomerWifiDevicesModal({
                     </div>
 
                     <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 text-violet-700 dark:text-[#E9D5FF] text-[10.5px] font-black tabular-nums">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/40 text-sky-700 dark:text-[#7DD3FC] text-[10.5px] font-black tabular-nums">
                         <Hash className="w-3 h-3" />
                         <span>{rec.connectionCount} مرة اتصال</span>
                       </span>

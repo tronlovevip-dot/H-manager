@@ -21,7 +21,7 @@ test('getIdlePreloadTargets returns strictly role-scoped chunk preload queues', 
 
   assert.deepEqual(
     getIdlePreloadTargets({ isAuthenticated: true, isAdmin: false }),
-    ['consumption', 'rewards', 'more', 'settings', 'chat', 'profile']
+    ['consumption', 'rewards', 'more', 'voucher-protection', 'settings', 'chat', 'profile']
   );
 });
 

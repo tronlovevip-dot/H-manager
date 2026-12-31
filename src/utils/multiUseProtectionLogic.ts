@@ -37,6 +37,30 @@ export function computeDeterministicVoucherHashHex16(rawCode: string): string {
   return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
 }
 
+export function isLocalPlaceholderUid(uid?: string | null): boolean {
+  return (uid || '').trim() === 'local-device-subscriber';
+}
+
+export function buildAllowedActorKey(
+  voucherHash: string,
+  actorUid: string
+): string {
+  const cleanHash = (voucherHash || '').trim().toLowerCase();
+  const cleanUid = (actorUid || '').trim();
+  if (!cleanHash || !cleanUid) return '';
+  return `${cleanHash}|${cleanUid}`;
+}
+
+export function isSelfMultiUseIncident(incident: {
+  ownerUid?: string | null;
+  otherActorUid?: string | null;
+}): boolean {
+  const owner = (incident.ownerUid || '').trim();
+  const other = (incident.otherActorUid || '').trim();
+  if (!owner || !other) return false;
+  return owner === other;
+}
+
 export function isSameVoucherActorOrDevice(params: {
   guardOwnerUid: string;
   actorUid: string;
@@ -46,15 +70,7 @@ export function isSameVoucherActorOrDevice(params: {
   const owner = (params.guardOwnerUid || '').trim();
   const actor = (params.actorUid || '').trim();
   if (!owner || !actor) return false;
-  if (owner !== actor) return false;
-  if (
-    params.sessionDeviceId &&
-    params.currentDeviceId &&
-    params.sessionDeviceId.trim() !== params.currentDeviceId.trim()
-  ) {
-    return false;
-  }
-  return true;
+  return owner === actor;
 }
 
 export function findActiveMultiUseIntrusion(params: {
@@ -63,6 +79,7 @@ export function findActiveMultiUseIntrusion(params: {
   ownerUid: string;
   ownerDeviceId?: string | null;
   handledSessionIds?: Set<string>;
+  allowedActorKeys?: Set<string>;
   excludeOwnerAccount?: boolean;
 }): VoucherGuardSessionRecord | null {
   const {
@@ -71,23 +88,42 @@ export function findActiveMultiUseIntrusion(params: {
     ownerUid,
     ownerDeviceId,
     handledSessionIds,
-    excludeOwnerAccount = false,
+    allowedActorKeys,
+    excludeOwnerAccount = true,
   } = params;
-  if (!guard || guard.ownerUid !== ownerUid) return null;
+  const cleanOwnerUid = (ownerUid || '').trim();
+  const cleanGuardOwnerUid = (guard?.ownerUid || '').trim();
+  const cleanOwnerDeviceId = (ownerDeviceId || '').trim();
+  if (!guard || !cleanOwnerUid || cleanGuardOwnerUid !== cleanOwnerUid) {
+    return null;
+  }
+
+  const guardHashLower = (guard.voucherHash || '').trim().toLowerCase();
+  const isActorAllowed = (uid: string) => {
+    if (!allowedActorKeys || allowedActorKeys.size === 0) return false;
+    const key = buildAllowedActorKey(guardHashLower, uid);
+    return Boolean(key && allowedActorKeys.has(key));
+  };
 
   const candidates = sessions
     .filter((s) => {
       if (s.status !== 'ACTIVE') return false;
-      if (handledSessionIds?.has(s.sessionId)) return false;
-      const isDifferentUser = s.actorUid !== ownerUid;
+      const cleanSessionId = (s.sessionId || '').trim();
+      const cleanActorUid = (s.actorUid || '').trim();
+      const cleanSessionDeviceId = (s.deviceId || '').trim();
+      if (!cleanActorUid || isLocalPlaceholderUid(cleanActorUid)) return false;
+      if (cleanSessionId && handledSessionIds?.has(cleanSessionId)) return false;
+      if (isActorAllowed(cleanActorUid)) return false;
+
+      const isDifferentUser = cleanActorUid !== cleanOwnerUid;
       if (excludeOwnerAccount) {
         return isDifferentUser;
       }
       const isDifferentDeviceSameAccount =
-        Boolean(ownerDeviceId) &&
-        Boolean(s.deviceId) &&
-        s.actorUid === ownerUid &&
-        s.deviceId !== ownerDeviceId;
+        Boolean(cleanOwnerDeviceId) &&
+        Boolean(cleanSessionDeviceId) &&
+        cleanActorUid === cleanOwnerUid &&
+        cleanSessionDeviceId !== cleanOwnerDeviceId;
       return isDifferentUser || isDifferentDeviceSameAccount;
     })
     .sort((a, b) => b.lastSeenAtMillis - a.lastSeenAtMillis);
@@ -102,12 +138,14 @@ export function findActiveMultiUseIntrusion(params: {
   const activeSessionId = (guard.activeSessionId || '').trim();
   if (
     activeActorUid &&
-    activeActorUid !== ownerUid &&
+    !isLocalPlaceholderUid(activeActorUid) &&
+    activeActorUid !== cleanOwnerUid &&
+    !isActorAllowed(activeActorUid) &&
     activeSessionId &&
     !handledSessionIds?.has(activeSessionId)
   ) {
     const alreadyKnownNonActive = sessions.some(
-      (s) => s.sessionId === activeSessionId && s.status !== 'ACTIVE'
+      (s) => (s.sessionId || '').trim() === activeSessionId && s.status !== 'ACTIVE'
     );
     if (!alreadyKnownNonActive) {
       return {
@@ -141,13 +179,26 @@ export function findMatchingActiveBlock(params: {
   return (
     params.blocks.find((b) => {
       if (!b.isActive) return false;
-      if (b.voucherHash.toLowerCase() !== cleanHash) return false;
+      if ((b.voucherHash || '').trim().toLowerCase() !== cleanHash) return false;
+      const blockedByUid = (b.blockedByUid || '').trim();
+      const blockedActorUid = (b.blockedActorUid || '').trim();
+      const blockedDeviceId = (b.blockedDeviceId || '').trim();
       const isSameAccountDeviceBlock =
-        Boolean(b.blockedByUid) && b.blockedByUid === b.blockedActorUid;
-      if (!isSameAccountDeviceBlock && cleanUid && b.blockedActorUid === cleanUid) {
+        Boolean(blockedByUid) && blockedByUid === blockedActorUid;
+      if (isSameAccountDeviceBlock) {
+        if (
+          cleanDevice &&
+          blockedDeviceId &&
+          blockedDeviceId === cleanDevice
+        ) {
+          return true;
+        }
+        return false;
+      }
+      if (cleanUid && blockedActorUid === cleanUid) {
         return true;
       }
-      if (cleanDevice && b.blockedDeviceId && b.blockedDeviceId === cleanDevice) {
+      if (cleanDevice && blockedDeviceId && blockedDeviceId === cleanDevice) {
         return true;
       }
       return false;
@@ -159,6 +210,8 @@ export function multiUseActionStatusLabelAr(action: MultiUseIncidentAction): str
   switch (action) {
     case 'DISMISSED':
       return 'تم الإغلاق للمراجعة لاحقاً';
+    case 'ALLOWED':
+      return 'تم السماح للمستخدم باستخدام البطاقة';
     case 'KICKED':
       return 'تم المنع وتسجيل خروج المستخدم الآخر';
     case 'BLOCKED':
@@ -194,12 +247,12 @@ export function buildMultiUseIncidentRecord(params: {
     voucherHash: params.voucherHash,
     voucherCode: normalizeVoucherCodeForGuard(params.voucherCode),
     maskedCode: maskUsedVoucherCode(params.voucherCode),
-    ownerUid: params.guard.ownerUid,
-    ownerName: params.guard.ownerName || 'صاحب البطاقة',
-    otherActorUid: params.intrudingSession.actorUid,
-    otherActorName: params.intrudingSession.actorName || 'مستخدم آخر',
-    otherDeviceId: params.intrudingSession.deviceId || '',
-    sessionId: params.intrudingSession.sessionId,
+    ownerUid: (params.guard.ownerUid || '').trim(),
+    ownerName: (params.guard.ownerName || '').trim() || 'صاحب البطاقة',
+    otherActorUid: (params.intrudingSession.actorUid || '').trim(),
+    otherActorName: (params.intrudingSession.actorName || '').trim() || 'مستخدم آخر',
+    otherDeviceId: (params.intrudingSession.deviceId || '').trim(),
+    sessionId: (params.intrudingSession.sessionId || '').trim(),
     actionTaken: params.actionTaken,
     statusLabelAr: multiUseActionStatusLabelAr(params.actionTaken),
     detectedAtMillis: params.intrudingSession.startedAtMillis || now,

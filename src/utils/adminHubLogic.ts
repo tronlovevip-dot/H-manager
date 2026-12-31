@@ -1004,9 +1004,40 @@ export function computeMultiUseVouchers(params: {
   customerVouchers: CustomerVoucherUsageRecord[];
   searchQuery?: string;
 }): MultiUseVoucherGroup[] {
-  const activeCustomers = params.customers.filter(
-    (c) => !c.isDeleted && !isAdminAccountRecord(c)
-  );
+  const activeCustomers = params.customers.filter((c) => {
+    const cleanUid = (c.uid || '').trim();
+    return (
+      !c.isDeleted &&
+      !isAdminAccountRecord(c) &&
+      cleanUid.length > 0 &&
+      cleanUid !== 'local-device-subscriber'
+    );
+  });
+
+  // Deduplicate duplicate local records representing the SAME account
+  // (same normalized UID, email, or phone with >= 7 digits) so one customer
+  // can never be reported as multi-use with themselves.
+  const canonicalUidByEmail = new Map<string, string>();
+  const canonicalUidByPhone = new Map<string, string>();
+  const canonicalUidByRawUid = new Map<string, string>();
+  for (const cust of activeCustomers) {
+    const rawUid = (cust.uid || '').trim();
+    const normEmail = (cust.email || '').trim().toLowerCase();
+    const normPhone = (cust.phone || '').replace(/\D+/g, '');
+    const existingCanonical =
+      canonicalUidByRawUid.get(rawUid) ??
+      (normEmail ? canonicalUidByEmail.get(normEmail) : undefined) ??
+      (normPhone.length >= 7 ? canonicalUidByPhone.get(normPhone) : undefined);
+    const canonicalUid = existingCanonical ?? rawUid;
+    canonicalUidByRawUid.set(rawUid, canonicalUid);
+    if (normEmail && !canonicalUidByEmail.has(normEmail)) {
+      canonicalUidByEmail.set(normEmail, canonicalUid);
+    }
+    if (normPhone.length >= 7 && !canonicalUidByPhone.has(normPhone)) {
+      canonicalUidByPhone.set(normPhone, canonicalUid);
+    }
+  }
+
   const byVoucher = new Map<
     string,
     {
@@ -1017,6 +1048,7 @@ export function computeMultiUseVouchers(params: {
   >();
 
   for (const cust of activeCustomers) {
+    const canonicalUid = canonicalUidByRawUid.get((cust.uid || '').trim()) ?? (cust.uid || '').trim();
     const vouchers = buildCustomerVouchersSummary({
       customer: cust,
       customerVouchers: params.customerVouchers,
@@ -1045,11 +1077,11 @@ export function computeMultiUseVouchers(params: {
         group.packageName = v.packageName;
       }
 
-      const prevPart = group.byUid.get(cust.uid);
-      group.byUid.set(cust.uid, {
-        uid: cust.uid,
-        customerName: cust.fullName || v.customerName || 'مشترك',
-        phone: cust.phone || '',
+      const prevPart = group.byUid.get(canonicalUid);
+      group.byUid.set(canonicalUid, {
+        uid: canonicalUid,
+        customerName: cust.fullName || prevPart?.customerName || v.customerName || 'مشترك',
+        phone: cust.phone || prevPart?.phone || '',
         bytesUsed: Math.max(prevPart?.bytesUsed ?? 0, Math.max(0, v.bytesUsed || 0)),
         secondsUsed: Math.max(
           prevPart?.secondsUsed ?? 0,

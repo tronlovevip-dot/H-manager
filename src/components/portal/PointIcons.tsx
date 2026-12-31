@@ -100,7 +100,7 @@ export function LeaderboardPointIcon({
     return (
       <span
         aria-hidden={alt === ''}
-        className={`inline-flex items-center justify-center rounded-md bg-fuchsia-500/20 border border-fuchsia-400/50 text-fuchsia-300 shrink-0 ${SIZE_CLASSES[size]} ${className}`}
+        className={`inline-flex items-center justify-center rounded-md bg-[#D4B274]/18 border border-[#D4B274]/50 text-[#E8C98F] shrink-0 ${SIZE_CLASSES[size]} ${className}`}
       >
         <Crown className={FALLBACK_ICON_CLASSES[size]} />
       </span>

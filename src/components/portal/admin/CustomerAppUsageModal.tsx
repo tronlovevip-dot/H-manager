@@ -613,7 +613,7 @@ export function CustomerAppUsageModal({
                 </div>
                 <div className="rounded-xl hud-subpanel p-2.5 space-y-0.5">
                   <div className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 dark:text-[#7E8BB0]">
-                    <ArrowUpFromLine className="w-3 h-3 text-violet-600 dark:text-[#C084FC]" />
+                    <ArrowUpFromLine className="w-3 h-3 text-[#9E7835] dark:text-[#D4B274]" />
                     <span>الرفع</span>
                   </div>
                   <div className="text-sm font-mono font-black text-slate-900 dark:text-white tabular-nums">

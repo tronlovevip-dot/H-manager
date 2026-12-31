@@ -396,6 +396,7 @@ interface AdminDashboardViewProps {
   onCheckForUpdates?: () => Promise<void> | void;
   isCheckingForUpdates?: boolean;
   updateCheckFeedback?: string | null;
+  adminDisplayName?: string;
 }
 
 const ADMIN_SECTION_META: Record<
@@ -450,6 +451,7 @@ export function AdminDashboardView({
   onTogglePinSection,
   onReturnToHub,
   isCloudAdmin,
+  adminDisplayName,
   onBack,
   customers,
   customerVoucherUsages,
@@ -1064,6 +1066,7 @@ export function AdminDashboardView({
             <AdminInboxSection
               threads={resolvedThreads}
               customers={customers}
+              adminDisplayName={adminDisplayName}
               selectedChatTarget={selectedChatTarget}
               openHiddenModalToken={openHiddenModalToken}
               onClearChatTarget={onClearChatTarget}

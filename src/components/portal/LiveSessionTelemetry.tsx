@@ -412,12 +412,12 @@ export function LiveSessionTelemetry({
       <section
         aria-label="رقم الكرت المستخدم"
         data-testid="status-active-voucher-banner"
-        className="relative rounded-[24px] hud-glass-panel nn-membership-card px-4 py-3.5 flex items-center justify-between gap-3 overflow-hidden"
+        className="relative rounded-[24px] glass-tier-1 glass-specular-edge glass-accent-gold px-4 py-3.5 flex items-center justify-between gap-3 overflow-hidden"
       >
         <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex items-center gap-3 min-w-0">
-          <span className="w-10 h-10 rounded-xl bg-[#D4B274]/14 border border-[#D4B274]/38 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0">
-            <CreditCard className="w-5 h-5" />
+          <span className="w-10 h-10 rounded-xl bg-[#D4AF37]/14 border border-[#D4AF37]/38 flex items-center justify-center text-[#9E7835] dark:text-[#F3D999] shrink-0">
+            <CreditCard className="w-5 h-5" strokeWidth={1.75} />
           </span>
           <div className="min-w-0">
             <div className="nn-eyebrow text-[9px]">ACTIVE NITRO PASS</div>
@@ -442,7 +442,7 @@ export function LiveSessionTelemetry({
           {session.ip && session.ip.trim() !== '10.0.0.1' && (
             <div
               dir="ltr"
-              className="text-[10px] font-mono text-slate-500 dark:text-[#7E8799] mt-1 tabular-nums"
+              className="text-[10px] font-mono text-slate-600 dark:text-[#9AA6BD] mt-1 tabular-nums"
             >
               {session.ip}
             </div>
@@ -454,13 +454,13 @@ export function LiveSessionTelemetry({
       <div>
         <section
           aria-label="الرصيد المتبقي ومعدل الاستهلاك"
-          className="relative rounded-[26px] hud-glass-panel nn-surface-smoked p-4 sm:p-5 overflow-hidden flex flex-col justify-between gap-3"
+          className="relative rounded-[26px] glass-tier-1 glass-specular-edge p-4 sm:p-5 overflow-hidden flex flex-col justify-between gap-3"
           data-testid="balance-chart-card"
         >
           <span aria-hidden="true" className="nn-hairline-top-cyan" />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full bg-gradient-to-r from-[#00D9F5]/8 via-[#D4B274]/6 to-transparent blur-3xl"
+            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,243,255,0.08)_0%,rgba(212,175,55,0.04)_45%,transparent_72%)]"
           />
 
           <div className="relative z-10 flex items-center justify-between gap-2">
@@ -490,7 +490,7 @@ export function LiveSessionTelemetry({
                 data-testid="hero-balance-status-badge"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#00D9F5]/10 border border-[#00D9F5]/30 text-sky-700 dark:text-[#00D9F5] text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#00A8CC] dark:bg-[#00D9F5] shadow-[0_0_8px_#00D9F5]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#00A8CC] dark:bg-[#00F3FF]" />
                 <span>
                   {isOpenUnlimitedBalance
                     ? '∞ • غير محدود'
@@ -616,8 +616,19 @@ export function LiveSessionTelemetry({
                 </div>
               </div>
 
+              <div className="w-full px-1 mt-1.5" aria-hidden="true">
+                <div className="glass-track-hairline">
+                  <div
+                    className="glass-track-fill-cyan"
+                    style={{
+                      transform: `scaleX(${isOpenUnlimitedBalance ? 1 : Math.max(0, Math.min(1, usageStats.percentage / 100))})`,
+                    }}
+                  />
+                </div>
+              </div>
+
               <p
-                className="mt-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-400 tabular-nums text-center truncate max-w-full px-1"
+                className="mt-1 text-[10px] font-semibold text-slate-600 dark:text-[#9AA6BD] tabular-nums text-center truncate max-w-full px-1"
                 data-testid="hero-balance-subtitle"
               >
                 {isOpenUnlimitedBalance
@@ -751,8 +762,29 @@ export function LiveSessionTelemetry({
                 </div>
               </div>
 
+              <div className="w-full px-1 mt-1.5" aria-hidden="true">
+                <div className="glass-track-hairline">
+                  <div
+                    className={
+                      timeGaugeStats.tone === 'critical'
+                        ? 'w-full h-full rounded-full bg-gradient-to-r from-rose-600 to-rose-400 origin-right transition-transform duration-500'
+                        : timeGaugeStats.tone === 'watch'
+                        ? 'glass-track-fill-gold'
+                        : 'glass-track-fill-cyan'
+                    }
+                    style={{
+                      transform: `scaleX(${
+                        timeGaugeStats.isOpenUnlimited
+                          ? 1
+                          : Math.max(0, Math.min(1, timeGaugeStats.percentage / 100))
+                      })`,
+                    }}
+                  />
+                </div>
+              </div>
+
               <p
-                className="mt-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-400 tabular-nums text-center truncate max-w-full px-1"
+                className="mt-1 text-[10px] font-semibold text-slate-600 dark:text-[#9AA6BD] tabular-nums text-center truncate max-w-full px-1"
                 data-testid="hero-time-subtitle"
                 title={timeGaugeStats.fullFormattedAr}
               >
@@ -875,7 +907,7 @@ export function LiveSessionTelemetry({
                     AndroidBridge.haptic('success');
                     onToggleSessionDataSaver();
                   }}
-                  className="min-h-[34px] px-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[34px] px-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
                 >
                   <Zap className="w-3 h-3 shrink-0" />
                   <span>تفعيل التوفير</span>
@@ -1014,7 +1046,7 @@ export function LiveSessionTelemetry({
         <section
           aria-label="تغيير سرعة الباقة أثناء الاتصال"
           data-testid="status-speed-switcher"
-          className="relative rounded-[24px] hud-glass-panel nn-surface-smoked px-4 py-3.5 space-y-3 overflow-hidden"
+          className="relative rounded-[24px] glass-tier-1 glass-specular-edge px-4 py-3.5 space-y-3 overflow-hidden"
         >
           <span aria-hidden="true" className="nn-hairline-top-gold" />
           <div className="flex items-center justify-between gap-2">
@@ -1108,26 +1140,26 @@ export function LiveSessionTelemetry({
           AndroidBridge.haptic(session.blockGoogleUpdates ? 'light' : 'success');
           onToggleSessionDataSaver();
         }}
-        className={`group nn-console-band w-full min-h-[64px] rounded-[22px] px-4 py-3 flex items-center justify-between gap-3 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
+        className={`group glass-tier-1 glass-specular-edge glass-interactive w-full min-h-[64px] rounded-[22px] px-4 py-3 flex items-center justify-between gap-3 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F3FF] ${
           isSwitchingSpeedOrUpdates ? 'opacity-65 cursor-wait' : 'cursor-pointer'
         } ${
-          session.blockGoogleUpdates ? 'border-[#00D9F5]/45' : ''
+          session.blockGoogleUpdates ? 'glass-accent-cyan' : ''
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <div
             className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-all duration-300 ${
               session.blockGoogleUpdates
-                ? 'bg-[#00D9F5]/14 border-[#00D9F5]/40 text-sky-700 dark:text-[#00D9F5]'
-                : 'bg-slate-900/5 dark:bg-white/[0.04] border-slate-200 dark:border-[#9CA7B8]/16 text-slate-500 dark:text-[#9AA3B5]'
+                ? 'bg-[#00F3FF]/12 border-[#00F3FF]/38 text-sky-700 dark:text-[#00F3FF]'
+                : 'bg-slate-900/5 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.10] text-slate-500 dark:text-[#9AA3B5]'
             }`}
           >
             {isSwitchingSpeedOrUpdates ? (
               <Loader2 className="w-5 h-5 animate-spin" />
             ) : session.blockGoogleUpdates ? (
-              <ShieldCheck className="w-5 h-5" />
+              <ShieldCheck className="w-5 h-5" strokeWidth={1.75} />
             ) : (
-              <RefreshCwOff className="w-5 h-5" />
+              <RefreshCwOff className="w-5 h-5" strokeWidth={1.75} />
             )}
           </div>
           <div className="min-w-0 space-y-0.5">
@@ -1138,7 +1170,7 @@ export function LiveSessionTelemetry({
               data-testid="status-google-updates-state-label"
               className={`text-sm font-black ${
                 session.blockGoogleUpdates
-                  ? 'text-sky-700 dark:text-[#00D9F5]'
+                  ? 'text-sky-700 dark:text-[#00F3FF]'
                   : 'text-slate-900 dark:text-[#F6F8FC]'
               }`}
             >
@@ -1151,11 +1183,11 @@ export function LiveSessionTelemetry({
 
         <div dir="ltr" aria-hidden="true" className="shrink-0">
           <span
-            className={`nn-switch-track ${
-              session.blockGoogleUpdates ? 'nn-switch-track-on' : ''
+            className={`glass-switch-track ${
+              session.blockGoogleUpdates ? 'glass-switch-track-on' : ''
             }`}
           >
-            <span className="nn-switch-thumb" />
+            <span className="glass-switch-thumb" />
           </span>
         </div>
       </motion.button>

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { HotspotConfig } from '../../types/hotspot';
 import { AndroidBridge } from '../../utils/androidBridge';
+import { SHEET_BACKDROP_VARIANTS, SHEET_PANEL_VARIANTS } from '../../lib/motion';
 
 export type BottomSheetKind = 'price' | 'sell-point' | 'info' | null;
 
@@ -77,20 +78,20 @@ export function InfoBottomSheets({
           }
           data-testid={`bottom-sheet-${activeSheet}`}
           data-noir-scope="true"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          variants={SHEET_BACKDROP_VARIANTS}
+          initial="initial"
+          animate="animate"
+          exit="exit"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 dark:bg-[#04060B]/84 backdrop-blur-md nitro-safe-modal p-4"
           onClick={(ev) => {
             if (ev.target === ev.currentTarget) onClose();
           }}
         >
           <motion.div
-            initial={{ scale: 0.96, y: 14, opacity: 0 }}
-            animate={{ scale: 1, y: 0, opacity: 1 }}
-            exit={{ scale: 0.96, y: 14, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 390, damping: 32 }}
+            variants={SHEET_PANEL_VARIANTS}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             className="relative w-full max-w-lg rounded-[26px] nn-surface-floating p-5 space-y-4 max-h-[88dvh] flex flex-col overflow-hidden"
           >
             <span

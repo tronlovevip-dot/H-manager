@@ -325,7 +325,7 @@ export function NitroSplashScreen({
             ) : (
               <span
                 dir="ltr"
-                className="text-4xl font-black tracking-[0.22em] bg-gradient-to-r from-cyan-300 via-violet-400 to-pink-400 bg-clip-text text-transparent"
+                className="text-4xl font-black tracking-[0.22em] bg-gradient-to-r from-[#00D9F5] via-[#E2E8F0] to-[#D4B274] bg-clip-text text-transparent"
               >
                 NITRO
               </span>

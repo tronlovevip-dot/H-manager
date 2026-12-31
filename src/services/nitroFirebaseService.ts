@@ -47,7 +47,15 @@ import {
   validateYemenMobile,
 } from '../utils/nitroFeaturesLogic';
 import { validateAvatarDataString } from '../utils/profileAvatarLogic';
-import { isVerifiedMtAdmin, SUPER_ADMIN_EMAIL } from '../utils/adminAuthLogic';
+import {
+  isVerifiedMtAdmin,
+  SUPER_ADMIN_DISPLAY_NAME,
+  SUPER_ADMIN_EMAIL,
+} from '../utils/adminAuthLogic';
+import {
+  saveSupportAdminDisplayName,
+  syncSupportProfileIfDifferent,
+} from './supportProfileService';
 import {
   hasVerifiedTrustedAdminBinding,
   verifyOrBindTrustedAdminDevice,
@@ -243,19 +251,28 @@ export async function verifyUserIsCloudAdmin(
   );
   if (!cloudPrivileged) return false;
 
-  // Keep user profile metadata aligned with MT admin status when /users/{uid} exists
+  // Keep user profile metadata aligned with admin role without overwriting custom admin display names
   try {
     const userRef = doc(db, 'users', user.uid);
     const userSnap = await getDoc(userRef);
     if (userSnap.exists()) {
       const data = userSnap.data();
-      if (data?.role !== 'admin' || data?.full_name !== 'MT') {
+      const existingFullName =
+        typeof data?.full_name === 'string' ? data.full_name.trim() : '';
+      if (data?.role !== 'admin' || existingFullName.length < 2) {
         await updateDoc(userRef, {
           role: 'admin',
-          full_name: 'MT',
+          ...(existingFullName.length < 2
+            ? { full_name: SUPER_ADMIN_DISPLAY_NAME }
+            : {}),
           updated_at: serverTimestamp(),
         });
       }
+      const effectiveAdminName =
+        existingFullName.length >= 2
+          ? existingFullName
+          : SUPER_ADMIN_DISPLAY_NAME;
+      void syncSupportProfileIfDifferent(effectiveAdminName, user.uid);
     }
   } catch {
     // Non-fatal if user profile sync is deferred while offline
@@ -792,7 +809,7 @@ export async function completeGoogleUserProfile(params: {
     const isMt =
       cleanEmail === SUPER_ADMIN_EMAIL ||
       String(user.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL;
-    const targetName = isMt ? 'MT' : cleanName;
+    const targetName = cleanName || (isMt ? SUPER_ADMIN_DISPLAY_NAME : cleanName);
 
     const [nameIdx, phoneIdx] = await Promise.all([
       buildUniquenessDocId('name', targetName),
@@ -926,6 +943,11 @@ export async function completeGoogleUserProfile(params: {
     }
 
     await batch.commit();
+    if (isMt) {
+      await saveSupportAdminDisplayName(targetName, user.uid).catch(
+        () => undefined
+      );
+    }
 
     let welcomeGiftDelivered = false;
     if (isNewGoogleAccount && !isMt) {
@@ -1203,8 +1225,9 @@ export async function updateUserProfileDetails(params: {
       ((currentData?.email as string | undefined) || auth.currentUser?.email || '')
         .trim()
         .toLowerCase() === SUPER_ADMIN_EMAIL;
+    const isAdminAccount = isMt || currentData?.role === 'admin';
 
-    const targetName = isMt ? 'MT' : nameCheck.normalized;
+    const targetName = nameCheck.normalized;
     const [nameIdx, phoneIdx] = await Promise.all([
       buildUniquenessDocId('name', targetName),
       buildUniquenessDocId('phone', phoneCheck.normalized),
@@ -1300,13 +1323,20 @@ export async function updateUserProfileDetails(params: {
       // Primary profile update already committed; uniqueness_index will self-heal on next backfill
     }
 
+    if (isAdminAccount) {
+      await saveSupportAdminDisplayName(targetName, params.uid).catch(
+        () => undefined
+      );
+    }
+
     if (prevName !== targetName || prevPhone !== phoneCheck.normalized) {
-      void propagateCustomerNameToCloud({
+      await propagateCustomerNameToCloud({
         uid: params.uid,
         fullName: targetName,
+        prevName: prevName || undefined,
         phone: phoneCheck.normalized,
-        isAdminActor: isMt,
-        adminActorUid: isMt ? params.uid : undefined,
+        isAdminActor: isAdminAccount,
+        adminActorUid: isAdminAccount ? params.uid : undefined,
       });
     }
 
@@ -1500,19 +1530,24 @@ export async function syncAdminCustomerCloudUpdates(
   }
 ): Promise<{
   userUpdated: boolean;
+  conflictError?: string;
   showcaseUpdated: boolean;
   showcaseError: boolean;
+  archiveSyncError: boolean;
   updatedShowcase: import('../types/nitroFeatures').WeeklyWinnerShowcaseConfig | null;
 }> {
   const outcome: {
     userUpdated: boolean;
+    conflictError?: string;
     showcaseUpdated: boolean;
     showcaseError: boolean;
+    archiveSyncError: boolean;
     updatedShowcase: import('../types/nitroFeatures').WeeklyWinnerShowcaseConfig | null;
   } = {
     userUpdated: false,
     showcaseUpdated: false,
     showcaseError: false,
+    archiveSyncError: false,
     updatedShowcase: null,
   };
   if (!uid.trim()) return outcome;
@@ -1521,7 +1556,8 @@ export async function syncAdminCustomerCloudUpdates(
     updates.fullName !== undefined ? updates.fullName.trim() : undefined;
   const nextPhone =
     updates.phone !== undefined ? updates.phone.trim() : undefined;
-  let prevName = (updates.prevName ?? '').trim();
+  const callerPrevName = (updates.prevName ?? '').trim();
+  let prevName = callerPrevName;
   let prevPhone = '';
 
   try {
@@ -1529,8 +1565,32 @@ export async function syncAdminCustomerCloudUpdates(
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const currentData = snap.data() as Record<string, unknown>;
-      prevName = String(currentData.full_name ?? '').trim() || prevName;
+      const remotePrevName = String(currentData.full_name ?? '').trim();
+      prevName =
+        remotePrevName && remotePrevName !== nextName
+          ? remotePrevName
+          : callerPrevName || remotePrevName;
       prevPhone = String(currentData.phone ?? '').trim();
+
+      // Reject colliding name/phone claims owned by another subscriber
+      let precomputedNewNameIdx: { docId: string; hash: string } | null = null;
+      let precomputedNewPhoneIdx: { docId: string; hash: string } | null = null;
+      if (nextName && nextName !== remotePrevName) {
+        precomputedNewNameIdx = await buildUniquenessDocId('name', nextName);
+        const dupNameSnap = await getUniquenessDocServer(precomputedNewNameIdx.docId);
+        if (dupNameSnap.exists() && dupNameSnap.data()?.uid !== uid) {
+          outcome.conflictError = 'اسم المستخدم مسجل مسبقاً لحساب عميل آخر.';
+          return outcome;
+        }
+      }
+      if (nextPhone && nextPhone !== prevPhone && /^77\d{7}$/.test(nextPhone)) {
+        precomputedNewPhoneIdx = await buildUniquenessDocId('phone', nextPhone);
+        const dupPhoneSnap = await getUniquenessDocServer(precomputedNewPhoneIdx.docId);
+        if (dupPhoneSnap.exists() && dupPhoneSnap.data()?.uid !== uid) {
+          outcome.conflictError = 'رقم الهاتف مسجل مسبقاً لحساب عميل آخر.';
+          return outcome;
+        }
+      }
 
       const payload: Record<string, unknown> = {
         updated_at: serverTimestamp(),
@@ -1549,18 +1609,36 @@ export async function syncAdminCustomerCloudUpdates(
       await updateDoc(ref, payload);
       outcome.userUpdated = true;
 
+      const isTargetAdminAccount =
+        updates.role === 'admin' ||
+        currentData.role === 'admin' ||
+        String(currentData.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+      if (nextName && isTargetAdminAccount) {
+        const currentUser = auth.currentUser;
+        if (currentUser && currentUser.uid === uid) {
+          await updateProfile(currentUser, { displayName: nextName }).catch(
+            () => undefined
+          );
+        }
+        await saveSupportAdminDisplayName(
+          nextName,
+          currentUser?.uid || uid
+        ).catch(() => undefined);
+      }
+
       // Keep uniqueness_index synchronized when Admin renames a customer or changes phone
       if (
-        (nextName && nextName !== prevName) ||
+        (nextName && nextName !== remotePrevName) ||
         (nextPhone && nextPhone !== prevPhone)
       ) {
         try {
           const idxBatch = writeBatch(db);
           let hasIdxOps = false;
-          if (nextName && nextName !== prevName) {
-            const newNameIdx = await buildUniquenessDocId('name', nextName);
-            if (prevName) {
-              const oldNameIdx = await buildUniquenessDocId('name', prevName);
+          if (nextName && nextName !== remotePrevName) {
+            const newNameIdx =
+              precomputedNewNameIdx ?? (await buildUniquenessDocId('name', nextName));
+            if (remotePrevName) {
+              const oldNameIdx = await buildUniquenessDocId('name', remotePrevName);
               if (oldNameIdx.docId !== newNameIdx.docId) {
                 const oldSnap = await getUniquenessDocServer(oldNameIdx.docId);
                 if (oldSnap.exists() && oldSnap.data()?.uid === uid) {
@@ -1581,7 +1659,8 @@ export async function syncAdminCustomerCloudUpdates(
             }
           }
           if (nextPhone && nextPhone !== prevPhone && /^77\d{7}$/.test(nextPhone)) {
-            const newPhoneIdx = await buildUniquenessDocId('phone', nextPhone);
+            const newPhoneIdx =
+              precomputedNewPhoneIdx ?? (await buildUniquenessDocId('phone', nextPhone));
             if (prevPhone && /^77\d{7}$/.test(prevPhone)) {
               const oldPhoneIdx = await buildUniquenessDocId('phone', prevPhone);
               if (oldPhoneIdx.docId !== newPhoneIdx.docId) {
@@ -1632,6 +1711,7 @@ export async function syncAdminCustomerCloudUpdates(
       });
       outcome.showcaseUpdated = prop.showcaseUpdated;
       outcome.showcaseError = prop.showcaseError;
+      outcome.archiveSyncError = prop.archiveSyncError;
       outcome.updatedShowcase = prop.updatedShowcase;
     } catch {
       outcome.showcaseError = true;

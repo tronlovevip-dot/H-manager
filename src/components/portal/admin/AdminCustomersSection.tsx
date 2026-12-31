@@ -670,7 +670,7 @@ export function AdminCustomersSection({
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   ) : (
-                    <div className="w-10 h-10 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-violet-700 dark:text-[#E9D5FF] shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/40 flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] shrink-0">
                       <User className="w-5 h-5" />
                     </div>
                   )}
@@ -755,7 +755,7 @@ export function AdminCustomersSection({
                           setDevicesModalCustomer(cust);
                         }}
                         data-testid={`view-devices-customer-${cust.uid}`}
-                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-indigo-700 dark:text-[#C4B5FD] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-sky-700 dark:text-[#7DD3FC] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Wifi className="w-4 h-4 shrink-0" />
                         <span>الأجهزة</span>
@@ -792,7 +792,7 @@ export function AdminCustomersSection({
                         type="button"
                         onClick={() => startEdit(cust)}
                         data-testid={`edit-customer-${cust.uid}`}
-                        className="min-h-[48px] px-2 rounded-2xl hud-action-tile text-violet-700 dark:text-[#E9D5FF] text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer"
+                        className="min-h-[48px] px-2 rounded-2xl hud-action-tile text-sky-700 dark:text-[#7DD3FC] text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer"
                       >
                         <Edit3 className="w-4 h-4" />
                         <span>تعديل</span>
@@ -832,7 +832,7 @@ export function AdminCustomersSection({
                       >
                         {syncMeta.label}
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border bg-violet-500/12 border-violet-500/35 text-violet-700 dark:text-[#E9D5FF]">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border bg-[#A9833C]/14 border-[#A9833C]/40 dark:border-[#D4B274]/45 text-[#7A591F] dark:text-[#E8C98F]">
                         {cust.role === 'admin' ? 'مدير' : 'مشترك'}
                       </span>
                       {cust.isDisabled && (
@@ -894,7 +894,7 @@ export function AdminCustomersSection({
                           <NitroPointIcon size="xs" alt="" />
                           <span>نقاط نيترو</span>
                         </div>
-                        <div className="font-mono font-bold text-violet-700 dark:text-cyan-200 tabular-nums mt-0.5">
+                        <div className="font-mono font-bold text-sky-700 dark:text-[#00D9F5] tabular-nums mt-0.5">
                           {cust.remainingAttempts}
                         </div>
                       </div>
@@ -912,7 +912,7 @@ export function AdminCustomersSection({
                       </div>
                       <div className="rounded-xl hud-subpanel p-2.5">
                         <div className="text-slate-600 dark:text-[#9CA8C7]">مرات الفوز</div>
-                        <div className="font-mono font-black text-violet-700 dark:text-[#E9D5FF] tabular-nums">
+                        <div className="font-mono font-black text-[#9E7835] dark:text-[#E8C98F] tabular-nums">
                           {cust.wheelWinsCount ?? 0}
                         </div>
                       </div>
@@ -1057,7 +1057,7 @@ export function AdminCustomersSection({
                           الصلاحية
                         </span>
                         <div className="relative flex items-center rounded-xl hud-input-chassis px-2">
-                          <Shield className="w-3.5 h-3.5 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
+                          <Shield className="w-3.5 h-3.5 text-[#9E7835] dark:text-[#D4B274] shrink-0" />
                           <select
                             value={editRole}
                             onChange={(e) =>
@@ -1210,7 +1210,7 @@ export function AdminCustomersSection({
                         {toArabicBytes(v.bytesUsed)}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 font-mono text-violet-700 dark:text-[#E9D5FF]">
+                      <span className="inline-flex items-center gap-1 font-mono text-[#9E7835] dark:text-[#E8C98F]">
                         <Clock className="w-3 h-3" />
                         <span>{formatSecondsToArabicDuration(v.secondsUsed)}</span>
                       </span>

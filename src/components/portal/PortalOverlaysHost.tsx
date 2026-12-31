@@ -52,7 +52,9 @@ interface PortalOverlaysHostProps {
   onDismissRejectedNotice: (report: RejectedVoucherAnalysisReport) => void;
   activeMultiUseAlert: MultiUseIncidentRecord | null;
   isMultiUseBusy: boolean;
-  onMultiUseAction: (action: 'DISMISSED' | 'KICKED' | 'BLOCKED') => Promise<void> | void;
+  onMultiUseAction: (
+    action: 'DISMISSED' | 'ALLOWED' | 'KICKED' | 'BLOCKED'
+  ) => Promise<void> | void;
 }
 
 export function PortalOverlaysHost({

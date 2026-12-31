@@ -471,6 +471,82 @@ test('computeMultiUseVouchers detects shared vouchers across >=2 customers with 
     searchQuery: '88776655',
   });
   assert.equal(filteredByCode.length, 1);
+
+  // Same customer duplicated locally (same email or phone) + placeholder UID must NOT trigger multi-use
+  const sameAccountCustomers: AdminCustomerRecord[] = [
+    {
+      ...makeCust('real_uid_1', 'سامي أحمد', '775551122'),
+      email: 'sami@example.com',
+    },
+    {
+      ...makeCust('dup_uid_1', 'سامي أحمد', '775551122'),
+      email: 'SAMI@example.com',
+    },
+    makeCust('local-device-subscriber', 'مشترك محلي', ''),
+  ];
+  const sameAccountVouchers: CustomerVoucherUsageRecord[] = [
+    {
+      id: 'real_uid_1__55443322',
+      uid: 'real_uid_1',
+      customerName: 'سامي أحمد',
+      voucherCode: '55443322',
+      maskedCode: maskPrizeCode('55443322'),
+      packageName: 'باقة 300',
+      speedProfile: '2M',
+      status: 'ACTIVE',
+      bytesUsed: 100_000,
+      downloadBytes: 100_000,
+      uploadBytes: 0,
+      secondsUsed: 600,
+      remainBytes: 0,
+      sessionsCount: 1,
+      firstLoginAtMillis: 1000,
+      lastUsedAtMillis: 2000,
+    },
+    {
+      id: 'dup_uid_1__55443322',
+      uid: 'dup_uid_1',
+      customerName: 'سامي أحمد',
+      voucherCode: '55443322',
+      maskedCode: maskPrizeCode('55443322'),
+      packageName: 'باقة 300',
+      speedProfile: '2M',
+      status: 'ENDED',
+      bytesUsed: 50_000,
+      downloadBytes: 50_000,
+      uploadBytes: 0,
+      secondsUsed: 300,
+      remainBytes: 0,
+      sessionsCount: 1,
+      firstLoginAtMillis: 1500,
+      lastUsedAtMillis: 2500,
+    },
+    {
+      id: 'local-device-subscriber__55443322',
+      uid: 'local-device-subscriber',
+      customerName: 'مشترك محلي',
+      voucherCode: '55443322',
+      maskedCode: maskPrizeCode('55443322'),
+      packageName: 'باقة 300',
+      speedProfile: '2M',
+      status: 'ENDED',
+      bytesUsed: 25_000,
+      downloadBytes: 25_000,
+      uploadBytes: 0,
+      secondsUsed: 120,
+      remainBytes: 0,
+      sessionsCount: 1,
+      firstLoginAtMillis: 1600,
+      lastUsedAtMillis: 2600,
+    },
+  ];
+  assert.equal(
+    computeMultiUseVouchers({
+      customers: sameAccountCustomers,
+      customerVouchers: sameAccountVouchers,
+    }).length,
+    0
+  );
 });
 
 test('buildCustomerVouchersSummary merges dailyRecords and summarizePrizeDeletionTargets counts distributed vs undistributed', () => {

@@ -48,7 +48,7 @@ const DELIVERY_OPTIONS: Array<{ value: WheelDeliveryStatus; label: string }> = [
 const DELIVERY_STATUS_TEXT_COLOR: Record<WheelDeliveryStatus, string> = {
   ASSIGNED: 'text-sky-700 dark:text-[#00E5FF]',
   DELIVERED: 'text-emerald-700 dark:text-emerald-300',
-  REDEEMED: 'text-violet-700 dark:text-[#E9D5FF]',
+  REDEEMED: 'text-amber-800 dark:text-[#E8C98F]',
   OUT_OF_STOCK: 'text-rose-700 dark:text-rose-300',
   PENDING_ASSIGNMENT: 'text-amber-700 dark:text-amber-300',
 };
@@ -122,7 +122,7 @@ export function AdminWheelWinnersSection({
         label: 'الكل',
         count: statusCounts.ALL,
         activeClass:
-          'bg-violet-600/18 dark:bg-[#8B5CF6]/28 border-violet-500/60 dark:border-[#C084FC]/60 text-violet-900 dark:text-white',
+          'bg-[#0284C7]/14 dark:bg-[#00D9F5]/16 border-sky-500/55 dark:border-[#00D9F5]/55 text-sky-900 dark:text-white',
       },
       {
         id: 'ASSIGNED',
@@ -143,7 +143,7 @@ export function AdminWheelWinnersSection({
         label: 'تم التفعيل',
         count: statusCounts.REDEEMED,
         activeClass:
-          'bg-violet-500/18 dark:bg-[#A855F7]/24 border-violet-500/55 dark:border-[#C084FC]/55 text-violet-900 dark:text-[#E9D5FF]',
+          'bg-[#A9833C]/16 dark:bg-[#D4B274]/18 border-[#A9833C]/50 dark:border-[#D4B274]/55 text-[#7A591F] dark:text-[#E8C98F]',
       },
       {
         id: 'OUT_OF_STOCK',
@@ -297,11 +297,11 @@ export function AdminWheelWinnersSection({
           onClick={() => setSubTab('list')}
           className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
             subTab === 'list'
-              ? 'bg-gradient-to-r from-violet-600/20 to-sky-500/20 dark:from-[#8B5CF6]/35 dark:to-[#00E5FF]/20 border border-violet-500/50 dark:border-[#C084FC]/50 text-slate-900 dark:text-white'
+              ? 'bg-gradient-to-r from-[#A9833C]/18 to-sky-500/16 dark:from-[#D4B274]/22 dark:to-[#00D9F5]/18 border border-[#A9833C]/45 dark:border-[#D4B274]/50 text-slate-900 dark:text-white'
               : 'text-slate-600 dark:text-[#9CA8C7] hover:bg-slate-100/70 dark:hover:bg-white/[0.04]'
           }`}
         >
-          <Trophy className="w-3.5 h-3.5 text-fuchsia-600 dark:text-[#F5D0FE]" />
+          <Trophy className="w-3.5 h-3.5 text-[#9E7835] dark:text-[#E8C98F]" />
           <span>قائمة الفائزون</span>
           <span className="font-mono tabular-nums text-[11px] opacity-80">
             ({statusCounts.ALL})
@@ -337,7 +337,7 @@ export function AdminWheelWinnersSection({
             {subTab === 'delete' ? (
               <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0" />
             ) : (
-              <Trophy className="w-4 h-4 text-fuchsia-700 dark:text-[#F5D0FE] shrink-0" />
+              <Trophy className="w-4 h-4 text-[#9E7835] dark:text-[#E8C98F] shrink-0" />
             )}
             <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
               {subTab === 'delete'
@@ -540,7 +540,7 @@ export function AdminWheelWinnersSection({
                               aria-label={
                                 revealed ? 'إخفاء كرت الجائزة' : 'كشف كرت الجائزة'
                               }
-                              className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] cursor-pointer shrink-0"
+                              className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] cursor-pointer shrink-0"
                             >
                               {revealed ? (
                                 <EyeOff className="w-3.5 h-3.5" />

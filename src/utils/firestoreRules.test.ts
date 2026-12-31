@@ -517,3 +517,65 @@ test('firestore.rules enforces immutable owner-only daily_checkins and preserves
   assert.ok(block.includes('allow update: if false;'));
 });
 
+test('firestore.rules defines every helper function it calls (no undefined isStr, isMaxStr, or hasExactKeys)', () => {
+  let i = 0;
+  let stripped = '';
+  while (i < rulesContent.length) {
+    const ch = rulesContent[i];
+    const nx = rulesContent[i + 1];
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      stripped += ' ';
+      i += 1;
+      while (i < rulesContent.length) {
+        if (rulesContent[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (rulesContent[i] === q) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '/' && nx === '/') {
+      while (i < rulesContent.length && rulesContent[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && nx === '*') {
+      i += 2;
+      while (i < rulesContent.length && !(rulesContent[i] === '*' && rulesContent[i + 1] === '/')) {
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    stripped += ch;
+    i += 1;
+  }
+
+  const defined = new Set(
+    [...stripped.matchAll(/function\s+([a-zA-Z0-9_]+)\s*\(/g)].map((m) => m[1])
+  );
+  const builtins = new Set([
+    'if', 'match', 'allow', 'function', 'return', 'let', 'service', 'rules_version',
+    'exists', 'existsAfter', 'get', 'getAfter', 'duration', 'timestamp', 'math', 'latlng',
+    'hashing', 'path', 'debug', 'int', 'float', 'string', 'bool', 'list', 'map', 'set',
+    'is', 'in', 'size', 'matches', 'lower', 'upper', 'trim', 'split', 'join', 'replace',
+    'hasAll', 'hasOnly', 'hasAny', 'keys', 'values', 'diff', 'affectedKeys', 'addedKeys',
+    'removedKeys', 'changedKeys', 'concat', 'value', 'date', 'time', 'year', 'month', 'day',
+    'hours', 'minutes', 'seconds', 'nanos', 'abs', 'ceil', 'floor', 'round', 'toMillis',
+    'data', 'resource', 'request', 'auth', 'token', 'query', 'limit', 'offset', 'orderBy',
+    'databases', 'documents', 'database', 'null', 'true', 'false',
+  ]);
+  const missing = new Set<string>();
+  for (const m of stripped.matchAll(/(?<![.\w])([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g)) {
+    const name = m[1];
+    if (!defined.has(name) && !builtins.has(name)) {
+      missing.add(name);
+    }
+  }
+  assert.deepEqual([...missing], [], `Undefined helper functions in firestore.rules: ${[...missing].join(', ')}`);
+});

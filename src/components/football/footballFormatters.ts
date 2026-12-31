@@ -274,7 +274,7 @@ export function resolveMatchPredictionStatusBadge(
           label: `+${pts || 1} توقع تعادل`,
           tone: 'outcome',
           className:
-            'bg-violet-500/15 text-violet-700 dark:text-[#C4B5FD] border-violet-500/35 dark:border-[#C084FC]/35',
+            'bg-[#A9833C]/14 text-[#7A591F] dark:text-[#E8C98F] border-[#A9833C]/35 dark:border-[#D4B274]/40',
         };
       case 'goalDiff':
         return {
@@ -288,7 +288,7 @@ export function resolveMatchPredictionStatusBadge(
           label: `+${pts || 2} توقع فوز`,
           tone: 'outcome',
           className:
-            'bg-violet-500/15 text-violet-700 dark:text-[#C4B5FD] border-violet-500/35 dark:border-[#C084FC]/35',
+            'bg-[#A9833C]/14 text-[#7A591F] dark:text-[#E8C98F] border-[#A9833C]/35 dark:border-[#D4B274]/40',
         };
       default:
         return {
@@ -405,7 +405,7 @@ export function classifyMatchTimelineEvent(
       kind: 'penalty',
       labelAr: 'ركلة جزاء',
       badgeClass:
-        'bg-violet-500/15 text-violet-700 dark:text-[#C4B5FD] border border-violet-500/35',
+        'bg-[#A9833C]/15 text-[#7A591F] dark:text-[#E8C98F] border border-[#A9833C]/40 dark:border-[#D4B274]/40',
     };
   }
 

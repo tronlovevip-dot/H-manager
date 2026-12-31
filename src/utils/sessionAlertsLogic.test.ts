@@ -820,7 +820,7 @@ test('NitroNotificationHelper implements notifySupportMessage and notifyMultiUse
 
   assert.deepEqual(
     resolveNotificationDeepLinkTarget({ route: 'multi_use', alertType: 'multi_use_alert' }),
-    { portalRoute: 'more', openMultiUseSection: true }
+    { portalRoute: 'voucher-protection', openMultiUseSection: true }
   );
   assert.deepEqual(
     resolveNotificationDeepLinkTarget({ route: 'support_chat', alertType: 'support_message' }),

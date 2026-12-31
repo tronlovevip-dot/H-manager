@@ -3,6 +3,7 @@ import type {
   SupportInboxNotificationRecord,
 } from '../types/nitroFeatures';
 import { isAutomatedSystemSupportMessage } from './adminManagementLogic';
+import { formatSupportNotificationActorName } from './supportProfileLogic';
 
 export type CustomerMessageNotificationKind = 'system' | 'support';
 
@@ -61,7 +62,8 @@ export function buildCustomerNotificationBodyPreview(params: {
 }
 
 export function buildCustomerChatNotificationPayload(
-  message: ChatMessage
+  message: ChatMessage,
+  supportAdminName?: string
 ): CustomerSupportNotificationPayload {
   const kind = classifyCustomerChatMessageKind(message);
   const customLabel = (message.senderLabel || '').trim();
@@ -73,7 +75,9 @@ export function buildCustomerChatNotificationPayload(
       : CUSTOMER_SUPPORT_NOTIFICATION_TITLE_AR;
   const actorName =
     (message.actorName || '').trim() ||
-    (kind === 'system' ? 'نظام نيترو' : 'الدعم الفني MT');
+    (kind === 'system'
+      ? 'نظام نيترو'
+      : formatSupportNotificationActorName(supportAdminName));
 
   return {
     id: message.id,
@@ -128,6 +132,7 @@ export function selectCustomerSupportNotificationsToDispatch(params: {
   supportInboxNotices: ReadonlyArray<SupportInboxNotificationRecord>;
   lastReadMillis: number;
   alreadyNotifiedIds: ReadonlySet<string>;
+  supportAdminName?: string;
 }): {
   toNotify: CustomerSupportNotificationPayload[];
   allCandidateIds: string[];
@@ -150,7 +155,9 @@ export function selectCustomerSupportNotificationsToDispatch(params: {
     if (params.alreadyNotifiedIds.has(msg.id)) continue;
     const ts = Math.max(0, Number(msg.timestampMillis) || 0);
     if (safeLastRead > 0 && ts <= safeLastRead) continue;
-    candidates.push(buildCustomerChatNotificationPayload(msg));
+    candidates.push(
+      buildCustomerChatNotificationPayload(msg, params.supportAdminName)
+    );
   }
 
   for (const notice of params.supportInboxNotices) {

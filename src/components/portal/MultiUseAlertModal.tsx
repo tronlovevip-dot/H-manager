@@ -1,12 +1,14 @@
 import { motion } from 'motion/react';
-import { Ban, LogOut, ShieldAlert, X } from 'lucide-react';
+import { Ban, CheckCircle2, LogOut, ShieldAlert, X } from 'lucide-react';
 import type { MultiUseIncidentRecord } from '../../types/nitroFeatures';
 import { toArabicBytes } from '../../utils/hotspotLogic';
 
 interface MultiUseAlertModalProps {
   incident: MultiUseIncidentRecord | null;
   isBusy: boolean;
-  onAction: (action: 'DISMISSED' | 'KICKED' | 'BLOCKED') => Promise<void> | void;
+  onAction: (
+    action: 'DISMISSED' | 'ALLOWED' | 'KICKED' | 'BLOCKED'
+  ) => Promise<void> | void;
 }
 
 export function MultiUseAlertModal({
@@ -68,7 +70,7 @@ export function MultiUseAlertModal({
               <span className="font-bold text-slate-700 dark:text-slate-200">
                 {incident.otherActorName}: {toArabicBytes(incident.otherBytesUsed)}
               </span>
-              <span className="font-black text-violet-700 dark:text-[#C084FC]">
+              <span className="font-black text-[#9E7835] dark:text-[#E8C98F]">
                 {incident.otherPercent}%
               </span>
             </div>
@@ -76,6 +78,17 @@ export function MultiUseAlertModal({
         )}
 
         <div className="space-y-2">
+          <button
+            type="button"
+            disabled={isBusy}
+            data-testid="multi-use-action-allow"
+            onClick={() => void onAction('ALLOWED')}
+            className="w-full min-h-[46px] px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-emerald-900 dark:text-emerald-200 text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>السماح</span>
+          </button>
+
           <button
             type="button"
             disabled={isBusy}

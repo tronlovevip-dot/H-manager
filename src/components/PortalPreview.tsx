@@ -6,7 +6,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  CinematicRouteStage,
+  DepthRecessShell,
+} from './motion/MotionPrimitives';
+import { SHEET_PANEL_VARIANTS } from '../lib/motion';
 import { Ban, BellOff, BellRing, CheckCircle2, MoonStar, RefreshCw, Wifi, X } from 'lucide-react';
 import type { HotspotConfig } from '../types/hotspot';
 import type { ThemeMode } from '../utils/themeMode';
@@ -65,6 +70,11 @@ import {
   persistLocalHotspotConfig,
   subscribePortalContent,
 } from '../services/portalContentService';
+import {
+  loadCachedSupportAdminName,
+  subscribeSupportProfile,
+} from '../services/supportProfileService';
+import { normalizeSupportAdminDisplayName } from '../utils/supportProfileLogic';
 import { acknowledgeWeeklyWinnerDelivery } from '../services/weeklyWinnerRewardsService';
 import {
   applyDropdownContentToConfig,
@@ -79,10 +89,7 @@ import {
   filterAvailableSliderImages,
   type PortalMediaConfig,
 } from '../utils/portalMediaLogic';
-import {
-  resolveAuthorizedPortalRoute,
-  SUPER_ADMIN_DISPLAY_NAME,
-} from '../utils/adminAuthLogic';
+import { resolveAuthorizedPortalRoute } from '../utils/adminAuthLogic';
 import { AndroidBridge } from '../utils/androidBridge';
 import {
   initializePushNotifications,
@@ -157,6 +164,10 @@ import { LiveSessionTelemetry } from './portal/LiveSessionTelemetry';
 import type { BottomSheetKind } from './portal/InfoBottomSheets';
 import { BottomNavBar } from './portal/BottomNavBar';
 import { useBottomNavPopoverActions } from '../hooks/useBottomNavPopoverActions';
+import {
+  loadStoredConsumptionSubTab,
+  saveStoredConsumptionSubTab,
+} from '../utils/bottomNavPopoverLogic';
 import { HudToastStack } from './portal/HudToastStack';
 import {
   isProtectedNoirRoute,
@@ -192,6 +203,7 @@ import {
   SubscriberMoreView,
   SubscriberSettingsView,
   SupportChatView,
+  VoucherProtectionPage,
 } from './portal/PortalLazyComponents';
 import {
   flushOfflineOutbox,
@@ -207,6 +219,10 @@ import {
   scrollToTopInstant,
   type PreloadTargetId,
 } from '../utils/sectionPreloadLogic';
+import {
+  resolveAmbientMood,
+  type AmbientMeshMood,
+} from '../utils/ambientMeshLogic';
 
 
 interface PortalPreviewProps {
@@ -214,6 +230,7 @@ interface PortalPreviewProps {
   onUpdateConfig?: (next: HotspotConfig) => void;
   themeMode?: ThemeMode;
   onToggleThemeMode?: () => void;
+  onAmbientMoodChange?: (mood: AmbientMeshMood) => void;
 }
 
 export function PortalPreview({
@@ -221,6 +238,7 @@ export function PortalPreview({
   onUpdateConfig,
   themeMode = 'dark',
   onToggleThemeMode,
+  onAmbientMoodChange,
 }: PortalPreviewProps) {
   const [portalContentOverride, setPortalContentOverride] =
     useState<PortalDropdownContentConfig | null>(null);
@@ -249,8 +267,12 @@ export function PortalPreview({
   const [sliderHidden, setSliderHidden] = useState(false);
   const [usagePeriod, setUsagePeriod] = useState<UsagePeriodFilter>('daily');
   const [appUsagePeriod, setAppUsagePeriod] = useState<AppUsagePeriod>('today');
-  const [consumptionSubTab, setConsumptionSubTab] =
-    useState<ConsumptionHubSubTab>('all');
+  const [consumptionSubTab, setConsumptionSubTabState] =
+    useState<ConsumptionHubSubTab>(() => loadStoredConsumptionSubTab());
+  const setConsumptionSubTab = useCallback((nextTab: ConsumptionHubSubTab) => {
+    setConsumptionSubTabState(nextTab);
+    saveStoredConsumptionSubTab(nextTab);
+  }, []);
   const [consumptionSubTabSignal, setConsumptionSubTabSignal] = useState(0);
   const [rewardsHubResetSignal, setRewardsHubResetSignal] = useState(0);
   const [highlightedAppPackage, setHighlightedAppPackage] = useState<string | null>(null);
@@ -282,6 +304,9 @@ export function PortalPreview({
   const [portalMedia, setPortalMedia] = useState<PortalMediaConfig>(
     DEFAULT_PORTAL_MEDIA_CONFIG
   );
+  const [supportAdminDisplayName, setSupportAdminDisplayName] = useState<string>(
+    () => loadCachedSupportAdminName()
+  );
 
   const showBriefNotice = useCallback((msg: string) => {
     setToastNotice(msg);
@@ -295,9 +320,13 @@ export function PortalPreview({
   const onUpdateConfigRef = useRef(onUpdateConfig);
   onUpdateConfigRef.current = onUpdateConfig;
 
-  // Cloud Portal Media & Dropdown Content Subscriptions
+  // Cloud Portal Media, Dropdown Content & Support Admin Display Name Subscriptions
   useEffect(() => {
     return subscribePortalMedia(setPortalMedia);
+  }, []);
+
+  useEffect(() => {
+    return subscribeSupportProfile(setSupportAdminDisplayName);
   }, []);
 
   useEffect(() => {
@@ -326,6 +355,12 @@ export function PortalPreview({
     localActorUid,
     resolvedAccountName,
   } = useAuthDomain({ onBriefNotice: showBriefNotice });
+
+  const effectiveAdminDisplayName = normalizeSupportAdminDisplayName(
+    isCloudAdmin
+      ? userProfile?.fullName?.trim() || supportAdminDisplayName
+      : supportAdminDisplayName
+  );
 
   const {
     sectionLock,
@@ -738,6 +773,7 @@ export function PortalPreview({
     activeConnectedSessions,
     incidents: multiUseIncidents,
     blocks: multiUseBlocks,
+    allowedActorKeys,
     archivedRejectedNotices,
     supportInboxNotices,
     activeMultiUseAlert,
@@ -1227,6 +1263,7 @@ export function PortalPreview({
       supportInboxNotices,
       lastReadMillis: supportChatLastReadMillis,
       alreadyNotifiedIds: customerNotifiedSupportIdsRef.current,
+      supportAdminName: effectiveAdminDisplayName,
     });
 
     let idsChanged = false;
@@ -1281,6 +1318,7 @@ export function PortalPreview({
     subscriberChatMessages,
     supportInboxNotices,
     supportChatLastReadMillis,
+    effectiveAdminDisplayName,
   ]);
 
   useEffect(() => {
@@ -1375,6 +1413,9 @@ export function PortalPreview({
       case 'luck-games':
         void LuckGamesView.preload();
         break;
+      case 'voucher-protection':
+        void VoucherProtectionPage.preload();
+        break;
       default:
         break;
     }
@@ -1451,7 +1492,6 @@ export function PortalPreview({
 
   function handleSelectBottomTab(tab: PortalBottomTab) {
     if (tab === 'usage-analytics') {
-      setConsumptionSubTab('all');
       setConsumptionSubTabSignal((n) => n + 1);
     }
     if (tab === 'rewards') {
@@ -1552,6 +1592,8 @@ export function PortalPreview({
     setWeeklyTopConsumerArchives,
     setWeeklyWinnerShowcase,
     setPendingSyncCount,
+    setUserProfile,
+    onAdminDisplayNameChanged: setSupportAdminDisplayName,
     setAdminChatTarget,
     openAdminSectionAndClear,
     hydrateFromLocalStore,
@@ -1572,6 +1614,7 @@ export function PortalPreview({
     isVerifiedSession,
     localActorUid,
     resolvedAccountName,
+    adminDisplayName: effectiveAdminDisplayName,
     userProfile,
     setAdminThreads,
     setPendingSyncCount,
@@ -1628,6 +1671,9 @@ export function PortalPreview({
       setUserProfile((prev) =>
         prev ? { ...prev, fullName: res.fullName, phone: res.phone, avatarData: res.avatarData } : prev
       );
+      if (isCloudAdmin) {
+        setSupportAdminDisplayName(normalizeSupportAdminDisplayName(res.fullName));
+      }
       const existingCust = adminCustomers.find((c) => c.uid === firebaseUser.uid);
       if (existingCust) {
         setAdminCustomers(
@@ -1640,7 +1686,13 @@ export function PortalPreview({
         prevName: prevProfileName,
         phone: res.phone,
         avatarData: res.avatarData,
-        setAdminThreads, setGameWinners, setPrizeInventory, setCustomerVoucherUsages, setWeeklyTopConsumerArchives, setWeeklyWinnerShowcase,
+        setAdminThreads,
+        setGameWinners,
+        setPrizeInventory,
+        setCustomerVoucherUsages,
+        setWeeklyTopConsumerArchives,
+        setWeeklyWinnerShowcase,
+        skipLocalShowcaseUpdate: !isCloudAdmin,
       });
     }
     return res;
@@ -1687,6 +1739,34 @@ export function PortalPreview({
 
   const isNoirProtectedActive = isProtectedNoirRoute(activeRoute);
 
+  const resolvedAmbientMood = useMemo(
+    () =>
+      resolveAmbientMood({
+        activeRoute,
+        isConnected: screen === 'status' && session.loggedIn,
+        isBlocked: screen === 'block',
+        hasActiveError: popup.open && popup.isError,
+      }),
+    [activeRoute, screen, session.loggedIn, popup.open, popup.isError]
+  );
+
+  useEffect(() => {
+    onAmbientMoodChange?.(resolvedAmbientMood);
+  }, [onAmbientMoodChange, resolvedAmbientMood]);
+
+  const isAnyOverlayOpen = Boolean(
+    popup.open ||
+      qrModalOpen ||
+      sideDrawerOpen ||
+      onboardingGuideOpen ||
+      activeSheet ||
+      giftBoxModalOpen ||
+      rejectedVoucherNotice ||
+      activeMultiUseAlert ||
+      diagnosticsModalOpen ||
+      activeOverlayAd
+  );
+
   return (
     <div
       data-noir-scope={isNoirProtectedActive ? undefined : 'true'}
@@ -1711,9 +1791,9 @@ export function PortalPreview({
           }}
         >
           <motion.div
-            initial={{ scale: 0.94, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+            variants={SHEET_PANEL_VARIANTS}
+            initial="initial"
+            animate="animate"
             className="relative w-full max-w-xs rounded-[24px] hud-glass-panel p-6 text-center shadow-2xl overflow-hidden"
           >
             <span
@@ -1724,7 +1804,7 @@ export function PortalPreview({
               type="button"
               aria-label="إغلاق التنبيه"
               onClick={() => setPopup((p) => ({ ...p, open: false }))}
-              className="absolute top-2.5 left-2.5 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-violet-600 dark:text-[#C4B5FD] hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer"
+              className="absolute top-2.5 left-2.5 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1906,18 +1986,19 @@ export function PortalPreview({
           role="status"
           aria-live="polite"
           data-testid="portal-brief-toast"
-          className={`fixed left-1/2 -translate-x-1/2 z-[60] max-w-sm w-[calc(100%-24px)] rounded-2xl bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-emerald-500/45 dark:border-emerald-400/45 px-4 py-2.5 flex items-center gap-2 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.88)] transition-[top] duration-200 ${
+          className={`fixed left-1/2 -translate-x-1/2 z-[60] max-w-sm w-[calc(100%-24px)] rounded-2xl glass-tier-2 glass-specular-edge border-emerald-500/40 dark:border-emerald-400/40 px-4 py-2.5 flex items-center gap-2 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 transition-opacity duration-200 ${
             isCloudAdmin && isVerifiedSession && activeScreenNotification
               ? 'nitro-safe-fixed-top-offset'
               : 'nitro-safe-fixed-top'
           }`}
         >
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.85} />
           <span className="truncate">{toastNotice}</span>
         </div>
       )}
 
-      <div
+      <DepthRecessShell
+        recessed={isAnyOverlayOpen}
         className={`relative z-10 w-full max-w-[740px] mx-auto flex-1 flex flex-col min-w-0 ${
           !isVerifiedSession && activeRoute === 'profile'
             ? 'nitro-safe-main-pad-guest'
@@ -1947,16 +2028,16 @@ export function PortalPreview({
             loggedIn: session.loggedIn,
             username: session.username,
             isAdmin: isCloudAdmin,
-            adminDisplayName: SUPER_ADMIN_DISPLAY_NAME,
+            adminDisplayName: effectiveAdminDisplayName,
           })}
           customerName={
             isVerifiedSession
-              ? resolvedAccountName || (isCloudAdmin ? SUPER_ADMIN_DISPLAY_NAME : '')
+              ? resolvedAccountName || (isCloudAdmin ? effectiveAdminDisplayName : '')
               : ''
           }
           isAdmin={isCloudAdmin}
           isVerifiedSession={isVerifiedSession}
-          adminDisplayName={SUPER_ADMIN_DISPLAY_NAME}
+          adminDisplayName={effectiveAdminDisplayName}
           isVoucherLoggedIn={session.loggedIn}
           onVoucherLogout={handleVoucherLogout}
           onStatusPillClick={() => {
@@ -2010,6 +2091,8 @@ export function PortalPreview({
             </div>
           )}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <CinematicRouteStage routeKey={activeRoute} className="w-full min-w-0 flex-1 flex flex-col">
         {activeRoute === 'home' && (
           <ErrorBoundary scopeLabel="نظام الاتصال" compact resetKey={screen}>
             {screen === 'login' && (
@@ -2264,7 +2347,7 @@ export function PortalPreview({
                         );
                       }
                     }}
-                    className="min-h-[48px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl hud-action-tile text-violet-700 dark:text-[#E9D5FF] text-xs font-bold"
+                    className="min-h-[48px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl hud-action-tile text-sky-700 dark:text-[#7DD3FC] text-xs font-bold"
                   >
                     اتصل بنا ({config.phoneNumber})
                   </a>
@@ -2458,6 +2541,7 @@ export function PortalPreview({
                 messages={subscriberChatMessages}
                 isCloudSynced={authState === 'verified'}
                 isSending={isChatSending}
+                supportAdminName={effectiveAdminDisplayName}
                 onSendMessage={handleSendSupportMessage}
                 onRetryMessage={handleRetrySupportMessage}
                 onBack={() => handleSelectBottomTab('home')}
@@ -2482,17 +2566,55 @@ export function PortalPreview({
                 isCloudAdmin={isCloudAdmin}
                 onBlockedAction={showBriefNotice}
                 onNavigateTab={handleSelectBottomTab}
-                multiUseProps={{
-                  ownedGuards,
-                  activeConnectedSessions,
-                  incidents: multiUseIncidents,
-                  blocks: multiUseBlocks,
-                  archivedRejectedNotices,
-                  isBusy: isMultiUseBusy,
-                  onIncidentAction: handleActionOnLoggedIncident,
-                  onToggleBlock: handleToggleBlock,
-                  onDeleteArchivedNotice: removeArchivedRejectedNotice,
+                onOpenVoucherProtection={() => {
+                  preloadPortalTarget('voucher-protection');
+                  setActiveRoute('voucher-protection');
+                  scrollToTopInstant();
                 }}
+                voucherProtectionSummary={{
+                  guardsCount: ownedGuards.length,
+                  activeSessionsCount: activeConnectedSessions.filter((sess) => {
+                    const guard = ownedGuards.find(
+                      (g) =>
+                        g.voucherHash.toLowerCase() ===
+                        sess.voucherHash.toLowerCase()
+                    );
+                    const sessUid = (sess.actorUid || '').trim();
+                    const ownerUid = (guard?.ownerUid || '').trim();
+                    if (!guard) return Boolean(sessUid);
+                    return !sessUid || sessUid !== ownerUid;
+                  }).length,
+                  alertsCount: multiUseIncidents.length,
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {isVerifiedSession && activeRoute === 'voucher-protection' && (
+          <ErrorBoundary
+            scopeLabel="حماية الكروت"
+            compact
+            resetKey={activeRoute}
+          >
+            <Suspense
+              fallback={<SectionLoadingFallback label="جاري تحميل حماية الكروت..." />}
+            >
+              <VoucherProtectionPage
+                ownedGuards={ownedGuards}
+                activeConnectedSessions={activeConnectedSessions}
+                incidents={multiUseIncidents}
+                blocks={multiUseBlocks}
+                allowedActorKeys={allowedActorKeys}
+                archivedRejectedNotices={archivedRejectedNotices}
+                isBusy={isMultiUseBusy}
+                onBack={() => {
+                  setActiveRoute('more');
+                  scrollToTopInstant();
+                }}
+                onIncidentAction={handleActionOnLoggedIncident}
+                onToggleBlock={handleToggleBlock}
+                onDeleteArchivedNotice={removeArchivedRejectedNotice}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2624,6 +2746,7 @@ export function PortalPreview({
                   scrollToTopInstant();
                 }}
                 isCloudAdmin={isCloudAdmin}
+                adminDisplayName={effectiveAdminDisplayName}
                 onBack={() => setActiveRoute('home')}
                 customers={adminCustomers}
                 customerVoucherUsages={customerVoucherUsages}
@@ -2718,7 +2841,9 @@ export function PortalPreview({
             </Suspense>
           </ErrorBoundary>
         )}
-      </div>
+        </CinematicRouteStage>
+        </AnimatePresence>
+      </DepthRecessShell>
 
       {/* Animated Floating Ad Overlay (subscribers only; excluded for MT Admin and admin/profile routes) */}
       {isVerifiedSession &&

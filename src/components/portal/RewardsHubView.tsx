@@ -103,18 +103,18 @@ function RewardsSubViewFallback({ label }: { label: string }) {
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="my-3 rounded-[24px] hud-glass-panel p-5 space-y-3.5 overflow-hidden"
+      className="my-3 rounded-[24px] glass-tier-1 glass-specular-edge glass-accent-gold p-5 space-y-3.5 overflow-hidden"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="h-4 w-32 rounded-md hud-skeleton" />
+        <div className="h-4 w-32 rounded-md glass-skeleton" />
         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A9833C] dark:text-[#F3D999]" strokeWidth={1.85} />
           <span>{label}</span>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div className="h-24 rounded-2xl hud-skeleton" />
-        <div className="h-24 rounded-2xl hud-skeleton" />
+        <div className="h-24 rounded-2xl glass-skeleton" />
+        <div className="h-24 rounded-2xl glass-skeleton" />
       </div>
     </div>
   );
@@ -143,7 +143,7 @@ function renderSectionIcon(iconKey: RewardsHubSectionConfig['iconKey']) {
     case 'tasks':
       return <CheckSquare className="w-6 h-6 text-amber-600 dark:text-amber-300" />;
     case 'champion':
-      return <Crown className="w-6 h-6 text-violet-600 dark:text-[#C4B5FD]" />;
+      return <Crown className="w-6 h-6 text-[#A9833C] dark:text-[#D4B274]" />;
   }
 }
 
@@ -155,24 +155,24 @@ function getCardAccentClasses(accent: RewardsHubSectionConfig['accent']): {
   switch (accent) {
     case 'cyan-violet':
       return {
-        glow: 'from-sky-500/18 via-violet-500/12 to-transparent dark:from-[#00E5FF]/22 dark:via-[#8B5CF6]/18 dark:to-transparent',
+        glow: 'from-sky-500/16 via-cyan-500/10 to-transparent dark:from-[#00D9F5]/18 dark:via-[#0284C7]/14 to-transparent',
         emblemBg:
-          'bg-gradient-to-br from-sky-500/20 to-violet-500/20 dark:from-[#00E5FF]/20 dark:to-[#8B5CF6]/28 border-sky-500/35 dark:border-[#00E5FF]/40',
-        ctaText: 'text-sky-700 dark:text-[#00E5FF]',
+          'bg-gradient-to-br from-sky-500/18 to-cyan-500/14 dark:from-[#00D9F5]/18 dark:to-[#0284C7]/24 border-sky-500/35 dark:border-[#00D9F5]/40',
+        ctaText: 'text-sky-700 dark:text-[#00D9F5]',
       };
     case 'emerald-sky':
       return {
-        glow: 'from-emerald-500/18 via-sky-500/12 to-transparent dark:from-emerald-400/22 dark:via-[#00E5FF]/14 dark:to-transparent',
+        glow: 'from-emerald-500/16 via-sky-500/10 to-transparent dark:from-emerald-400/18 dark:via-[#00D9F5]/12 to-transparent',
         emblemBg:
-          'bg-gradient-to-br from-emerald-500/20 to-sky-500/20 dark:from-emerald-400/22 dark:to-[#00E5FF]/22 border-emerald-500/35 dark:border-emerald-400/40',
+          'bg-gradient-to-br from-emerald-500/18 to-sky-500/18 dark:from-emerald-400/20 dark:to-[#00D9F5]/20 border-emerald-500/35 dark:border-emerald-400/40',
         ctaText: 'text-emerald-700 dark:text-emerald-300',
       };
     default:
       return {
-        glow: 'from-amber-500/18 via-violet-500/12 to-transparent dark:from-amber-400/20 dark:via-[#8B5CF6]/18 dark:to-transparent',
+        glow: 'from-amber-500/16 via-sky-500/10 to-transparent dark:from-[#D4B274]/18 dark:via-[#00D9F5]/12 to-transparent',
         emblemBg:
-          'bg-gradient-to-br from-amber-500/20 to-violet-500/20 dark:from-amber-400/22 dark:to-[#8B5CF6]/24 border-amber-500/35 dark:border-amber-400/40',
-        ctaText: 'text-violet-700 dark:text-[#C4B5FD]',
+          'bg-gradient-to-br from-[#D4B274]/22 to-amber-500/14 dark:from-[#D4B274]/22 dark:to-[#A9833C]/22 border-[#D4B274]/45 dark:border-[#D4B274]/40',
+        ctaText: 'text-[#9E7835] dark:text-[#E8C98F]',
       };
   }
 }
@@ -438,17 +438,31 @@ export function RewardsHubView({
     BACK_PRIORITY_SUBVIEW
   );
 
-  const handlePredictionSaved = useCallback((saved: UserMatchPrediction) => {
-    setPredictions((prev) => {
-      const idx = prev.findIndex((item) => item.eventId === saved.eventId);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], ...saved };
+  const handlePredictionSaved = useCallback(
+    (saved: UserMatchPrediction) => {
+      const normalizedSavedId = String(saved.eventId || '').trim();
+      setPredictions((prev) => {
+        const idx = prev.findIndex(
+          (item) => String(item.eventId || '').trim() === normalizedSavedId
+        );
+        const next =
+          idx >= 0
+            ? prev.map((item, i) =>
+                i === idx ? { ...item, ...saved, eventId: normalizedSavedId || saved.eventId } : item
+              )
+            : [{ ...saved, eventId: normalizedSavedId || saved.eventId }, ...prev];
+        const cached = rewardsProfileCache.get(userUid)?.value;
+        if (cached) {
+          rewardsProfileCache.set(userUid, {
+            ...cached,
+            predictions: next,
+          });
+        }
         return next;
-      }
-      return [saved, ...prev];
-    });
-  }, []);
+      });
+    },
+    [userUid]
+  );
 
   // Sub-view 1: Existing Nitro Cards wrapped with clear Back button to Rewards Hub
   if (activeSubView === 'nitro-cards') {
@@ -543,7 +557,7 @@ export function RewardsHubView({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex items-center gap-2.5">
             {loadingPoints && unifiedNitroPoints === 0 ? (
-              <div className="hud-skeleton h-11 w-28 rounded-xl" />
+              <div className="glass-skeleton h-11 w-28 rounded-xl" />
             ) : (
               <span
                 data-testid="rewards-total-points-value"
@@ -578,6 +592,10 @@ export function RewardsHubView({
             <span>{predictions.length} توقع مسجّل</span>
           </div>
         </div>
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#D4AF37]/40 to-transparent"
+        />
       </header>
 
       {/* Rewarded Ad Modal & Direct Earn-a-Point Button in Gifts Hub */}
@@ -602,7 +620,7 @@ export function RewardsHubView({
       (luckGamesProps.wheelAdsConfiguredCount ?? 0) > 0 ? (
         <div
           data-testid="rewards-ad-daily-limit-notice"
-          className="w-full rounded-2xl hud-glass-panel border-amber-500/40 dark:border-amber-400/45 px-4 py-3 text-center"
+          className="w-full rounded-2xl glass-tier-1 glass-specular-edge glass-accent-gold px-4 py-3 text-center"
         >
           <div className="inline-flex items-center justify-center gap-1.5 text-xs font-black text-amber-800 dark:text-amber-200">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -629,7 +647,7 @@ export function RewardsHubView({
               <span className="leading-snug">شاهد إعلان واربح نقطة</span>
             </span>
             {(luckGamesProps.nextWheelAdRewardAttempts ?? 0) > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold font-mono text-violet-700 dark:text-[#E9D5FF] shrink-0 whitespace-nowrap tabular-nums">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold font-mono text-[#9E7835] dark:text-[#E8C98F] shrink-0 whitespace-nowrap tabular-nums">
                 <NitroPointIcon size="xs" alt="" />
                 <span>
                   +{luckGamesProps.nextWheelAdRewardAttempts}{' '}

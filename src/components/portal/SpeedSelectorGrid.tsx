@@ -16,6 +16,7 @@ import {
   computeSpeedShiftVibration,
   type SpeedShiftVibrationProfile,
 } from '../../utils/hudThemeLogic';
+import { LUXURY_SPRING, SHARED_PILL_LAYOUT_IDS } from '../../lib/motion';
 
 interface SpeedSelectorGridProps {
   speedOptions: SpeedOption[];
@@ -242,8 +243,14 @@ export function SpeedSelectorGrid({
     [selectedSpeedObj]
   );
 
-  const [pulseKey, setPulseKey] = useState(0);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const shakeAnimRef = useRef<Animation | null>(null);
+  const badgeTimerRef = useRef<number | null>(null);
+  const lastSelectedRef = useRef<string>(selectedSpeedValue);
   const prevLevelRef = useRef<number>(telemetry.levelPercent);
+
+  const [pulseKey, setPulseKey] = useState(0);
+  const [isShiftBadgeVisible, setIsShiftBadgeVisible] = useState(false);
   const [vibrationProfile, setVibrationProfile] =
     useState<SpeedShiftVibrationProfile>(() =>
       computeSpeedShiftVibration({
@@ -252,9 +259,66 @@ export function SpeedSelectorGrid({
       })
     );
 
-  useEffect(() => {
+  function triggerStageVibration(vib: SpeedShiftVibrationProfile) {
+    setVibrationProfile(vib);
     setPulseKey((k) => k + 1);
-  }, [selectedSpeedValue]);
+
+    setIsShiftBadgeVisible(true);
+    if (badgeTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(badgeTimerRef.current);
+    }
+    if (typeof window !== 'undefined') {
+      badgeTimerRef.current = window.setTimeout(() => {
+        setIsShiftBadgeVisible(false);
+        badgeTimerRef.current = null;
+      }, 1700);
+    }
+
+    const stageEl = stageRef.current;
+    if (!stageEl || typeof stageEl.animate !== 'function') return;
+
+    shakeAnimRef.current?.cancel();
+    const framesCount = vib.keyframesX.length;
+    const keyframes: Keyframe[] = vib.keyframesX.map((x, idx) => {
+      const y = vib.keyframesY[idx] ?? 0;
+      const rot = vib.keyframesRotate[idx] ?? 0;
+      const scale = vib.keyframesScale[idx] ?? 1;
+      return {
+        offset: framesCount > 1 ? idx / (framesCount - 1) : 0,
+        transform: `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)})`,
+      };
+    });
+
+    shakeAnimRef.current = stageEl.animate(keyframes, {
+      duration: vib.durationMs,
+      easing: 'ease-out',
+      fill: 'none',
+    });
+  }
+
+  useEffect(() => {
+    return () => {
+      shakeAnimRef.current?.cancel();
+      if (badgeTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(badgeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (lastSelectedRef.current === selectedSpeedValue) return;
+    lastSelectedRef.current = selectedSpeedValue;
+
+    const nextOpt = visibleSpeeds.find((opt) => opt.value === selectedSpeedValue);
+    if (!nextOpt) return;
+    const nextProfile = getSpeedHudProfile(nextOpt);
+    const vib = computeSpeedShiftVibration({
+      prevLevelPercent: prevLevelRef.current,
+      nextLevelPercent: nextProfile.levelPercent,
+    });
+    prevLevelRef.current = nextProfile.levelPercent;
+    triggerStageVibration(vib);
+  }, [selectedSpeedValue, visibleSpeeds]);
 
   function handleSpeedNodeSelect(nextOpt: SpeedOption) {
     const nextProfile = getSpeedHudProfile(nextOpt);
@@ -263,8 +327,8 @@ export function SpeedSelectorGrid({
       nextLevelPercent: nextProfile.levelPercent,
     });
     prevLevelRef.current = nextProfile.levelPercent;
-    setVibrationProfile(vib);
-    setPulseKey((k) => k + 1);
+    lastSelectedRef.current = nextOpt.value;
+    triggerStageVibration(vib);
 
     HudAudio.playSpeedShift(vib.direction, nextProfile.levelPercent);
 
@@ -331,27 +395,13 @@ export function SpeedSelectorGrid({
         data-testid="speed-selector-transparent-stage"
         className="relative bg-transparent border-0 shadow-none text-slate-900 dark:text-[#F6F8FC] px-1 pt-1 pb-0"
       >
-        <motion.div
-          key={`speed-vib-${pulseKey}`}
+        <div
+          ref={stageRef}
           dir="ltr"
           data-testid="speedometer-vibration-stage"
           data-vibration-tier={vibrationProfile.tier}
           data-vibration-direction={vibrationProfile.direction}
-          animate={
-            pulseKey > 1
-              ? {
-                  x: vibrationProfile.keyframesX,
-                  y: vibrationProfile.keyframesY,
-                  rotate: vibrationProfile.keyframesRotate,
-                  scale: vibrationProfile.keyframesScale,
-                }
-              : undefined
-          }
-          transition={{
-            duration: vibrationProfile.durationMs / 1000,
-            ease: 'easeOut',
-          }}
-          className="relative mx-auto w-full max-w-[308px] md:max-w-[316px] h-[226px] md:h-[238px] flex items-center justify-center select-none"
+          className="relative mx-auto w-full max-w-[308px] md:max-w-[316px] h-[226px] md:h-[238px] flex items-center justify-center select-none will-change-transform"
         >
           {/* Subtle outer orbit guide ring linking the speed nodes */}
           <div
@@ -384,18 +434,30 @@ export function SpeedSelectorGrid({
                   left: `${leftPct.toFixed(2)}%`,
                   top: `${topPct.toFixed(2)}%`,
                 }}
-                className={`group absolute -translate-x-1/2 -translate-y-1/2 z-20 min-h-[32px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-full flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
+                className={`group absolute -translate-x-1/2 -translate-y-1/2 z-20 min-h-[32px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-full flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-[color,border-color,transform] duration-200 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] ${
                   active
                     ? isVip
-                      ? 'nn-btn-gold scale-[1.06] shadow-[0_8px_22px_-6px_rgba(212,178,116,0.65)]'
-                      : 'bg-sky-50/95 dark:bg-[#0D1426]/95 text-slate-900 dark:text-[#F6F8FC] border border-[#00A8CC]/70 dark:border-[#00D9F5]/80 shadow-[0_8px_20px_-6px_rgba(0,217,245,0.45),inset_0_1px_0_rgba(255,255,255,0.18)] scale-[1.05]'
-                    : 'hud-glass-chip nn-header-chip text-slate-700 dark:text-[#D5DCE8] hover:border-[#00D9F5]/50'
+                      ? 'text-[#06070B] scale-[1.06]'
+                      : 'text-slate-900 dark:text-[#F4F6FB] scale-[1.05]'
+                    : 'hud-glass-chip text-slate-700 dark:text-[#D5DCE8] hover:border-[#00D9F5]/55'
                 }`}
               >
-                <span className="inline-flex shrink-0">
+                {active && (
+                  <motion.span
+                    layoutId={SHARED_PILL_LAYOUT_IDS.speedTier}
+                    aria-hidden="true"
+                    transition={LUXURY_SPRING}
+                    className={`pointer-events-none absolute inset-0 rounded-full ${
+                      isVip
+                        ? 'nn-btn-gold shadow-[0_8px_22px_-6px_rgba(212,175,55,0.58)]'
+                        : 'bg-[linear-gradient(145deg,rgba(255,255,255,0.95)_0%,rgba(224,244,254,0.88)_100%)] dark:bg-[linear-gradient(145deg,rgba(0,217,245,0.22)_0%,rgba(2,132,199,0.20)_55%,rgba(12,46,86,0.55)_100%)] border border-sky-500/45 dark:border-[#00D9F5]/55 shadow-[0_6px_16px_-8px_rgba(2,132,199,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_0_20px_-6px_rgba(0,217,245,0.55),inset_0_1px_0_rgba(255,255,255,0.28)]'
+                    }`}
+                  />
+                )}
+                <span className="relative z-10 inline-flex shrink-0">
                   {renderTierIcon(opt.name, opt.value, active)}
                 </span>
-                <div className="flex items-center gap-1 whitespace-nowrap leading-none">
+                <div className="relative z-10 flex items-center gap-1 whitespace-nowrap leading-none">
                   <span className="text-[9.5px] sm:text-[11px] font-bold">
                     {profile.shortTitle}
                   </span>
@@ -404,7 +466,7 @@ export function SpeedSelectorGrid({
                       active
                         ? isVip
                           ? 'text-[#06070B]/80'
-                          : 'text-sky-700 dark:text-[#00D9F5]'
+                          : 'text-sky-700 dark:text-[#00F3FF]'
                         : 'text-slate-500 dark:text-[#9AA3B5]'
                     }`}
                   >
@@ -577,20 +639,37 @@ export function SpeedSelectorGrid({
               </span>
             </div>
           </div>
-        </motion.div>
+        </div>
 
-        {/* Quiet Contextual Guidance Caption for Selected Tier */}
+        {/* Quiet Contextual Guidance Caption / Dynamic Shift Surge Status */}
         <div
           data-testid="speed-tier-guidance"
-          className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9AA3B5] text-center px-2"
+          className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9AA3B5] text-center px-2 min-h-[18px]"
         >
-          <span className="font-bold text-[#9E7835] dark:text-[#E8C98F] whitespace-nowrap">
-            {telemetry.profileTitleAr}
-          </span>
-          <span aria-hidden="true" className="opacity-45">
-            ·
-          </span>
-          <span className="truncate">{telemetry.suitableFor}</span>
+          {isShiftBadgeVisible && pulseKey > 0 ? (
+            <span
+              data-testid="speed-shift-status-badge"
+              className={`font-extrabold whitespace-nowrap transition-opacity duration-200 ${
+                vibrationProfile.tier === 'nitro'
+                  ? 'text-[#9E7835] dark:text-[#E8C98F]'
+                  : vibrationProfile.direction === 'deceleration'
+                  ? 'text-sky-700 dark:text-[#67E8F9]'
+                  : 'text-sky-700 dark:text-[#00D9F5]'
+              }`}
+            >
+              {vibrationProfile.statusBadgeAr}
+            </span>
+          ) : (
+            <>
+              <span className="font-bold text-[#9E7835] dark:text-[#E8C98F] whitespace-nowrap">
+                {telemetry.profileTitleAr}
+              </span>
+              <span aria-hidden="true" className="opacity-45">
+                ·
+              </span>
+              <span className="truncate">{telemetry.suitableFor}</span>
+            </>
+          )}
         </div>
       </div>
     </div>

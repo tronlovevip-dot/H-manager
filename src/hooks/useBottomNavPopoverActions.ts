@@ -142,17 +142,8 @@ export function useBottomNavPopoverActions({
           return;
         }
         case 'more-protection': {
-          setActiveRoute('more');
-          window.setTimeout(() => {
-            const target = document.querySelector(
-              '[data-testid="multi-use-protection-section"]'
-            );
-            if (target instanceof HTMLElement) {
-              target.scrollIntoView({ behavior: 'auto', block: 'start' });
-            } else {
-              scrollToTopInstant();
-            }
-          }, 120);
+          setActiveRoute('voucher-protection');
+          scrollToTopInstant();
           return;
         }
         case 'settings-theme': {

@@ -26,6 +26,7 @@ export type AdminTabSection =
 export type PortalSubRoute =
   | PortalBottomTab
   | 'voucher-vault'
+  | 'voucher-protection'
   | 'admin';
 
 export type UsagePeriodFilter = 'daily' | 'weekly' | 'monthly';
@@ -1440,6 +1441,7 @@ export interface VoucherGuardAccountUsageRecord {
 export type MultiUseIncidentAction =
   | 'PENDING'
   | 'DISMISSED'
+  | 'ALLOWED'
   | 'KICKED'
   | 'BLOCKED'
   | 'UNBLOCKED';

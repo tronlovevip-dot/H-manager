@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Ban,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   History,
@@ -19,6 +20,7 @@ import type {
   VoucherGuardSessionRecord,
 } from '../../types/nitroFeatures';
 import { toArabicBytes } from '../../utils/hotspotLogic';
+import { buildAllowedActorKey } from '../../utils/multiUseProtectionLogic';
 import { formatCompactArabicDuration } from '../../utils/nitroFeaturesLogic';
 
 interface MultiUseProtectionViewProps {
@@ -26,11 +28,12 @@ interface MultiUseProtectionViewProps {
   activeConnectedSessions: VoucherGuardSessionRecord[];
   incidents: MultiUseIncidentRecord[];
   blocks: VoucherGuardBlockRecord[];
+  allowedActorKeys?: string[];
   archivedRejectedNotices: RejectedVoucherAnalysisReport[];
   isBusy: boolean;
   onIncidentAction: (
     incident: MultiUseIncidentRecord,
-    action: 'KICKED' | 'BLOCKED' | 'UNBLOCKED'
+    action: 'ALLOWED' | 'KICKED' | 'BLOCKED' | 'UNBLOCKED'
   ) => Promise<void> | void;
   onToggleBlock: (
     block: VoucherGuardBlockRecord,
@@ -59,6 +62,7 @@ export function MultiUseProtectionView({
   activeConnectedSessions,
   incidents,
   blocks,
+  allowedActorKeys = [],
   archivedRejectedNotices,
   isBusy,
   onIncidentAction,
@@ -66,10 +70,16 @@ export function MultiUseProtectionView({
   onDeleteArchivedNotice,
 }: MultiUseProtectionViewProps) {
   const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
+  const allowedKeysSet = new Set(allowedActorKeys);
 
   const otherConnectedSessions = activeConnectedSessions.filter((sess) => {
-    const guard = ownedGuards.find((g) => g.voucherHash === sess.voucherHash);
-    return !guard || sess.actorUid !== guard.ownerUid;
+    const guard = ownedGuards.find(
+      (g) => g.voucherHash.toLowerCase() === sess.voucherHash.toLowerCase()
+    );
+    const sessUid = (sess.actorUid || '').trim();
+    const ownerUid = (guard?.ownerUid || '').trim();
+    if (!guard) return Boolean(sessUid);
+    return !sessUid || sessUid !== ownerUid;
   });
 
   return (
@@ -122,7 +132,11 @@ export function MultiUseProtectionView({
           <div className="space-y-2">
             {otherConnectedSessions.map((sess) => {
               const guard = ownedGuards.find(
-                (g) => g.voucherHash === sess.voucherHash
+                (g) =>
+                  g.voucherHash.toLowerCase() === sess.voucherHash.toLowerCase()
+              );
+              const isAllowed = allowedKeysSet.has(
+                buildAllowedActorKey(sess.voucherHash, sess.actorUid)
               );
               return (
                 <div
@@ -133,7 +147,7 @@ export function MultiUseProtectionView({
                     <div className="text-xs font-black text-slate-900 dark:text-white truncate">
                       {sess.actorName}{' '}
                       <span className="font-bold text-slate-500 dark:text-slate-400">
-                        · مستخدم آخر
+                        · {isAllowed ? 'مسموح له' : 'مستخدم آخر'}
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
@@ -141,8 +155,14 @@ export function MultiUseProtectionView({
                       {formatDateTimeAr(sess.lastSeenAtMillis)}
                     </div>
                   </div>
-                  <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
-                    متصل الآن
+                  <span
+                    className={`text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+                      isAllowed
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    {isAllowed ? 'مسموح · متصل' : 'متصل الآن'}
                   </span>
                 </div>
               );
@@ -177,10 +197,23 @@ export function MultiUseProtectionView({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 space-y-0.5">
-                    <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                      {inc.otherActorName} · {inc.maskedCode}
+                    <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                      <span>
+                        {inc.otherActorName} · {inc.maskedCode}
+                      </span>
+                      {inc.actionTaken === 'ALLOWED' && (
+                        <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                          · مسموح
+                        </span>
+                      )}
                     </div>
-                    <div className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                    <div
+                      className={`text-[11px] tabular-nums ${
+                        inc.actionTaken === 'ALLOWED'
+                          ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
                       {inc.statusLabelAr} · {formatDateTimeAr(inc.detectedAtMillis)}
                     </div>
                   </div>
@@ -192,12 +225,25 @@ export function MultiUseProtectionView({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {inc.actionTaken !== 'ALLOWED' && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      data-testid={`multi-use-allow-btn-${inc.id}`}
+                      onClick={() => void onIncidentAction(inc, 'ALLOWED')}
+                      className="min-h-[44px] px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/22 border border-emerald-500/35 text-emerald-800 dark:text-emerald-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>السماح</span>
+                    </button>
+                  )}
+
                   {inc.actionTaken !== 'KICKED' && inc.actionTaken !== 'BLOCKED' && (
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() => void onIncidentAction(inc, 'KICKED')}
-                      className="min-h-[44px] px-3 rounded-xl bg-amber-500/12 hover:bg-amber-500/22 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-xl bg-amber-500/12 hover:bg-amber-500/22 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       <span>منع (تسجيل خروج)</span>
@@ -209,7 +255,7 @@ export function MultiUseProtectionView({
                       type="button"
                       disabled={isBusy}
                       onClick={() => void onIncidentAction(inc, 'BLOCKED')}
-                      className="min-h-[44px] px-3 rounded-xl bg-rose-500/12 hover:bg-rose-500/22 border border-rose-500/35 text-rose-800 dark:text-rose-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-xl bg-rose-500/12 hover:bg-rose-500/22 border border-rose-500/35 text-rose-800 dark:text-rose-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Ban className="w-3.5 h-3.5" />
                       <span>حظر</span>
@@ -219,7 +265,7 @@ export function MultiUseProtectionView({
                       type="button"
                       disabled={isBusy}
                       onClick={() => void onIncidentAction(inc, 'UNBLOCKED')}
-                      className="min-h-[44px] px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/22 border border-emerald-500/35 text-emerald-800 dark:text-emerald-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/22 border border-emerald-500/35 text-emerald-800 dark:text-emerald-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <ShieldOff className="w-3.5 h-3.5" />
                       <span>إلغاء الحظر</span>

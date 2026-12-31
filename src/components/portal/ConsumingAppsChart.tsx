@@ -302,9 +302,9 @@ export function ConsumingAppsChart({
           <div className="flex items-center gap-3 min-w-0">
             <span className="w-11 h-11 rounded-2xl border border-sky-400/40 dark:border-[#00D9F5]/35 bg-sky-500/10 dark:bg-[linear-gradient(145deg,rgba(0,217,245,0.16),rgba(12,18,32,0.9))] shadow-[0_0_20px_rgba(0,217,245,0.2)] flex items-center justify-center shrink-0">
               <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
-                <rect x="4" y="13" width="3.6" height="7" rx="1.4" fill="#38BDF8" />
-                <rect x="10.2" y="9" width="3.6" height="11" rx="1.4" fill="#00D9F5" />
-                <rect x="16.4" y="4.5" width="3.6" height="15.5" rx="1.4" fill="#D4B274" />
+                <rect x="4" y="13" width="3.6" height="7" rx="1.4" fill="#67E8F9" />
+                <rect x="10.2" y="9" width="3.6" height="11" rx="1.4" fill="#22D3EE" />
+                <rect x="16.4" y="4.5" width="3.6" height="15.5" rx="1.4" fill="#CBD5E1" />
               </svg>
             </span>
 
@@ -347,7 +347,7 @@ export function ConsumingAppsChart({
                       interactive ? 'cursor-pointer' : 'cursor-default'
                     } ${
                       isActive
-                        ? 'bg-sky-600 text-white dark:bg-[#00D9F5]/16 dark:text-[#00D9F5] border border-sky-400/50 dark:border-[#00D9F5]/45 shadow-[0_4px_14px_rgba(0,217,245,0.2)]'
+                        ? 'bg-sky-600 text-white dark:bg-white/[0.14] dark:text-white border border-sky-400/50 dark:border-white/20 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
                         : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB] border border-transparent'
                     }`}
                   >
@@ -366,7 +366,7 @@ export function ConsumingAppsChart({
                 void loadApps();
               }}
               aria-label="تحديث الرسم البياني للتطبيقات"
-              className="w-10 h-10 rounded-xl nn-header-chip flex items-center justify-center text-sky-700 dark:text-[#00D9F5] cursor-pointer shrink-0 disabled:opacity-60"
+              className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-white/[0.07] border border-slate-300/70 dark:border-white/12 flex items-center justify-center text-sky-700 dark:text-[#67E8F9] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0 disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -738,21 +738,21 @@ export function ConsumingAppsChart({
                   </span>
                   <span
                     dir="ltr"
-                    className="font-mono font-bold text-slate-600 dark:text-[#EAD2A2] tabular-nums whitespace-nowrap"
+                    className="font-mono font-bold text-slate-600 dark:text-[#CBD5E1] tabular-nums whitespace-nowrap"
                   >
                     {activeSlice.formattedTotal} · {activeSlice.sharePercent}%
                   </span>
                 </div>
 
                 <div className="flex items-center gap-3 text-[11px] font-bold tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#00D9F5]">
+                  <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#67E8F9]">
                     <ArrowDown className="w-3.5 h-3.5" />
                     <span>تحميل:</span>
                     <span dir="ltr" className="font-mono">
                       {activeSlice.formattedRx}
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-[#D4B274]">
+                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-[#CBD5E1]">
                     <ArrowUp className="w-3.5 h-3.5" />
                     <span>رفع:</span>
                     <span dir="ltr" className="font-mono">

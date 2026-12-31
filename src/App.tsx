@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import { DEFAULT_HOTSPOT_CONFIG } from './data/defaultConfig';
 import type { HotspotConfig } from './types/hotspot';
 import { migrateLegacyGatewayConfig } from './utils/mikrotikGateway';
@@ -14,6 +15,8 @@ import { MobileGoogleOAuthHandoff } from './components/portal/MobileGoogleOAuthH
 import { EmailVerificationActionView } from './components/portal/EmailVerificationActionView';
 import { PasswordResetActionView } from './components/portal/PasswordResetActionView';
 import { NitroSplashScreen } from './components/NitroSplashScreen';
+import { AmbientMeshBackground } from './components/AmbientMeshBackground';
+import type { AmbientMeshMood } from './utils/ambientMeshLogic';
 import { parseFirebaseActionUrl } from './utils/passwordResetLogic';
 import { shouldShowSplashScreen } from './utils/splashScreenLogic';
 
@@ -51,6 +54,7 @@ function loadInitialConfig(): HotspotConfig {
 export default function App() {
   const [config, setConfig] = useState<HotspotConfig>(loadInitialConfig);
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadInitialThemeMode);
+  const [ambientMood, setAmbientMood] = useState<AmbientMeshMood>('default');
   const [passwordResetCode, setPasswordResetCode] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     const parsed = parseFirebaseActionUrl(window.location.search);
@@ -140,45 +144,46 @@ export default function App() {
     }
   }
 
-  if (isAndroidGoogleOAuthHandoff) {
-    return <MobileGoogleOAuthHandoff themeMode={themeMode} />;
-  }
-
-  if (passwordResetCode) {
-    return (
-      <PasswordResetActionView
-        oobCode={passwordResetCode}
-        themeMode={themeMode}
-        onReturnToPortal={handleExitEmailAction}
-      />
-    );
-  }
-
-  if (emailVerificationCode) {
-    return (
-      <EmailVerificationActionView
-        oobCode={emailVerificationCode}
-        themeMode={themeMode}
-        onReturnToPortal={handleExitEmailAction}
-      />
-    );
-  }
+  const effectiveMood: AmbientMeshMood =
+    isAndroidGoogleOAuthHandoff || passwordResetCode || emailVerificationCode
+      ? 'default'
+      : ambientMood;
 
   return (
-    <>
-      {showSplashScreen && (
-        <NitroSplashScreen onComplete={handleSplashComplete} />
+    <MotionConfig reducedMotion="user">
+      <AmbientMeshBackground mood={effectiveMood} themeMode={themeMode} />
+      {isAndroidGoogleOAuthHandoff ? (
+        <MobileGoogleOAuthHandoff themeMode={themeMode} />
+      ) : passwordResetCode ? (
+        <PasswordResetActionView
+          oobCode={passwordResetCode}
+          themeMode={themeMode}
+          onReturnToPortal={handleExitEmailAction}
+        />
+      ) : emailVerificationCode ? (
+        <EmailVerificationActionView
+          oobCode={emailVerificationCode}
+          themeMode={themeMode}
+          onReturnToPortal={handleExitEmailAction}
+        />
+      ) : (
+        <>
+          {showSplashScreen && (
+            <NitroSplashScreen onComplete={handleSplashComplete} />
+          )}
+          <div className="min-h-screen flex flex-col">
+            <main className="flex-1 flex flex-col">
+              <PortalPreview
+                config={config}
+                onUpdateConfig={handleUpdateConfig}
+                themeMode={themeMode}
+                onToggleThemeMode={handleToggleThemeMode}
+                onAmbientMoodChange={setAmbientMood}
+              />
+            </main>
+          </div>
+        </>
       )}
-      <div className="min-h-screen flex flex-col">
-        <main className="flex-1 flex flex-col">
-          <PortalPreview
-            config={config}
-            onUpdateConfig={handleUpdateConfig}
-            themeMode={themeMode}
-            onToggleThemeMode={handleToggleThemeMode}
-          />
-        </main>
-      </div>
-    </>
+    </MotionConfig>
   );
 }
