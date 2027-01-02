@@ -62,7 +62,7 @@ export function AppUpdateProgressCard({
         data-testid="app-update-progress-card"
         data-update-stage={state.stage}
         data-minimized="true"
-        className="relative rounded-2xl hud-glass-panel nn-surface-smoked px-3 py-2 overflow-hidden border border-sky-500/30 dark:border-[#00D9F5]/30"
+        className="relative rounded-2xl hud-glass-panel nn-surface-smoked px-3 py-2 overflow-hidden border border-purple-500/30 dark:border-[#C084FC]/30"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -72,7 +72,7 @@ export function AppUpdateProgressCard({
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                   : isError
                   ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
-                  : 'bg-sky-500/12 dark:bg-[#00D9F5]/14 border-sky-500/35 dark:border-[#00D9F5]/35 text-sky-700 dark:text-[#00D9F5]'
+                  : 'bg-purple-500/12 dark:bg-[#C084FC]/14 border-purple-500/35 dark:border-[#C084FC]/35 text-purple-700 dark:text-[#C084FC]'
               }`}
             >
               {isReady ? (
@@ -93,7 +93,7 @@ export function AppUpdateProgressCard({
                 <span
                   dir="ltr"
                   data-testid="app-update-percent-value"
-                  className="text-[11.5px] font-black font-mono tabular-nums text-sky-700 dark:text-[#00D9F5] shrink-0"
+                  className="text-[11.5px] font-black font-mono tabular-nums text-purple-700 dark:text-[#C084FC] shrink-0"
                 >
                   {percent}%
                 </span>
@@ -115,8 +115,8 @@ export function AppUpdateProgressCard({
                       : isError
                       ? 'bg-rose-500'
                       : isAdmin
-                      ? 'bg-gradient-to-l from-[#D4B274] to-[#00D9F5]'
-                      : 'bg-gradient-to-l from-sky-500 to-cyan-400 dark:from-[#00D9F5] dark:to-[#38BDF8]'
+                      ? 'bg-gradient-to-l from-[#D4B274] to-[#C084FC]'
+                      : 'bg-gradient-to-l from-purple-500 to-purple-400 dark:from-[#C084FC] dark:to-[#C084FC]'
                   }`}
                   style={{ width: `${percent}%` }}
                 />
@@ -161,7 +161,7 @@ export function AppUpdateProgressCard({
           ? 'border-rose-500/40 dark:border-rose-400/35'
           : isAdmin
           ? 'border-amber-500/35 dark:border-[#D4B274]/35'
-          : 'border-sky-500/35 dark:border-[#00D9F5]/35'
+          : 'border-purple-500/35 dark:border-[#C084FC]/35'
       }`}
     >
       <div
@@ -180,7 +180,7 @@ export function AppUpdateProgressCard({
                 ? 'bg-rose-500/14 dark:bg-rose-500/18 border-rose-500/40 text-rose-700 dark:text-rose-300'
                 : isAdmin
                 ? 'bg-amber-500/14 dark:bg-[#D4B274]/16 border-amber-500/40 dark:border-[#D4B274]/40 text-amber-800 dark:text-[#EAD2A2]'
-                : 'bg-sky-500/12 dark:bg-[#00D9F5]/14 border-sky-500/35 dark:border-[#00D9F5]/35 text-sky-700 dark:text-[#00D9F5]'
+                : 'bg-purple-500/12 dark:bg-[#C084FC]/14 border-purple-500/35 dark:border-[#C084FC]/35 text-purple-700 dark:text-[#C084FC]'
             }`}
           >
             {isReady ? (
@@ -233,7 +233,7 @@ export function AppUpdateProgressCard({
                 ? 'text-rose-700 dark:text-rose-300'
                 : isAdmin
                 ? 'text-amber-800 dark:text-[#EAD2A2]'
-                : 'text-sky-700 dark:text-[#00D9F5]'
+                : 'text-purple-700 dark:text-[#C084FC]'
             }`}
           >
             {percent}%
@@ -285,12 +285,12 @@ export function AppUpdateProgressCard({
           data-testid="app-update-progress-fill"
           className={`h-full rounded-full transition-[width] duration-300 ease-out ${
             isReady
-              ? 'bg-gradient-to-l from-emerald-500 to-teal-400 dark:from-emerald-400 dark:to-teal-300'
+              ? 'bg-gradient-to-l from-emerald-500 to-purple-400 dark:from-emerald-400 dark:to-purple-300'
               : isError
               ? 'bg-rose-500'
               : isAdmin
-              ? 'bg-gradient-to-l from-[#D4B274] via-amber-400 to-[#00D9F5]'
-              : 'bg-gradient-to-l from-sky-600 via-sky-400 to-cyan-300 dark:from-[#00D9F5] dark:via-sky-400 dark:to-[#38BDF8]'
+              ? 'bg-gradient-to-l from-[#D4B274] via-amber-400 to-[#C084FC]'
+              : 'bg-gradient-to-l from-purple-600 via-purple-400 to-purple-300 dark:from-[#C084FC] dark:via-purple-400 dark:to-[#C084FC]'
           }`}
           style={{ width: `${percent}%` }}
         />

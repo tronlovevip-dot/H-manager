@@ -92,8 +92,8 @@ export function getAmbientPoolProfile(
         poolC: isLight ? 0.12 : 0.12,
         poolD: isLight ? 0.10 : 0.10,
         poolDTint: isLight
-          ? 'radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.24) 0%, transparent 74%)'
-          : 'radial-gradient(circle at 50% 50%, #22D3EE 0%, rgba(34, 211, 238, 0.32) 44%, transparent 76%)',
+          ? 'radial-gradient(circle at 50% 50%, rgba(192, 132, 252, 0.24) 0%, transparent 74%)'
+          : 'radial-gradient(circle at 50% 50%, #C084FC 0%, rgba(192, 132, 252, 0.32) 44%, transparent 76%)',
       };
     case 'alert':
       return {

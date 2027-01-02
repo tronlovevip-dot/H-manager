@@ -91,11 +91,11 @@ export function MultiUseProtectionView({
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <span className="w-11 h-11 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/12 border border-sky-500/35 dark:border-[#00D9F5]/30 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+          <span className="w-11 h-11 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/12 border border-purple-500/35 dark:border-[#C084FC]/30 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </span>
           <div className="min-w-0 space-y-0.5">
-            <div className="nn-eyebrow text-sky-700/80 dark:text-[#00D9F5]/80">
+            <div className="nn-eyebrow text-purple-700/80 dark:text-[#C084FC]/80">
               VOUCHER GUARD
             </div>
             <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F7FB]">
@@ -116,7 +116,7 @@ export function MultiUseProtectionView({
       <div className="space-y-2.5 pt-2 editorial-divider">
         <div className="flex items-center justify-between gap-2 text-xs font-black text-slate-900 dark:text-[#F4F7FB]">
           <span className="inline-flex items-center gap-1.5">
-            <Users className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
+            <Users className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
             <span>جلسات المستخدمين الآخرين على بطاقاتك</span>
           </span>
           <span className="text-[11px] font-bold text-slate-500 dark:text-[#8E9BB0] tabular-nums">
@@ -218,7 +218,7 @@ export function MultiUseProtectionView({
                     </div>
                   </div>
                   {(inc.ownerBytesUsed > 0 || inc.otherBytesUsed > 0) && (
-                    <div className="text-[11px] font-black text-sky-700 dark:text-[#00E5FF] tabular-nums whitespace-nowrap shrink-0">
+                    <div className="text-[11px] font-black text-purple-700 dark:text-[#C084FC] tabular-nums whitespace-nowrap shrink-0">
                       أنت {inc.ownerPercent}% · الآخر {inc.otherPercent}%
                     </div>
                   )}
@@ -383,7 +383,7 @@ export function MultiUseProtectionView({
                         prev === rep.id ? null : rep.id
                       )
                     }
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-slate-900/5 hover:bg-slate-900/10 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] flex items-center justify-between gap-2 text-xs font-extrabold text-sky-800 dark:text-[#00E5FF] cursor-pointer"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-slate-900/5 hover:bg-slate-900/10 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] flex items-center justify-between gap-2 text-xs font-extrabold text-purple-800 dark:text-[#C084FC] cursor-pointer"
                   >
                     <span>
                       {isExpanded
@@ -418,7 +418,7 @@ export function MultiUseProtectionView({
                                   {s.accountName}{' '}
                                   {s.isCurrentUser ? '(حسابك)' : '(حساب آخر)'}
                                 </span>
-                                <span className="text-sky-700 dark:text-[#00E5FF]">
+                                <span className="text-purple-700 dark:text-[#C084FC]">
                                   {s.hasMeasuredUsage
                                     ? `${s.percentOfTotal}% · ${toArabicBytes(s.bytesUsed)}`
                                     : 'بدون قياس رصيد'}
@@ -427,7 +427,7 @@ export function MultiUseProtectionView({
                               {s.hasMeasuredUsage && (
                                 <div className="h-1.5 w-full rounded-sm bg-slate-900/10 dark:bg-white/10 overflow-hidden">
                                   <div
-                                    className="h-full rounded-sm bg-sky-600 dark:bg-[#00E5FF]"
+                                    className="h-full rounded-sm bg-purple-600 dark:bg-[#C084FC]"
                                     style={{
                                       width: `${Math.max(4, Math.min(100, s.percentOfTotal))}%`,
                                     }}

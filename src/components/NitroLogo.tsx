@@ -63,9 +63,36 @@ function buildTransparentLogoDataUrl(): Promise<string> {
           // Un-premultiply against black background so neon colors remain crisp without dark fringes
           const inv = 1 / Math.max(0.22, maxC / 255);
           const boost = maxC < 160 ? 0.65 + 0.35 * inv : 1;
-          data[i] = Math.min(255, Math.round(r * boost));
-          data[i + 1] = Math.min(255, Math.round(g * boost));
-          data[i + 2] = Math.min(255, Math.round(b * boost));
+          let pr = Math.min(255, Math.round(r * boost));
+          let pg = Math.min(255, Math.round(g * boost));
+          let pb = Math.min(255, Math.round(b * boost));
+
+          // Remap cyan / turquoise / aqua inner strokes & NITRO wordmark into Luminous Purple (#8B5CF6 / #C084FC / #D8B4FE)
+          const pMax = Math.max(pr, pg, pb);
+          const pMin = Math.min(pr, pg, pb);
+          if (pMax > 24 && pb > pr + 8 && pg >= pr) {
+            const cyanDelta = Math.min(pg, pb) - pr;
+            const cyanWeight = Math.min(1, Math.max(0, cyanDelta / Math.max(32, pMax * 0.48)));
+            const skyWeight =
+              Math.min(1, Math.max(0, (pb - pr) / Math.max(44, pMax * 0.62))) *
+              (pg > pr + 6 ? 0.92 : 0.45);
+            const t = Math.max(cyanWeight, skyWeight);
+            if (t > 0.04) {
+              const lum = pMax / 255;
+              const whiteness = pMin / pMax;
+              const sat = 1 - whiteness;
+              const targetR = Math.min(255, Math.round((176 * sat + 255 * whiteness) * lum));
+              const targetG = Math.min(255, Math.round((112 * sat + 255 * whiteness) * lum));
+              const targetB = Math.min(255, Math.round((252 * sat + 255 * whiteness) * lum));
+              pr = Math.round(pr + (targetR - pr) * t);
+              pg = Math.round(pg + (targetG - pg) * t);
+              pb = Math.round(pb + (targetB - pb) * t);
+            }
+          }
+
+          data[i] = pr;
+          data[i + 1] = pg;
+          data[i + 2] = pb;
           data[i + 3] = alpha;
         }
 
@@ -265,7 +292,7 @@ export function NitroVideoLogo({
       alt={ariaLabel}
       draggable={false}
       onError={() => setImageFailed(true)}
-      className={`block bg-transparent pointer-events-none select-none drop-shadow-[0_2px_10px_rgba(99,102,241,0.32)] ${
+      className={`block bg-transparent pointer-events-none select-none drop-shadow-[0_2px_12px_rgba(168,85,247,0.38)] ${
         processedSrc ? '' : 'dark:mix-blend-screen'
       } ${className}`}
     />

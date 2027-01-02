@@ -118,7 +118,7 @@ export function SectionLoadingFallback({ label = 'جاري التحميل...' }:
           </div>
         </div>
         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00F3FF]" strokeWidth={1.85} />
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-600 dark:text-[#C084FC]" strokeWidth={1.85} />
           <span>{label}</span>
         </div>
       </div>

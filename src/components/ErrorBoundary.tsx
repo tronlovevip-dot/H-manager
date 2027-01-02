@@ -90,7 +90,7 @@ export class ErrorBoundary extends Component<
         : 'حدث خطأ غير متوقع أثناء التشغيل';
       const wrapperClass = this.props.compact
         ? 'my-4 flex items-center justify-center p-2 text-slate-900 dark:text-slate-100'
-        : 'min-h-screen flex items-center justify-center p-4 bg-[#F3F5FC] dark:bg-[#060814] text-slate-900 dark:text-slate-100';
+        : 'min-h-screen flex items-center justify-center p-4 bg-[#EBF0F6] dark:bg-[#1B1E28] text-[#1E2433] dark:text-[#F4F6FB]';
 
       return (
         <div className={wrapperClass} role="alert" data-testid="feature-error-boundary">

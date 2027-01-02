@@ -261,7 +261,7 @@ export interface LossShatterShard {
  */
 export function buildLossShatterShards(count: number): LossShatterShard[] {
   const safeCount = Math.max(0, Math.min(28, Math.floor(count)));
-  const palette = ['#00E5FF', '#A855F7', '#E2E8F0', '#38BDF8', '#C084FC'];
+  const palette = ['#C084FC', '#A855F7', '#E2E8F0', '#C084FC', '#C084FC'];
   const shards: LossShatterShard[] = [];
   for (let i = 0; i < safeCount; i++) {
     const col = i % 4;

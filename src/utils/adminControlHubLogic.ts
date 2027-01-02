@@ -64,6 +64,13 @@ export const ADMIN_CONTROL_CENTER_SECTIONS: ReadonlyArray<AdminControlSectionDes
       tone: 'amber',
     },
     {
+      id: 'general-consumption',
+      title: 'الاستهلاك العام',
+      shortTitle: 'الاستهلاك العام',
+      subtitle: 'ترتيب أكثر 10 تطبيقات استهلاكاً عبر بيانات العملاء',
+      tone: 'violet',
+    },
+    {
       id: 'wheel-winners',
       title: 'الفائزون وبطائق نيترو',
       shortTitle: 'الفائزون',
@@ -141,6 +148,7 @@ export const ADMIN_SECTION_TITLE_MAP: Record<AdminTabSection, string> = {
   customers: 'إدارة العملاء',
   'device-locations': 'أماكن الأجهزة',
   'top-consumers': 'أفضل العملاء والفائز الأسبوعي',
+  'general-consumption': 'الاستهلاك العام',
   'wheel-winners': 'الفائزون ببطائق نيترو',
   'wheel-control': 'إعدادات بطائق نيترو',
   'prize-inventory': 'مخزون الجوائز',
@@ -217,6 +225,8 @@ export interface AdminControlHubSummaryMetrics {
   mappedWifiDevicesCount?: number;
   topConsumersCount?: number;
   weeklyArchivesCount?: number;
+  generalConsumptionAppsCount?: number;
+  generalConsumptionCustomersCount?: number;
   winnersCount: number;
   activeTiersCount: number;
   availablePrizesCount: number;
@@ -236,6 +246,8 @@ export function computeAdminControlHubMetrics(params: {
   mappedWifiDevicesCount?: number;
   topConsumersCount?: number;
   weeklyArchivesCount?: number;
+  generalConsumptionAppsCount?: number;
+  generalConsumptionCustomersCount?: number;
   winners: GameWinnerRecord[];
   wheelGovernance: WheelGovernanceConfig;
   prizes: PrizeVoucherRecord[];
@@ -256,6 +268,8 @@ export function computeAdminControlHubMetrics(params: {
     mappedWifiDevicesCount: Math.max(0, params.mappedWifiDevicesCount ?? 0),
     topConsumersCount: Math.max(0, params.topConsumersCount ?? 0),
     weeklyArchivesCount: Math.max(0, params.weeklyArchivesCount ?? 0),
+    generalConsumptionAppsCount: Math.max(0, params.generalConsumptionAppsCount ?? 0),
+    generalConsumptionCustomersCount: Math.max(0, params.generalConsumptionCustomersCount ?? 0),
     winnersCount: params.winners.length,
     activeTiersCount: params.wheelGovernance.cardTierRules.filter((t) => t.enabled)
       .length,
@@ -297,6 +311,13 @@ export function getControlSectionMetricLabel(
       const archives = Math.max(0, metrics.weeklyArchivesCount ?? 0);
       if (activeTop > 0) return `${activeTop} متصدر · ${archives} أسبوع`;
       return archives > 0 ? `${archives} أسبوع معتمد` : 'ترتيب الأسبوع';
+    }
+    case 'general-consumption': {
+      const apps = Math.max(0, metrics.generalConsumptionAppsCount ?? 0);
+      const custs = Math.max(0, metrics.generalConsumptionCustomersCount ?? 0);
+      if (apps > 0 && custs > 0) return `${apps} تطبيق · ${custs} عميل`;
+      if (apps > 0) return `${apps} تطبيق`;
+      return 'أعلى 10 تطبيقات';
     }
     case 'wheel-winners':
       return `${metrics.winnersCount} فائز`;

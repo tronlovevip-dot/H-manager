@@ -1,8 +1,8 @@
 export type ThemeMode = 'light' | 'dark';
 
 export const THEME_MODE_STORAGE_KEY = 'nitro_theme_mode_v1';
-export const LIGHT_THEME_COLOR = '#F3F5FC';
-export const DARK_THEME_COLOR = '#030408';
+export const LIGHT_THEME_COLOR = '#EBF0F6';
+export const DARK_THEME_COLOR = '#1B1E28';
 
 export interface ThemeStorageLike {
   getItem(key: string): string | null;
@@ -10,7 +10,7 @@ export interface ThemeStorageLike {
 }
 
 export function normalizeThemeMode(raw: unknown): ThemeMode {
-  return raw === 'light' ? 'light' : 'dark';
+  return raw === 'dark' ? 'dark' : 'light';
 }
 
 export function getThemeColorMeta(mode: ThemeMode): string {
@@ -24,12 +24,12 @@ export function toggleThemeValue(current: ThemeMode): ThemeMode {
 export function loadInitialThemeMode(storage?: ThemeStorageLike | null): ThemeMode {
   const target =
     storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
-  if (!target) return 'dark';
+  if (!target) return 'light';
   try {
     const saved = target.getItem(THEME_MODE_STORAGE_KEY);
     return normalizeThemeMode(saved);
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 
@@ -52,7 +52,7 @@ export function applyThemeMode(mode: ThemeMode): void {
   const root = document.documentElement;
   const isDark = mode === 'dark';
   const canvasBg = isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
-  const inkColor = isDark ? '#F4F6FB' : '#0B1120';
+  const inkColor = isDark ? '#F4F6FB' : '#1E2433';
   const schemeValue = isDark ? 'only dark' : 'only light';
 
   root.classList.toggle('dark', isDark);

@@ -42,8 +42,11 @@ test('Section 2 UX polish contracts remain wired across Support, Voucher, DataSa
   assert.ok(supportChat.includes('support-offline-banner'));
   assert.ok(supportChat.includes('h-[min(56dvh,540px)]'));
 
-  // Voucher keypad collapses smartly on short screens
-  assert.ok(voucherDeck.includes('window.innerHeight >= 700'));
+  // Voucher keypad starts collapsed by default and opens via its dedicated toggle button
+  assert.ok(
+    voucherDeck.includes('const [keypadExpanded, setKeypadExpanded] = useState<boolean>(false)') &&
+      voucherDeck.includes('toggle-tactical-keypad-btn')
+  );
 
   // DataSaver has inline info panel and truncates safely on narrow screens
   assert.ok(dataSaver.includes('data-saver-info-btn'));
@@ -56,6 +59,9 @@ test('Section 2 UX polish contracts remain wired across Support, Voucher, DataSa
   // More view hosts Nitro Services Hub
   assert.ok(moreView.includes('more-services-quick-hub'));
 
-  // Voice recording bar shows live byte progress
-  assert.ok(mediaComponents.includes('budget.ratio * 100'));
+  // Voice recording bar shows live byte progress (GPU scaleX or width ratio)
+  assert.ok(
+    mediaComponents.includes('budget.ratio') &&
+      (mediaComponents.includes('scaleX(') || mediaComponents.includes('budget.ratio * 100'))
+  );
 });

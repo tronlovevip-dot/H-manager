@@ -288,7 +288,7 @@ export function AdminSpeedControlSection({
         <span aria-hidden="true" className="nn-hairline-top-cyan" />
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/30 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/30 dark:border-[#C084FC]/35 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
               <Gauge className="w-5 h-5" />
             </span>
             <div className="min-w-0">
@@ -330,10 +330,10 @@ export function AdminSpeedControlSection({
         </div>
 
         {/* Protocol hint */}
-        <div className="rounded-xl bg-sky-500/8 dark:bg-[#00E5FF]/8 border border-sky-500/20 dark:border-[#00E5FF]/20 px-3 py-2 flex items-start gap-2 text-[11px] text-slate-700 dark:text-[#CBD5E1]">
-          <Info className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0 mt-0.5" />
+        <div className="rounded-xl bg-purple-500/8 dark:bg-[#C084FC]/8 border border-purple-500/20 dark:border-[#C084FC]/20 px-3 py-2 flex items-start gap-2 text-[11px] text-slate-700 dark:text-[#CBD5E1]">
+          <Info className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            تُرسل قيمة السرعة مباشرة للنظام ضمن حقل <span dir="ltr" className="font-mono font-bold text-sky-700 dark:text-[#00E5FF]">domain</span> (مثال: <span dir="ltr" className="font-mono font-bold">1M/1M</span>، <span dir="ltr" className="font-mono font-bold">2M/4M</span>، <span dir="ltr" className="font-mono font-bold">0M/0M</span>). اترك القيمة فارغة فقط لوضع الإدارة المفتوح.
+            تُرسل قيمة السرعة مباشرة للنظام ضمن حقل <span dir="ltr" className="font-mono font-bold text-purple-700 dark:text-[#C084FC]">domain</span> (مثال: <span dir="ltr" className="font-mono font-bold">1M/1M</span>، <span dir="ltr" className="font-mono font-bold">2M/4M</span>، <span dir="ltr" className="font-mono font-bold">0M/0M</span>). اترك القيمة فارغة فقط لوضع الإدارة المفتوح.
           </p>
         </div>
 
@@ -420,7 +420,7 @@ export function AdminSpeedControlSection({
                   data-testid={`speed-name-input-${idx}`}
                   onChange={(e) => handleFieldChange(idx, 'name', e.target.value)}
                   placeholder="مثال: سرعة متوسطة / 2M-4M"
-                  className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D1528] border border-indigo-500/20 dark:border-white/12 px-3 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D1528] border border-indigo-500/20 dark:border-white/12 px-3 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
 
@@ -436,7 +436,7 @@ export function AdminSpeedControlSection({
                   data-testid={`speed-value-input-${idx}`}
                   onChange={(e) => handleFieldChange(idx, 'value', e.target.value)}
                   placeholder="(فارغ للإدارة) أو 2M/4M"
-                  className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D1528] border border-indigo-500/20 dark:border-white/12 px-3 font-mono text-xs font-bold text-sky-700 dark:text-[#00E5FF] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D1528] border border-indigo-500/20 dark:border-white/12 px-3 font-mono text-xs font-bold text-purple-700 dark:text-[#C084FC] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
 
@@ -515,9 +515,9 @@ export function AdminSpeedControlSection({
       </div>
 
       {/* Add New Speed Card */}
-      <div className="rounded-[22px] hud-glass-panel p-4 space-y-3 border border-dashed border-sky-500/35 dark:border-[#00E5FF]/30">
+      <div className="rounded-[22px] hud-glass-panel p-4 space-y-3 border border-dashed border-purple-500/35 dark:border-[#C084FC]/30">
         <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-          <Plus className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+          <Plus className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
           <span>إضافة سرعة جديدة</span>
         </div>
 
@@ -528,7 +528,7 @@ export function AdminSpeedControlSection({
             data-testid="speed-new-name-input"
             onChange={(e) => setNewName(e.target.value)}
             placeholder="اسم السرعة (مثال: سرعة فائقة / 12M)"
-            className="flex-1 min-h-[40px] rounded-xl bg-white dark:bg-[#0D1528] border border-indigo-500/20 dark:border-white/12 px-3 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+            className="flex-1 min-h-[40px] rounded-xl bg-white dark:bg-[#0D1528] border border-indigo-500/20 dark:border-white/12 px-3 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
           />
           <input
             type="text"
@@ -537,13 +537,13 @@ export function AdminSpeedControlSection({
             data-testid="speed-new-value-input"
             onChange={(e) => setNewValue(e.target.value)}
             placeholder="مثال: 6M/12M"
-            className="sm:w-44 min-h-[40px] rounded-xl bg-white dark:bg-[#0D1528] border border-indigo-500/20 dark:border-white/12 px-3 font-mono text-xs font-bold text-sky-700 dark:text-[#00E5FF] focus:outline-none focus:ring-2 focus:ring-sky-500"
+            className="sm:w-44 min-h-[40px] rounded-xl bg-white dark:bg-[#0D1528] border border-indigo-500/20 dark:border-white/12 px-3 font-mono text-xs font-bold text-purple-700 dark:text-[#C084FC] focus:outline-none focus:ring-2 focus:ring-purple-500"
           />
           <button
             type="button"
             onClick={handleAddSpeed}
             data-testid="speed-add-btn"
-            className="min-h-[40px] px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 dark:bg-[#00E5FF]/15 dark:hover:bg-[#00E5FF]/25 border border-sky-500/35 dark:border-[#00E5FF]/40 text-sky-800 dark:text-[#00E5FF] text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+            className="min-h-[40px] px-4 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 dark:bg-[#C084FC]/15 dark:hover:bg-[#C084FC]/25 border border-purple-500/35 dark:border-[#C084FC]/40 text-purple-800 dark:text-[#C084FC] text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>إضافة</span>

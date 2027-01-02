@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
   BellRing,
   Crown,
   Database,
@@ -64,6 +65,7 @@ import type {
   PrizeVoucherStatus,
   RelayMonitorSummary,
   UsedVoucherRecord,
+  WeeklyCompetitionResetState,
   WeeklyPrizeCodeRecord,
   WeeklyTopConsumerArchiveRecord,
   WeeklyWinnerDeliveryRecord,
@@ -85,6 +87,9 @@ import {
 } from '../../utils/topConsumersLogic';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { scheduleIdlePrefetch } from '../../utils/sectionPreloadLogic';
+import { loadAllLocalCustomerAppUsageRecords } from '../../services/customerAppUsageService';
+import { aggregateGeneralAppConsumption } from '../../utils/customerAppUsageLogic';
+import { isAdminAccountRecord } from '../../utils/adminHubLogic';
 import { AdminControlHub } from './admin/AdminControlHub';
 
 // Lazy-loaded Admin sections (keeps Admin Control Hub & Leaflet map decoupled for instant opening)
@@ -138,6 +143,11 @@ const AdminTopConsumersSection = lazyWithRetry(() =>
     default: m.AdminTopConsumersSection,
   }))
 );
+const AdminGeneralConsumptionSection = lazyWithRetry(() =>
+  import('./admin/AdminGeneralConsumptionSection').then((m) => ({
+    default: m.AdminGeneralConsumptionSection,
+  }))
+);
 const AdminWheelControlSection = lazyWithRetry(() =>
   import('./admin/AdminWheelControlSection').then((m) => ({
     default: m.AdminWheelControlSection,
@@ -168,6 +178,9 @@ export function preloadAdminSectionChunk(section: AdminTabSection): void {
       break;
     case 'top-consumers':
       void AdminTopConsumersSection.preload();
+      break;
+    case 'general-consumption':
+      void AdminGeneralConsumptionSection.preload();
       break;
     case 'wheel-winners':
       void AdminWheelWinnersSection.preload();
@@ -207,7 +220,7 @@ function AdminSectionInlineFallback({ label }: { label: string }) {
       <div className="flex items-center justify-between gap-2">
         <div className="h-4 w-36 rounded-md hud-skeleton" />
         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-[#00D9F5]" />
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-600 dark:text-[#C084FC]" />
           <span>جاري فتح {label}...</span>
         </div>
       </div>
@@ -377,6 +390,7 @@ interface AdminDashboardViewProps {
   ) => Promise<void>;
   weeklyShowcase?: WeeklyWinnerShowcaseConfig;
   weeklyRewardConfig?: WeeklyWinnerRewardConfig;
+  weeklyCompetitionReset?: WeeklyCompetitionResetState;
   weeklyPrizeCodes?: WeeklyPrizeCodeRecord[];
   weeklyDeliveries?: WeeklyWinnerDeliveryRecord[];
   onToggleHomeWinnerVisibility?: (nextVisible: boolean) => Promise<void> | void;
@@ -393,6 +407,11 @@ interface AdminDashboardViewProps {
   onSendWeeklyPrizeNow?: (
     archive: WeeklyTopConsumerArchiveRecord
   ) => Promise<{ sentCount: number; outOfStockCount: number }>;
+  onAnnounceWeeklyWinnerAndResetContestants?: () => Promise<{
+    ok: boolean;
+    winnerNames: string[];
+    resetAtMillis: number;
+  }>;
   onCheckForUpdates?: () => Promise<void> | void;
   isCheckingForUpdates?: boolean;
   updateCheckFeedback?: string | null;
@@ -415,6 +434,10 @@ const ADMIN_SECTION_META: Record<
   'top-consumers': {
     label: ADMIN_SECTION_TITLE_MAP['top-consumers'],
     Icon: Crown,
+  },
+  'general-consumption': {
+    label: ADMIN_SECTION_TITLE_MAP['general-consumption'],
+    Icon: BarChart3,
   },
   'wheel-winners': { label: ADMIN_SECTION_TITLE_MAP['wheel-winners'], Icon: Trophy },
   'wheel-control': {
@@ -519,6 +542,7 @@ export function AdminDashboardView({
   onApplyWeeklyArchiveCorrection,
   weeklyShowcase,
   weeklyRewardConfig,
+  weeklyCompetitionReset,
   weeklyPrizeCodes,
   weeklyDeliveries,
   onToggleHomeWinnerVisibility,
@@ -526,6 +550,7 @@ export function AdminDashboardView({
   onAddWeeklyPrizeCodes,
   onDeleteWeeklyPrizeCode,
   onSendWeeklyPrizeNow,
+  onAnnounceWeeklyWinnerAndResetContestants,
   onCheckForUpdates,
   isCheckingForUpdates = false,
   updateCheckFeedback = null,
@@ -644,8 +669,9 @@ export function AdminDashboardView({
       window: getAdenWeekWindowForMillis(Date.now()),
       customers,
       customerVoucherUsages: customerVoucherUsages ?? [],
+      competitionReset: weeklyCompetitionReset,
     }).top10.length;
-  }, [needsHubMetrics, customers, customerVoucherUsages]);
+  }, [needsHubMetrics, customers, customerVoucherUsages, weeklyCompetitionReset]);
 
   const unreadNotificationsCount = useMemo(() => {
     if (!needsHubMetrics) return 0;
@@ -657,6 +683,38 @@ export function AdminDashboardView({
     mappedDevices: number;
     crowdedDevicesCount?: number;
   }>({ totalDevices: 0, mappedDevices: 0, crowdedDevicesCount: 0 });
+  const [generalConsumptionSummary, setGeneralConsumptionSummary] = useState<{
+    appsCount: number;
+    customersCount: number;
+  }>({ appsCount: 0, customersCount: 0 });
+
+  useEffect(() => {
+    if (!needsHubMetrics || !isCloudAdmin) return;
+    let cancelled = false;
+    void loadAllLocalCustomerAppUsageRecords()
+      .then((recordsMap) => {
+        if (cancelled) return;
+        const excludedUids = new Set<string>();
+        for (const c of customers) {
+          if (c.isDeleted || isAdminAccountRecord(c)) excludedUids.add(c.uid);
+        }
+        const agg = aggregateGeneralAppConsumption({
+          records: Object.values(recordsMap),
+          period: 'last7Days',
+          excludedUids,
+          limit: 10,
+        });
+        setGeneralConsumptionSummary({
+          appsCount: agg.topApps.length,
+          customersCount: agg.reportingCustomersCount,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [needsHubMetrics, isCloudAdmin, customers]);
+
   const [focusedCustomerRequest, setFocusedCustomerRequest] = useState<{
     uid: string;
     token: number;
@@ -674,6 +732,8 @@ export function AdminDashboardView({
       mappedWifiDevicesCount: wifiDevicesSummary.mappedDevices,
       topConsumersCount: activeWeekTopCount,
       weeklyArchivesCount: weeklyArchives.filter((a) => a.status === 'FINALIZED').length,
+      generalConsumptionAppsCount: generalConsumptionSummary.appsCount,
+      generalConsumptionCustomersCount: generalConsumptionSummary.customersCount,
       winners,
       wheelGovernance,
       prizes,
@@ -695,6 +755,8 @@ export function AdminDashboardView({
     wifiDevicesSummary.mappedDevices,
     activeWeekTopCount,
     weeklyArchives,
+    generalConsumptionSummary.appsCount,
+    generalConsumptionSummary.customersCount,
     winners,
     wheelGovernance,
     prizes,
@@ -805,7 +867,7 @@ export function AdminDashboardView({
             </div>
             <div className="rounded-2xl nn-surface-midnight p-3.5 space-y-1">
               <div className="text-[10px] font-bold text-slate-600 dark:text-[#9AA5BC]">كروت الجوائز المتاحة</div>
-              <div className="text-lg font-black font-mono text-sky-700 dark:text-[#00D9F5] tabular-nums">
+              <div className="text-lg font-black font-mono text-purple-700 dark:text-[#C084FC] tabular-nums">
                 {kpis.availablePrizes}
               </div>
             </div>
@@ -890,7 +952,7 @@ export function AdminDashboardView({
               >
                 <span aria-hidden="true" className="nn-hairline-top-cyan" />
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/30 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+                  <span className="w-8 h-8 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/30 dark:border-[#C084FC]/35 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
                     <ActiveIcon className="w-4 h-4" />
                   </span>
                   <span
@@ -913,7 +975,7 @@ export function AdminDashboardView({
                     {meta.label}
                   </span>
                   {activeSection === 'inbox' && unreadCount > 0 && (
-                    <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-amber-600 dark:bg-[#D4B274] text-white dark:text-[#06070B] text-[10px] font-black flex items-center justify-center tabular-nums shrink-0">
+                    <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-amber-600 dark:bg-[#D4B274] text-white dark:text-[#151822] text-[10px] font-black flex items-center justify-center tabular-nums shrink-0">
                       {unreadCount}
                     </span>
                   )}
@@ -1021,6 +1083,7 @@ export function AdminDashboardView({
               }}
               weeklyShowcase={resolvedWeeklyShowcase}
               weeklyRewardConfig={weeklyRewardConfig}
+              weeklyCompetitionReset={weeklyCompetitionReset}
               weeklyPrizeCodes={resolvedWeeklyPrizeCodes}
               weeklyDeliveries={resolvedWeeklyDeliveries}
               onToggleHomeWinnerVisibility={onToggleHomeWinnerVisibility}
@@ -1028,6 +1091,16 @@ export function AdminDashboardView({
               onAddWeeklyPrizeCodes={onAddWeeklyPrizeCodes}
               onDeleteWeeklyPrizeCode={onDeleteWeeklyPrizeCode}
               onSendWeeklyPrizeNow={onSendWeeklyPrizeNow}
+              onAnnounceWeeklyWinnerAndResetContestants={
+                onAnnounceWeeklyWinnerAndResetContestants
+              }
+            />
+          )}
+
+          {activeSection === 'general-consumption' && (
+            <AdminGeneralConsumptionSection
+              customers={customers}
+              onSummaryChange={setGeneralConsumptionSummary}
             />
           )}
 

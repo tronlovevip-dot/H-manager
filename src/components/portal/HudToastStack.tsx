@@ -155,7 +155,7 @@ export function HudToastStack({
             ? 'text-emerald-700 dark:text-emerald-300'
             : isTimeCategory
             ? 'text-[#9E7835] dark:text-[#D4B274]'
-            : 'text-sky-700 dark:text-[#00D9F5]';
+            : 'text-purple-700 dark:text-[#C084FC]';
 
           const iconBoxClass = isCritical
             ? 'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/40 dark:border-rose-400/55 text-rose-600 dark:text-rose-300'
@@ -163,13 +163,13 @@ export function HudToastStack({
             ? 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/40 dark:border-emerald-400/55 text-emerald-600 dark:text-emerald-300'
             : isTimeCategory
             ? 'bg-[#D4B274]/16 dark:bg-[#D4B274]/18 border-[#D4B274]/45 dark:border-[#D4B274]/50 text-[#9E7835] dark:text-[#E8C98F]'
-            : 'bg-sky-500/15 dark:bg-[#00D9F5]/14 border-sky-500/40 dark:border-[#00D9F5]/45 text-sky-700 dark:text-[#00D9F5]';
+            : 'bg-purple-500/15 dark:bg-[#C084FC]/14 border-purple-500/40 dark:border-[#C084FC]/45 text-purple-700 dark:text-[#C084FC]';
 
           const actionButtonClass = isCritical
             ? 'bg-rose-600 hover:bg-rose-700 text-white'
             : isTimeCategory
             ? 'bg-[#A9833C] hover:bg-[#8D6A2A] dark:bg-[#D4B274] dark:hover:bg-[#E8C98F] text-white dark:text-[#070B14]'
-            : 'bg-sky-600 hover:bg-sky-700 text-white dark:bg-[#00D9F5] dark:hover:bg-[#38BDF8] dark:text-[#04101B]';
+            : 'bg-purple-600 hover:bg-purple-700 text-white dark:bg-[#C084FC] dark:hover:bg-[#C084FC] dark:text-[#04101B]';
 
           const hideRedundantAction =
             showQuickLogin &&
@@ -202,7 +202,7 @@ export function HudToastStack({
                     ? 'bg-gradient-to-r from-transparent via-emerald-500 dark:via-emerald-400 to-transparent'
                     : isTimeCategory
                     ? 'bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#D4B274] to-transparent'
-                    : 'bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00D9F5] to-transparent'
+                    : 'bg-gradient-to-r from-transparent via-purple-500 dark:via-[#C084FC] to-transparent'
                 }`}
               />
 
@@ -349,7 +349,7 @@ export function HudToastStack({
 
             <div className="flex items-start justify-between gap-2.5">
               <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/15 border border-sky-500/35 dark:border-[#00E5FF]/45 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/15 border border-purple-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
                   <Zap className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">

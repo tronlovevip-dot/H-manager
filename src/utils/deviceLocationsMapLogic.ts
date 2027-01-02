@@ -35,7 +35,7 @@ export function classifyApLoadTier(clientCount: number): {
     return {
       tier: 'active',
       labelAr: 'نشط',
-      colorClass: 'text-sky-700 dark:text-[#00E5FF]',
+      colorClass: 'text-purple-700 dark:text-[#C084FC]',
     };
   }
   return {

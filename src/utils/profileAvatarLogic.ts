@@ -36,15 +36,15 @@ export const AVATAR_GRADIENTS: AvatarGradientSpec[] = [
   {
     id: 'cyan-violet',
     labelAr: 'نيترو سماوي',
-    fromHex: '#00E5FF',
+    fromHex: '#C084FC',
     toHex: '#8B5CF6',
-    ringHex: '#00E5FF',
+    ringHex: '#C084FC',
   },
   {
     id: 'emerald-cyan',
     labelAr: 'زمردي رقمي',
     fromHex: '#10B981',
-    toHex: '#00E5FF',
+    toHex: '#C084FC',
     ringHex: '#34D399',
   },
   {

@@ -40,7 +40,7 @@ export function NitroPointIcon({
     return (
       <span
         aria-hidden={alt === ''}
-        className={`inline-flex items-center justify-center rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-400 shrink-0 ${SIZE_CLASSES[size]} ${className}`}
+        className={`inline-flex items-center justify-center rounded-full bg-purple-500/20 border border-purple-400/50 text-purple-400 shrink-0 ${SIZE_CLASSES[size]} ${className}`}
       >
         <Sparkles className={FALLBACK_ICON_CLASSES[size]} />
       </span>

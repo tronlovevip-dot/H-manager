@@ -103,7 +103,7 @@ function getPredictionTierBadge(tier: MatchPredictionTier, status: 'pending' | '
       return {
         label: 'توقع فوز (+2)',
         className:
-          'bg-sky-500/15 text-sky-800 border-sky-500/40 dark:bg-[#00E5FF]/15 dark:text-[#00E5FF] dark:border-[#00E5FF]/40',
+          'bg-purple-500/15 text-purple-800 border-purple-500/40 dark:bg-[#C084FC]/15 dark:text-[#C084FC] dark:border-[#C084FC]/40',
       };
     case 'draw':
       return {
@@ -380,7 +380,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
                   : 'text-slate-600 dark:text-[#94A3B8]'
               }`}
             >
-              <BarChart2 className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+              <BarChart2 className="w-3.5 h-3.5 text-purple-600 dark:text-[#C084FC] shrink-0" />
               <span className="truncate">إحصائيات المباراة</span>
             </button>
             <button
@@ -422,7 +422,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
               className="w-full px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2 text-right cursor-pointer hover:bg-slate-100/80 dark:hover:bg-white/[0.03] transition-colors"
             >
               <div className="min-w-0 flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+                <CalendarClock className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
                 <div className="min-w-0">
                   <div className="text-xs font-black text-slate-900 dark:text-white truncate">
                     تواريخ وأوقات المباراة والتخمين
@@ -433,7 +433,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
                 </div>
               </div>
 
-              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-white/[0.07] border border-slate-200/80 dark:border-white/[0.12] text-[11px] font-extrabold text-sky-700 dark:text-[#00E5FF] shrink-0">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-white/[0.07] border border-slate-200/80 dark:border-white/[0.12] text-[11px] font-extrabold text-purple-700 dark:text-[#C084FC] shrink-0">
                 <span>{showScheduleDetails ? 'إخفاء' : 'عرض'}</span>
                 {showScheduleDetails ? (
                   <ChevronUp className="w-3.5 h-3.5 shrink-0" />
@@ -584,7 +584,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
                       label: 'الكل',
                       count: counts.total,
                       activeClass:
-                        'bg-slate-900 text-white dark:bg-[#00E5FF] dark:text-slate-950 border-transparent',
+                        'bg-slate-900 text-white dark:bg-[#C084FC] dark:text-slate-950 border-transparent',
                     },
                     {
                       id: 'exactScore',
@@ -598,7 +598,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
                       label: 'فوز',
                       count: counts.winCount,
                       activeClass:
-                        'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950 border-transparent',
+                        'bg-purple-600 text-white dark:bg-purple-400 dark:text-slate-950 border-transparent',
                     },
                     {
                       id: 'draw',
@@ -650,7 +650,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
                               className={`min-h-[42px] px-1 py-1.5 rounded-xl border text-center transition-all cursor-pointer tabular-nums flex flex-col items-center justify-center ${
                                 isActive
                                   ? btn.activeClass
-                                  : 'bg-slate-100/90 dark:bg-white/[0.04] text-slate-700 dark:text-[#CBD5E1] border-slate-200/80 dark:border-white/[0.08] hover:border-sky-500/40'
+                                  : 'bg-slate-100/90 dark:bg-white/[0.04] text-slate-700 dark:text-[#CBD5E1] border-slate-200/80 dark:border-white/[0.08] hover:border-purple-500/40'
                               }`}
                             >
                               <span className="text-[10.5px] font-extrabold leading-tight">
@@ -692,7 +692,7 @@ export function MatchDetailsModal({ match, onClose }: MatchDetailsModalProps) {
                                 data-testid={`match-predictor-row-${idx}`}
                                 className={`rounded-2xl px-3.5 py-3 border flex items-center justify-between gap-3 transition-colors ${
                                   entry.isCurrentUser
-                                    ? 'bg-sky-500/10 dark:bg-[#00E5FF]/[0.10] border-sky-500/35 dark:border-[#00E5FF]/35'
+                                    ? 'bg-purple-500/10 dark:bg-[#C084FC]/[0.10] border-purple-500/35 dark:border-[#C084FC]/35'
                                     : 'bg-slate-50/90 dark:bg-white/[0.04] border-slate-200/80 dark:border-white/[0.08]'
                                 }`}
                               >

@@ -267,7 +267,7 @@ export function resolveMatchPredictionStatusBadge(
           label: `+${pts || 2} توقع فوز`,
           tone: 'diff',
           className:
-            'bg-sky-500/15 text-sky-700 dark:text-[#00E5FF] border-sky-500/35 dark:border-[#00E5FF]/35',
+            'bg-purple-500/15 text-purple-700 dark:text-[#C084FC] border-purple-500/35 dark:border-[#C084FC]/35',
         };
       case 'correctDraw':
         return {
@@ -281,7 +281,7 @@ export function resolveMatchPredictionStatusBadge(
           label: `+${pts || 3} فرق أهداف`,
           tone: 'diff',
           className:
-            'bg-sky-500/15 text-sky-700 dark:text-[#00E5FF] border-sky-500/35 dark:border-[#00E5FF]/35',
+            'bg-purple-500/15 text-purple-700 dark:text-[#C084FC] border-purple-500/35 dark:border-[#C084FC]/35',
         };
       case 'outcome':
         return {
@@ -307,7 +307,7 @@ export function resolveMatchPredictionStatusBadge(
         label: `توقعك: ${prediction.predictedHome} - ${prediction.predictedAway}`,
         tone: 'saved',
         className:
-          'bg-sky-500/15 text-sky-700 dark:text-[#00E5FF] border-sky-500/35 dark:border-[#00E5FF]/35',
+          'bg-purple-500/15 text-purple-700 dark:text-[#C084FC] border-purple-500/35 dark:border-[#C084FC]/35',
       };
     }
     return {
@@ -396,7 +396,7 @@ export function classifyMatchTimelineEvent(
       kind: 'substitution',
       labelAr: 'تبديل',
       badgeClass:
-        'bg-sky-500/15 text-sky-700 dark:text-[#00E5FF] border border-sky-500/35 dark:border-[#00E5FF]/35',
+        'bg-purple-500/15 text-purple-700 dark:text-[#C084FC] border border-purple-500/35 dark:border-[#C084FC]/35',
     };
   }
 

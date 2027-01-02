@@ -1,22 +1,27 @@
 import { motion } from 'motion/react';
 import {
-  Activity,
   BadgeDollarSign,
   BarChart3,
   BellRing,
+  Bookmark,
   BookOpen,
   Copy,
   Fingerprint,
   Gift,
-  Headphones,
+  History,
   Home,
+  Image as ImageIcon,
+  Keyboard,
   LayoutGrid,
   MapPin,
   Menu,
-  Moon,
+  MessageSquare,
+  Play,
   QrCode,
   Settings,
+  Shield,
   Sparkles,
+  SunMoon,
   Tv,
   User,
 } from 'lucide-react';
@@ -46,180 +51,182 @@ interface ArrowGeometry {
 /**
  * Exact directional pointer arrows from numbered callout badges directly to
  * the matching UI control inside each authentic NITRO 5G-NET app screen.
+ * Callout pills sit at left 2.5% with width 32% (right edge ≈ x: 145 in 420px viewBox).
+ * Phone frame sits at right 1.5% with width 60% (left edge ≈ x: 162 in 420px viewBox).
  */
 const SLIDE_ARROWS: Record<OnboardingSlideId, ArrowGeometry[]> = {
   voucher: [
-    // 1 -> Voucher input + QR icon
+    // 1 -> Voucher toolbar + 8 oval digit slots
     {
-      fromX: 88,
-      fromY: 96,
-      ctrlX: 118,
-      ctrlY: 112,
-      toX: 152,
-      toY: 126,
-      labelLeftPct: 4,
-      labelTopPct: 24,
+      fromX: 143,
+      fromY: 94,
+      ctrlX: 152,
+      ctrlY: 94,
+      toX: 164,
+      toY: 98,
+      labelLeftPct: 2.5,
+      labelTopPct: 25,
     },
-    // 2 -> Speed selector chips
+    // 2 -> Speed dial + Google Updates toggle
     {
-      fromX: 88,
-      fromY: 174,
-      ctrlX: 118,
-      ctrlY: 180,
-      toX: 152,
-      toY: 184,
-      labelLeftPct: 4,
-      labelTopPct: 54,
+      fromX: 143,
+      fromY: 168,
+      ctrlX: 152,
+      ctrlY: 170,
+      toX: 164,
+      toY: 174,
+      labelLeftPct: 2.5,
+      labelTopPct: 51,
     },
-    // 3 -> Primary login CTA button
+    // 3 -> Sculpted fingerprint login button
     {
-      fromX: 88,
-      fromY: 238,
-      ctrlX: 120,
-      ctrlY: 242,
-      toX: 154,
-      toY: 242,
-      labelLeftPct: 4,
+      fromX: 143,
+      fromY: 244,
+      ctrlX: 152,
+      ctrlY: 246,
+      toX: 164,
+      toY: 248,
+      labelLeftPct: 2.5,
       labelTopPct: 77,
     },
   ],
   analytics: [
-    // 1 -> Remaining GB & Time live bar
+    // 1 -> Consumption 3-section switcher (الكل معاً / التطبيقات / الكروت)
     {
-      fromX: 88,
-      fromY: 90,
-      ctrlX: 120,
-      ctrlY: 98,
-      toX: 152,
-      toY: 108,
-      labelLeftPct: 4,
-      labelTopPct: 22,
+      fromX: 143,
+      fromY: 88,
+      ctrlX: 152,
+      ctrlY: 90,
+      toX: 164,
+      toY: 94,
+      labelLeftPct: 2.5,
+      labelTopPct: 23,
     },
-    // 2 -> App usage & reports card in Settings
+    // 2 -> App usage & Smart Firewall card
     {
-      fromX: 88,
-      fromY: 170,
-      ctrlX: 118,
-      ctrlY: 176,
-      toX: 152,
-      toY: 180,
-      labelLeftPct: 4,
-      labelTopPct: 51,
+      fromX: 143,
+      fromY: 166,
+      ctrlX: 152,
+      ctrlY: 166,
+      toX: 164,
+      toY: 168,
+      labelLeftPct: 2.5,
+      labelTopPct: 50,
     },
-    // 3 -> Specialized alerts card in Settings
+    // 3 -> Vouchers history & Smart Alerts
     {
-      fromX: 88,
-      fromY: 234,
-      ctrlX: 118,
-      ctrlY: 238,
-      toX: 152,
+      fromX: 143,
+      fromY: 236,
+      ctrlX: 152,
+      ctrlY: 236,
+      toX: 164,
       toY: 236,
-      labelLeftPct: 4,
-      labelTopPct: 76,
+      labelLeftPct: 2.5,
+      labelTopPct: 74,
     },
   ],
   rewards: [
-    // 1 -> Remaining attempts counter
+    // 1 -> Nitro rewards popover sections
     {
-      fromX: 88,
-      fromY: 82,
-      ctrlX: 120,
-      ctrlY: 86,
-      toX: 152,
+      fromX: 143,
+      fromY: 86,
+      ctrlX: 152,
+      ctrlY: 88,
+      toX: 164,
       toY: 92,
-      labelLeftPct: 4,
-      labelTopPct: 20,
+      labelLeftPct: 2.5,
+      labelTopPct: 22,
     },
-    // 2 -> Scratch card gold zone
+    // 2 -> Scratch card preview
     {
-      fromX: 88,
-      fromY: 158,
-      ctrlX: 118,
+      fromX: 143,
+      fromY: 162,
+      ctrlX: 152,
       ctrlY: 162,
-      toX: 154,
+      toX: 164,
       toY: 164,
-      labelLeftPct: 4,
-      labelTopPct: 48,
+      labelLeftPct: 2.5,
+      labelTopPct: 49,
     },
-    // 3 -> Gift Box saved prizes row
+    // 3 -> Gift Box saved codes
     {
-      fromX: 88,
-      fromY: 232,
-      ctrlX: 118,
+      fromX: 143,
+      fromY: 236,
+      ctrlX: 152,
       ctrlY: 236,
-      toX: 154,
+      toX: 164,
       toY: 238,
-      labelLeftPct: 4,
-      labelTopPct: 75,
+      labelLeftPct: 2.5,
+      labelTopPct: 74,
     },
   ],
   network: [
-    // 1 -> Dropdown menu 3D drawer cards (Prices / Sales points)
+    // 1 -> Drawer menu (Prices / Sales points)
     {
-      fromX: 88,
-      fromY: 94,
-      ctrlX: 120,
-      ctrlY: 104,
-      toX: 152,
-      toY: 112,
-      labelLeftPct: 4,
+      fromX: 143,
+      fromY: 88,
+      ctrlX: 152,
+      ctrlY: 90,
+      toX: 164,
+      toY: 94,
+      labelLeftPct: 2.5,
       labelTopPct: 23,
     },
-    // 2 -> More tab (Live broadcast + Local Break)
+    // 2 -> More popover (Live broadcast + Card protection)
     {
-      fromX: 88,
-      fromY: 174,
-      ctrlX: 118,
-      ctrlY: 180,
-      toX: 154,
-      toY: 186,
-      labelLeftPct: 4,
-      labelTopPct: 53,
+      fromX: 143,
+      fromY: 166,
+      ctrlX: 152,
+      ctrlY: 168,
+      toX: 164,
+      toY: 170,
+      labelLeftPct: 2.5,
+      labelTopPct: 50,
     },
-    // 3 -> Bottom 4-tab navigation bar
+    // 3 -> Bottom 6-tab floating dock
     {
-      fromX: 88,
-      fromY: 248,
-      ctrlX: 118,
-      ctrlY: 254,
-      toX: 152,
-      toY: 258,
-      labelLeftPct: 4,
-      labelTopPct: 80,
+      fromX: 143,
+      fromY: 242,
+      ctrlX: 152,
+      ctrlY: 242,
+      toX: 164,
+      toY: 242,
+      labelLeftPct: 2.5,
+      labelTopPct: 76,
     },
   ],
   support: [
-    // 1 -> Top bar Profile & Theme buttons
+    // 1 -> Simplified top header (Logo + Status + Account + Menu)
     {
-      fromX: 88,
-      fromY: 66,
-      ctrlX: 122,
-      ctrlY: 62,
-      toX: 156,
-      toY: 62,
-      labelLeftPct: 4,
-      labelTopPct: 14,
+      fromX: 143,
+      fromY: 34,
+      ctrlX: 152,
+      ctrlY: 32,
+      toX: 164,
+      toY: 30,
+      labelLeftPct: 2.5,
+      labelTopPct: 5,
     },
-    // 2 -> Floating draggable support chat button
+    // 2 -> Direct support chat (text / images / voice message)
     {
-      fromX: 88,
-      fromY: 154,
-      ctrlX: 118,
-      ctrlY: 160,
-      toX: 154,
-      toY: 168,
-      labelLeftPct: 4,
-      labelTopPct: 46,
+      fromX: 143,
+      fromY: 150,
+      ctrlX: 152,
+      ctrlY: 152,
+      toX: 164,
+      toY: 154,
+      labelLeftPct: 2.5,
+      labelTopPct: 45,
     },
-    // 3 -> "تعليمات" button inside dropdown menu
+    // 3 -> Settings quick light/dark toggle + Instructions replay
     {
-      fromX: 88,
-      fromY: 232,
-      ctrlX: 120,
-      ctrlY: 236,
-      toX: 154,
-      toY: 234,
-      labelLeftPct: 4,
+      fromX: 143,
+      fromY: 238,
+      ctrlX: 152,
+      ctrlY: 238,
+      toX: 164,
+      toY: 238,
+      labelLeftPct: 2.5,
       labelTopPct: 75,
     },
   ],
@@ -227,9 +234,17 @@ const SLIDE_ARROWS: Record<OnboardingSlideId, ArrowGeometry[]> = {
 
 function spotlightClass(isActive: boolean): string {
   return isActive
-    ? 'ring-2 ring-sky-400 shadow-[0_0_22px_-4px_rgba(56,189,248,0.75)] scale-[1.01] z-10'
-    : 'opacity-80 hover:opacity-100';
+    ? 'ring-2 ring-[#7C3AED] dark:ring-[#C084FC] shadow-[0_8px_22px_-8px_rgba(124,58,237,0.55)] dark:shadow-[0_0_22px_-6px_rgba(192,132,252,0.65)] scale-[1.01] z-10'
+    : 'opacity-85 hover:opacity-100';
 }
+
+const CARD_SURFACE =
+  'rounded-xl bg-[#EEF2F8] dark:bg-[#202431] border border-white/75 dark:border-white/[0.06] shadow-[3px_3px_8px_rgba(155,168,188,0.34),-3px_-3px_8px_rgba(255,255,255,0.85)] dark:shadow-[4px_4px_10px_rgba(11,13,20,0.6),-2px_-2px_7px_rgba(44,49,66,0.32)]';
+
+const INSET_SURFACE =
+  'bg-[#E4EBF4] dark:bg-[#151822] shadow-[inset_2px_2px_5px_rgba(155,168,188,0.42),inset_-2px_-2px_4px_rgba(255,255,255,0.82)] dark:shadow-[inset_2px_2px_6px_rgba(10,12,18,0.75),inset_-1px_-1px_3px_rgba(45,51,68,0.22)]';
+
+const VOUCHER_PREVIEW_SLOTS = ['7', '8', '3', '2', '0', '•', '•', '•'];
 
 export function OnboardingAppScreenPreview({
   slideId,
@@ -243,21 +258,21 @@ export function OnboardingAppScreenPreview({
     <div
       dir="ltr"
       data-testid={`onboarding-app-preview-${slideId}`}
-      className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-br from-[#070B17] via-[#0B1224] to-[#080E1E] border border-slate-200/80 dark:border-white/[0.12] p-3 sm:p-4 select-none"
+      className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-br from-[#E7ECF4] via-[#EEF2F8] to-[#E2E8F2] dark:from-[#161922] dark:via-[#1B1E28] dark:to-[#141720] border border-white/80 dark:border-white/[0.08] shadow-[inset_2px_2px_8px_rgba(155,168,188,0.3),inset_-2px_-2px_8px_rgba(255,255,255,0.8)] dark:shadow-[inset_3px_3px_12px_rgba(9,11,16,0.7),inset_-1px_-1px_4px_rgba(46,52,70,0.2)] p-2.5 sm:p-4 select-none"
     >
-      {/* Subtle architectural grid background */}
+      {/* Subtle architectural dot grid */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.14]"
+        className="pointer-events-none absolute inset-0 opacity-[0.35] dark:opacity-[0.14]"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 1px 1px, rgba(148,163,184,0.45) 1px, transparent 0)',
+            'radial-gradient(circle at 1px 1px, rgba(100,116,139,0.32) 1px, transparent 0)',
           backgroundSize: '18px 18px',
         }}
       />
 
-      {/* Responsive Stage: Left = Numbered Callouts + Curved Arrows | Right = Authentic NITRO 5G-NET App Screen */}
-      <div className="relative w-full aspect-[420/290] min-h-[255px] sm:min-h-[300px]">
+      {/* Responsive Stage: Left = Numbered Callouts + Curved Arrows | Right = Authentic NITRO App Screen */}
+      <div className="relative w-full aspect-[420/290] min-h-[260px] sm:min-h-[304px]">
         {/* Crisp SVG Curved Pointer Arrows Layer */}
         <svg
           viewBox="0 0 420 290"
@@ -267,7 +282,7 @@ export function OnboardingAppScreenPreview({
         >
           <defs>
             <marker
-              id="nitro-arrow-active"
+              id={`nitro-arrow-active-${slideId}`}
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
@@ -275,10 +290,13 @@ export function OnboardingAppScreenPreview({
               markerHeight="6.5"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#38BDF8" />
+              <path
+                d="M 0 1.2 L 9.2 5 L 0 8.8 z"
+                className="fill-[#7C3AED] dark:fill-[#C084FC]"
+              />
             </marker>
             <marker
-              id="nitro-arrow-muted"
+              id={`nitro-arrow-muted-${slideId}`}
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
@@ -286,7 +304,10 @@ export function OnboardingAppScreenPreview({
               markerHeight="5.5"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="rgba(148,163,184,0.55)" />
+              <path
+                d="M 0 1.2 L 9.2 5 L 0 8.8 z"
+                className="fill-slate-400/70 dark:fill-slate-500/60"
+              />
             </marker>
           </defs>
 
@@ -299,7 +320,7 @@ export function OnboardingAppScreenPreview({
                   <path
                     d={d}
                     fill="none"
-                    stroke="rgba(56,189,248,0.28)"
+                    className="stroke-[#7C3AED]/20 dark:stroke-[#C084FC]/28"
                     strokeWidth="6"
                     strokeLinecap="round"
                   />
@@ -307,23 +328,26 @@ export function OnboardingAppScreenPreview({
                 <path
                   d={d}
                   fill="none"
-                  stroke={isActive ? '#38BDF8' : 'rgba(148,163,184,0.45)'}
+                  className={
+                    isActive
+                      ? 'stroke-[#7C3AED] dark:stroke-[#C084FC]'
+                      : 'stroke-slate-400/65 dark:stroke-slate-500/55'
+                  }
                   strokeWidth={isActive ? '2.4' : '1.5'}
-                  strokeDasharray={isActive ? undefined : '4 3'}
+                  strokeDasharray={isActive ? undefined : '3.5 3'}
                   strokeLinecap="round"
                   markerEnd={
                     isActive
-                      ? 'url(#nitro-arrow-active)'
-                      : 'url(#nitro-arrow-muted)'
+                      ? `url(#nitro-arrow-active-${slideId})`
+                      : `url(#nitro-arrow-muted-${slideId})`
                   }
                 />
                 {isActive && (
                   <circle
                     cx={arrow.toX}
                     cy={arrow.toY}
-                    r="4"
-                    fill="#38BDF8"
-                    stroke="#FFFFFF"
+                    r="3.8"
+                    className="fill-[#7C3AED] dark:fill-[#C084FC] stroke-white dark:stroke-[#151822]"
                     strokeWidth="1.5"
                   />
                 )}
@@ -349,22 +373,22 @@ export function OnboardingAppScreenPreview({
                 left: `${arrow.labelLeftPct}%`,
                 top: `${arrow.labelTopPct}%`,
               }}
-              className={`absolute z-30 w-[33%] sm:w-[31%] px-2 py-1.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-1.5 focus-visible:outline-none ${
+              className={`absolute z-30 w-[32%] px-1.5 sm:px-2 py-1.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
                 isActive
-                  ? 'bg-sky-500 text-slate-950 border-white shadow-[0_10px_24px_-6px_rgba(56,189,248,0.65)] scale-[1.03]'
-                  : 'bg-[#0F172A]/95 text-slate-200 border-white/15 hover:border-sky-400/50 hover:text-white'
+                  ? 'bg-gradient-to-l from-[#7C3AED] to-[#6D28D9] dark:from-[#C084FC] dark:to-[#A855F7] text-white dark:text-[#151822] border-white/70 dark:border-white/40 shadow-[0_8px_20px_-6px_rgba(124,58,237,0.55)] scale-[1.02]'
+                  : 'bg-[#EEF2F8]/95 dark:bg-[#202431]/95 text-[#1E2433] dark:text-slate-200 border-white/80 dark:border-white/[0.08] shadow-[2px_2px_7px_rgba(155,168,188,0.35),-2px_-2px_6px_rgba(255,255,255,0.85)] dark:shadow-[3px_3px_8px_rgba(10,12,18,0.65)] hover:border-[#7C3AED]/40 dark:hover:border-[#C084FC]/45'
               }`}
             >
               <span
-                className={`w-5 h-5 rounded-md font-mono tabular-nums text-[10.5px] font-black flex items-center justify-center shrink-0 ${
+                className={`w-5 h-5 rounded-md font-mono tabular-nums text-[10px] font-black flex items-center justify-center shrink-0 ${
                   isActive
-                    ? 'bg-slate-950 text-sky-300'
-                    : 'bg-white/10 text-sky-300'
+                    ? 'bg-white/20 dark:bg-[#151822]/25 text-white dark:text-[#151822]'
+                    : 'bg-[#E4EBF4] dark:bg-[#151822] text-[#7C3AED] dark:text-[#C084FC]'
                 }`}
               >
                 {spot.number}
               </span>
-              <span className="text-[9.5px] sm:text-[11px] font-extrabold leading-tight">
+              <span className="text-[9px] sm:text-[10.5px] font-extrabold leading-tight">
                 {spot.arrowLabelAr}
               </span>
             </button>
@@ -374,103 +398,145 @@ export function OnboardingAppScreenPreview({
         {/* Right Panel: Authentic NITRO 5G-NET Mobile App Screen Frame */}
         <div
           dir="rtl"
-          className="absolute right-[1.5%] top-[2%] bottom-[2%] w-[60%] sm:w-[61%] rounded-[22px] bg-[#060914] border border-white/15 shadow-[0_20px_50px_-14px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
+          className="absolute right-[1.5%] top-[2%] bottom-[2%] w-[60%] rounded-[22px] bg-[#EBF0F6] dark:bg-[#1B1E28] border border-white/85 dark:border-white/[0.09] shadow-[8px_10px_24px_rgba(148,163,184,0.45),-6px_-6px_18px_rgba(255,255,255,0.92)] dark:shadow-[0_20px_44px_-14px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden"
         >
-          {/* Authentic Top Header Bar (matches UtilitySideDrawerTrigger) */}
+          {/* Authentic Simplified Top Header Bar (NO moon button — theme switch is in Settings) */}
           <div
             onClick={slideId === 'support' ? () => onSelectHotspot(0) : undefined}
-            className={`px-2.5 py-2 bg-[#0B1020] border-b border-white/10 flex items-center justify-between gap-1 transition-all ${
+            className={`px-2 py-1.5 bg-[#EEF2F8] dark:bg-[#202431] border-b border-slate-300/50 dark:border-white/[0.06] flex items-center justify-between gap-1 transition-all shrink-0 ${
               slideId === 'support'
                 ? `cursor-pointer ${spotlightClass(activeHotspotIndex === 0)}`
                 : ''
             }`}
           >
-            <div className="flex items-center shrink-0">
+            <div className="relative z-20 isolate flex items-center shrink-0">
               <img
                 src={SPLASH_LOGO_SRC}
                 alt="NITRO"
                 referrerPolicy="no-referrer"
-                className="h-5 w-auto object-contain shrink-0"
+                className="h-4 sm:h-5 w-auto object-contain shrink-0 mix-blend-normal [filter:none]"
               />
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              <span className="w-5 h-5 rounded-md bg-white/[0.06] border border-white/10 flex items-center justify-center text-amber-300">
-                <Moon className="w-2.5 h-2.5" />
+              <span className="px-1.5 h-[18px] rounded-full bg-[#E4EBF4] dark:bg-[#151822] border border-white/70 dark:border-white/[0.06] inline-flex items-center gap-1 text-[7px] sm:text-[7.5px] font-bold text-[#475569] dark:text-slate-300 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
+                <span>غير متصل</span>
               </span>
-              <span className="px-1.5 h-5 rounded-md bg-white/[0.06] border border-white/10 inline-flex items-center gap-1 text-[8px] sm:text-[9px] font-bold text-slate-200">
-                <User className="w-2.5 h-2.5 text-[#00D9F5]" />
-                <span>اسم المستخدم</span>
+              <span className="px-1.5 h-[18px] rounded-full bg-[#E4EBF4] dark:bg-[#151822] border border-white/70 dark:border-white/[0.06] inline-flex items-center gap-0.5 text-[7px] sm:text-[7.5px] font-bold text-[#1E2433] dark:text-slate-200 whitespace-nowrap">
+                <User className="w-2 h-2 text-[#7C3AED] dark:text-[#C084FC]" />
+                <span>حسابي</span>
               </span>
-              <span className="w-5 h-5 rounded-md bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-sky-300">
-                <Menu className="w-3 h-3" />
+              <span className="w-[18px] h-[18px] rounded-md bg-[#E4EBF4] dark:bg-[#151822] border border-white/70 dark:border-white/[0.06] flex items-center justify-center text-[#1E2433] dark:text-slate-200">
+                <Menu className="w-2.5 h-2.5" />
               </span>
             </div>
           </div>
 
           {/* Authentic Screen Body per Chapter */}
-          <div className="flex-1 p-2.5 sm:p-3 flex flex-col justify-between gap-2 overflow-hidden relative">
+          <div className="flex-1 p-2 sm:p-2.5 flex flex-col justify-between gap-1.5 overflow-hidden relative">
             {slideId === 'voucher' && (
               <>
-                <div className="text-[9px] sm:text-[10px] font-extrabold text-slate-300 flex items-center justify-between">
-                  <span>نظام الدخول بالكرت</span>
-                  <span className="font-mono text-[8.5px] text-emerald-400">
-                    متصل بالشبكة
-                  </span>
-                </div>
-
-                {/* Target 1: Voucher Input + QR Button */}
+                {/* Target 1: Voucher Header Icons + 8 Oval Slots */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(0)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/15 p-2 flex items-center justify-between gap-1.5 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 space-y-1.5 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 0
                   )}`}
                 >
-                  <div className="min-w-0">
-                    <div className="text-[8px] text-slate-400">رقم الكرت</div>
-                    <div
-                      dir="ltr"
-                      className="text-[11px] sm:text-xs font-mono font-black text-white tracking-widest text-right"
-                    >
-                      7712 8840
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[7.5px] sm:text-[8.5px] font-black text-[#1E2433] dark:text-white truncate">
+                      أدخل رقم الكرت هنا
+                    </span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <span className="w-4 h-4 rounded-md bg-[#E4EBF4] dark:bg-[#151822] text-[#7C3AED] dark:text-[#C084FC] flex items-center justify-center">
+                        <QrCode className="w-2.5 h-2.5" />
+                      </span>
+                      <span className="w-4 h-4 rounded-md bg-[#E4EBF4] dark:bg-[#151822] text-[#475569] dark:text-slate-300 flex items-center justify-center">
+                        <Keyboard className="w-2.5 h-2.5" />
+                      </span>
+                      <span className="w-4 h-4 rounded-md bg-[#E4EBF4] dark:bg-[#151822] text-[#475569] dark:text-slate-300 flex items-center justify-center">
+                        <Bookmark className="w-2.5 h-2.5" />
+                      </span>
+                      <span className="w-4 h-4 rounded-md bg-[#E4EBF4] dark:bg-[#151822] text-[#475569] dark:text-slate-300 flex items-center justify-center">
+                        <History className="w-2.5 h-2.5" />
+                      </span>
                     </div>
                   </div>
-                  <span className="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400/45 text-sky-300 inline-flex items-center gap-1 text-[8.5px] font-black shrink-0">
-                    <QrCode className="w-3 h-3" />
-                    <span>QR</span>
-                  </span>
+                  <div dir="ltr" className="grid grid-cols-8 gap-0.5">
+                    {VOUCHER_PREVIEW_SLOTS.map((char, i) => (
+                      <span
+                        key={i}
+                        className={`h-5 sm:h-6 rounded-full flex items-center justify-center font-mono text-[8px] sm:text-[9px] font-black ${INSET_SURFACE} ${
+                          i < 5
+                            ? 'text-[#1E2433] dark:text-white ring-1 ring-[#7C3AED]/45 dark:ring-[#A78BFA]/45'
+                            : 'text-[#7C3AED] dark:text-[#C084FC]/70'
+                        }`}
+                      >
+                        {char}
+                      </span>
+                    ))}
+                  </div>
                 </button>
 
-                {/* Target 2: Speed Selector Grid */}
+                {/* Target 2: Circular Speed Dial + Chips + Google Updates Toggle */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(1)}
-                  className={`w-full rounded-xl bg-[#0F172A]/90 border border-white/10 p-1.5 space-y-1 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 space-y-1 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 1
                   )}`}
                 >
-                  <div className="text-[8px] font-bold text-slate-400 px-0.5">
-                    اختر سرعة التصفح
+                  <div className="flex items-center justify-between text-[7.5px] sm:text-[8px]">
+                    <span className="font-extrabold text-[#1E2433] dark:text-white">
+                      اختر سرعة الإنترنت
+                    </span>
+                    <span className="font-bold text-[#7C3AED] dark:text-[#C084FC]">
+                      8M · عالي
+                    </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1">
-                    <span className="py-1 rounded-lg bg-white/[0.05] text-[8.5px] font-bold text-slate-300 text-center">
-                      اقتصادية
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex flex-col gap-0.5 flex-1">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#E4EBF4] dark:bg-[#151822] text-[6.5px] sm:text-[7px] font-bold text-[#475569] dark:text-slate-300 text-center">
+                        اقتصادي 1M
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#E4EBF4] dark:bg-[#151822] text-[6.5px] sm:text-[7px] font-bold text-[#475569] dark:text-slate-300 text-center">
+                        بطيء 2M
+                      </span>
+                    </div>
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#E4EBF4] dark:bg-[#151822] border-2 border-[#7C3AED]/70 dark:border-[#C084FC]/70 flex flex-col items-center justify-center shrink-0">
+                      <span className="font-mono text-[9.5px] font-black text-[#1E2433] dark:text-white leading-none">
+                        8
+                      </span>
+                      <span className="text-[5.5px] font-bold text-[#7C3AED] dark:text-[#C084FC]">
+                        Mbps
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5 flex-1">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#7C3AED]/15 dark:bg-[#C084FC]/18 border border-[#7C3AED]/45 dark:border-[#C084FC]/45 text-[6.5px] sm:text-[7px] font-black text-[#7C3AED] dark:text-[#E9D5FF] text-center">
+                        عالي 8M
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#E4EBF4] dark:bg-[#151822] text-[6.5px] sm:text-[7px] font-bold text-[#475569] dark:text-slate-300 text-center">
+                        نيترو MAX
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-0.5 border-t border-slate-300/40 dark:border-white/[0.06] text-[6.5px] sm:text-[7px]">
+                    <span className="font-bold text-[#475569] dark:text-slate-300">
+                      إيقاف تحديثات جوجل
                     </span>
-                    <span className="py-1 rounded-lg bg-sky-500/25 border border-sky-400/60 text-[8.5px] font-black text-sky-200 text-center">
-                      سريعة 4M
-                    </span>
-                    <span className="py-1 rounded-lg bg-white/[0.05] text-[8.5px] font-bold text-slate-300 text-center">
-                      مفتوحة
+                    <span className="w-5 h-2.5 rounded-full bg-[#7C3AED] dark:bg-[#A855F7] p-0.5 flex justify-start shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
                     </span>
                   </div>
                 </button>
 
-                {/* Target 3: Primary Login CTA */}
+                {/* Target 3: Sculpted Fingerprint Login Button */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(2)}
-                  className={`w-full py-2 px-3 rounded-xl bg-gradient-to-l from-sky-500 to-blue-600 text-white text-[10px] sm:text-[11px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full py-1.5 px-2 rounded-xl bg-gradient-to-l from-[#7C3AED] to-[#6D28D9] dark:from-[#8B5CF6] dark:to-[#6D28D9] text-white text-[8.5px] sm:text-[9.5px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-white/30 ${spotlightClass(
                     activeHotspotIndex === 2
                   )}`}
                 >
@@ -482,78 +548,87 @@ export function OnboardingAppScreenPreview({
 
             {slideId === 'analytics' && (
               <>
-                {/* Target 1: Live Balance & Time Telemetry Card */}
+                {/* Target 1: Consumption Popover 3 Sections */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(0)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/15 p-2 space-y-1.5 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 space-y-1.5 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 0
                   )}`}
                 >
-                  <div className="flex items-center justify-between text-[9px]">
-                    <span className="font-extrabold text-sky-300 inline-flex items-center gap-1">
-                      <Activity className="w-3 h-3" />
-                      الرصيد المتبقي
+                  <div className="flex items-center justify-between text-[7.5px] sm:text-[8.5px]">
+                    <span className="font-black text-[#7C3AED] dark:text-[#C084FC] inline-flex items-center gap-1">
+                      <BarChart3 className="w-2.5 h-2.5" />
+                      أقسام الاستهلاك
                     </span>
-                    <span dir="ltr" className="font-mono font-black text-white">
-                      1.85 GB
+                    <span className="text-[7px] text-[#64748B] dark:text-slate-400">
+                      تبويب الاستهلاك
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div className="w-[68%] h-full rounded-full bg-gradient-to-l from-sky-400 to-emerald-400" />
-                  </div>
-                  <div className="flex items-center justify-between text-[8px] text-slate-400">
-                    <span>الوقت المتبقي: 4س 20د</span>
-                    <span className="text-emerald-400 font-bold">68% متبقي</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    <span className="py-1 rounded-lg bg-[#E4EBF4] dark:bg-[#151822] text-[7px] sm:text-[7.5px] font-bold text-[#475569] dark:text-slate-300 text-center">
+                      الكل معاً
+                    </span>
+                    <span className="py-1 rounded-lg bg-[#7C3AED]/15 dark:bg-[#C084FC]/18 border border-[#7C3AED]/45 dark:border-[#C084FC]/45 text-[7px] sm:text-[7.5px] font-black text-[#7C3AED] dark:text-[#E9D5FF] text-center">
+                      التطبيقات
+                    </span>
+                    <span className="py-1 rounded-lg bg-[#E4EBF4] dark:bg-[#151822] text-[7px] sm:text-[7.5px] font-bold text-[#475569] dark:text-slate-300 text-center">
+                      الكروت
+                    </span>
                   </div>
                 </button>
 
-                {/* Target 2: App Usage & Voucher Reports in Settings */}
+                {/* Target 2: Apps + Smart Firewall Profiles */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(1)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/10 p-2 flex items-center justify-between gap-2 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 space-y-1.5 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 1
                   )}`}
                 >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-6 h-6 rounded-lg bg-sky-500/20 text-sky-300 flex items-center justify-center shrink-0">
-                      <BarChart3 className="w-3.5 h-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[9.5px] font-black text-white truncate">
-                        استهلاك التطبيقات والكروت
-                      </div>
-                      <div className="text-[8px] text-slate-400 truncate">
-                        YouTube · WhatsApp · سجل الكروت
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-5 h-5 rounded-lg bg-[#7C3AED]/14 dark:bg-[#C084FC]/18 text-[#7C3AED] dark:text-[#C084FC] flex items-center justify-center shrink-0">
+                        <Shield className="w-3 h-3" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[8px] sm:text-[8.5px] font-black text-[#1E2433] dark:text-white truncate">
+                          التطبيقات والجدار الناري
+                        </div>
+                        <div className="text-[6.5px] sm:text-[7px] text-[#64748B] dark:text-slate-400 truncate">
+                          YouTube · WhatsApp · أوضاع التوفير
+                        </div>
                       </div>
                     </div>
                   </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#DCE4F0] dark:bg-[#151822] overflow-hidden">
+                    <div className="w-[62%] h-full rounded-full bg-gradient-to-l from-[#7C3AED] to-[#A78BFA] dark:from-[#C084FC] dark:to-[#8B5CF6]" />
+                  </div>
                 </button>
 
-                {/* Target 3: Specialized Smart Alerts */}
+                {/* Target 3: Voucher History + Smart Alerts */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(2)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/10 p-2 flex items-center justify-between gap-2 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 flex items-center justify-between gap-1.5 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 2
                   )}`}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
-                      <BellRing className="w-3.5 h-3.5" />
+                    <span className="w-5 h-5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                      <BellRing className="w-3 h-3" />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[9.5px] font-black text-white truncate">
-                        التنبيهات المتخصصة
+                      <div className="text-[8px] sm:text-[8.5px] font-black text-[#1E2433] dark:text-white truncate">
+                        سجل الكروت والتنبيهات
                       </div>
-                      <div className="text-[8px] text-slate-400 truncate">
-                        تنبيه تلقائي عند 20% من الرصيد
+                      <div className="text-[6.5px] sm:text-[7px] text-[#64748B] dark:text-slate-400 truncate">
+                        الإعدادات ← كل الإعدادات
                       </div>
                     </div>
                   </div>
-                  <span className="w-7 h-4 rounded-full bg-emerald-500/80 p-0.5 flex justify-start shrink-0">
-                    <span className="w-3 h-3 rounded-full bg-white" />
+                  <span className="w-6 h-3.5 rounded-full bg-emerald-500 p-0.5 flex justify-start shrink-0">
+                    <span className="w-2.5 h-2.5 rounded-full bg-white" />
                   </span>
                 </button>
               </>
@@ -561,62 +636,75 @@ export function OnboardingAppScreenPreview({
 
             {slideId === 'rewards' && (
               <>
-                {/* Target 1: Attempts Badge */}
+                {/* Target 1: Nitro Rewards 4-Item Popover */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(0)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/15 px-2.5 py-1.5 flex items-center justify-between text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 space-y-1 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 0
                   )}`}
                 >
-                  <span className="text-[9px] font-extrabold text-slate-200 inline-flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-amber-400" />
-                    بطائق نيترو للحظ
-                  </span>
-                  <span className="text-[9px] font-black text-amber-300 font-mono">
-                    نقاط نيترو: 2
-                  </span>
+                  <div className="flex items-center justify-between text-[7.5px] sm:text-[8px]">
+                    <span className="font-black text-[#1E2433] dark:text-white inline-flex items-center gap-1">
+                      <Sparkles className="w-2.5 h-2.5 text-amber-500 dark:text-amber-300" />
+                      هدايا نيترو وربح النقاط
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 text-[6.5px] sm:text-[7px] font-bold">
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#7C3AED]/14 dark:bg-[#C084FC]/16 text-[#7C3AED] dark:text-[#E9D5FF] text-center">
+                      بطائق نيترو
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#E4EBF4] dark:bg-[#151822] text-[#475569] dark:text-slate-300 text-center">
+                      توقعات المباريات
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#E4EBF4] dark:bg-[#151822] text-[#475569] dark:text-slate-300 text-center">
+                      سجل النقاط
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#E4EBF4] dark:bg-[#151822] text-[#475569] dark:text-slate-300 text-center">
+                      ملخص الهدايا
+                    </span>
+                  </div>
                 </button>
 
-                {/* Target 2: Scratchable Gold Card */}
+                {/* Target 2: Scratchable Nitro Card */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(1)}
-                  className={`w-full rounded-xl bg-gradient-to-br from-amber-500/25 via-amber-400/15 to-yellow-600/20 border border-amber-400/50 p-2.5 text-center space-y-1 transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full rounded-xl bg-gradient-to-br from-amber-200/70 via-amber-100/80 to-yellow-200/60 dark:from-amber-500/25 dark:via-amber-400/15 dark:to-yellow-600/20 border border-amber-400/60 p-2 text-center space-y-1 transition-all cursor-pointer ${spotlightClass(
                     activeHotspotIndex === 1
                   )}`}
                 >
-                  <div className="text-[9px] font-extrabold text-amber-200">
+                  <div className="text-[7.5px] sm:text-[8px] font-extrabold text-amber-800 dark:text-amber-200">
                     امسح الطبقة الذهبية هنا
                   </div>
-                  <div className="py-1 px-2 rounded-lg bg-slate-950/75 border border-amber-300/40 text-[10px] font-black text-white">
+                  <div className="py-1 px-2 rounded-lg bg-white/85 dark:bg-[#151822]/85 border border-amber-400/45 text-[8.5px] sm:text-[9px] font-black text-[#1E2433] dark:text-white">
                     مبروك! كرت 1GB مجاني
                   </div>
                 </button>
 
-                {/* Target 3: Saved Gift Box inside Profile */}
+                {/* Target 3: Saved Gift Box inside Account */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(2)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/12 p-2 flex items-center justify-between gap-1.5 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 flex items-center justify-between gap-1.5 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 2
                   )}`}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
-                      <Gift className="w-3.5 h-3.5" />
+                    <span className="w-5 h-5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <Gift className="w-3 h-3" />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[9px] font-black text-white truncate">
+                      <div className="text-[8px] font-black text-[#1E2433] dark:text-white truncate">
                         صندوق الهدايا (حسابي)
                       </div>
-                      <div className="text-[8px] font-mono text-emerald-300">
-                        كود: 5541-9021
+                      <div className="text-[7px] font-mono text-emerald-700 dark:text-emerald-300">
+                        5541-9021
                       </div>
                     </div>
                   </div>
-                  <span className="px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[8px] font-black inline-flex items-center gap-0.5 shrink-0">
-                    <Copy className="w-2.5 h-2.5" />
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#7C3AED]/14 dark:bg-[#C084FC]/18 text-[#7C3AED] dark:text-[#E9D5FF] text-[7px] font-black inline-flex items-center gap-0.5 shrink-0">
+                    <Copy className="w-2 h-2" />
                     نسخ
                   </span>
                 </button>
@@ -629,124 +717,171 @@ export function OnboardingAppScreenPreview({
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(0)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/15 p-2 space-y-1.5 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 space-y-1 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 0
                   )}`}
                 >
-                  <div className="text-[8.5px] font-extrabold text-[#D4B274] flex items-center justify-between">
-                    <span>معرض القائمة (☰)</span>
-                    <span className="text-slate-400">اسحب للتصفح</span>
+                  <div className="text-[7.5px] sm:text-[8px] font-black text-amber-700 dark:text-[#E8CFA0] flex items-center justify-between">
+                    <span>القائمة المنسدلة (☰)</span>
+                    <span className="text-[#64748B] dark:text-slate-400 font-bold">
+                      تصفح سريع
+                    </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="rounded-lg bg-[#00D9F5]/14 border border-[#00D9F5]/35 p-1.5 flex items-center gap-1">
-                      <BadgeDollarSign className="w-3 h-3 text-[#00D9F5] shrink-0" />
-                      <span className="text-[8.5px] font-black text-white truncate">
+                  <div className="grid grid-cols-2 gap-1">
+                    <div className="rounded-lg bg-[#7C3AED]/12 dark:bg-[#C084FC]/14 border border-[#7C3AED]/30 dark:border-[#C084FC]/35 p-1 flex items-center gap-1">
+                      <BadgeDollarSign className="w-2.5 h-2.5 text-[#7C3AED] dark:text-[#C084FC] shrink-0" />
+                      <span className="text-[7.5px] font-black text-[#1E2433] dark:text-white truncate">
                         أسعار الكروت
                       </span>
                     </div>
-                    <div className="rounded-lg bg-[#D4B274]/14 border border-[#D4B274]/35 p-1.5 flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-[#D4B274] shrink-0" />
-                      <span className="text-[8.5px] font-black text-white truncate">
+                    <div className="rounded-lg bg-amber-500/12 dark:bg-[#D4B274]/14 border border-amber-500/30 dark:border-[#D4B274]/35 p-1 flex items-center gap-1">
+                      <MapPin className="w-2.5 h-2.5 text-amber-700 dark:text-[#E8CFA0] shrink-0" />
+                      <span className="text-[7.5px] font-black text-[#1E2433] dark:text-white truncate">
                         أماكن البيع
                       </span>
                     </div>
                   </div>
                 </button>
 
-                {/* Target 2: More Tab (Live Broadcast) */}
+                {/* Target 2: More Tab Popover (Live Broadcast + Card Protection) */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(1)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/10 p-2 grid grid-cols-1 gap-1.5 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 space-y-1 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 1
                   )}`}
                 >
-                  <div className="rounded-lg bg-rose-500/15 border border-rose-400/35 p-1.5 flex items-center gap-1">
-                    <Tv className="w-3 h-3 text-rose-300 shrink-0" />
-                    <span className="text-[8.5px] font-black text-white truncate">
-                      البث المباشر
-                    </span>
+                  <div className="text-[7.5px] font-black text-[#475569] dark:text-slate-300">
+                    خدمات إضافية (المزيد)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    <div className="rounded-lg bg-rose-500/12 dark:bg-rose-500/15 border border-rose-500/30 p-1 flex items-center gap-1">
+                      <Tv className="w-2.5 h-2.5 text-rose-600 dark:text-rose-300 shrink-0" />
+                      <span className="text-[7px] font-black text-[#1E2433] dark:text-white truncate">
+                        البث المباشر
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-[#7C3AED]/12 dark:bg-[#C084FC]/14 border border-[#7C3AED]/30 dark:border-[#C084FC]/35 p-1 flex items-center gap-1">
+                      <Shield className="w-2.5 h-2.5 text-[#7C3AED] dark:text-[#C084FC] shrink-0" />
+                      <span className="text-[7px] font-black text-[#1E2433] dark:text-white truncate">
+                        حماية الكروت
+                      </span>
+                    </div>
                   </div>
                 </button>
 
-                {/* Target 3: Authentic 4-Tab Bottom Navigation Bar */}
+                {/* Target 3: Authentic 6-Tab Floating Bottom Navigation Dock */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(2)}
-                  className={`w-full rounded-xl bg-[#0B1020] border border-white/12 px-1.5 py-1.5 grid grid-cols-4 gap-1 transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full rounded-2xl bg-[#EEF2F8] dark:bg-[#202431] border border-white/80 dark:border-white/[0.08] px-0.5 py-1.5 grid grid-cols-6 gap-0 transition-all cursor-pointer ${spotlightClass(
                     activeHotspotIndex === 2
                   )}`}
                 >
-                  <span className="flex flex-col items-center text-sky-400 text-[7.5px] font-black">
-                    <Home className="w-3 h-3 mb-0.5" />
-                    الرئيسية
-                  </span>
-                  <span className="flex flex-col items-center text-slate-400 text-[7.5px] font-bold">
-                    <Gift className="w-3 h-3 mb-0.5" />
-                    الألعاب
-                  </span>
-                  <span className="flex flex-col items-center text-[#D4B274] text-[7.5px] font-black">
-                    <LayoutGrid className="w-3 h-3 mb-0.5" />
-                    المزيد
-                  </span>
-                  <span className="flex flex-col items-center text-slate-400 text-[7.5px] font-bold">
-                    <Settings className="w-3 h-3 mb-0.5" />
-                    الإعدادات
-                  </span>
+                  {[
+                    { label: 'الرئيسية', Icon: Home, active: true },
+                    { label: 'الاستهلاك', Icon: BarChart3, active: false },
+                    { label: 'هدايا', Icon: Gift, active: false },
+                    { label: 'الدعم', Icon: MessageSquare, active: false },
+                    { label: 'المزيد', Icon: LayoutGrid, active: false },
+                    { label: 'إعدادات', Icon: Settings, active: false },
+                  ].map(({ label, Icon, active }) => (
+                    <span
+                      key={label}
+                      className={`flex flex-col items-center justify-center rounded-lg py-0.5 text-[4.8px] sm:text-[6px] font-black tracking-tight ${
+                        active
+                          ? 'bg-[#7C3AED]/14 dark:bg-[#C084FC]/18 text-[#7C3AED] dark:text-[#C084FC]'
+                          : 'text-[#64748B] dark:text-slate-400'
+                      }`}
+                    >
+                      <Icon className="w-2.5 h-2.5 mb-0.5" />
+                      <span className="whitespace-nowrap">{label}</span>
+                    </span>
+                  ))}
                 </button>
               </>
             )}
 
             {slideId === 'support' && (
               <>
-                <div className="rounded-xl bg-white/[0.03] border border-white/10 p-2 text-[8.5px] text-slate-400 flex items-center justify-between">
-                  <span>تعديل بيانات الحساب</span>
-                  <span className="text-sky-300 font-bold">من الأعلى ↑</span>
+                <div className="rounded-xl bg-[#E4EBF4] dark:bg-[#151822] border border-white/60 dark:border-white/[0.05] px-2 py-1 text-[7.5px] text-[#475569] dark:text-slate-300 flex items-center justify-between">
+                  <span>شعار NITRO وحالة الاتصال وحسابك</span>
+                  <span className="text-[#7C3AED] dark:text-[#C084FC] font-black">
+                    الأعلى ↑
+                  </span>
                 </div>
 
-                {/* Target 2: Draggable Floating Support Button */}
+                {/* Target 2: Support Chat (Text + Image + Voice Message Player) */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(1)}
-                  className={`w-full rounded-xl bg-[#0F172A] border border-white/12 p-2 flex items-center justify-between gap-2 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 sm:p-2 space-y-1.5 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 1
                   )}`}
                 >
-                  <div className="min-w-0">
-                    <div className="text-[9.5px] font-black text-white">
-                      زر الدعم الفني العائم
-                    </div>
-                    <div className="text-[8px] text-slate-400">
-                      محادثة فورية مع إدارة الشبكة MT
-                    </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[8px] sm:text-[8.5px] font-black text-[#1E2433] dark:text-white inline-flex items-center gap-1">
+                      <MessageSquare className="w-2.5 h-2.5 text-[#7C3AED] dark:text-[#C084FC]" />
+                      تبويب «الدعم» المباشر
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 text-[6.5px] font-bold text-[#64748B] dark:text-slate-400">
+                      <ImageIcon className="w-2.5 h-2.5" />
+                      صور
+                    </span>
                   </div>
-                  <motion.span
-                    animate={{ y: [0, -2, 0] }}
+                  <div className="rounded-lg bg-[#EAE6FB] dark:bg-[#2A2342] border border-[#7C3AED]/20 dark:border-[#C084FC]/20 px-2 py-1 text-[7px] font-bold text-[#1E2433] dark:text-slate-100">
+                    مرحباً، أحتاج مساعدة في تفعيل الكرت
+                  </div>
+                  <motion.div
+                    animate={{ opacity: [0.9, 1, 0.9] }}
                     transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                    className="w-8 h-8 rounded-full bg-gradient-to-br from-[#00D9F5] to-[#0284C7] border border-white/30 flex items-center justify-center text-[#04101B] shadow-lg shrink-0"
+                    className={`rounded-lg px-1.5 py-1 flex items-center gap-1.5 ${INSET_SURFACE}`}
                   >
-                    <Headphones className="w-4 h-4" />
-                  </motion.span>
+                    <span className="w-4 h-4 rounded-full bg-[#7C3AED] dark:bg-[#C084FC] text-white dark:text-[#151822] flex items-center justify-center shrink-0">
+                      <Play className="w-2 h-2 fill-current" />
+                    </span>
+                    <span className="flex-1 flex items-center gap-[2px] h-2.5">
+                      {[40, 75, 55, 95, 65, 85, 45, 70, 50, 80].map((h, idx) => (
+                        <span
+                          key={idx}
+                          style={{ height: `${h}%` }}
+                          className="flex-1 rounded-full bg-[#7C3AED]/70 dark:bg-[#C084FC]/75"
+                        />
+                      ))}
+                    </span>
+                    <span className="font-mono text-[6.5px] font-bold text-[#475569] dark:text-slate-300">
+                      0:14
+                    </span>
+                  </motion.div>
                 </button>
 
-                {/* Target 3: Instructions Replay Button inside Dropdown */}
+                {/* Target 3: Quick Theme Toggle in Settings + Instructions Replay in Menu */}
                 <button
                   type="button"
                   onClick={() => onSelectHotspot(2)}
-                  className={`w-full rounded-xl bg-sky-500/15 border border-sky-400/45 p-2 flex items-center justify-between gap-2 text-right transition-all cursor-pointer ${spotlightClass(
+                  className={`w-full p-1.5 grid grid-cols-2 gap-1 text-right transition-all cursor-pointer ${CARD_SURFACE} ${spotlightClass(
                     activeHotspotIndex === 2
                   )}`}
                 >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-6 h-6 rounded-lg bg-sky-500/25 text-sky-300 flex items-center justify-center shrink-0">
-                      <BookOpen className="w-3.5 h-3.5" />
-                    </span>
+                  <div className="rounded-lg bg-[#E4EBF4] dark:bg-[#151822] p-1 flex items-center gap-1 min-w-0">
+                    <SunMoon className="w-3 h-3 text-[#7C3AED] dark:text-[#C084FC] shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-[9.5px] font-black text-white">
-                        زر «تعليمات» بالقائمة (☰)
+                      <div className="text-[6.5px] sm:text-[7px] font-black text-[#1E2433] dark:text-white truncate">
+                        الإعدادات
                       </div>
-                      <div className="text-[8px] text-sky-200">
-                        لمشاهدة هذا الشرح مرة أخرى
+                      <div className="text-[6px] text-[#64748B] dark:text-slate-400 truncate">
+                        نهاري / ليلي
+                      </div>
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#7C3AED]/12 dark:bg-[#C084FC]/16 border border-[#7C3AED]/30 dark:border-[#C084FC]/35 p-1 flex items-center gap-1 min-w-0">
+                    <BookOpen className="w-3 h-3 text-[#7C3AED] dark:text-[#C084FC] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[6.5px] sm:text-[7px] font-black text-[#1E2433] dark:text-white truncate">
+                        تعليمات
+                      </div>
+                      <div className="text-[6px] text-[#7C3AED] dark:text-[#E9D5FF] truncate">
+                        القائمة (☰)
                       </div>
                     </div>
                   </div>

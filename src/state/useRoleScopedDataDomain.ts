@@ -248,6 +248,7 @@ export function useRoleScopedDataDomain({
   }, [isCloudAdmin]);
 
   const syncInFlightRef = useRef<boolean>(false);
+  const rerunSyncRequestedRef = useRef<boolean>(false);
   const canUseRelaySync =
     authState === 'verified' &&
     Boolean(firebaseUser) &&
@@ -268,44 +269,51 @@ export function useRoleScopedDataDomain({
         return;
       }
       if (syncInFlightRef.current) {
+        rerunSyncRequestedRef.current = true;
         return;
       }
       syncInFlightRef.current = true;
       setIsSyncBusy(true);
       try {
-        const report = await runHybridManualSync({
-          uid: firebaseUser.uid,
-          isAdmin: isCloudAdmin,
-          activeVoucherCode: activeVoucherCode || undefined,
-          forceCloudCustomersSync: !silent,
-          onStatusChange: (status) => {
-            setClientSyncReport((prev) => ({
-              lastSyncedAtMillis: prev?.lastSyncedAtMillis ?? null,
-              sentCount: prev?.sentCount ?? 0,
-              receivedCount: prev?.receivedCount ?? 0,
-              failedCount: prev?.failedCount ?? 0,
-              pendingCount: prev?.pendingCount ?? 0,
-              connectionState:
-                typeof navigator !== 'undefined' && !navigator.onLine
-                  ? 'offline'
-                  : 'online',
-              latestStatus: status,
-              lastError: null,
-            }));
-          },
-          onHydrate: hydrateFromLocalStore,
-        });
-        setClientSyncReport(report);
+        let report: ClientSyncReport | null = null;
+        do {
+          rerunSyncRequestedRef.current = false;
+          report = await runHybridManualSync({
+            uid: firebaseUser.uid,
+            isAdmin: isCloudAdmin,
+            activeVoucherCode: activeVoucherCode || undefined,
+            forceCloudCustomersSync: !silent,
+            skipMonitorMetrics: silent,
+            onStatusChange: (status) => {
+              setClientSyncReport((prev) => ({
+                lastSyncedAtMillis: prev?.lastSyncedAtMillis ?? null,
+                sentCount: prev?.sentCount ?? 0,
+                receivedCount: prev?.receivedCount ?? 0,
+                failedCount: prev?.failedCount ?? 0,
+                pendingCount: prev?.pendingCount ?? 0,
+                connectionState:
+                  typeof navigator !== 'undefined' && !navigator.onLine
+                    ? 'offline'
+                    : 'online',
+                latestStatus: status,
+                lastError: null,
+              }));
+            },
+            onHydrate: hydrateFromLocalStore,
+          });
+          setClientSyncReport(report);
+        } while (rerunSyncRequestedRef.current);
+
         if (isCloudAdmin) {
           await reconcileWelcomePrizePoolWithAdminLocalInventory().catch(
             () => undefined
           );
         }
         await hydrateFromLocalStore();
-        if (isCloudAdmin) {
+        if (isCloudAdmin && !silent) {
           await handleRefreshDbMetrics();
         }
-        if (!silent) {
+        if (!silent && report) {
           onBriefNoticeRef.current(
             report.failedCount > 0
               ? `اكتملت المزامنة مع ${report.failedCount} عناصر معلقة`
@@ -418,6 +426,11 @@ export function useRoleScopedDataDomain({
     const onAppResume = () => {
       void triggerLiveHybridSyncRef.current(true);
     };
+    const onSupportPending = () => {
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        void triggerLiveHybridSyncRef.current(true);
+      }
+    };
     const periodicAutoSyncTimer = window.setInterval(() => {
       if (
         document.visibilityState === 'visible' &&
@@ -425,11 +438,12 @@ export function useRoleScopedDataDomain({
       ) {
         void triggerLiveHybridSyncRef.current(true);
       }
-    }, 90_000);
+    }, 60_000);
 
     window.addEventListener('online', onOnline);
     window.addEventListener('nitro:network-change', onNativeNetworkChange);
     window.addEventListener('nitro:app-resume', onAppResume);
+    window.addEventListener('nitro:support-pending', onSupportPending);
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
@@ -440,6 +454,7 @@ export function useRoleScopedDataDomain({
       window.removeEventListener('online', onOnline);
       window.removeEventListener('nitro:network-change', onNativeNetworkChange);
       window.removeEventListener('nitro:app-resume', onAppResume);
+      window.removeEventListener('nitro:support-pending', onSupportPending);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [canUseRelaySync, firebaseUserUid, isCloudAdmin]);
@@ -452,7 +467,7 @@ export function useRoleScopedDataDomain({
       if (typeof navigator === 'undefined' || navigator.onLine !== false) {
         void triggerLiveHybridSyncRef.current(true);
       }
-    }, 1500);
+    }, 400);
     return () => window.clearTimeout(timer);
   }, [canUseRelaySync, firebaseUserUid, pendingSyncCount, activeVoucherCode]);
 

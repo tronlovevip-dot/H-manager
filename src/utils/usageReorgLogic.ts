@@ -870,6 +870,9 @@ export function mergeLiveSessionTelemetry(
   const existingTodayPoint = params.existingDailyRecords.find(
     (pt) => pt.date === params.todayKey && pt.voucherCode.trim() === activeVoucher
   );
+  const hasPriorDayRecordForVoucher = params.existingDailyRecords.some(
+    (pt) => pt.date < params.todayKey && pt.voucherCode.trim() === activeVoucher
+  );
 
   const prevDailyRx = existingTodayPoint
     ? resolveRxTxForPoint(existingTodayPoint).rx
@@ -881,10 +884,21 @@ export function mergeLiveSessionTelemetry(
     ? Math.max(0, Math.floor(existingTodayPoint.secondsUsed))
     : 0;
 
-  const nextDailyRx = Math.max(prevDailyRx + deltaRx, liveRx);
-  const nextDailyTx = Math.max(prevDailyTx + deltaTx, liveTx);
+  // Guard against midnight / week-boundary carryover: if the same active session already
+  // recorded usage on an earlier day (< todayKey), only accumulate the new day's delta
+  // instead of taking Math.max with the cumulative multi-day session counter.
+  const useStrictCrossDayDelta =
+    Boolean(sameSessionWatermark) && hasPriorDayRecordForVoucher;
+  const nextDailyRx = useStrictCrossDayDelta
+    ? prevDailyRx + deltaRx
+    : Math.max(prevDailyRx + deltaRx, liveRx);
+  const nextDailyTx = useStrictCrossDayDelta
+    ? prevDailyTx + deltaTx
+    : Math.max(prevDailyTx + deltaTx, liveTx);
   const nextDailyBytes = nextDailyRx + nextDailyTx;
-  const nextDailySeconds = Math.max(prevDailySeconds + deltaSeconds, liveSeconds);
+  const nextDailySeconds = useStrictCrossDayDelta
+    ? prevDailySeconds + deltaSeconds
+    : Math.max(prevDailySeconds + deltaSeconds, liveSeconds);
 
   const nextDailyPoint: DailyUsagePoint = {
     date: params.todayKey,

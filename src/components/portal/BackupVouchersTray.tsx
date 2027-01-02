@@ -126,7 +126,7 @@ export function BackupVouchersTray({
   return (
     <div
       data-testid="backup-vouchers-tray"
-      className={`relative rounded-[24px] glass-tier-1 overflow-hidden ${
+      className={`relative rounded-[24px] hud-glass-panel nn-surface-smoked overflow-hidden ${
         compact ? 'p-3 space-y-2' : 'p-3.5 space-y-2.5'
       }`}
     >
@@ -137,7 +137,7 @@ export function BackupVouchersTray({
           <span className="truncate">{titleAr}</span>
           <span
             data-testid="backup-vouchers-count"
-            className="text-[10.5px] font-bold text-sky-700 dark:text-[#67E8F9] shrink-0 tabular-nums"
+            className="text-[10.5px] font-bold text-purple-700 dark:text-[#D8B4FE] shrink-0 tabular-nums"
           >
             {items.length}/{MAX_BACKUP_VOUCHERS}
           </span>
@@ -147,7 +147,7 @@ export function BackupVouchersTray({
               className={`inline-flex items-center gap-1 text-[10px] font-semibold shrink-0 ${
                 effectiveSyncState === 'queued'
                   ? 'text-amber-600 dark:text-amber-300'
-                  : 'text-sky-700 dark:text-[#DDF7FF]'
+                  : 'text-purple-700 dark:text-[#DDF7FF]'
               }`}
               title={
                 effectiveSyncState === 'queued'
@@ -176,7 +176,7 @@ export function BackupVouchersTray({
               setShowAddForm((v) => !v);
               setErrorAr(null);
             }}
-            className="min-h-[34px] px-2.5 rounded-lg bg-slate-200/70 dark:bg-white/[0.08] hover:bg-slate-300/60 dark:hover:bg-white/[0.14] border border-slate-300/70 dark:border-white/20 text-[10.5px] font-extrabold text-slate-800 dark:text-[#E2E8F0] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            className="min-h-[34px] px-2.5 rounded-lg nn-header-chip text-[10.5px] font-extrabold text-slate-800 dark:text-[#E2E8F0] inline-flex items-center gap-1 cursor-pointer transition-all"
           >
             {showAddForm ? (
               <>
@@ -196,7 +196,7 @@ export function BackupVouchersTray({
               type="button"
               onClick={onClose}
               aria-label="إغلاق كروتي الاحتياطية"
-              className="min-h-[34px] text-sky-700 dark:text-[#00D9F5] px-2 py-1 rounded-lg hover:bg-[#00D9F5]/10 cursor-pointer transition-colors"
+              className="min-h-[34px] text-purple-700 dark:text-[#C084FC] px-2 py-1 rounded-lg hover:bg-[#C084FC]/10 cursor-pointer transition-colors"
             >
               إغلاق
             </button>
@@ -208,7 +208,7 @@ export function BackupVouchersTray({
       {automationPrefs && onChangeAutomationPrefs && (
         <div
           data-testid="backup-automation-controls"
-          className="rounded-xl bg-black/[0.22] border-b border-white/[0.08] px-3 py-2 flex items-center justify-between gap-2.5"
+          className="rounded-xl nn-neu-well-sm px-3 py-2 flex items-center justify-between gap-2.5"
         >
           <div className="min-w-0">
             <div className="text-[11px] font-extrabold text-slate-800 dark:text-[#F6F8FC] truncate">
@@ -230,7 +230,7 @@ export function BackupVouchersTray({
                 autoFailoverEnabled: !automationPrefs.autoFailoverEnabled,
               });
             }}
-            className="shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] rounded-full"
+            className="shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C084FC] rounded-full"
           >
             <div dir="ltr" aria-hidden="true">
               <span
@@ -256,7 +256,7 @@ export function BackupVouchersTray({
           >
             <div
               data-testid="backup-voucher-add-form"
-              className="rounded-xl bg-black/[0.24] border border-white/[0.08] p-3 space-y-2.5"
+              className="rounded-xl nn-neu-well p-3 space-y-2.5"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div className="space-y-1">
@@ -310,10 +310,10 @@ export function BackupVouchersTray({
                       key={preset}
                       type="button"
                       onClick={() => setLabelInput(preset)}
-                      className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors ${
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-all ${
                         active
-                          ? 'bg-sky-600 text-white dark:bg-white/[0.14] dark:text-white border-sky-500/45 dark:border-white/25'
-                          : 'bg-slate-100/80 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9AA3B5] hover:text-slate-900 dark:hover:text-white'
+                          ? 'bg-[linear-gradient(145deg,#8B5CF6_0%,#6D28D9_100%)] text-white border border-white/40 shadow-[0_4px_10px_-3px_rgba(109,40,217,0.45)]'
+                          : 'nn-header-chip text-[#475569] dark:text-[#9AA3B5] hover:text-[#1E2433] dark:hover:text-white'
                       }`}
                     >
                       {preset}
@@ -365,7 +365,7 @@ export function BackupVouchersTray({
               <div
                 key={item.id}
                 data-testid={`backup-voucher-item-${item.code}`}
-                className="flex items-center rounded-xl bg-white/[0.04] border-b border-white/[0.08] overflow-hidden"
+                className="flex items-center rounded-xl nn-neu-well-sm overflow-hidden"
               >
                 <div className="flex-1 min-w-0 px-3 py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -374,7 +374,7 @@ export function BackupVouchersTray({
                     </div>
                     <div
                       dir="ltr"
-                      className="text-[11px] font-mono font-bold text-sky-700 dark:text-[#00D9F5] tabular-nums truncate text-right [unicode-bidi:isolate]"
+                      className="text-[11px] font-mono font-bold text-purple-700 dark:text-[#C084FC] tabular-nums truncate text-right [unicode-bidi:isolate]"
                     >
                       {item.code}
                     </div>
@@ -388,10 +388,10 @@ export function BackupVouchersTray({
                       AndroidBridge.haptic('medium');
                       onSelectVoucher(item.code, item);
                     }}
-                    className={`min-h-[36px] px-2.5 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default ${
+                    className={`min-h-[36px] px-2.5 rounded-lg text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-default ${
                       isCurrent
-                        ? 'bg-slate-200/70 dark:bg-white/[0.08] border-slate-300/70 dark:border-white/20 text-slate-800 dark:text-white'
-                        : 'bg-[#22D3EE]/12 hover:bg-[#22D3EE]/22 border-[#67E8F9]/35 text-sky-700 dark:text-[#67E8F9]'
+                        ? 'nn-neu-well-sm text-slate-600 dark:text-slate-300'
+                        : 'nn-neu-chip-violet'
                     }`}
                   >
                     <Zap className="w-3 h-3 shrink-0" />
@@ -417,17 +417,17 @@ export function BackupVouchersTray({
       {readyGift && (
         <div
           data-testid="backup-gift-fallback-row"
-          className="rounded-xl border border-slate-300/70 dark:border-white/15 bg-slate-200/50 dark:bg-white/[0.05] px-3 py-2 flex items-center justify-between gap-2"
+          className="rounded-xl nn-neu-well-sm px-3 py-2 flex items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <Gift className="w-3.5 h-3.5 text-sky-700 dark:text-[#67E8F9] shrink-0" />
+            <Gift className="w-3.5 h-3.5 text-purple-700 dark:text-[#D8B4FE] shrink-0" />
             <div className="min-w-0">
               <div className="text-[10.5px] font-extrabold text-slate-800 dark:text-[#F6F8FC] truncate">
                 هدية جاهزة: {readyGift.prizeTitle || readyGift.title || 'كرت هدية'}
               </div>
               <div
                 dir="ltr"
-                className="text-[10.5px] font-mono font-bold text-sky-700 dark:text-[#67E8F9] tabular-nums truncate text-right [unicode-bidi:isolate]"
+                className="text-[10.5px] font-mono font-bold text-purple-700 dark:text-[#D8B4FE] tabular-nums truncate text-right [unicode-bidi:isolate]"
               >
                 {readyGift.prizeCode || readyGift.voucherCode}
               </div>
@@ -447,7 +447,7 @@ export function BackupVouchersTray({
                 createdAtMillis: Date.now(),
               });
             }}
-            className="min-h-[34px] px-2.5 rounded-lg bg-slate-200/80 hover:bg-slate-300/70 dark:bg-white/[0.10] dark:hover:bg-white/[0.16] border border-slate-300/70 dark:border-white/20 text-[10.5px] font-black text-slate-900 dark:text-white shrink-0 cursor-pointer transition-colors"
+            className="min-h-[34px] px-2.5 rounded-lg nn-header-chip text-[10.5px] font-black text-slate-900 dark:text-white shrink-0 cursor-pointer transition-all"
           >
             تفعيل الهدية
           </button>

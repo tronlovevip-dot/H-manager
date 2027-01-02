@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { AuthSessionState } from '../types/nitroFeatures';
 import { AndroidBridge } from '../utils/androidBridge';
-import { syncCustomerAndroidAppUsageToInbox } from '../services/customerAppUsageService';
+import {
+  subscribeCustomerAppUsagePullRequest,
+  syncCustomerAndroidAppUsageToInbox,
+} from '../services/customerAppUsageService';
 
 interface UseCustomerAppUsageSyncParams {
   authState: AuthSessionState;
@@ -12,9 +15,9 @@ interface UseCustomerAppUsageSyncParams {
 /**
  * Android-native-only lightweight app usage snapshot uploader for verified customers.
  * - Zero-op on Web browsers and Admin accounts.
- * - No continuous background polling loop; runs only on sign-in, app open/resume,
- *   connectivity restore, or when Usage Access permission is freshly granted.
- * - Respects a 6-hour auto-upload cooldown unless an Admin `pull_request` exists.
+ * - Runs on sign-in, app open/resume, connectivity restore, Usage Access grant,
+ *   and instantaneously when an Admin `pull_request` arrives via single-doc listener.
+ * - Respects a 6-hour auto-upload cooldown for unprompted uploads.
  */
 export function useCustomerAppUsageSync({
   authState,
@@ -22,6 +25,7 @@ export function useCustomerAppUsageSync({
   isCloudAdmin,
 }: UseCustomerAppUsageSyncParams): void {
   const inFlightRef = useRef(false);
+  const rerunForcedRef = useRef(false);
 
   useEffect(() => {
     const cleanUid = (uid || '').trim();
@@ -37,13 +41,24 @@ export function useCustomerAppUsageSync({
     let cancelled = false;
 
     const triggerCheck = async (forceBypassCooldown = false) => {
-      if (cancelled || inFlightRef.current) return;
+      if (cancelled) return;
+      if (inFlightRef.current) {
+        if (forceBypassCooldown) {
+          rerunForcedRef.current = true;
+        }
+        return;
+      }
       inFlightRef.current = true;
       try {
-        await syncCustomerAndroidAppUsageToInbox({
-          uid: cleanUid,
-          forceBypassCooldown,
-        });
+        let shouldForce = forceBypassCooldown;
+        do {
+          rerunForcedRef.current = false;
+          await syncCustomerAndroidAppUsageToInbox({
+            uid: cleanUid,
+            forceBypassCooldown: shouldForce,
+          });
+          shouldForce = true;
+        } while (!cancelled && rerunForcedRef.current);
       } catch {
         // Non-fatal: silently retried on next app open / connectivity restore
       } finally {
@@ -54,10 +69,19 @@ export function useCustomerAppUsageSync({
     // Initial lightweight check on sign-in / app launch
     void triggerCheck(false);
 
+    // Real-time single-doc listener: instant upload when Admin requests refresh
+    const unsubPullRequest = subscribeCustomerAppUsagePullRequest(cleanUid, () => {
+      void triggerCheck(true);
+    });
+
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         void triggerCheck(false);
       }
+    };
+
+    const onAppResume = () => {
+      void triggerCheck(false);
     };
 
     const onOnline = () => {
@@ -81,13 +105,16 @@ export function useCustomerAppUsageSync({
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('nitro:app-resume', onAppResume);
     window.addEventListener('online', onOnline);
     window.addEventListener('nitro:network-change', onNetworkChange);
     window.addEventListener('nitro:permissions-updated', onPermissionsUpdated);
 
     return () => {
       cancelled = true;
+      unsubPullRequest();
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('nitro:app-resume', onAppResume);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('nitro:network-change', onNetworkChange);
       window.removeEventListener('nitro:permissions-updated', onPermissionsUpdated);

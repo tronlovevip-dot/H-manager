@@ -2107,6 +2107,36 @@ service cloud.firestore {
     data.updated_at is timestamp;
   }
 
+  function isValidWeeklyCompetitionResetDoc(data, settingId) {
+   return settingId == 'weekly_competition_reset' &&
+    hasExactKeys(data, [
+     'setting_id',
+     'active_week_id',
+     'announced_week_id',
+     'reset_at_millis',
+     'reset_date_ymd',
+     'baselines_json',
+     'reset_round_number',
+     'updated_by_uid',
+     'updated_at'
+    ]) &&
+    data.setting_id == 'weekly_competition_reset' &&
+    data.active_week_id is string &&
+    (data.active_week_id == '' || data.active_week_id.matches('^\\d{4}-\\d{2}-\\d{2}$')) &&
+    data.announced_week_id is string &&
+    (data.announced_week_id == '' || data.announced_week_id.matches('^\\d{4}-\\d{2}-\\d{2}$')) &&
+    data.reset_at_millis is int &&
+    data.reset_at_millis >= 0 &&
+    data.reset_date_ymd is string &&
+    (data.reset_date_ymd == '' || data.reset_date_ymd.matches('^\\d{4}-\\d{2}-\\d{2}$')) &&
+    isStr(data.baselines_json, 2, 120000) &&
+    data.reset_round_number is int &&
+    data.reset_round_number >= 0 &&
+    data.reset_round_number <= 100000 &&
+    isValidId(data.updated_by_uid) &&
+    data.updated_at is timestamp;
+  }
+
   function isValidSupportProfileDoc(data, settingId) {
    return settingId == 'support_profile' &&
     hasExactKeys(data, [
@@ -2129,7 +2159,9 @@ service cloud.firestore {
     settingId == 'weekly_winner_showcase' ||
     settingId == 'support_profile' ||
     isAdmin() ||
-    (settingId != 'weekly_winner_reward_config' && isEmailVerified())
+    (settingId != 'weekly_winner_reward_config' &&
+     settingId != 'weekly_competition_reset' &&
+     isEmailVerified())
    );
    allow list: if isAdmin();
 
@@ -2142,6 +2174,7 @@ service cloud.firestore {
      (settingId == 'portal_content' && isValidPortalContentDoc(incoming(), settingId)) ||
      (settingId == 'weekly_winner_showcase' && isValidWeeklyWinnerShowcaseDoc(incoming(), settingId)) ||
      (settingId == 'weekly_winner_reward_config' && isValidWeeklyWinnerRewardConfigDoc(incoming(), settingId)) ||
+     (settingId == 'weekly_competition_reset' && isValidWeeklyCompetitionResetDoc(incoming(), settingId)) ||
      (settingId == 'support_profile' && isValidSupportProfileDoc(incoming(), settingId))
     );
 

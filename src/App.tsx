@@ -15,8 +15,6 @@ import { MobileGoogleOAuthHandoff } from './components/portal/MobileGoogleOAuthH
 import { EmailVerificationActionView } from './components/portal/EmailVerificationActionView';
 import { PasswordResetActionView } from './components/portal/PasswordResetActionView';
 import { NitroSplashScreen } from './components/NitroSplashScreen';
-import { AmbientMeshBackground } from './components/AmbientMeshBackground';
-import type { AmbientMeshMood } from './utils/ambientMeshLogic';
 import { parseFirebaseActionUrl } from './utils/passwordResetLogic';
 import { shouldShowSplashScreen } from './utils/splashScreenLogic';
 
@@ -54,7 +52,6 @@ function loadInitialConfig(): HotspotConfig {
 export default function App() {
   const [config, setConfig] = useState<HotspotConfig>(loadInitialConfig);
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadInitialThemeMode);
-  const [ambientMood, setAmbientMood] = useState<AmbientMeshMood>('default');
   const [passwordResetCode, setPasswordResetCode] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     const parsed = parseFirebaseActionUrl(window.location.search);
@@ -144,14 +141,8 @@ export default function App() {
     }
   }
 
-  const effectiveMood: AmbientMeshMood =
-    isAndroidGoogleOAuthHandoff || passwordResetCode || emailVerificationCode
-      ? 'default'
-      : ambientMood;
-
   return (
     <MotionConfig reducedMotion="user">
-      <AmbientMeshBackground mood={effectiveMood} themeMode={themeMode} />
       {isAndroidGoogleOAuthHandoff ? (
         <MobileGoogleOAuthHandoff themeMode={themeMode} />
       ) : passwordResetCode ? (
@@ -178,7 +169,6 @@ export default function App() {
                 onUpdateConfig={handleUpdateConfig}
                 themeMode={themeMode}
                 onToggleThemeMode={handleToggleThemeMode}
-                onAmbientMoodChange={setAmbientMood}
               />
             </main>
           </div>

@@ -93,11 +93,11 @@ export function CustomerWifiDevicesModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
           <div className="flex items-start gap-2.5 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-indigo-500/14 dark:bg-[#00E5FF]/16 border border-indigo-500/35 dark:border-[#00E5FF]/45 flex items-center justify-center text-indigo-700 dark:text-[#00E5FF] shrink-0 mt-0.5">
+            <span className="w-10 h-10 rounded-xl bg-indigo-500/14 dark:bg-[#C084FC]/16 border border-indigo-500/35 dark:border-[#C084FC]/45 flex items-center justify-center text-indigo-700 dark:text-[#C084FC] shrink-0 mt-0.5">
               <Router className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-indigo-700 dark:text-[#00E5FF]">
+              <div className="text-[11px] font-bold text-indigo-700 dark:text-[#C084FC]">
                 الأجهزة وشبكات Wi-Fi
               </div>
               <h4
@@ -109,7 +109,7 @@ export function CustomerWifiDevicesModal({
               <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
                 <span
                   data-testid="customer-wifi-devices-count"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/30 dark:border-[#00E5FF]/35 text-sky-700 dark:text-[#00E5FF] font-black tabular-nums"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/30 dark:border-[#C084FC]/35 text-purple-700 dark:text-[#C084FC] font-black tabular-nums"
                 >
                   <Wifi className="w-3 h-3" />
                   <span>{records.length} شبكة Wi-Fi مسجلة</span>
@@ -128,7 +128,7 @@ export function CustomerWifiDevicesModal({
               disabled={loading}
               aria-label="تحديث سجل الأجهزة"
               data-testid="refresh-customer-wifi-devices-btn"
-              className="w-8 h-8 rounded-lg hud-action-tile text-sky-700 dark:text-[#00E5FF] flex items-center justify-center cursor-pointer disabled:opacity-50"
+              className="w-8 h-8 rounded-lg hud-action-tile text-purple-700 dark:text-[#C084FC] flex items-center justify-center cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -178,7 +178,7 @@ export function CustomerWifiDevicesModal({
               data-testid="customer-wifi-devices-loading"
               className="rounded-2xl hud-subpanel p-8 flex flex-col items-center justify-center gap-2.5 text-center"
             >
-              <Loader2 className="w-6 h-6 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+              <Loader2 className="w-6 h-6 animate-spin text-purple-600 dark:text-[#C084FC]" />
               <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
                 جاري جلب سجل أجهزة وشبكات Wi-Fi للعميل...
               </p>
@@ -242,7 +242,7 @@ export function CustomerWifiDevicesModal({
                     </div>
 
                     <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/40 text-sky-700 dark:text-[#7DD3FC] text-[10.5px] font-black tabular-nums">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/35 dark:border-[#C084FC]/40 text-purple-700 dark:text-[#D8B4FE] text-[10.5px] font-black tabular-nums">
                         <Hash className="w-3 h-3" />
                         <span>{rec.connectionCount} مرة اتصال</span>
                       </span>
@@ -263,7 +263,7 @@ export function CustomerWifiDevicesModal({
                         dir={hasBssid ? 'ltr' : 'rtl'}
                         className={`font-mono font-bold ${
                           hasBssid
-                            ? 'text-sky-700 dark:text-[#00E5FF]'
+                            ? 'text-purple-700 dark:text-[#C084FC]'
                             : 'text-slate-500 dark:text-[#9CA8C7]'
                         }`}
                       >

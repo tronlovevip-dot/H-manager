@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   ADEN_TZ_OFFSET_MS,
   applyAuditedArchiveCorrection,
+  buildRolloverWeeklyCompetitionReset,
   buildWeeklyArchiveRecord,
+  buildWeeklyCompetitionResetBaseline,
   computeWeeklyTopConsumers,
   detectFinalizedArchiveDiscrepancy,
   formatAdenDateYmdFromMillis,
@@ -314,4 +316,177 @@ test('Scenarios 5-9: Archive persistence, idempotency on restart/sync, multi-dev
   assert.deepEqual(corrected.correctionLogs[0].newWinnerUids, ['u2']);
   assert.equal(corrected.correctionLogs[0].previousTotalWeeklyBytes, 1_400_000_000);
   assert.equal(corrected.correctionLogs[0].newTotalWeeklyBytes, 1_900_000_000);
+});
+
+test('Scenario 10: Legacy TIMESTAMP_FALLBACK rejects prior-week cards so cumulative lifetime bytes never bleed into a new week', () => {
+  const week2 = getAdenWeekWindowForYmd('2026-12-06'); // Sat 2026-12-05 .. Fri 2026-12-11
+  const customers = [
+    makeCustomer('u_old_card', 'صاحب كرت قديم'),
+    makeCustomer('u_new_card', 'صاحب كرت أسبوعي جديد'),
+  ];
+
+  // u_old_card started in Week 1 (2026-12-01) and was still active in Week 2 without dailyBreakdown:
+  // Its lifetime 5 GB must NOT be attributed to Week 2!
+  const oldCardFallback: CustomerVoucherUsageRecord = {
+    id: 'u_old_card__OLD111',
+    uid: 'u_old_card',
+    voucherCode: 'OLD111',
+    maskedCode: '•••• 111',
+    packageName: '4M/8M',
+    speedProfile: '4M/8M',
+    status: 'ACTIVE',
+    bytesUsed: 5_000_000_000,
+    downloadBytes: 4_500_000_000,
+    uploadBytes: 500_000_000,
+    secondsUsed: 36_000,
+    remainBytes: 1_000_000_000,
+    sessionsCount: 4,
+    firstLoginAtMillis: adenMillis('2026-12-01', 10, 0),
+    lastUsedAtMillis: adenMillis('2026-12-06', 14, 0),
+  };
+
+  // u_new_card first logged in during Week 2: its 300 MB belongs purely to Week 2
+  const newCardFallback: CustomerVoucherUsageRecord = {
+    id: 'u_new_card__NEW222',
+    uid: 'u_new_card',
+    voucherCode: 'NEW222',
+    maskedCode: '•••• 222',
+    packageName: '4M/8M',
+    speedProfile: '4M/8M',
+    status: 'ACTIVE',
+    bytesUsed: 300_000_000,
+    downloadBytes: 250_000_000,
+    uploadBytes: 50_000_000,
+    secondsUsed: 1800,
+    remainBytes: 700_000_000,
+    sessionsCount: 1,
+    firstLoginAtMillis: adenMillis('2026-12-06', 11, 0),
+    lastUsedAtMillis: adenMillis('2026-12-06', 13, 0),
+  };
+
+  const res = computeWeeklyTopConsumers({
+    window: week2,
+    customers,
+    customerVoucherUsages: [oldCardFallback, newCardFallback],
+  });
+
+  assert.equal(res.activeConsumersCount, 1);
+  assert.equal(res.winners.length, 1);
+  assert.equal(res.winners[0].uid, 'u_new_card');
+  assert.equal(res.totalWeeklyBytes, 300_000_000);
+});
+
+test('Scenario 11: Contestant-only reset after weekly winner announcement zeroes contestants to 0 MB without mutating customer records and counts only new post-reset usage', () => {
+  const week1 = getAdenWeekWindowForYmd('2026-12-07'); // Sat 2026-12-05 .. Fri 2026-12-11
+  const announceMillis = adenMillis('2026-12-07', 20, 0); // Monday 20:00 Aden
+
+  const customers = [
+    makeCustomer('u1', 'عمر', {
+      bytesUsedTotal: 2_500_000_000,
+      dailyRecords: [
+        { date: '2026-12-06', voucherCode: 'V100', bytesUsed: 1_000_000_000, rxBytes: 850_000_000, txBytes: 150_000_000, secondsUsed: 3600 },
+        { date: '2026-12-07', voucherCode: 'V100', bytesUsed: 500_000_000, rxBytes: 420_000_000, txBytes: 80_000_000, secondsUsed: 1800 },
+      ],
+    }),
+    makeCustomer('u2', 'ماجد', {
+      bytesUsedTotal: 1_200_000_000,
+    }),
+  ];
+
+  const usagesBeforeReset: CustomerVoucherUsageRecord[] = [
+    makeUsage('u1', 'V100', {
+      '2026-12-06': { bytesUsed: 1_000_000_000, dl: 850_000_000, ul: 150_000_000, secondsUsed: 3600 },
+      '2026-12-07': { bytesUsed: 500_000_000, dl: 420_000_000, ul: 80_000_000, secondsUsed: 1800 },
+    }),
+    makeUsage('u2', 'V200', {
+      '2026-12-07': { bytesUsed: 700_000_000, dl: 600_000_000, ul: 100_000_000, secondsUsed: 2400 },
+    }),
+  ];
+
+  // Before announcement: u1 leads with 1.5 GB, u2 has 700 MB
+  const before = computeWeeklyTopConsumers({
+    window: week1,
+    customers,
+    customerVoucherUsages: usagesBeforeReset,
+  });
+  assert.equal(before.winners[0].uid, 'u1');
+  assert.equal(before.winners[0].totalBytes, 1_500_000_000);
+  assert.equal(before.totalWeeklyBytes, 2_200_000_000);
+
+  // Admin announces weekly winner & resets contestants ONLY
+  const resetBaseline = buildWeeklyCompetitionResetBaseline({
+    window: week1,
+    customers,
+    customerVoucherUsages: usagesBeforeReset,
+    announcedWeekId: week1.weekId,
+    resetAtMillis: announceMillis,
+    previousResetRoundNumber: 0,
+    actorUid: 'admin_mt',
+  });
+
+  // Immediately after announcement: ALL contestants are at 0 MB
+  const rightAfterReset = computeWeeklyTopConsumers({
+    window: week1,
+    customers,
+    customerVoucherUsages: usagesBeforeReset,
+    competitionReset: resetBaseline,
+  });
+  assert.equal(rightAfterReset.activeConsumersCount, 0);
+  assert.equal(rightAfterReset.totalWeeklyBytes, 0);
+  assert.equal(rightAfterReset.top10.length, 0);
+  assert.equal(rightAfterReset.winners.length, 0);
+
+  // Customer personal lifetime totals & daily records remain 100% untouched!
+  assert.equal(customers[0].bytesUsedTotal, 2_500_000_000);
+  assert.equal(customers[0].dailyRecords?.length, 2);
+  assert.equal(usagesBeforeReset[0].bytesUsed, 1_500_000_000);
+
+  // Later on the same day (2026-12-07) u1 consumes +120 MB (100 DL / 20 UL),
+  // and on the next day (2026-12-08) u2 consumes 250 MB (200 DL / 50 UL).
+  const usagesAfterNewTraffic: CustomerVoucherUsageRecord[] = [
+    makeUsage('u1', 'V100', {
+      '2026-12-06': { bytesUsed: 1_000_000_000, dl: 850_000_000, ul: 150_000_000, secondsUsed: 3600 },
+      '2026-12-07': { bytesUsed: 620_000_000, dl: 520_000_000, ul: 100_000_000, secondsUsed: 2200 },
+    }),
+    makeUsage('u2', 'V200', {
+      '2026-12-07': { bytesUsed: 700_000_000, dl: 600_000_000, ul: 100_000_000, secondsUsed: 2400 },
+      '2026-12-08': { bytesUsed: 250_000_000, dl: 200_000_000, ul: 50_000_000, secondsUsed: 900 },
+    }),
+  ];
+
+  const afterNewTraffic = computeWeeklyTopConsumers({
+    window: week1,
+    customers,
+    customerVoucherUsages: usagesAfterNewTraffic,
+    competitionReset: resetBaseline,
+  });
+
+  // u2 leads with 250 MB (full 2026-12-08), u1 has ONLY the 120 MB post-reset delta on 2026-12-07!
+  assert.equal(afterNewTraffic.activeConsumersCount, 2);
+  assert.equal(afterNewTraffic.winners[0].uid, 'u2');
+  assert.equal(afterNewTraffic.winners[0].totalBytes, 250_000_000);
+  assert.equal(afterNewTraffic.top10[1].uid, 'u1');
+  assert.equal(afterNewTraffic.top10[1].totalBytes, 120_000_000);
+  assert.equal(afterNewTraffic.top10[1].downloadBytes, 100_000_000);
+  assert.equal(afterNewTraffic.top10[1].uploadBytes, 20_000_000);
+  assert.equal(afterNewTraffic.totalWeeklyBytes, 370_000_000);
+
+  // Next week automatic rollover: starts strictly from 0 MB with zero carry-over from week1
+  const week2 = getAdenWeekWindowForYmd('2026-12-12'); // Sat 2026-12-12 .. Fri 2026-12-18
+  const rolloverReset = buildRolloverWeeklyCompetitionReset({
+    nextWeekWindow: week2,
+    announcedWeekId: week1.weekId,
+    previousResetRoundNumber: resetBaseline.resetRoundNumber,
+    nowMillis: adenMillis('2026-12-12', 0, 5),
+    actorUid: 'admin_mt',
+  });
+  const week2Fresh = computeWeeklyTopConsumers({
+    window: week2,
+    customers,
+    customerVoucherUsages: usagesAfterNewTraffic,
+    competitionReset: rolloverReset,
+  });
+  assert.equal(week2Fresh.activeConsumersCount, 0);
+  assert.equal(week2Fresh.totalWeeklyBytes, 0);
+  assert.equal(rolloverReset.resetRoundNumber, 2);
 });

@@ -650,7 +650,7 @@ export function ProfileAuthView({
               AndroidBridge.haptic('light');
               onBackToVoucherEntry();
             }}
-            className="w-full min-h-[44px] px-4 rounded-2xl nn-btn-secondary flex items-center justify-center gap-2 text-xs font-extrabold text-sky-700 dark:text-[#00D9F5] cursor-pointer"
+            className="w-full min-h-[44px] px-4 rounded-2xl nn-btn-secondary flex items-center justify-center gap-2 text-xs font-extrabold text-purple-700 dark:text-[#C084FC] cursor-pointer"
           >
             <ArrowRight className="w-4 h-4 shrink-0" />
             <span>العودة إلى صفحة إدخال الكرت</span>
@@ -665,8 +665,8 @@ export function ProfileAuthView({
       <section className="relative rounded-[26px] hud-glass-panel nn-membership-card p-4 sm:p-5 space-y-3.5 overflow-hidden">
         <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-200/70 dark:border-white/[0.06]">
-          <span className="nn-eyebrow text-[10px] text-amber-700 dark:text-[#D4B274]">
-            {isAdmin ? 'MT EXECUTIVE · COMMAND ID' : 'NITRO PRIVATE MEMBER'}
+          <span className="text-[11px] font-extrabold text-amber-800 dark:text-[#D4B274]">
+            {isAdmin ? 'الإدارة العليا · نيترو' : 'عضوية نيترو الخاصة'}
           </span>
           <span
             className={`text-[10.5px] font-extrabold whitespace-nowrap shrink-0 ${
@@ -714,7 +714,7 @@ export function ProfileAuthView({
               {userProfile?.phone && (
                 <p
                   dir="ltr"
-                  className="text-[11px] font-mono font-bold text-sky-700 dark:text-[#00D9F5] tabular-nums text-right"
+                  className="text-[11px] font-mono font-bold text-purple-700 dark:text-[#C084FC] tabular-nums text-right"
                 >
                   {userProfile.phone}
                 </p>
@@ -736,7 +736,7 @@ export function ProfileAuthView({
               }}
               className={`min-h-[42px] px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer border transition-all ${
                 editPanelOpen
-                  ? 'bg-sky-500/14 dark:bg-[#00D9F5]/14 border-sky-500/50 dark:border-[#00D9F5]/50 text-sky-700 dark:text-[#00D9F5]'
+                  ? 'bg-purple-500/14 dark:bg-[#C084FC]/14 border-purple-500/50 dark:border-[#C084FC]/50 text-purple-700 dark:text-[#C084FC]'
                   : 'nn-btn-secondary text-slate-800 dark:text-[#D9E0EC]'
               }`}
             >
@@ -768,11 +768,11 @@ export function ProfileAuthView({
         {canManageAccountDetails && editPanelOpen && (
           <form
             onSubmit={handleSaveProfileForm}
-            className="rounded-2xl nn-surface-midnight border-sky-500/30 dark:border-[#00D9F5]/25 p-3.5 space-y-3"
+            className="rounded-2xl nn-surface-midnight border-purple-500/30 dark:border-[#C084FC]/25 p-3.5 space-y-3"
             data-testid="profile-edit-form"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1.5">
+              <span className="text-xs font-black text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1.5">
                 <Palette className="w-3.5 h-3.5" />
                 <span>تعديل الاسم والهاتف واستوديو الصورة</span>
               </span>
@@ -824,7 +824,7 @@ export function ProfileAuthView({
 
             {/* Avatar Studio Gradient & Icon Picker */}
             <div className="rounded-xl bg-slate-100/90 dark:bg-black/25 border border-slate-200/85 dark:border-white/[0.08] p-3 space-y-2.5">
-              <div className="text-[10.5px] font-bold text-sky-700 dark:text-[#7DD3FC]">
+              <div className="text-[10.5px] font-bold text-purple-700 dark:text-[#D8B4FE]">
                 استوديو الصور الرمزية NITRO
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -836,7 +836,7 @@ export function ProfileAuthView({
                     title={g.labelAr}
                     className={`w-7 h-7 rounded-lg cursor-pointer border transition-transform ${
                       studioGradient === g.id
-                        ? 'scale-110 border-slate-900 dark:border-white ring-2 ring-sky-500 dark:ring-[#00E5FF]'
+                        ? 'scale-110 border-slate-900 dark:border-white ring-2 ring-purple-500 dark:ring-[#C084FC]'
                         : 'border-slate-300/60 dark:border-white/20'
                     }`}
                     style={{
@@ -853,7 +853,7 @@ export function ProfileAuthView({
                     onClick={() => applyStudioPreset(studioGradient, ic.id, studioFrame)}
                     className={`h-7 px-2 rounded-lg text-[10px] font-extrabold border cursor-pointer ${
                       studioIcon === ic.id
-                        ? 'bg-sky-500/18 dark:bg-[#00E5FF]/20 border-sky-500/55 dark:border-[#00E5FF]/60 text-sky-800 dark:text-white'
+                        ? 'bg-purple-500/18 dark:bg-[#C084FC]/20 border-purple-500/55 dark:border-[#C084FC]/60 text-purple-800 dark:text-white'
                         : 'bg-white/80 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
                     }`}
                   >
@@ -980,7 +980,7 @@ export function ProfileAuthView({
 
               <div className="space-y-1.5">
                 <div className="rounded-xl nn-input-shell flex items-center px-3">
-                  <Phone className="w-4 h-4 text-sky-600 dark:text-[#00D9F5] shrink-0" />
+                  <Phone className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
                   <input
                     type="tel"
                     dir="ltr"
@@ -1139,10 +1139,10 @@ export function ProfileAuthView({
         >
           <span aria-hidden="true" className="nn-hairline-top-gold" />
           <div className="space-y-1.5 text-center">
-            <span className="nn-eyebrow text-[10px] text-amber-700 dark:text-[#D4B274] block">
-              NITRO PRIVATE ACCESS
+            <span className="text-[11px] font-extrabold text-amber-800 dark:text-[#D4B274] block">
+              حساب نيترو الخاص
             </span>
-            <h2 className="text-[26px] sm:text-[30px] font-black tracking-tight text-center leading-tight bg-gradient-to-l from-slate-900 via-sky-800 to-amber-700 dark:from-[#F4F6FA] dark:via-[#E8CFA0] dark:to-[#00D9F5] bg-clip-text text-transparent">
+            <h2 className="text-[26px] sm:text-[30px] font-black tracking-tight text-center leading-tight text-slate-900 dark:text-[#F4F6FA]">
               {mode === 'login'
                 ? 'تسجيل الدخول'
                 : mode === 'register'
@@ -1185,7 +1185,7 @@ export function ProfileAuthView({
                       aria-label={
                         showLoginPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'
                       }
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-500 dark:text-[#9AA5BC] hover:text-sky-700 dark:hover:text-[#00D9F5] cursor-pointer shrink-0"
+                      className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-slate-500 dark:text-[#9AA5BC] hover:text-purple-700 dark:hover:text-[#C084FC] cursor-pointer shrink-0"
                     >
                       {showLoginPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -1202,7 +1202,7 @@ export function ProfileAuthView({
                         setMode('forgot');
                         setFeedback(null);
                       }}
-                      className="text-xs font-bold text-sky-700 dark:text-[#00D9F5] hover:underline cursor-pointer"
+                      className="text-xs font-bold text-purple-700 dark:text-[#C084FC] hover:underline cursor-pointer"
                     >
                       نسيت كلمة المرور؟
                     </button>
@@ -1332,7 +1332,7 @@ export function ProfileAuthView({
                           ? 'إخفاء كلمة المرور'
                           : 'إظهار كلمة المرور'
                       }
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-500 dark:text-[#9AA5BC] hover:text-sky-700 dark:hover:text-[#00D9F5] cursor-pointer shrink-0"
+                      className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-slate-500 dark:text-[#9AA5BC] hover:text-purple-700 dark:hover:text-[#C084FC] cursor-pointer shrink-0"
                     >
                       {showRegisterPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -1404,31 +1404,45 @@ export function ProfileAuthView({
 
           {(mode === 'login' || mode === 'register') && (
             <div className="space-y-3.5 pt-1">
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-[#9AA5BC] text-center">
-                أو سجل الدخول بواسطة
-              </p>
-              <div className="flex items-center justify-center">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleGoogleClick()}
-                  aria-label="الدخول السريع بحساب Google"
-                  title="الدخول السريع بحساب Google"
-                  className="w-12 h-12 rounded-full nn-header-chip flex items-center justify-center text-slate-900 dark:text-[#F4F6FA] ring-1 ring-amber-500/20 dark:ring-[#D4B274]/30 cursor-pointer disabled:opacity-55"
-                >
-                  <svg
-                    className="w-5 h-5"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M21.805 10.023h-9.57v3.955h5.504c-.237 1.275-.96 2.356-2.043 3.08v2.56h3.307c1.936-1.782 3.052-4.407 3.052-7.526 0-.707-.063-1.39-.25-2.069z" />
-                    <path d="M12.235 22c2.765 0 5.084-.917 6.778-2.482l-3.307-2.56c-.917.614-2.09.978-3.471.978-2.668 0-4.927-1.802-5.734-4.225H3.086v2.642C4.772 19.701 8.234 22 12.235 22z" />
-                    <path d="M6.501 13.711a6.03 6.03 0 0 1 0-3.422V7.647H3.086a10.01 10.01 0 0 0 0 8.706l3.415-2.642z" />
-                    <path d="M12.235 6.064c1.503 0 2.852.517 3.913 1.53l2.936-2.936C17.314 3.005 14.996 2 12.235 2 8.234 2 4.772 4.299 3.086 7.647l3.415 2.642c.807-2.423 3.066-4.225 5.734-4.225z" />
-                  </svg>
-                </button>
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="h-px flex-1 bg-slate-200 dark:bg-white/[0.10]" />
+                <p className="text-xs font-bold text-slate-500 dark:text-[#9AA5BC] whitespace-nowrap">
+                  أو
+                </p>
+                <span aria-hidden="true" className="h-px flex-1 bg-slate-200 dark:bg-white/[0.10]" />
               </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleGoogleClick()}
+                aria-label="الدخول السريع بحساب Google"
+                title="الدخول السريع بحساب Google"
+                className="w-full min-h-[48px] px-4 rounded-[18px] bg-white hover:bg-slate-50 dark:bg-white/[0.06] dark:hover:bg-white/[0.11] border border-slate-300/85 dark:border-white/[0.14] text-slate-900 dark:text-[#F4F6FA] text-sm font-extrabold inline-flex items-center justify-center gap-2.5 shadow-sm transition-colors cursor-pointer disabled:opacity-55"
+              >
+                <svg
+                  className="w-5 h-5 shrink-0"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                  />
+                </svg>
+                <span>المتابعة عبر Google</span>
+              </button>
             </div>
           )}
 
@@ -1440,7 +1454,7 @@ export function ProfileAuthView({
                   setMode('register');
                   setFeedback(null);
                 }}
-                className="text-xs font-bold text-sky-700 dark:text-[#00D9F5] hover:underline cursor-pointer"
+                className="text-xs font-bold text-purple-700 dark:text-[#C084FC] hover:underline cursor-pointer"
               >
                 ليس لديك حساب؟ إنشاء حساب جديد
               </button>
@@ -1451,7 +1465,7 @@ export function ProfileAuthView({
                   setMode('login');
                   setFeedback(null);
                 }}
-                className="text-xs font-bold text-sky-700 dark:text-[#00D9F5] hover:underline cursor-pointer"
+                className="text-xs font-bold text-purple-700 dark:text-[#C084FC] hover:underline cursor-pointer"
               >
                 لديك حساب بالفعل؟ تسجيل الدخول
               </button>

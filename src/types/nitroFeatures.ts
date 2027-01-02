@@ -14,6 +14,7 @@ export type AdminTabSection =
   | 'customers'
   | 'device-locations'
   | 'top-consumers'
+  | 'general-consumption'
   | 'wheel-winners'
   | 'wheel-control'
   | 'prize-inventory'
@@ -396,6 +397,8 @@ export interface UserProfile {
 export type CustomerSyncStatus = 'SYNCED' | 'PENDING_SYNC' | 'LOCAL_ONLY';
 export type AdminCustomerFilter =
   | 'ALL'
+  | 'ONLINE'
+  | 'OFFLINE'
   | 'NEW'
   | 'ACTIVE'
   | 'INACTIVE_7D'
@@ -1002,6 +1005,24 @@ export interface WeeklyWinnerRewardConfig {
   messageTemplate: string;
   updatedAtMillis: number;
   updatedByUid?: string;
+}
+
+export interface WeeklyCompetitionBaselineBucket {
+  bytesUsed: number;
+  downloadBytes: number;
+  uploadBytes: number;
+  secondsUsed?: number;
+}
+
+export interface WeeklyCompetitionResetState {
+  activeWeekId: string; // Week window where this reset baseline applies (yyyy-MM-dd)
+  announcedWeekId: string; // Week whose winner announcement triggered this reset
+  resetAtMillis: number; // Timestamp of announcement/reset (0 when inactive)
+  resetDateYmd: string; // Asia/Aden yyyy-MM-dd on which reset occurred
+  baselinesByUid: Record<string, Record<string, WeeklyCompetitionBaselineBucket>>;
+  resetRoundNumber: number; // Monotonic count of contestant resets applied
+  updatedByUid?: string;
+  updatedAtMillis: number;
 }
 
 export type WeeklyPrizeCodeStatus = 'AVAILABLE' | 'SENT' | 'DISABLED';

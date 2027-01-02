@@ -398,12 +398,14 @@ object TopConsumersMath {
                     )
                 }
             } else if (usage.bytesUsed > 0L) {
+                val startedBeforeWeek =
+                    usage.firstLoginAtMillis > 0L && usage.firstLoginAtMillis < window.startMillis
                 val ts = when {
                     usage.lastUsedAtMillis > 0L -> usage.lastUsedAtMillis
                     usage.firstLoginAtMillis > 0L -> usage.firstLoginAtMillis
                     else -> 0L
                 }
-                if (ts > 0L) {
+                if (!startedBeforeWeek && ts in window.startMillis..window.endMillis) {
                     val dateYmd = formatAdenYmd(ts)
                     mergeBucket(
                         acc = acc,

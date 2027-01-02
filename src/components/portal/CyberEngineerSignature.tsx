@@ -288,7 +288,7 @@ export const CyberEngineerSignature: React.FC<CyberEngineerSignatureProps> = ({
       data-testid={compact ? 'cyber-engineer-signature-compact' : 'cyber-engineer-signature'}
       data-sweeping={frame.isSweeping ? 'true' : 'false'}
       data-overdrive={isOverdrive ? 'true' : 'false'}
-      className={`cyber-sig-stage group select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 rounded-lg ${
+      className={`cyber-sig-stage group select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70 rounded-lg ${
         compact ? 'cyber-sig-compact' : ''
       } ${isOverdrive ? 'cyber-sig-overdrive' : ''}`}
     >

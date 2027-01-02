@@ -493,7 +493,7 @@ export function WeeklyWinnerRewardsPanel({
           <button
             type="button"
             onClick={() => setShowTemplateEditor((v) => !v)}
-            className="text-[11px] font-bold text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
+            className="text-[11px] font-bold text-purple-700 dark:text-[#C084FC] hover:underline cursor-pointer"
           >
             {showTemplateEditor ? 'إخفاء تخصيص رسالة التهنئة' : 'تخصيص رسالة التهنئة المرسلة مع الكود'}
           </button>
@@ -510,14 +510,14 @@ export function WeeklyWinnerRewardsPanel({
                   setTemplateDirty(true);
                   setTemplateInput(e.target.value);
                 }}
-                className="w-full rounded-xl hud-input-chassis px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/50"
+                className="w-full rounded-xl hud-input-chassis px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/50"
               />
               <div className="flex justify-end">
                 <button
                   type="button"
                   disabled={busyAction === 'template'}
                   onClick={handleSaveTemplate}
-                  className="min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
                 >
                   حفظ نص التهنئة
                 </button>

@@ -83,7 +83,7 @@ test('liquidGlass.css declares all 3 optical tiers, RTL specular edge, sheen, fa
   assert.ok(css.includes('.glass-tier-2'));
   assert.ok(css.includes('.glass-tier-3'));
   assert.ok(css.includes('blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 130%))'));
-  assert.ok(css.includes('rgba(11, 14, 22, 0.58)'));
+  assert.ok(css.includes('rgba(5, 7, 12, 0.98)'));
   assert.ok(css.includes('var(--specular-strength, 0.20)'));
   assert.ok(css.includes('.glass-specular-edge::after'));
   assert.ok(css.includes('225deg'));

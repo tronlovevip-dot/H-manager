@@ -46,7 +46,7 @@ const DELIVERY_OPTIONS: Array<{ value: WheelDeliveryStatus; label: string }> = [
 ];
 
 const DELIVERY_STATUS_TEXT_COLOR: Record<WheelDeliveryStatus, string> = {
-  ASSIGNED: 'text-sky-700 dark:text-[#00E5FF]',
+  ASSIGNED: 'text-purple-700 dark:text-[#C084FC]',
   DELIVERED: 'text-emerald-700 dark:text-emerald-300',
   REDEEMED: 'text-amber-800 dark:text-[#E8C98F]',
   OUT_OF_STOCK: 'text-rose-700 dark:text-rose-300',
@@ -122,14 +122,14 @@ export function AdminWheelWinnersSection({
         label: 'الكل',
         count: statusCounts.ALL,
         activeClass:
-          'bg-[#0284C7]/14 dark:bg-[#00D9F5]/16 border-sky-500/55 dark:border-[#00D9F5]/55 text-sky-900 dark:text-white',
+          'bg-[#7C3AED]/14 dark:bg-[#C084FC]/16 border-purple-500/55 dark:border-[#C084FC]/55 text-purple-900 dark:text-white',
       },
       {
         id: 'ASSIGNED',
         label: 'مخصص',
         count: statusCounts.ASSIGNED,
         activeClass:
-          'bg-sky-500/18 dark:bg-[#00E5FF]/20 border-sky-500/60 dark:border-[#00E5FF]/55 text-sky-900 dark:text-[#00E5FF]',
+          'bg-purple-500/18 dark:bg-[#C084FC]/20 border-purple-500/60 dark:border-[#C084FC]/55 text-purple-900 dark:text-[#C084FC]',
       },
       {
         id: 'DELIVERED',
@@ -297,7 +297,7 @@ export function AdminWheelWinnersSection({
           onClick={() => setSubTab('list')}
           className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
             subTab === 'list'
-              ? 'bg-gradient-to-r from-[#A9833C]/18 to-sky-500/16 dark:from-[#D4B274]/22 dark:to-[#00D9F5]/18 border border-[#A9833C]/45 dark:border-[#D4B274]/50 text-slate-900 dark:text-white'
+              ? 'bg-gradient-to-r from-[#A9833C]/18 to-purple-500/16 dark:from-[#D4B274]/22 dark:to-[#C084FC]/18 border border-[#A9833C]/45 dark:border-[#D4B274]/50 text-slate-900 dark:text-white'
               : 'text-slate-600 dark:text-[#9CA8C7] hover:bg-slate-100/70 dark:hover:bg-white/[0.04]'
           }`}
         >
@@ -349,13 +349,13 @@ export function AdminWheelWinnersSection({
             <button
               type="button"
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-sky-700 dark:text-[#00E5FF] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-purple-700 dark:text-[#C084FC] hover:underline cursor-pointer whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3 h-3" />
               <span>مسح الفلاتر</span>
             </button>
           ) : (
-            <span className="text-[10.5px] font-mono text-sky-700 dark:text-[#00E5FF] whitespace-nowrap shrink-0">
+            <span className="text-[10.5px] font-mono text-purple-700 dark:text-[#C084FC] whitespace-nowrap shrink-0">
               NITRO CARDS · ADMIN MT
             </span>
           )}
@@ -369,7 +369,7 @@ export function AdminWheelWinnersSection({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="ابحث باسم الفائز، المعرف UID، رقم الهاتف، أو الكود..."
             aria-label="بحث في سجل الفائزين ببطائق نيترو"
-            className="w-full h-9 pr-9 pl-3 rounded-xl hud-input-chassis text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none focus:border-sky-500 dark:focus:border-[#00E5FF]"
+            className="w-full h-9 pr-9 pl-3 rounded-xl hud-input-chassis text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none focus:border-purple-500 dark:focus:border-[#C084FC]"
           />
         </div>
 
@@ -445,7 +445,7 @@ export function AdminWheelWinnersSection({
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="min-h-[36px] px-3.5 py-1.5 rounded-xl hud-action-tile text-xs font-bold text-sky-700 dark:text-[#00E5FF] cursor-pointer inline-flex items-center gap-1.5"
+                  className="min-h-[36px] px-3.5 py-1.5 rounded-xl hud-action-tile text-xs font-bold text-purple-700 dark:text-[#C084FC] cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>عرض كل الفائزين</span>
@@ -477,7 +477,7 @@ export function AdminWheelWinnersSection({
                           <span className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7]">
                             {gameTypeArabicLabel(w.gameType)}
                             {priorWinsCount > 0 && (
-                              <span className="text-sky-700 dark:text-[#00E5FF] font-mono tabular-nums">
+                              <span className="text-purple-700 dark:text-[#C084FC] font-mono tabular-nums">
                                 {' '}
                                 · فوز سابق: {priorWinsCount}
                               </span>
@@ -540,7 +540,7 @@ export function AdminWheelWinnersSection({
                               aria-label={
                                 revealed ? 'إخفاء كرت الجائزة' : 'كشف كرت الجائزة'
                               }
-                              className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] cursor-pointer shrink-0"
+                              className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] flex items-center justify-center text-purple-700 dark:text-[#D8B4FE] cursor-pointer shrink-0"
                             >
                               {revealed ? (
                                 <EyeOff className="w-3.5 h-3.5" />
@@ -579,7 +579,7 @@ export function AdminWheelWinnersSection({
                 className="min-h-[38px] px-3 py-1.5 rounded-xl hud-action-tile text-xs font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 whitespace-nowrap shrink-0"
               >
                 {allVisibleSelected ? (
-                  <CheckSquare className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+                  <CheckSquare className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
                 ) : (
                   <Square className="w-4 h-4 text-slate-500 dark:text-[#9CA8C7]" />
                 )}
@@ -740,7 +740,7 @@ export function AdminWheelWinnersSection({
                 سجل فائز نهائياً من{' '}
                 <strong>التخزين المحلي وسحابة Firestore</strong> معاً لتنظيف القائمة المتراكمة.
               </p>
-              <p className="text-[11px] text-sky-700 dark:text-[#00E5FF] font-semibold">
+              <p className="text-[11px] text-purple-700 dark:text-[#C084FC] font-semibold">
                 النطاق المحدد للحذف: {activeScopeSummary} (من أصل {visibleIds.length} ظاهر)
               </p>
               <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7]">

@@ -67,7 +67,7 @@ export function AdminSectionNotificationBanner({
                 AndroidBridge.haptic('success');
                 onOpenSection(notification.sectionId);
               }}
-              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl nn-btn-primary text-[10.5px] sm:text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5]"
+              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl nn-btn-primary text-[10.5px] sm:text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C084FC]"
             >
               <span>فتح {notification.sectionTitle}</span>
               <ArrowUpLeft className="w-3.5 h-3.5 ltr:rotate-90" />

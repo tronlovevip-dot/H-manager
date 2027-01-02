@@ -5,6 +5,7 @@ import type {
   AdminCustomerRecord,
   AdminSupportThread,
   CustomerVoucherUsageRecord,
+  WeeklyCompetitionResetState,
   WeeklyPrizeCodeRecord,
   WeeklyTopConsumerArchiveRecord,
   WeeklyWinnerDeliveryRecord,
@@ -17,6 +18,7 @@ import {
   loadLocalSupportThreads,
   restoreEncryptedMasterBackup,
   runLocalDbCleanup,
+  saveLocalWeeklyTopConsumerArchive,
   setRelayTtlHours,
 } from '../services/localNitroDb';
 import {
@@ -46,9 +48,18 @@ import {
   buildCustomerNameMap,
 } from '../utils/customerNameSyncLogic';
 import {
+  applyAuditedArchiveCorrection,
+  buildRolloverWeeklyCompetitionReset,
+  buildWeeklyArchiveRecord,
+  buildWeeklyCompetitionResetBaseline,
+  computeWeeklyTopConsumers,
+  getAdenWeekWindowForMillis,
+} from '../utils/topConsumersLogic';
+import {
   addBulkWeeklyPrizeCodes,
   deleteWeeklyPrizeCode,
   executeWeeklyWinnerPrizeDeliveries,
+  saveWeeklyCompetitionReset,
   saveWeeklyWinnerRewardConfig,
   saveWeeklyWinnerShowcase,
 } from '../services/weeklyWinnerRewardsService';
@@ -63,6 +74,7 @@ interface UsePortalAdminRouteHandlersParams {
   weeklyTopConsumerArchives: WeeklyTopConsumerArchiveRecord[];
   weeklyWinnerShowcase: WeeklyWinnerShowcaseConfig;
   weeklyRewardConfig: WeeklyWinnerRewardConfig;
+  weeklyCompetitionReset: WeeklyCompetitionResetState;
   weeklyPrizeCodes: WeeklyPrizeCodeRecord[];
   adminWeeklyDeliveries: WeeklyWinnerDeliveryRecord[];
   setIsDbControlBusy: Dispatch<SetStateAction<boolean>>;
@@ -70,6 +82,7 @@ interface UsePortalAdminRouteHandlersParams {
   setPortalContentOverride: Dispatch<SetStateAction<PortalDropdownContentConfig | null>>;
   setWeeklyWinnerShowcase: Dispatch<SetStateAction<WeeklyWinnerShowcaseConfig>>;
   setWeeklyRewardConfig: Dispatch<SetStateAction<WeeklyWinnerRewardConfig>>;
+  setWeeklyCompetitionReset: Dispatch<SetStateAction<WeeklyCompetitionResetState>>;
   setWeeklyTopConsumerArchives: Dispatch<SetStateAction<WeeklyTopConsumerArchiveRecord[]>>;
   setTopConsumersLastUpdatedAtMillis: Dispatch<SetStateAction<number>>;
   setAdminThreads: Dispatch<SetStateAction<AdminSupportThread[]>>;
@@ -91,6 +104,7 @@ export function usePortalAdminRouteHandlers(params: UsePortalAdminRouteHandlersP
     weeklyTopConsumerArchives,
     weeklyWinnerShowcase,
     weeklyRewardConfig,
+    weeklyCompetitionReset,
     weeklyPrizeCodes,
     adminWeeklyDeliveries,
     setIsDbControlBusy,
@@ -98,6 +112,7 @@ export function usePortalAdminRouteHandlers(params: UsePortalAdminRouteHandlersP
     setPortalContentOverride,
     setWeeklyWinnerShowcase,
     setWeeklyRewardConfig,
+    setWeeklyCompetitionReset,
     setWeeklyTopConsumerArchives,
     setTopConsumersLastUpdatedAtMillis,
     setAdminThreads,
@@ -299,8 +314,121 @@ export function usePortalAdminRouteHandlers(params: UsePortalAdminRouteHandlersP
         adminUid: actorUid,
       });
       setWeeklyWinnerShowcase(synced);
+      const currentWindow = getAdenWeekWindowForMillis(Date.now());
+      if (
+        auditedLatest.weekId < currentWindow.weekId &&
+        weeklyCompetitionReset.activeWeekId !== currentWindow.weekId
+      ) {
+        const rollover = buildRolloverWeeklyCompetitionReset({
+          nextWeekWindow: currentWindow,
+          announcedWeekId: auditedLatest.weekId,
+          previousResetRoundNumber: weeklyCompetitionReset.resetRoundNumber,
+          nowMillis: Date.now(),
+          actorUid,
+        });
+        const savedReset = await saveWeeklyCompetitionReset({
+          resetState: rollover,
+          adminUid: actorUid,
+        });
+        setWeeklyCompetitionReset(savedReset);
+      }
     }
     showBriefNotice('تم تحديث إحصائيات أفضل العملاء وأرشيف الفائزين الأسبوعي.');
+  }
+
+  async function onAnnounceWeeklyWinnerAndResetContestants(): Promise<{
+    ok: boolean;
+    winnerNames: string[];
+    resetAtMillis: number;
+  }> {
+    const actorUid = firebaseUser?.uid || 'mt-admin';
+    const nowMillis = Date.now();
+    const currentWindow = getAdenWeekWindowForMillis(nowMillis);
+    const nameByUid = buildCustomerNameMap(adminCustomers);
+    const computed = computeWeeklyTopConsumers({
+      window: currentWindow,
+      customers: adminCustomers,
+      customerVoucherUsages,
+      nowMillis,
+      competitionReset: weeklyCompetitionReset,
+    });
+
+    if (computed.winners.length === 0 || computed.totalWeeklyBytes <= 0) {
+      showBriefNotice('لا يوجد متسابقون باستهلاك نشط حالياً لإعلان الفائز وتصفير الجولة.');
+      return { ok: false, winnerNames: [], resetAtMillis: 0 };
+    }
+
+    const existingCurrentArchive = weeklyTopConsumerArchives.find(
+      (a) => a.weekId === currentWindow.weekId && a.status === 'FINALIZED'
+    );
+
+    const finalizedRecord = existingCurrentArchive
+      ? applyAuditedArchiveCorrection({
+          archived: existingCurrentArchive,
+          recomputed: computed,
+          actorUid,
+          reason: 'إعلان فائز أسبوعي جديد وتصفير استهلاك المتسابقين',
+          correctedAtMillis: nowMillis,
+        })
+      : buildWeeklyArchiveRecord({
+          computed,
+          status: 'FINALIZED',
+          finalizedAtMillis: nowMillis,
+          correctionLogs: [],
+          updatedByUid: actorUid,
+          updatedAtMillis: nowMillis,
+        });
+
+    const [canonicalFinalized] = applyCanonicalCustomerNamesToWeeklyArchives(
+      [finalizedRecord],
+      nameByUid
+    );
+
+    await saveLocalWeeklyTopConsumerArchive(canonicalFinalized);
+    await persistWeeklyArchiveToCloud(canonicalFinalized, actorUid).catch(
+      () => undefined
+    );
+
+    const updatedArchives = [
+      canonicalFinalized,
+      ...weeklyTopConsumerArchives.filter((a) => a.weekId !== canonicalFinalized.weekId),
+    ].sort((a, b) => b.weekId.localeCompare(a.weekId));
+    setWeeklyTopConsumerArchives(updatedArchives);
+
+    const syncedShowcase = await saveWeeklyWinnerShowcase({
+      latestFinalizedArchive: canonicalFinalized,
+      isVisible: weeklyWinnerShowcase.isVisible,
+      adminUid: actorUid,
+    });
+    setWeeklyWinnerShowcase(syncedShowcase);
+
+    // Snapshot contestant-only baseline so all contestants' competition consumption
+    // drops immediately to 0 MB while personal customer totals & vouchers remain untouched.
+    const nextResetBaseline = buildWeeklyCompetitionResetBaseline({
+      window: currentWindow,
+      customers: adminCustomers,
+      customerVoucherUsages,
+      announcedWeekId: currentWindow.weekId,
+      resetAtMillis: nowMillis,
+      previousResetRoundNumber: weeklyCompetitionReset.resetRoundNumber,
+      actorUid,
+    });
+    const savedReset = await saveWeeklyCompetitionReset({
+      resetState: nextResetBaseline,
+      adminUid: actorUid,
+    });
+    setWeeklyCompetitionReset(savedReset);
+    setTopConsumersLastUpdatedAtMillis(nowMillis);
+
+    const winnerNames = canonicalFinalized.winners.map((w) => w.customerName);
+    showBriefNotice(
+      `تم إعلان الفائز (${winnerNames.join(' & ')}) وتصفير استهلاك المتسابقين فقط لبدء الاحتساب الأسبوعي من الصفر.`
+    );
+    return {
+      ok: true,
+      winnerNames,
+      resetAtMillis: savedReset.resetAtMillis,
+    };
   }
 
   async function onApplyWeeklyArchiveCorrection(
@@ -351,6 +479,7 @@ export function usePortalAdminRouteHandlers(params: UsePortalAdminRouteHandlersP
     onDeleteWeeklyPrizeCode,
     onSendWeeklyPrizeNow,
     onRefreshTopConsumers,
+    onAnnounceWeeklyWinnerAndResetContestants,
     onApplyWeeklyArchiveCorrection,
   };
 }

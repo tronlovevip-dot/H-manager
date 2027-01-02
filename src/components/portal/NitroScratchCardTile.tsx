@@ -42,7 +42,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
         aria-live="polite"
         className="relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl overflow-visible select-none pointer-events-none"
       >
-        <div className="nitro-card-dissolve-fade nitro-card-shell absolute inset-0 rounded-2xl border border-cyan-300/35" />
+        <div className="nitro-card-dissolve-fade nitro-card-shell absolute inset-0 rounded-2xl border border-purple-300/35" />
         {shards.map((shard) => (
           <span
             key={shard.id}
@@ -77,7 +77,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       <div
         data-testid={`nitro-card-spent-${card.cardIndex}`}
         aria-label={`البطاقة ${slotNumber} تم فتحها — حظ أوفر`}
-        className="relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl border border-dashed border-slate-400/25 dark:border-cyan-400/20 bg-slate-900/[0.04] dark:bg-[#0B0D1F]/55 flex flex-col items-center justify-center p-2 text-center select-none"
+        className="relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl border border-dashed border-slate-400/25 dark:border-purple-400/20 bg-slate-900/[0.04] dark:bg-[#0B0D1F]/55 flex flex-col items-center justify-center p-2 text-center select-none"
       >
         <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400/80">
           تم فتحها
@@ -100,7 +100,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
         className={`relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl p-2.5 flex flex-col items-center justify-between text-center overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition-transform duration-200 hover:-translate-y-0.5 ${
           isDelivered
             ? 'bg-gradient-to-br from-[#143B4B] via-[#1E1B4B] to-[#3F1973] border-[1.5px] border-amber-400/80 shadow-[0_0_24px_-6px_rgba(251,191,36,0.55)]'
-            : 'bg-gradient-to-br from-[#143B4B] via-[#1E1B4B] to-[#3F1973] border-[1.5px] border-cyan-400/75 shadow-[0_0_22px_-6px_rgba(34,211,238,0.48)]'
+            : 'bg-gradient-to-br from-[#143B4B] via-[#1E1B4B] to-[#3F1973] border-[1.5px] border-purple-400/75 shadow-[0_0_22px_-6px_rgba(192,132,252,0.48)]'
         }`}
       >
         <div className="w-full flex items-center justify-between gap-1 text-[9px] font-black tracking-wider text-amber-300/95">
@@ -108,7 +108,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
           {isDelivered ? (
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           ) : (
-            <Clock className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <Clock className="w-3.5 h-3.5 text-purple-300 shrink-0" />
           )}
         </div>
 
@@ -117,7 +117,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
             className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center ${
               isDelivered
                 ? 'bg-amber-400/18 text-amber-300 border border-amber-300/45'
-                : 'bg-cyan-400/15 text-cyan-300 border border-cyan-300/40'
+                : 'bg-purple-400/15 text-purple-300 border border-purple-300/40'
             }`}
           >
             <Gift className="w-4 h-4" />
@@ -133,7 +133,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
               {card.maskedPrizeCode}
             </span>
           ) : (
-            <span className="text-[9px] font-bold text-cyan-200/90">
+            <span className="text-[9px] font-bold text-purple-200/90">
               محفوظة للتسليم
             </span>
           )}
@@ -151,7 +151,7 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
     return (
       <div
         data-testid={`nitro-card-loss-${card.cardIndex}`}
-        className="relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl border border-dashed border-slate-400/25 dark:border-cyan-400/20 bg-slate-900/[0.04] dark:bg-[#0B0D1F]/55 flex flex-col items-center justify-center p-2 text-center select-none"
+        className="relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl border border-dashed border-slate-400/25 dark:border-purple-400/20 bg-slate-900/[0.04] dark:bg-[#0B0D1F]/55 flex flex-col items-center justify-center p-2 text-center select-none"
       >
         <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400/80">
           تم فتحها
@@ -171,14 +171,14 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       data-testid={`nitro-card-hidden-${card.cardIndex}`}
       aria-label={`بطاقة نيترو رقم ${slotNumber} — اضغط للاختيار والكشف`}
       onClick={() => onSelectCard(card.cardId)}
-      className={`nitro-card-shell nitro-card-shell-interactive relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between overflow-hidden select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
+      className={`nitro-card-shell nitro-card-shell-interactive relative aspect-[4/5] min-h-[132px] sm:min-h-[168px] w-full rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between overflow-hidden select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 ${
         disabled ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
       {/* Top specular glass rim highlight */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px] bg-gradient-to-r from-[#00D9F5]/80 via-white/70 to-[#D4B274]/70"
+        className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px] bg-gradient-to-r from-[#C084FC]/80 via-white/70 to-[#D4B274]/70"
       />
 
       {/* Precision Geometric Collector Frame + Central NITRO Prism Emblem */}
@@ -190,18 +190,18 @@ export const NitroScratchCardTile = memo(function NitroScratchCardTile({
       >
         <defs>
           <linearGradient id={ringGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#00D9F5" stopOpacity="0.92" />
-            <stop offset="50%" stopColor="#7DD3FC" stopOpacity="0.65" />
+            <stop offset="0%" stopColor="#C084FC" stopOpacity="0.92" />
+            <stop offset="50%" stopColor="#D8B4FE" stopOpacity="0.65" />
             <stop offset="100%" stopColor="#D4B274" stopOpacity="0.92" />
           </linearGradient>
           <radialGradient id={crestGradId} cx="50%" cy="46%" r="50%">
-            <stop offset="0%" stopColor="#00D9F5" stopOpacity="0.28" />
-            <stop offset="60%" stopColor="#0284C7" stopOpacity="0.14" />
+            <stop offset="0%" stopColor="#C084FC" stopOpacity="0.28" />
+            <stop offset="60%" stopColor="#7C3AED" stopOpacity="0.14" />
             <stop offset="100%" stopColor="#05070B" stopOpacity="0" />
           </radialGradient>
           <linearGradient id={boltGradId} x1="20%" y1="0%" x2="80%" y2="100%">
             <stop offset="0%" stopColor="#E0F2FE" />
-            <stop offset="50%" stopColor="#00D9F5" />
+            <stop offset="50%" stopColor="#C084FC" />
             <stop offset="100%" stopColor="#E8C98F" />
           </linearGradient>
         </defs>

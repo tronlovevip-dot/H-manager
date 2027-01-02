@@ -14,6 +14,7 @@ interface UtilityActionGridProps {
   sliderVisible?: boolean;
   sliderHidden: boolean;
   onToggleSlider: () => void;
+  embedded?: boolean;
 }
 
 export function UtilityActionGrid({
@@ -22,6 +23,7 @@ export function UtilityActionGrid({
   sliderVisible = true,
   sliderHidden,
   onToggleSlider,
+  embedded = false,
 }: UtilityActionGridProps) {
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
 
@@ -41,11 +43,15 @@ export function UtilityActionGrid({
     : null;
 
   return (
-    <div className="space-y-3 pt-1">
+    <div className={embedded ? 'space-y-3' : 'space-y-3 pt-1'}>
       {showSliderSection && currentSlide && (
         <div
           data-testid="portal-cloud-slider"
-          className="rounded-2xl hud-glass-panel p-3.5 overflow-hidden relative"
+          className={
+            embedded
+              ? 'pt-3.5 border-t border-slate-200/65 dark:border-white/[0.08] overflow-hidden relative'
+              : 'rounded-2xl hud-glass-panel p-3.5 overflow-hidden relative'
+          }
         >
           <span
             aria-hidden="true"
@@ -63,7 +69,7 @@ export function UtilityActionGrid({
                 onToggleSlider();
               }}
               aria-expanded={!sliderHidden}
-              className="min-h-[44px] px-3.5 py-1 rounded-xl hud-action-tile text-xs font-bold text-sky-700 dark:text-[#7DD3FC] cursor-pointer"
+              className="min-h-[44px] px-3.5 py-1 rounded-xl hud-action-tile text-xs font-bold text-violet-700 dark:text-[#C4B5FD] cursor-pointer"
             >
               {sliderHidden ? 'إظهار' : 'إخفاء'}
             </motion.button>
@@ -120,18 +126,29 @@ export function UtilityActionGrid({
         initial={{ opacity: 0, y: 5 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-        className="pt-2 editorial-divider flex items-center justify-center gap-2 sm:gap-3"
+        className={
+          embedded
+            ? 'relative pt-3.5 pb-0.5 border-t border-slate-200/65 dark:border-white/[0.08] flex items-center justify-center gap-2 sm:gap-3'
+            : 'relative overflow-hidden glass-tier-1 glass-specular-edge nn-cockpit-vault rounded-[24px] px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-center gap-2 sm:gap-3'
+        }
       >
+        {!embedded && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-0 h-px opacity-75 bg-gradient-to-r from-transparent via-violet-500/50 dark:via-[#A78BFA]/60 to-transparent"
+          />
+        )}
+
         <span
           aria-hidden="true"
-          className="block min-w-[12px] flex-1 max-w-[40px] h-px mt-signature-wing-left"
+          className="block min-w-[12px] flex-1 max-w-[44px] h-px mt-signature-wing-left"
         />
 
         <CyberEngineerSignature developerName={developerName} />
 
         <span
           aria-hidden="true"
-          className="block min-w-[12px] flex-1 max-w-[40px] h-px mt-signature-wing-right"
+          className="block min-w-[12px] flex-1 max-w-[44px] h-px mt-signature-wing-right"
         />
       </motion.footer>
     </div>

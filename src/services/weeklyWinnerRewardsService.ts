@@ -21,12 +21,15 @@ import type {
   AdminCustomerRecord,
   ChatMessage,
   PublicWeeklyWinnerItem,
+  WeeklyCompetitionBaselineBucket,
+  WeeklyCompetitionResetState,
   WeeklyPrizeCodeRecord,
   WeeklyTopConsumerArchiveRecord,
   WeeklyWinnerDeliveryRecord,
   WeeklyWinnerRewardConfig,
   WeeklyWinnerShowcaseConfig,
 } from '../types/nitroFeatures';
+import { DEFAULT_WEEKLY_COMPETITION_RESET } from '../utils/topConsumersLogic';
 import {
   buildPublicWeeklyWinnerShowcase,
   DEFAULT_WEEKLY_CONGRATS_TEMPLATE,
@@ -41,11 +44,13 @@ import {
 const APP_SETTINGS_COLLECTION = 'app_settings';
 const SHOWCASE_DOC_ID = 'weekly_winner_showcase';
 const REWARD_CONFIG_DOC_ID = 'weekly_winner_reward_config';
+const COMPETITION_RESET_DOC_ID = 'weekly_competition_reset';
 const PRIZE_CODES_COLLECTION = 'weekly_prize_codes';
 const DELIVERIES_COLLECTION = 'weekly_winner_deliveries';
 
 const LS_SHOWCASE_KEY = 'nitro_weekly_winner_showcase_v1';
 const LS_REWARD_CONFIG_KEY = 'nitro_weekly_winner_reward_config_v1';
+const LS_COMPETITION_RESET_KEY = 'nitro_weekly_competition_reset_v1';
 
 async function sha256Hex(input: string): Promise<string> {
   const encoded = new TextEncoder().encode(input);
@@ -120,6 +125,74 @@ function persistLocalWeeklyWinnerRewardConfig(cfg: WeeklyWinnerRewardConfig): vo
     window.localStorage.setItem(LS_REWARD_CONFIG_KEY, JSON.stringify(cfg));
   } catch {
     // ignore
+  }
+}
+
+function sanitizeBaselinesMap(
+  raw: unknown
+): Record<string, Record<string, WeeklyCompetitionBaselineBucket>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, Record<string, WeeklyCompetitionBaselineBucket>> = {};
+  for (const [uid, vouchersObj] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanUid = uid.trim();
+    if (!cleanUid || !vouchersObj || typeof vouchersObj !== 'object' || Array.isArray(vouchersObj)) {
+      continue;
+    }
+    const perVoucher: Record<string, WeeklyCompetitionBaselineBucket> = {};
+    for (const [voucherCode, bucketRaw] of Object.entries(
+      vouchersObj as Record<string, unknown>
+    )) {
+      const cleanVoucher = voucherCode.trim();
+      if (!cleanVoucher || !bucketRaw || typeof bucketRaw !== 'object') continue;
+      const b = bucketRaw as Record<string, unknown>;
+      const bytesUsed = Math.max(0, Math.floor(Number(b.bytesUsed) || 0));
+      const downloadBytes = Math.max(0, Math.floor(Number(b.downloadBytes) || 0));
+      const uploadBytes = Math.max(0, Math.floor(Number(b.uploadBytes) || 0));
+      const secondsUsed = Math.max(0, Math.floor(Number(b.secondsUsed) || 0));
+      if (bytesUsed <= 0 && downloadBytes <= 0 && uploadBytes <= 0) continue;
+      perVoucher[cleanVoucher] = {
+        bytesUsed: Math.max(bytesUsed, downloadBytes + uploadBytes),
+        downloadBytes,
+        uploadBytes,
+        secondsUsed,
+      };
+    }
+    if (Object.keys(perVoucher).length > 0) {
+      result[cleanUid] = perVoucher;
+    }
+  }
+  return result;
+}
+
+export function loadLocalWeeklyCompetitionReset(): WeeklyCompetitionResetState {
+  try {
+    const raw = window.localStorage.getItem(LS_COMPETITION_RESET_KEY);
+    if (!raw) return DEFAULT_WEEKLY_COMPETITION_RESET;
+    const parsed = JSON.parse(raw) as Partial<WeeklyCompetitionResetState>;
+    return {
+      activeWeekId: typeof parsed.activeWeekId === 'string' ? parsed.activeWeekId : '',
+      announcedWeekId:
+        typeof parsed.announcedWeekId === 'string' ? parsed.announcedWeekId : '',
+      resetAtMillis: Math.max(0, Math.floor(Number(parsed.resetAtMillis) || 0)),
+      resetDateYmd: typeof parsed.resetDateYmd === 'string' ? parsed.resetDateYmd : '',
+      baselinesByUid: sanitizeBaselinesMap(parsed.baselinesByUid),
+      resetRoundNumber: Math.max(0, Math.floor(Number(parsed.resetRoundNumber) || 0)),
+      updatedByUid:
+        typeof parsed.updatedByUid === 'string' ? parsed.updatedByUid : undefined,
+      updatedAtMillis: Math.max(0, Math.floor(Number(parsed.updatedAtMillis) || 0)),
+    };
+  } catch {
+    return DEFAULT_WEEKLY_COMPETITION_RESET;
+  }
+}
+
+export function persistLocalWeeklyCompetitionReset(
+  state: WeeklyCompetitionResetState
+): void {
+  try {
+    window.localStorage.setItem(LS_COMPETITION_RESET_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota failures
   }
 }
 
@@ -351,6 +424,117 @@ export async function saveWeeklyWinnerRewardConfig(params: {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
   return cfg;
+}
+
+function parseCompetitionResetDoc(
+  data: Record<string, unknown> | undefined
+): WeeklyCompetitionResetState {
+  if (!data) return DEFAULT_WEEKLY_COMPETITION_RESET;
+  let baselinesByUid: Record<string, Record<string, WeeklyCompetitionBaselineBucket>> = {};
+  if (typeof data.baselines_json === 'string' && data.baselines_json.trim()) {
+    try {
+      baselinesByUid = sanitizeBaselinesMap(JSON.parse(data.baselines_json));
+    } catch {
+      baselinesByUid = {};
+    }
+  }
+  const updatedAtObj = data.updated_at as { toMillis?: () => number } | undefined;
+  return {
+    activeWeekId: typeof data.active_week_id === 'string' ? data.active_week_id : '',
+    announcedWeekId:
+      typeof data.announced_week_id === 'string' ? data.announced_week_id : '',
+    resetAtMillis: Math.max(0, Math.floor(Number(data.reset_at_millis) || 0)),
+    resetDateYmd: typeof data.reset_date_ymd === 'string' ? data.reset_date_ymd : '',
+    baselinesByUid,
+    resetRoundNumber: Math.max(0, Math.floor(Number(data.reset_round_number) || 0)),
+    updatedByUid:
+      typeof data.updated_by_uid === 'string' ? data.updated_by_uid : undefined,
+    updatedAtMillis:
+      typeof updatedAtObj?.toMillis === 'function' ? updatedAtObj.toMillis() : Date.now(),
+  };
+}
+
+export function subscribeWeeklyCompetitionReset(
+  isAdmin: boolean,
+  onUpdate: (state: WeeklyCompetitionResetState) => void
+): Unsubscribe {
+  if (!isAdmin || !auth.currentUser?.uid) {
+    return () => {};
+  }
+  onUpdate(loadLocalWeeklyCompetitionReset());
+  const ref = doc(db, APP_SETTINGS_COLLECTION, COMPETITION_RESET_DOC_ID);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(loadLocalWeeklyCompetitionReset());
+        return;
+      }
+      const parsed = parseCompetitionResetDoc(snap.data() as Record<string, unknown>);
+      persistLocalWeeklyCompetitionReset(parsed);
+      onUpdate(parsed);
+    },
+    (error) => {
+      handleFirestoreError(
+        error,
+        OperationType.GET,
+        `${APP_SETTINGS_COLLECTION}/${COMPETITION_RESET_DOC_ID}`
+      );
+    }
+  );
+}
+
+export async function saveWeeklyCompetitionReset(params: {
+  resetState: WeeklyCompetitionResetState;
+  adminUid: string;
+}): Promise<WeeklyCompetitionResetState> {
+  const actorUid = auth.currentUser?.uid || params.adminUid || 'mt-admin';
+  const sanitizedBaselines = sanitizeBaselinesMap(params.resetState.baselinesByUid);
+  let baselinesJson = JSON.stringify(sanitizedBaselines);
+  // Keep payload strictly inside firestore.rules 120,000-byte limit
+  if (baselinesJson.length > 118_000) {
+    const trimmedEntries = Object.entries(sanitizedBaselines)
+      .sort((a, b) => {
+        const sumA = Object.values(a[1]).reduce((acc, v) => acc + v.bytesUsed, 0);
+        const sumB = Object.values(b[1]).reduce((acc, v) => acc + v.bytesUsed, 0);
+        return sumB - sumA;
+      })
+      .slice(0, 600);
+    baselinesJson = JSON.stringify(Object.fromEntries(trimmedEntries));
+  }
+
+  const next: WeeklyCompetitionResetState = {
+    activeWeekId: params.resetState.activeWeekId || '',
+    announcedWeekId: params.resetState.announcedWeekId || '',
+    resetAtMillis: Math.max(0, Math.floor(params.resetState.resetAtMillis || 0)),
+    resetDateYmd: params.resetState.resetDateYmd || '',
+    baselinesByUid: sanitizedBaselines,
+    resetRoundNumber: Math.max(
+      0,
+      Math.min(100_000, Math.floor(params.resetState.resetRoundNumber || 0))
+    ),
+    updatedByUid: actorUid,
+    updatedAtMillis: Date.now(),
+  };
+  persistLocalWeeklyCompetitionReset(next);
+
+  const path = `${APP_SETTINGS_COLLECTION}/${COMPETITION_RESET_DOC_ID}`;
+  try {
+    await setDoc(doc(db, APP_SETTINGS_COLLECTION, COMPETITION_RESET_DOC_ID), {
+      setting_id: COMPETITION_RESET_DOC_ID,
+      active_week_id: next.activeWeekId,
+      announced_week_id: next.announcedWeekId,
+      reset_at_millis: next.resetAtMillis,
+      reset_date_ymd: next.resetDateYmd,
+      baselines_json: baselinesJson,
+      reset_round_number: next.resetRoundNumber,
+      updated_by_uid: actorUid,
+      updated_at: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+  return next;
 }
 
 function parsePrizeCodeDoc(data: Record<string, unknown>): WeeklyPrizeCodeRecord | null {

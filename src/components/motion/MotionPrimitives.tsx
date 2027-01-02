@@ -183,7 +183,7 @@ export function DepthRecessShell({
         initial={false}
         animate={{ opacity: recessed ? 1 : 0 }}
         transition={{ duration: recessed ? 0.28 : 0.22, ease: SHEET_EASE }}
-        className="pointer-events-none fixed inset-0 z-30 bg-[#020306]/35"
+        className="pointer-events-none fixed inset-0 z-30 bg-[#12151E]/38"
       />
     </>
   );

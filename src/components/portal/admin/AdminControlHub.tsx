@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  BarChart3,
   BellRing,
   ChevronLeft,
   Crown,
@@ -45,6 +46,7 @@ export const ADMIN_CONTROL_ICON_MAP: Record<AdminTabSection, typeof Users> = {
   customers: Users,
   'device-locations': MapPin,
   'top-consumers': Crown,
+  'general-consumption': BarChart3,
   'wheel-winners': Trophy,
   'wheel-control': SlidersHorizontal,
   'prize-inventory': KeyRound,
@@ -68,11 +70,11 @@ const TONE_STYLES: Record<
   }
 > = {
   cyan: {
-    iconBox: `${NEUTRAL_ICON_BOX} text-sky-700 dark:text-[#00D9F5]`,
+    iconBox: `${NEUTRAL_ICON_BOX} text-purple-700 dark:text-[#C084FC]`,
     metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]',
-    topAccent: 'via-sky-500/35 dark:via-[#00D9F5]/40',
+      'hover:border-purple-500/40 dark:hover:border-[#C084FC]/40 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]',
+    topAccent: 'via-purple-500/35 dark:via-[#C084FC]/40',
   },
   amber: {
     iconBox: `${NEUTRAL_ICON_BOX} text-amber-700 dark:text-[#E8CFA0]`,
@@ -85,7 +87,7 @@ const TONE_STYLES: Record<
     iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-[#D9E0EC]`,
     metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]',
+      'hover:border-purple-500/40 dark:hover:border-[#C084FC]/40 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]',
     topAccent: 'via-slate-400/30 dark:via-white/20',
   },
   emerald: {
@@ -96,11 +98,11 @@ const TONE_STYLES: Record<
     topAccent: 'via-emerald-500/35 dark:via-emerald-400/35',
   },
   sky: {
-    iconBox: `${NEUTRAL_ICON_BOX} text-sky-700 dark:text-[#00D9F5]`,
+    iconBox: `${NEUTRAL_ICON_BOX} text-purple-700 dark:text-[#C084FC]`,
     metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]',
-    topAccent: 'via-sky-500/35 dark:via-[#00D9F5]/40',
+      'hover:border-purple-500/40 dark:hover:border-[#C084FC]/40 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]',
+    topAccent: 'via-purple-500/35 dark:via-[#C084FC]/40',
   },
   fuchsia: {
     iconBox: `${NEUTRAL_ICON_BOX} text-amber-700 dark:text-[#E8CFA0]`,
@@ -120,7 +122,7 @@ const TONE_STYLES: Record<
     iconBox: `${NEUTRAL_ICON_BOX} text-slate-700 dark:text-[#D9E0EC]`,
     metricText: 'text-slate-700 dark:text-[#CBD5E1]',
     cardHover:
-      'hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]',
+      'hover:border-purple-500/40 dark:hover:border-[#C084FC]/40 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]',
     topAccent: 'via-slate-400/30 dark:via-white/20',
   },
 };
@@ -155,7 +157,7 @@ export function AdminControlHub({
                 ? 'bg-rose-500/10 dark:bg-rose-500/14 border-rose-500/40 text-rose-700 dark:text-rose-200'
                 : alert.severity === 'warning'
                 ? 'bg-amber-500/10 dark:bg-amber-400/12 border-amber-500/40 text-amber-800 dark:text-amber-200'
-                : 'bg-sky-500/10 dark:bg-[#00E5FF]/10 border-sky-500/35 text-sky-800 dark:text-sky-200';
+                : 'bg-purple-500/10 dark:bg-[#C084FC]/10 border-purple-500/35 text-purple-800 dark:text-[#D8B4FE]';
             return (
               <button
                 key={alert.id}
@@ -167,7 +169,7 @@ export function AdminControlHub({
                   AndroidBridge.haptic('light');
                   onSelectSection(alert.targetSection);
                 }}
-                className={`w-full rounded-[18px] border px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-right cursor-pointer transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${alertStyle}`}
+                className={`w-full rounded-[18px] border px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-right cursor-pointer transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC] ${alertStyle}`}
               >
                 <div className="flex items-start gap-2.5 min-w-0">
                   <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -209,7 +211,7 @@ export function AdminControlHub({
           <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
             ·
           </span>
-          <span className="text-sky-700 dark:text-[#00D9F5]">
+          <span className="text-purple-700 dark:text-[#C084FC]">
             {ADMIN_CONTROL_CENTER_SECTIONS.length} أقسام
           </span>
         </div>
@@ -305,7 +307,7 @@ export function AdminControlHub({
                     AndroidBridge.haptic('light');
                     onSelectSection(section.id);
                   }}
-                  className="w-full h-full text-start p-3 sm:p-4 flex flex-col justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] rounded-[18px]"
+                  className="w-full h-full text-start p-3 sm:p-4 flex flex-col justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC] rounded-[18px]"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 rtl:pl-9 ltr:pr-9">
@@ -334,7 +336,7 @@ export function AdminControlHub({
                     </span>
                     <ChevronLeft
                       aria-hidden="true"
-                      className="w-3.5 h-3.5 text-slate-400 dark:text-[#64748B] group-hover:text-sky-600 dark:group-hover:text-[#00E5FF] shrink-0 transition-transform duration-200 rtl:group-hover:-translate-x-0.5 ltr:rotate-180 ltr:group-hover:translate-x-0.5"
+                      className="w-3.5 h-3.5 text-slate-400 dark:text-[#64748B] group-hover:text-purple-600 dark:group-hover:text-[#C084FC] shrink-0 transition-transform duration-200 rtl:group-hover:-translate-x-0.5 ltr:rotate-180 ltr:group-hover:translate-x-0.5"
                     />
                   </div>
                 </button>

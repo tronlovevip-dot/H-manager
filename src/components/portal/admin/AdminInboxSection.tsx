@@ -545,7 +545,7 @@ export function AdminInboxSection({
               data-testid="admin-inbox-title-trigger"
               className="inline-flex items-center gap-1.5 select-none cursor-default"
             >
-              <MessageSquare className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
+              <MessageSquare className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
               <span>صندوق رسائل الدعم ({visibleThreads.length})</span>
             </span>
             <span className="nn-eyebrow text-[10px] text-amber-700 dark:text-[#D4B274]">
@@ -561,7 +561,7 @@ export function AdminInboxSection({
                 onClick={() => setStatusFilter(f.id)}
                 className={`h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap cursor-pointer border ${
                   statusFilter === f.id
-                    ? 'bg-sky-500/14 dark:bg-[#00D9F5]/14 border-sky-500/45 dark:border-[#00D9F5]/45 text-sky-800 dark:text-[#00D9F5]'
+                    ? 'bg-purple-500/14 dark:bg-[#C084FC]/14 border-purple-500/45 dark:border-[#C084FC]/45 text-purple-800 dark:text-[#C084FC]'
                     : 'bg-slate-100/90 dark:bg-white/[0.04] border-slate-300/80 dark:border-white/[0.08] text-slate-600 dark:text-[#9AA5BC]'
                 }`}
               >
@@ -600,7 +600,7 @@ export function AdminInboxSection({
                     className={`w-full p-3 rounded-2xl text-right flex items-center justify-between gap-2.5 cursor-pointer transition-all border ${
                       hasUnread
                         ? 'bg-amber-500/10 dark:bg-[#D4B274]/12 border-amber-500/40 dark:border-[#D4B274]/45'
-                        : 'nn-surface-midnight hover:border-sky-500/35 dark:hover:border-[#00D9F5]/35'
+                        : 'nn-surface-midnight hover:border-purple-500/35 dark:hover:border-[#C084FC]/35'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -608,7 +608,7 @@ export function AdminInboxSection({
                         className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
                           hasUnread
                             ? 'bg-amber-500/14 dark:bg-[#D4B274]/18 border-amber-500/40 dark:border-[#D4B274]/45 text-amber-700 dark:text-[#E8CFA0]'
-                            : 'bg-sky-500/10 dark:bg-[#00D9F5]/12 border-sky-500/30 dark:border-[#00D9F5]/30 text-sky-700 dark:text-[#00D9F5]'
+                            : 'bg-purple-500/10 dark:bg-[#C084FC]/12 border-purple-500/30 dark:border-[#C084FC]/30 text-purple-700 dark:text-[#C084FC]'
                         }`}
                       >
                         <User className="w-4 h-4" />
@@ -644,7 +644,7 @@ export function AdminInboxSection({
                         {formatTime(thread.updatedAtMillis)}
                       </span>
                       {hasUnread && (
-                        <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-amber-600 dark:bg-[#D4B274] text-white dark:text-[#06070B] text-[10px] font-black flex items-center justify-center tabular-nums">
+                        <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-amber-600 dark:bg-[#D4B274] text-white dark:text-[#151822] text-[10px] font-black flex items-center justify-center tabular-nums">
                           {effectiveUnread}
                         </span>
                       )}
@@ -677,7 +677,7 @@ export function AdminInboxSection({
             }
             className={
               useMobileFixedSheet
-                ? `fixed inset-x-0 z-50 flex flex-col overflow-hidden bg-[#F4F5F9] dark:bg-[#06070B] ${
+                ? `fixed inset-x-0 z-50 flex flex-col overflow-hidden bg-[#EBF0F6] dark:bg-[#1B1E28] ${
                     activeThread.isHidden
                       ? 'border-t-2 border-amber-500/55 dark:border-[#D4B274]/55'
                       : ''
@@ -696,7 +696,7 @@ export function AdminInboxSection({
             <div
               className={
                 useMobileFixedSheet
-                  ? 'shrink-0 bg-white/92 dark:bg-[#0B101D]/94 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.08] px-3.5 pb-2.5 space-y-2'
+                  ? 'shrink-0 bg-[#EEF2F8]/95 dark:bg-[#202431]/95 backdrop-blur-xl border-b border-white/75 dark:border-white/[0.06] shadow-[0_6px_18px_-10px_rgba(30,36,51,0.16)] dark:shadow-[0_8px_20px_-10px_rgba(5,7,13,0.72)] px-3.5 pb-2.5 space-y-2'
                   : 'shrink-0 space-y-2.5'
               }
               style={
@@ -756,7 +756,7 @@ export function AdminInboxSection({
                     onClick={handleBackToList}
                     data-testid="inbox-back-to-list-btn"
                     aria-label="العودة إلى قائمة العملاء"
-                    className="w-9 h-9 rounded-xl nn-header-chip text-sky-700 dark:text-[#00D9F5] flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-9 h-9 rounded-xl nn-header-chip text-purple-700 dark:text-[#C084FC] flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <ArrowRight className="w-4 h-4 ltr:rotate-180" />
                   </button>
@@ -767,7 +767,7 @@ export function AdminInboxSection({
                         onClick={() => onNavigateToCustomer(activeThread.uid)}
                         data-testid="inbox-active-customer-link"
                         title="الانتقال إلى حساب العميل"
-                        className="text-xs sm:text-sm font-black text-sky-700 dark:text-[#00D9F5] hover:underline inline-flex items-center gap-1.5 cursor-pointer max-w-full text-right"
+                        className="text-xs sm:text-sm font-black text-purple-700 dark:text-[#C084FC] hover:underline inline-flex items-center gap-1.5 cursor-pointer max-w-full text-right"
                       >
                         <span className="truncate">{activeThread.userName}</span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
@@ -779,7 +779,7 @@ export function AdminInboxSection({
                     )}
                     <div
                       dir="ltr"
-                      className="text-[10.5px] font-mono text-sky-700 dark:text-[#93C5FD] text-right truncate"
+                      className="text-[10.5px] font-mono text-purple-700 dark:text-[#93C5FD] text-right truncate"
                     >
                       {activeThread.userPhone || '—'} · {activeThread.uid}
                     </div>
@@ -828,10 +828,10 @@ export function AdminInboxSection({
                     }`}
                   >
                     <div
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed space-y-1.5 ${
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed space-y-1.5 ${
                         msg.isAdmin
-                          ? 'bg-amber-500/10 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 text-slate-900 dark:text-[#F4F6FA] rounded-tr-sm'
-                          : 'bg-sky-500/10 dark:bg-[#00D9F5]/12 border border-sky-500/30 dark:border-[#00D9F5]/32 text-slate-900 dark:text-[#F4F6FA] rounded-tl-sm'
+                          ? 'bg-[#FAF5EA] dark:bg-[#2B2620] border border-amber-400/42 dark:border-[#D4B274]/42 text-[#1E2433] dark:text-[#F4F6FA] rounded-tr-sm shadow-[4px_4px_10px_rgba(163,177,198,0.32),-3px_-3px_8px_rgba(255,255,255,0.82)] dark:shadow-[4px_4px_12px_rgba(7,8,13,0.72)]'
+                          : 'bg-[#EAE6FB] dark:bg-[#2A2342] border border-violet-300/70 dark:border-[#8B5CF6]/42 text-[#1E2433] dark:text-[#F4F6FA] rounded-tl-sm shadow-[4px_4px_10px_rgba(163,177,198,0.34),-3px_-3px_8px_rgba(255,255,255,0.82)] dark:shadow-[4px_4px_12px_rgba(7,8,13,0.72)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-3 text-[10px] font-bold">
@@ -839,7 +839,7 @@ export function AdminInboxSection({
                           className={
                             msg.isAdmin
                               ? 'text-amber-800 dark:text-[#E8CFA0] inline-flex items-center gap-1'
-                              : 'text-sky-700 dark:text-[#00D9F5]'
+                              : 'text-purple-700 dark:text-[#C084FC]'
                           }
                         >
                           {msg.isAdmin && <ShieldCheck className="w-3 h-3" />}
@@ -889,7 +889,7 @@ export function AdminInboxSection({
               }}
               className={
                 useMobileFixedSheet
-                  ? 'shrink-0 bg-white/95 dark:bg-[#0B101D]/96 backdrop-blur-xl border-t border-slate-200/80 dark:border-white/[0.08] px-3 pt-2.5'
+                  ? 'shrink-0 bg-[#EEF2F8]/95 dark:bg-[#202431]/95 backdrop-blur-xl border-t border-white/80 dark:border-white/[0.06] shadow-[0_-6px_18px_-10px_rgba(30,36,51,0.16)] dark:shadow-[0_-8px_20px_-10px_rgba(5,7,13,0.72)] px-3 pt-2.5'
                   : 'shrink-0'
               }
               style={
@@ -971,7 +971,7 @@ export function AdminInboxSection({
                 onClick={() => setNewHiddenMode('list')}
                 className={`h-8 rounded-xl text-[10.5px] font-black border cursor-pointer ${
                   newHiddenMode === 'list'
-                    ? 'hud-tab-active border-sky-500/50 dark:border-[#00E5FF]/50'
+                    ? 'hud-tab-active border-purple-500/50 dark:border-[#C084FC]/50'
                     : 'hud-subpanel text-slate-600 dark:text-[#9CA8C7]'
                 }`}
               >
@@ -986,7 +986,7 @@ export function AdminInboxSection({
                 data-testid="hidden-tab-pick-btn"
                 className={`h-8 rounded-xl text-[10.5px] font-black border cursor-pointer ${
                   newHiddenMode === 'pick'
-                    ? 'hud-tab-active border-sky-500/50 dark:border-[#00E5FF]/50'
+                    ? 'hud-tab-active border-purple-500/50 dark:border-[#C084FC]/50'
                     : 'hud-subpanel text-slate-600 dark:text-[#9CA8C7]'
                 }`}
               >
@@ -1001,7 +1001,7 @@ export function AdminInboxSection({
                 data-testid="hidden-tab-new-btn"
                 className={`h-8 rounded-xl text-[10.5px] font-black border inline-flex items-center justify-center gap-1 cursor-pointer ${
                   newHiddenMode === 'custom'
-                    ? 'hud-tab-active border-sky-500/50 dark:border-[#00E5FF]/50'
+                    ? 'hud-tab-active border-purple-500/50 dark:border-[#C084FC]/50'
                     : 'hud-subpanel text-slate-600 dark:text-[#9CA8C7]'
                 }`}
               >
@@ -1051,7 +1051,7 @@ export function AdminInboxSection({
                               onNavigateToCustomer(ht.uid);
                             }}
                             aria-label={`فتح حساب ${ht.userName}`}
-                            className="h-8 w-8 rounded-lg hud-action-tile text-sky-700 dark:text-[#00E5FF] flex items-center justify-center cursor-pointer"
+                            className="h-8 w-8 rounded-lg hud-action-tile text-purple-700 dark:text-[#C084FC] flex items-center justify-center cursor-pointer"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </button>

@@ -9,6 +9,12 @@ import {
   type SetStateAction,
 } from 'react';
 import type { User as FirebaseUser } from 'firebase/auth';
+import {
+  clearWelcomeRecord,
+  getBrowserSessionStorage,
+  recordFreshLoginWelcome,
+} from '../utils/authTransitionState';
+import type { HotspotStatusPackageFields } from '../utils/resolvePackageTitle';
 import type {
   HotspotConfig,
   HotspotScreen,
@@ -226,6 +232,23 @@ export function useHotspotSessionDomain({
   const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [rejectedVoucherNotice, setRejectedVoucherNotice] =
     useState<RejectedVoucherAnalysisReport | null>(null);
+  const [isSinkingToConnected, setIsSinkingToConnected] = useState(false);
+  const [freshLoginWelcome, setFreshLoginWelcome] = useState<{
+    voucherCode: string;
+    welcomedAt: number;
+  } | null>(null);
+  const [lastStatusInfo, setLastStatusInfo] =
+    useState<HotspotStatusPackageFields | null>(null);
+  const sinkTransitionTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sinkTransitionTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(sinkTransitionTimerRef.current);
+        sinkTransitionTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const sessionRef = useRef(session);
   sessionRef.current = session;
@@ -1098,6 +1121,14 @@ export function useHotspotSessionDomain({
       sessionRef.current = cleared;
       setSession(cleared);
       setActiveCardVoucherHash('');
+      if (sinkTransitionTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(sinkTransitionTimerRef.current);
+        sinkTransitionTimerRef.current = null;
+      }
+      setIsSinkingToConnected(false);
+      setFreshLoginWelcome(null);
+      setLastStatusInfo(null);
+      clearWelcomeRecord(getBrowserSessionStorage(), prevUsername);
       setTriggeredAlertKeys([]);
       setQuickLoginOpen(false);
       setScreen('login');
@@ -1579,13 +1610,67 @@ export function useHotspotSessionDomain({
       });
     }
 
+    const nowWelcome = Date.now();
+    const extStatus = liveStatus as
+      | (MikrotikStatusSnapshot & {
+          profile?: string;
+          packageName?: string;
+          plan?: string;
+          comment?: string;
+          serverInfo?: string;
+        })
+      | null
+      | undefined;
+    setLastStatusInfo(
+      extStatus
+        ? {
+            profile: extStatus.profile ?? null,
+            packageName: extStatus.packageName ?? null,
+            plan: extStatus.plan ?? null,
+            comment: extStatus.comment ?? null,
+            serverInfo: extStatus.serverInfo ?? null,
+            username: extStatus.username ?? verifiedCode,
+            validity: extStatus.validity ?? null,
+          }
+        : { username: verifiedCode }
+    );
+    recordFreshLoginWelcome(getBrowserSessionStorage(), verifiedCode, nowWelcome);
+    setFreshLoginWelcome({ voucherCode: verifiedCode, welcomedAt: nowWelcome });
+
     AndroidBridge.haptic('success');
     AndroidBridge.notifyLoginSuccess(
       sanitizeNotificationVoucherCode(verifiedCode),
       speedLabel
     );
-    setActiveRoute('home');
-    setScreen('status');
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (sinkTransitionTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(sinkTransitionTimerRef.current);
+      sinkTransitionTimerRef.current = null;
+    }
+
+    if (prefersReducedMotion || typeof window === 'undefined') {
+      setIsSinkingToConnected(false);
+      setActiveRoute('home');
+      setScreen('status');
+    } else {
+      // Phase 1: Physical ceramic sink-in (0ms -> ~340ms) before morphing to Welcome + Status cards
+      setIsSinkingToConnected(true);
+      await new Promise<void>((resolve) => {
+        sinkTransitionTimerRef.current = window.setTimeout(() => {
+          sinkTransitionTimerRef.current = null;
+          setIsSinkingToConnected(false);
+          setActiveRoute('home');
+          setScreen('status');
+          resolve();
+        }, 340);
+      });
+    }
+
     if (liveRouterConnected && !loginTelemetryKnown) {
       window.setTimeout(() => {
         void syncLiveGatewayTelemetry();
@@ -2168,5 +2253,8 @@ export function useHotspotSessionDomain({
     isSwitchingSpeedOrUpdates,
     handleQrVoucherDetected,
     handleRefreshUsageAnalytics,
+    isSinkingToConnected,
+    freshLoginWelcome,
+    lastStatusInfo,
   };
 }

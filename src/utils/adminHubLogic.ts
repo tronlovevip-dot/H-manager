@@ -329,6 +329,59 @@ export function mergeCustomersWithTombstones(params: {
   );
 }
 
+export const CUSTOMER_ONLINE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+
+const DISCONNECTED_SESSION_LABELS = new Set([
+  '',
+  '—',
+  '-',
+  'غير متصل',
+  'منقطع',
+  'انتهت الجلسة',
+  'غير محدد',
+  'مرحّل للمركز المحلي',
+  'offline',
+  'disconnected',
+]);
+
+/**
+ * Determines whether a customer is currently connected (online) based on recent
+ * session heartbeat (`lastConnectedAtMillis`) or an active voucher with live time left.
+ */
+export function isCustomerConnected(
+  customer: Pick<
+    AdminCustomerRecord,
+    'isDeleted' | 'isDisabled' | 'activeVoucher' | 'sessionTimeLeft' | 'lastConnectedAtMillis'
+  >,
+  nowMs: number = Date.now()
+): boolean {
+  if (customer.isDeleted || customer.isDisabled) return false;
+  const lastConn =
+    typeof customer.lastConnectedAtMillis === 'number' &&
+    Number.isFinite(customer.lastConnectedAtMillis) &&
+    customer.lastConnectedAtMillis > 0
+      ? customer.lastConnectedAtMillis
+      : null;
+
+  if (lastConn !== null && nowMs - lastConn >= 0 && nowMs - lastConn <= CUSTOMER_ONLINE_WINDOW_MS) {
+    return true;
+  }
+
+  const voucher = (customer.activeVoucher || '').trim();
+  const timeLeft = (customer.sessionTimeLeft || '').trim().toLowerCase();
+  if (
+    voucher.length > 0 &&
+    voucher !== '—' &&
+    timeLeft.length > 0 &&
+    !DISCONNECTED_SESSION_LABELS.has(timeLeft) &&
+    (lastConn === null || nowMs - lastConn <= 24 * 60 * 60 * 1000)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function filterAdminHubCustomers(params: {
   customers: AdminCustomerRecord[];
   searchQuery: string;
@@ -345,6 +398,12 @@ export function filterAdminHubCustomers(params: {
     if (params.filter === 'DISABLED' && !c.isDisabled) return false;
     if (params.filter !== 'DISABLED' && c.isDisabled) return false;
 
+    if (params.filter === 'ONLINE' && !isCustomerConnected(c, nowMs)) {
+      return false;
+    }
+    if (params.filter === 'OFFLINE' && isCustomerConnected(c, nowMs)) {
+      return false;
+    }
     if (params.filter === 'NEW' && nowMs - c.createdAtMillis > sevenDaysMs) {
       return false;
     }

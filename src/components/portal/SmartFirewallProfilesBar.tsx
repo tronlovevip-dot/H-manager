@@ -29,12 +29,12 @@ function getToneClasses(tone: 'cyan' | 'emerald' | 'amber' | 'slate', active: bo
   if (active) {
     switch (tone) {
       case 'cyan':
-        return 'bg-sky-600/15 dark:bg-white/[0.14] border-sky-500/45 dark:border-[#67E8F9]/45 text-sky-900 dark:text-white';
+        return 'bg-gradient-to-l from-[#7C3AED]/15 to-[#A855F7]/10 dark:bg-[rgba(139,92,246,0.22)] border-purple-500/45 dark:border-[#D8B4FE]/45 text-purple-900 dark:text-white shadow-[var(--neu-inset-sm)]';
       default:
-        return 'bg-slate-200/80 dark:bg-white/[0.14] border-slate-400/50 dark:border-white/25 text-slate-900 dark:text-white';
+        return 'bg-[#E6ECF4] dark:bg-white/[0.12] border-white/70 dark:border-white/25 text-slate-900 dark:text-white shadow-[var(--neu-inset-sm)]';
     }
   }
-  return 'bg-slate-50/90 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-[#CBD5E1] hover:border-sky-400/40 dark:hover:border-[#67E8F9]/35';
+  return 'bg-[#EEF2F8] dark:bg-[#202431] border-white/80 dark:border-white/[0.07] text-slate-700 dark:text-[#CBD5E1] shadow-[4px_4px_10px_rgba(163,177,198,0.38),-4px_-4px_10px_rgba(255,255,255,0.85)] dark:shadow-[4px_4px_10px_rgba(10,12,18,0.65),-3px_-3px_8px_rgba(48,54,74,0.28)] hover:border-purple-400/40 dark:hover:border-[#D8B4FE]/35';
 }
 
 export function SmartFirewallProfilesBar({
@@ -50,7 +50,7 @@ export function SmartFirewallProfilesBar({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <ShieldCheck className="w-4 h-4 text-sky-700 dark:text-[#00D9F5] shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-purple-700 dark:text-[#C084FC] shrink-0" />
           <span className="text-xs font-black text-slate-900 dark:text-[#F4F7FB] truncate">
             ملفات الجدار الناري الذكية
           </span>

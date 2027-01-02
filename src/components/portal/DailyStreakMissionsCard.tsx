@@ -142,7 +142,7 @@ export function DailyStreakMissionsCard({
               day.checked
                 ? 'bg-amber-500/14 border-amber-500/40 text-amber-800 dark:text-amber-200'
                 : day.isToday
-                  ? 'nn-surface-midnight border-[#00D9F5]/45 text-sky-700 dark:text-[#00D9F5]'
+                  ? 'nn-surface-midnight border-[#C084FC]/45 text-purple-700 dark:text-[#C084FC]'
                   : 'nn-surface-midnight border-slate-200/50 dark:border-white/[0.06] text-slate-500 dark:text-[#7E8799]'
             }`}
           >
@@ -210,7 +210,7 @@ export function DailyStreakMissionsCard({
             AndroidBridge.haptic('light');
             onOpenPointsHistory();
           }}
-          className="w-full min-h-[38px] rounded-xl nn-header-chip text-[11px] font-extrabold text-sky-700 dark:text-[#00D9F5] cursor-pointer transition-colors"
+          className="w-full min-h-[38px] rounded-xl nn-header-chip text-[11px] font-extrabold text-purple-700 dark:text-[#C084FC] cursor-pointer transition-colors"
         >
           عرض سجل النقاط والحضور الموحّد
         </button>

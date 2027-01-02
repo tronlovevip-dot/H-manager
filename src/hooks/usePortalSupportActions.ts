@@ -210,6 +210,9 @@ export function usePortalSupportActions({
           setAdminThreads(deliveredThreads);
           showBriefNotice(`تم إرسال رد ${effectiveAdminName} إلى ${params.customerName}`);
         } else {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('nitro:support-pending'));
+          }
           showBriefNotice(
             mirrorRes.messageAr ||
               `تم حفظ رد ${effectiveAdminName} محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند توفر الاتصال.`
@@ -217,6 +220,9 @@ export function usePortalSupportActions({
         }
         setPendingSyncCount((await loadPendingSyncQueue()).length);
       } else {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('nitro:support-pending'));
+        }
         showBriefNotice(
           `تم حفظ رد ${effectiveAdminName} محلياً لـ ${params.customerName} وسيتم رفعه تلقائياً عند تسجيل الدخول والاتصال.`
         );
@@ -309,11 +315,19 @@ export function usePortalSupportActions({
               queueForSync: false,
             });
             setAdminThreads(deliveredThreads);
-          } else if (mirrorRes.messageAr) {
-            showBriefNotice(mirrorRes.messageAr);
+          } else {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('nitro:support-pending'));
+            }
+            if (mirrorRes.messageAr) {
+              showBriefNotice(mirrorRes.messageAr);
+            }
           }
           setPendingSyncCount((await loadPendingSyncQueue()).length);
         } else if (media) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('nitro:support-pending'));
+          }
           showBriefNotice(
             'تم حفظ المرفق محلياً وسيتم إرساله تلقائياً إلى الدعم عند توفر الاتصال وتأكيد الحساب.'
           );

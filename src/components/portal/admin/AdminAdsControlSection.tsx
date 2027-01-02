@@ -69,7 +69,7 @@ const AD_TYPE_META: Record<
     label: 'نص كتابي',
     Icon: Type,
     badgeClass:
-      'bg-sky-500/15 dark:bg-sky-500/20 border-sky-500/40 dark:border-sky-400/40 text-sky-700 dark:text-sky-200',
+      'bg-purple-500/15 dark:bg-purple-500/20 border-purple-500/40 dark:border-purple-400/40 text-purple-700 dark:text-[#D8B4FE]',
   },
   IMAGE: {
     label: 'صورة',
@@ -449,7 +449,7 @@ export function AdminAdsControlSection({
       {/* Header & CTA */}
       <div className="rounded-[22px] hud-glass-panel p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500/14 to-[#A9833C]/14 dark:from-[#00D9F5]/16 dark:to-[#D4B274]/16 border border-sky-500/40 dark:border-[#00D9F5]/45 flex items-center justify-center text-sky-600 dark:text-[#00D9F5]">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500/14 to-[#A9833C]/14 dark:from-[#C084FC]/16 dark:to-[#D4B274]/16 border border-purple-500/40 dark:border-[#C084FC]/45 flex items-center justify-center text-purple-600 dark:text-[#C084FC]">
             <Megaphone className="w-5 h-5" />
           </div>
           <div>
@@ -523,11 +523,11 @@ export function AdminAdsControlSection({
       {editorOpen && (
         <div
           data-testid="ad-editor-panel"
-          className="rounded-[22px] hud-glass-panel border-sky-500/35 dark:border-[#00E5FF]/40 p-4 space-y-4"
+          className="rounded-[22px] hud-glass-panel border-purple-500/35 dark:border-[#C084FC]/40 p-4 space-y-4"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/[0.08] pb-3">
             <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+              <Sparkles className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
               <span>{editingAd ? 'تعديل الإعلان' : 'إنشاء إعلان جديد'}</span>
             </h4>
             <button
@@ -625,7 +625,7 @@ export function AdminAdsControlSection({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   data-testid="ad-media-pick-btn"
-                  className="h-9 px-3 rounded-xl hud-action-tile text-xs font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-xl hud-action-tile text-xs font-black text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>
@@ -671,14 +671,14 @@ export function AdminAdsControlSection({
               </div>
               {isSaving && pickedFile && (
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] font-mono text-sky-700 dark:text-[#00E5FF]">
+                  <div className="flex justify-between text-[10px] font-mono text-purple-700 dark:text-[#C084FC]">
                     <span>جاري رفع وحفظ ملف الإعلان...</span>
                     <span>{uploadPercent}%</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-200 dark:bg-black/40 overflow-hidden">
                     <div
                       style={{ width: `${uploadPercent}%` }}
-                      className="h-full bg-gradient-to-r from-[#0284C7] via-[#00D9F5] to-[#D4B274] transition-all"
+                      className="h-full bg-gradient-to-r from-[#7C3AED] via-[#C084FC] to-[#D4B274] transition-all"
                     />
                   </div>
                 </div>
@@ -871,8 +871,8 @@ export function AdminAdsControlSection({
 
           {/* Draft Live Preview before saving */}
           {showDraftPreview && (
-            <div className="rounded-2xl border border-sky-500/35 dark:border-[#00E5FF]/40 bg-white/95 dark:bg-[#0A1026]/90 p-4 space-y-2">
-              <div className="text-[11px] font-black text-sky-700 dark:text-[#00E5FF]">
+            <div className="rounded-2xl border border-purple-500/35 dark:border-[#C084FC]/40 bg-white/95 dark:bg-[#0A1026]/90 p-4 space-y-2">
+              <div className="text-[11px] font-black text-purple-700 dark:text-[#C084FC]">
                 معاينة مباشرة للإعلان قبل الحفظ:
               </div>
               <div className="text-sm font-black text-slate-900 dark:text-white">
@@ -906,7 +906,7 @@ export function AdminAdsControlSection({
               type="button"
               onClick={() => setShowDraftPreview((v) => !v)}
               data-testid="ad-draft-preview-btn"
-              className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-bold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-bold text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Eye className="w-4 h-4" />
               <span>{showDraftPreview ? 'إخفاء المعاينة' : 'معاينة قبل الحفظ'}</span>
@@ -952,7 +952,7 @@ export function AdminAdsControlSection({
                   ad.isArchived
                     ? 'border-amber-500/35 dark:border-amber-400/25 opacity-85'
                     : ad.isEnabled
-                    ? 'border-sky-500/35 dark:border-[#00E5FF]/35'
+                    ? 'border-purple-500/35 dark:border-[#C084FC]/35'
                     : 'border-slate-200/80 dark:border-white/[0.08]'
                 }`}
               >
@@ -971,7 +971,7 @@ export function AdminAdsControlSection({
                           void onToggleAdEnabled(ad, e.target.checked)
                         }
                         data-testid={`ad-enable-checkbox-${ad.id}`}
-                        className="w-4 h-4 accent-sky-600 dark:accent-[#00E5FF] cursor-pointer"
+                        className="w-4 h-4 accent-purple-600 dark:accent-[#C084FC] cursor-pointer"
                       />
                     </label>
 
@@ -1016,7 +1016,7 @@ export function AdminAdsControlSection({
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-600 dark:text-[#9CA8C7]">
                         <span className="inline-flex items-center gap-1">
-                          <Layers className="w-3 h-3 text-sky-600 dark:text-[#00E5FF]" />
+                          <Layers className="w-3 h-3 text-purple-600 dark:text-[#C084FC]" />
                           أماكن العرض:{' '}
                           <strong className="text-slate-900 dark:text-white">
                             {[
@@ -1037,7 +1037,7 @@ export function AdminAdsControlSection({
                         </span>
                         <span>
                           المشاهدات المكتملة:{' '}
-                          <strong className="text-sky-700 dark:text-[#00E5FF] font-mono">
+                          <strong className="text-purple-700 dark:text-[#C084FC] font-mono">
                             {completedCount}
                           </strong>
                         </span>
@@ -1056,7 +1056,7 @@ export function AdminAdsControlSection({
                     <button
                       type="button"
                       onClick={() => setPreviewAd(ad)}
-                      className="h-8 px-2.5 rounded-lg hud-action-tile text-[10.5px] font-bold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer"
+                      className="h-8 px-2.5 rounded-lg hud-action-tile text-[10.5px] font-bold text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>معاينة</span>
@@ -1126,7 +1126,7 @@ export function AdminAdsControlSection({
           onClick={() => setPreviewAd(null)}
         >
           <div
-            className="max-w-md w-full rounded-[24px] hud-glass-panel border-sky-500/45 dark:border-[#00E5FF]/50 p-4 space-y-3"
+            className="max-w-md w-full rounded-[24px] hud-glass-panel border-purple-500/45 dark:border-[#C084FC]/50 p-4 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
@@ -1218,7 +1218,7 @@ export function AdminAdsControlSection({
             <div className="h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
               <div
                 style={{ width: `${mediaUploadPct}%` }}
-                className="h-full bg-gradient-to-r from-[#0284C7] via-[#00D9F5] to-[#D4B274] transition-all"
+                className="h-full bg-gradient-to-r from-[#7C3AED] via-[#C084FC] to-[#D4B274] transition-all"
               />
             </div>
           )}
@@ -1250,7 +1250,7 @@ export function AdminAdsControlSection({
                   type="button"
                   disabled={mediaBusy}
                   onClick={() => void handleAddSlideByUrl()}
-                  className="h-9 px-3 rounded-xl hud-action-tile text-xs font-bold text-sky-700 dark:text-[#00E5FF] cursor-pointer shrink-0"
+                  className="h-9 px-3 rounded-xl hud-action-tile text-xs font-bold text-purple-700 dark:text-[#C084FC] cursor-pointer shrink-0"
                 >
                   إضافة
                 </button>
@@ -1258,7 +1258,7 @@ export function AdminAdsControlSection({
             </div>
 
             {onUploadPortalMediaFile && (
-              <label className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl hud-action-tile text-xs font-black text-sky-700 dark:text-[#7DD3FC] cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl hud-action-tile text-xs font-black text-purple-700 dark:text-[#D8B4FE] cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
                 <span>رفع صورة جديدة للسلايدر</span>
                 <input

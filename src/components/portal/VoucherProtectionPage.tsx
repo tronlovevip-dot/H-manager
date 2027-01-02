@@ -65,11 +65,11 @@ export function VoucherProtectionPage({
 
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <span className="w-11 h-11 rounded-xl bg-sky-500/14 dark:bg-[#00F3FF]/12 border border-sky-500/35 dark:border-[#00F3FF]/30 flex items-center justify-center text-sky-700 dark:text-[#00F3FF] shrink-0">
+            <span className="w-11 h-11 rounded-xl bg-purple-500/14 dark:bg-[#C084FC]/12 border border-purple-500/35 dark:border-[#C084FC]/30 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
               <ShieldCheck className="w-5 h-5" strokeWidth={1.75} />
             </span>
             <div className="min-w-0 space-y-0.5">
-              <div className="nn-eyebrow text-sky-700/85 dark:text-[#00F3FF]/85">
+              <div className="nn-eyebrow text-purple-700/85 dark:text-[#C084FC]/85">
                 DEDICATED SECURITY HUB
               </div>
               <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-[#F4F6FB]">
@@ -100,7 +100,7 @@ export function VoucherProtectionPage({
             <div className="text-[11px] font-bold text-slate-500 dark:text-[#8E9BB0]">
               بطاقات محمية
             </div>
-            <div className="text-lg font-black text-sky-700 dark:text-[#00F3FF] mt-0.5 tabular-nums">
+            <div className="text-lg font-black text-purple-700 dark:text-[#C084FC] mt-0.5 tabular-nums">
               {ownedGuards.length}
             </div>
           </div>

@@ -21,8 +21,10 @@ import {
   evaluateWinnerDualDeleteResult,
   filterAdminHubCustomers,
   filterAdminSupportThreads,
+  CUSTOMER_ONLINE_WINDOW_MS,
   filterWheelOnlyWinners,
   isAdminAccountRecord,
+  isCustomerConnected,
   maskPrizeCode,
   mergeCloudUserDocIntoAdminCustomer,
   mergeCustomersWithTombstones,
@@ -1055,3 +1057,100 @@ test('mergeCloudUserDocIntoAdminCustomer hydrates fresh cloud /users records, pr
   });
   assert.equal(skippedRoleAdmin, null);
 });
+
+test('isCustomerConnected and ONLINE/OFFLINE customer filters classify connection state accurately', () => {
+  const now = 1_797_700_000_000;
+  const makeCust = (
+    uid: string,
+    overrides: Partial<AdminCustomerRecord> = {}
+  ): AdminCustomerRecord => ({
+    uid,
+    fullName: `عميل ${uid}`,
+    email: `${uid}@example.com`,
+    phone: '771000000',
+    role: 'user',
+    isDeleted: false,
+    isDisabled: false,
+    remainingAttempts: 3,
+    totalAttempts: 3,
+    activeVoucher: '—',
+    bytesUsedTotal: 0,
+    remainBytesTotal: 0,
+    sessionTimeLeft: '',
+    dailyRecords: [],
+    createdAtMillis: now - 60_000,
+    ...overrides,
+  });
+
+  const recentHeartbeat = makeCust('online-heartbeat', {
+    lastConnectedAtMillis: now - CUSTOMER_ONLINE_WINDOW_MS + 10_000,
+  });
+  const activeSession = makeCust('online-session', {
+    activeVoucher: '77410099',
+    sessionTimeLeft: '2h 15m',
+    lastConnectedAtMillis: now - 2 * 60 * 60 * 1000,
+  });
+  const offlineDisconnectedLabel = makeCust('offline-label', {
+    activeVoucher: '77410099',
+    sessionTimeLeft: 'غير متصل',
+    lastConnectedAtMillis: now - 2 * 60 * 60 * 1000,
+  });
+  const offlineRelayed = makeCust('offline-relayed', {
+    activeVoucher: '77410099',
+    sessionTimeLeft: 'مرحّل للمركز المحلي',
+  });
+  const offlineStale = makeCust('offline-stale', {
+    activeVoucher: '77410099',
+    sessionTimeLeft: '2h 15m',
+    lastConnectedAtMillis: now - 25 * 60 * 60 * 1000,
+  });
+  const disabledRecent = makeCust('disabled-recent', {
+    isDisabled: true,
+    lastConnectedAtMillis: now - 5_000,
+  });
+  const deletedRecent = makeCust('deleted-recent', {
+    isDeleted: true,
+    lastConnectedAtMillis: now - 5_000,
+  });
+
+  assert.equal(isCustomerConnected(recentHeartbeat, now), true);
+  assert.equal(isCustomerConnected(activeSession, now), true);
+  assert.equal(isCustomerConnected(offlineDisconnectedLabel, now), false);
+  assert.equal(isCustomerConnected(offlineRelayed, now), false);
+  assert.equal(isCustomerConnected(offlineStale, now), false);
+  assert.equal(isCustomerConnected(disabledRecent, now), false);
+  assert.equal(isCustomerConnected(deletedRecent, now), false);
+
+  const all = [
+    recentHeartbeat,
+    activeSession,
+    offlineDisconnectedLabel,
+    offlineRelayed,
+    offlineStale,
+    disabledRecent,
+    deletedRecent,
+  ];
+
+  const onlineList = filterAdminHubCustomers({
+    customers: all,
+    searchQuery: '',
+    filter: 'ONLINE',
+    nowMs: now,
+  });
+  assert.deepEqual(
+    onlineList.map((c) => c.uid).sort(),
+    ['online-heartbeat', 'online-session']
+  );
+
+  const offlineList = filterAdminHubCustomers({
+    customers: all,
+    searchQuery: '',
+    filter: 'OFFLINE',
+    nowMs: now,
+  });
+  assert.deepEqual(
+    offlineList.map((c) => c.uid).sort(),
+    ['offline-label', 'offline-relayed', 'offline-stale']
+  );
+});
+

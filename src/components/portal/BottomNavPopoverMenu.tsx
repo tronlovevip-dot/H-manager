@@ -88,15 +88,15 @@ function getAccentBadgeClasses(
       case 'amber':
         return 'bg-amber-500/14 dark:bg-amber-400/14 border-amber-500/35 dark:border-amber-300/35 text-amber-700 dark:text-amber-300';
       case 'emerald':
-        return 'bg-white/[0.08] border-white/20 text-slate-700 dark:text-[#E2E8F0]';
+        return 'bg-slate-200/70 dark:bg-white/[0.08] border-slate-300/70 dark:border-white/20 text-slate-700 dark:text-[#E2E8F0]';
       case 'cyan':
       default:
-        return 'bg-sky-500/12 dark:bg-[#22D3EE]/12 border-sky-500/30 dark:border-[#67E8F9]/30 text-sky-700 dark:text-[#67E8F9]';
+        return 'bg-violet-500/12 dark:bg-[#8B5CF6]/16 border-violet-500/32 dark:border-[#A78BFA]/35 text-violet-700 dark:text-[#C4B5FD]';
     }
   }
   switch (accent) {
     case 'cyan':
-      return 'bg-sky-500/12 dark:bg-[#22D3EE]/12 border-sky-500/30 dark:border-[#67E8F9]/30 text-sky-700 dark:text-[#67E8F9]';
+      return 'bg-violet-500/12 dark:bg-[#8B5CF6]/16 border-violet-500/32 dark:border-[#A78BFA]/35 text-violet-700 dark:text-[#C4B5FD]';
     default:
       return 'bg-slate-200/60 dark:bg-white/[0.08] border-slate-300/70 dark:border-white/20 text-slate-700 dark:text-[#E2E8F0]';
   }
@@ -172,7 +172,7 @@ export function BottomNavPopoverMenu({
             exit={{ opacity: 0 }}
             transition={{ duration: prefersReducedMotion ? 0.08 : 0.14 }}
             onClick={onClose}
-            className="pointer-events-auto fixed inset-0 bg-slate-950/30 dark:bg-[#020206]/[0.52] backdrop-blur-[6px]"
+            className="pointer-events-auto fixed inset-0 bg-[#1B1E28]/24 dark:bg-[#0D0F16]/[0.58] backdrop-blur-[6px]"
           />
 
           {/* Unified Luxury Gold Shell (Rewards finish) + Vertical Stack Structure (Settings layout) */}
@@ -212,7 +212,7 @@ export function BottomNavPopoverMenu({
               className={`pointer-events-none absolute top-0 inset-x-7 h-[2px] opacity-90 rounded-full bg-gradient-to-r from-transparent to-transparent ${
                 isRewardsPopover
                   ? 'via-[#A9833C] dark:via-[#E6C27A]'
-                  : 'via-sky-500/70 dark:via-[#67E8F9]/60'
+                  : 'via-violet-500/70 dark:via-[#A78BFA]/68'
               }`}
             />
 
@@ -270,7 +270,7 @@ export function BottomNavPopoverMenu({
                     className={`group relative w-full min-h-[50px] rounded-[16px] px-2.5 py-2 text-right flex items-center justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
                       isRewardsPopover
                         ? 'focus-visible:ring-[#E6C27A]'
-                        : 'focus-visible:ring-[#22D3EE]'
+                        : 'focus-visible:ring-[#A78BFA]'
                     } nn-nav-popover-item ${
                       isSelected
                         ? isRewardsPopover
@@ -310,7 +310,7 @@ export function BottomNavPopoverMenu({
                               isSelected
                                 ? isRewardsPopover
                                   ? 'text-amber-900/75 dark:text-[#E5D3AD]'
-                                  : 'text-sky-800/80 dark:text-[#CBD5E1]'
+                                  : 'text-violet-800/80 dark:text-[#CBD5E1]'
                                 : 'text-slate-500 dark:text-[#94A3B8]'
                             }`}
                           >
@@ -326,7 +326,7 @@ export function BottomNavPopoverMenu({
                         className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                           isRewardsPopover
                             ? 'bg-[#A9833C]/16 dark:bg-[#E6C27A]/18 text-[#A9833C] dark:text-[#F3D79B] border-[#A9833C]/30 dark:border-[#E6C27A]/35'
-                            : 'bg-sky-500/16 dark:bg-[#22D3EE]/16 text-sky-700 dark:text-[#67E8F9] border-sky-500/30 dark:border-[#67E8F9]/35'
+                            : 'bg-violet-500/16 dark:bg-[#8B5CF6]/18 text-violet-700 dark:text-[#C4B5FD] border-violet-500/32 dark:border-[#A78BFA]/38'
                         }`}
                       >
                         <Check className="w-3 h-3" strokeWidth={2.75} />
@@ -336,7 +336,7 @@ export function BottomNavPopoverMenu({
                         className={`w-3.5 h-3.5 text-slate-400 dark:text-[#7889A8] shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5 ${
                           isRewardsPopover
                             ? 'group-hover:text-[#A9833C] dark:group-hover:text-[#F3D79B]'
-                            : 'group-hover:text-sky-600 dark:group-hover:text-[#67E8F9]'
+                            : 'group-hover:text-violet-600 dark:group-hover:text-[#C4B5FD]'
                         }`}
                       />
                     )}

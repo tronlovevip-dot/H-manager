@@ -419,7 +419,7 @@ export function SupportChatView({
       }
       className={
         useMobileFixedSheet
-          ? 'fixed inset-x-0 z-50 flex flex-col overflow-hidden bg-[#F4F5F9] dark:bg-[#06070B]'
+          ? 'fixed inset-x-0 z-50 flex flex-col overflow-hidden bg-[#EBF0F6] dark:bg-[#1B1E28]'
           : 'relative rounded-[24px] hud-glass-panel nn-surface-smoked p-4 space-y-3 overflow-hidden flex flex-col'
       }
     >
@@ -431,7 +431,7 @@ export function SupportChatView({
       <div
         className={
           useMobileFixedSheet
-            ? 'shrink-0 bg-white/92 dark:bg-[#0B101D]/94 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.08] px-3.5 pb-2.5 space-y-2'
+            ? 'shrink-0 bg-[#EEF2F8]/95 dark:bg-[#202431]/95 backdrop-blur-xl border-b border-white/75 dark:border-white/[0.06] shadow-[0_6px_18px_-10px_rgba(30,36,51,0.16)] dark:shadow-[0_8px_20px_-10px_rgba(5,7,13,0.72)] px-3.5 pb-2.5 space-y-2'
             : 'shrink-0 space-y-2.5'
         }
         style={
@@ -456,12 +456,12 @@ export function SupportChatView({
                 onClick={handleBackAction}
                 data-testid="support-chat-back-btn"
                 aria-label="العودة إلى الرئيسية"
-                className="w-9 h-9 rounded-xl nn-header-chip text-sky-700 dark:text-[#00D9F5] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-xl nn-header-chip text-purple-700 dark:text-[#C084FC] flex items-center justify-center cursor-pointer shrink-0"
               >
                 <ArrowRight className="w-4 h-4 ltr:rotate-180" />
               </button>
             )}
-            <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/12 border border-sky-500/35 dark:border-[#00D9F5]/30 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/12 border border-purple-500/35 dark:border-[#C084FC]/30 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
               <MessageSquare className="w-4 h-4" />
             </span>
             <div className="min-w-0">
@@ -470,7 +470,7 @@ export function SupportChatView({
               </div>
               <div
                 data-testid="support-chat-admin-subtitle"
-                className="text-[10.5px] font-semibold text-sky-700 dark:text-[#93C5FD] truncate"
+                className="text-[10px] sm:text-[10.5px] leading-tight font-semibold text-violet-700 dark:text-[#C4B5FD]"
               >
                 {formatSupportChatSubtitle({
                   displayName: supportAdminName,
@@ -491,7 +491,7 @@ export function SupportChatView({
                 }}
                 aria-label="فحص الاتصال"
                 title="فحص الاتصال"
-                className="h-8 px-2.5 rounded-xl nn-header-chip text-[10.5px] font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="h-8 px-2.5 rounded-xl nn-header-chip text-[10.5px] font-black text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <Wifi className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">فحص الاتصال</span>
@@ -600,7 +600,7 @@ export function SupportChatView({
       >
         {messages.length === 0 ? (
           <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-4 space-y-2">
-            <MessageSquare className="w-8 h-8 text-sky-600 dark:text-[#00D9F5]" />
+            <MessageSquare className="w-8 h-8 text-purple-600 dark:text-[#C084FC]" />
             <div className="text-sm font-black text-slate-900 dark:text-[#F4F7FB]">
               مرحباً بك في دعم نيترو
             </div>
@@ -623,10 +623,10 @@ export function SupportChatView({
                 }`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed space-y-1.5 ${
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed space-y-1.5 ${
                     isCustomer
-                      ? 'bg-sky-500/10 dark:bg-[#00D9F5]/12 border border-sky-500/30 dark:border-[#00D9F5]/32 text-slate-900 dark:text-[#F4F6FA] rounded-tr-sm'
-                      : 'bg-amber-500/10 dark:bg-[#D4B274]/14 border border-amber-500/35 dark:border-[#D4B274]/40 text-slate-900 dark:text-[#F4F6FA] rounded-tl-sm'
+                      ? 'bg-[#EAE6FB] dark:bg-[#2A2342] border border-violet-300/70 dark:border-[#8B5CF6]/42 text-[#1E2433] dark:text-[#F4F6FA] rounded-tr-sm shadow-[4px_4px_10px_rgba(163,177,198,0.34),-3px_-3px_8px_rgba(255,255,255,0.82)] dark:shadow-[4px_4px_12px_rgba(7,8,13,0.72)]'
+                      : 'bg-[#FAF5EA] dark:bg-[#2B2620] border border-amber-400/42 dark:border-[#D4B274]/42 text-[#1E2433] dark:text-[#F4F6FA] rounded-tl-sm shadow-[4px_4px_10px_rgba(163,177,198,0.32),-3px_-3px_8px_rgba(255,255,255,0.82)] dark:shadow-[4px_4px_12px_rgba(7,8,13,0.72)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3 text-[10px] font-bold">
@@ -634,7 +634,7 @@ export function SupportChatView({
                       className={
                         msg.isAdmin
                           ? 'text-amber-800 dark:text-[#E8CFA0] inline-flex items-center gap-1'
-                          : 'text-sky-700 dark:text-[#00D9F5]'
+                          : 'text-purple-700 dark:text-[#C084FC]'
                       }
                     >
                       {isWelcomeMsg ? (
@@ -702,7 +702,7 @@ export function SupportChatView({
                   {isCustomer ? (
                     <div className="flex items-center justify-end gap-1.5 text-[9px] text-slate-500 dark:text-[#9CA8C7]">
                       {msg.deliveryStatus === 'READ' ? (
-                        <CheckCheck className="w-3 h-3 text-sky-600 dark:text-[#00D9F5]" />
+                        <CheckCheck className="w-3 h-3 text-purple-600 dark:text-[#C084FC]" />
                       ) : msg.deliveryStatus === 'PENDING_SEND' ? (
                         <Clock className="w-3 h-3 text-amber-600 dark:text-[#EAD2A2]" />
                       ) : (
@@ -760,7 +760,7 @@ export function SupportChatView({
         }}
         className={
           useMobileFixedSheet
-            ? 'shrink-0 bg-white/95 dark:bg-[#0B101D]/96 backdrop-blur-xl border-t border-slate-200/80 dark:border-white/[0.08] px-3 pt-2.5'
+            ? 'shrink-0 bg-[#EEF2F8]/95 dark:bg-[#202431]/95 backdrop-blur-xl border-t border-white/80 dark:border-white/[0.06] shadow-[0_-6px_18px_-10px_rgba(30,36,51,0.16)] dark:shadow-[0_-8px_20px_-10px_rgba(5,7,13,0.72)] px-3 pt-2.5'
             : 'shrink-0'
         }
         style={

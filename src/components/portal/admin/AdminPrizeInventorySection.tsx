@@ -72,7 +72,7 @@ const INVENTORY_STATUS_BADGE: Record<PrizeVoucherStatus, string> = {
   RESERVED:
     'bg-amber-500/14 dark:bg-amber-500/18 border-amber-500/40 dark:border-amber-400/45 text-amber-700 dark:text-amber-200',
   ASSIGNED:
-    'bg-sky-500/14 dark:bg-[#00E5FF]/16 border-sky-500/40 dark:border-[#00E5FF]/45 text-sky-700 dark:text-[#00E5FF]',
+    'bg-purple-500/14 dark:bg-[#C084FC]/16 border-purple-500/40 dark:border-[#C084FC]/45 text-purple-700 dark:text-[#C084FC]',
   DELIVERED:
     'bg-[#A9833C]/14 dark:bg-[#D4B274]/18 border-[#A9833C]/40 dark:border-[#D4B274]/50 text-[#7A591F] dark:text-[#E8C98F]',
   REDEEMED:
@@ -605,7 +605,7 @@ export function AdminPrizeInventorySection({
               onClick={() => handleSelectPrizeCategory('GAME_PRIZE')}
               className={`min-h-[42px] px-3 rounded-lg text-xs font-black inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
                 selectedPrizeCategory === 'GAME_PRIZE'
-                  ? 'bg-sky-600 dark:bg-[#00E5FF]/20 text-white dark:text-[#00E5FF] border border-sky-500/60 dark:border-[#00E5FF]/55 shadow-sm'
+                  ? 'bg-purple-600 dark:bg-[#C084FC]/20 text-white dark:text-[#C084FC] border border-purple-500/60 dark:border-[#C084FC]/55 shadow-sm'
                   : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white border border-transparent'
               }`}
             >
@@ -684,7 +684,7 @@ export function AdminPrizeInventorySection({
                       type="button"
                       data-testid="inventory-edit-prize-tier-btn"
                       onClick={handleStartEditSelectedTier}
-                      className="min-h-[32px] px-2.5 rounded-lg hud-action-tile text-[10.5px] font-bold text-sky-700 dark:text-[#7DD3FC] inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[32px] px-2.5 rounded-lg hud-action-tile text-[10.5px] font-bold text-purple-700 dark:text-[#D8B4FE] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Pencil className="w-3 h-3" />
                       <span>تعديل الاسم</span>
@@ -698,7 +698,7 @@ export function AdminPrizeInventorySection({
                       setEditingTierId(null);
                       setShowAddTierForm((v) => !v);
                     }}
-                    className="min-h-[32px] px-2.5 rounded-lg bg-sky-500/15 dark:bg-[#00E5FF]/15 border border-sky-500/45 dark:border-[#00E5FF]/45 text-[10.5px] font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[32px] px-2.5 rounded-lg bg-purple-500/15 dark:bg-[#C084FC]/15 border border-purple-500/45 dark:border-[#C084FC]/45 text-[10.5px] font-black text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer"
                   >
                     {showAddTierForm ? (
                       <>
@@ -719,7 +719,7 @@ export function AdminPrizeInventorySection({
             {showAddTierForm && (
               <div
                 data-testid="inventory-add-prize-tier-form"
-                className="rounded-xl bg-sky-500/[0.08] dark:bg-[#00E5FF]/[0.07] border border-sky-500/35 dark:border-[#00E5FF]/35 p-3 space-y-2"
+                className="rounded-xl bg-purple-500/[0.08] dark:bg-[#C084FC]/[0.07] border border-purple-500/35 dark:border-[#C084FC]/35 p-3 space-y-2"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <label className="sm:col-span-2 space-y-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
@@ -868,8 +868,8 @@ export function AdminPrizeInventorySection({
                     }}
                     className={`rounded-xl p-2.5 text-right border transition-all cursor-pointer flex items-center justify-between gap-2 ${
                       isSelected
-                        ? 'bg-sky-500/16 dark:bg-[#00E5FF]/14 border-sky-500/60 dark:border-[#00E5FF]/60 shadow-sm'
-                        : 'bg-slate-100/65 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] hover:border-sky-500/40'
+                        ? 'bg-purple-500/16 dark:bg-[#C084FC]/14 border-purple-500/60 dark:border-[#C084FC]/60 shadow-sm'
+                        : 'bg-slate-100/65 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] hover:border-purple-500/40'
                     }`}
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
@@ -905,12 +905,12 @@ export function AdminPrizeInventorySection({
                     <span
                       className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
                         isSelected
-                          ? 'border-sky-600 dark:border-[#00E5FF]'
+                          ? 'border-purple-600 dark:border-[#C084FC]'
                           : 'border-slate-400 dark:border-white/30'
                       }`}
                     >
                       {isSelected && (
-                        <span className="w-2 h-2 rounded-full bg-sky-600 dark:bg-[#00E5FF]" />
+                        <span className="w-2 h-2 rounded-full bg-purple-600 dark:bg-[#C084FC]" />
                       )}
                     </span>
                   </button>
@@ -918,7 +918,7 @@ export function AdminPrizeInventorySection({
               })}
             </div>
 
-            <div className="text-[10.5px] font-bold text-sky-800 dark:text-[#93EFFF] flex items-center gap-1.5 pt-0.5">
+            <div className="text-[10.5px] font-bold text-purple-800 dark:text-[#93EFFF] flex items-center gap-1.5 pt-0.5">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
                 الباقة المحددة لإضافة الكروت: {prizeProfile}
@@ -964,7 +964,7 @@ export function AdminPrizeInventorySection({
             disabled={!rawBulkText.trim() || previewBusy || busy}
             onClick={() => void handleBuildPreview()}
             data-testid="preview-bulk-prizes-btn"
-            className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-extrabold text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>{previewBusy ? 'جاري الفحص...' : 'معاينة التحقق قبل الحفظ'}</span>
@@ -992,7 +992,7 @@ export function AdminPrizeInventorySection({
         {preview && (
           <div
             data-testid="bulk-prize-preview-box"
-            className="rounded-2xl hud-subpanel border-sky-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-2.5 text-xs"
+            className="rounded-2xl hud-subpanel border-purple-500/35 dark:border-[#C084FC]/35 p-3.5 space-y-2.5 text-xs"
           >
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div className="rounded-xl bg-emerald-500/12 dark:bg-emerald-500/15 border border-emerald-500/35 dark:border-emerald-400/35 p-2">
@@ -1060,7 +1060,7 @@ export function AdminPrizeInventorySection({
       <section className="rounded-[22px] hud-glass-panel p-4 space-y-3 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+            <KeyRound className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
             <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
               سجل المخزون المحمي ({filteredPrizes.length} / {counts.total})
             </h4>
@@ -1154,9 +1154,9 @@ export function AdminPrizeInventorySection({
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`min-h-[34px] px-3 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+              className={`min-h-[34px] px-3 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC] ${
                 statusFilter === st
-                  ? 'hud-tab-active border-sky-500/50 dark:border-[#00E5FF]/50'
+                  ? 'hud-tab-active border-purple-500/50 dark:border-[#C084FC]/50'
                   : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
               }`}
             >
@@ -1180,7 +1180,7 @@ export function AdminPrizeInventorySection({
                   className="min-h-[32px] px-2.5 rounded-lg hud-action-tile text-[10.5px] font-extrabold text-slate-700 dark:text-[#E2E8F0] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {allVisibleSelected ? (
-                    <CheckSquare className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+                    <CheckSquare className="w-3.5 h-3.5 text-purple-600 dark:text-[#C084FC]" />
                   ) : (
                     <Square className="w-3.5 h-3.5 text-slate-500 dark:text-[#9CA8C7]" />
                   )}
@@ -1259,7 +1259,7 @@ export function AdminPrizeInventorySection({
                   data-prize-category={itemCategory}
                   className={`rounded-xl hud-subpanel p-3 flex flex-wrap items-center justify-between gap-2 ${
                     isSelected
-                      ? 'border-sky-500/55 dark:border-[#00E5FF]/55 bg-sky-500/[0.06] dark:bg-[#00E5FF]/[0.06]'
+                      ? 'border-purple-500/55 dark:border-[#C084FC]/55 bg-purple-500/[0.06] dark:bg-[#C084FC]/[0.06]'
                       : ''
                   }`}
                 >
@@ -1270,10 +1270,10 @@ export function AdminPrizeInventorySection({
                         onClick={() => toggleSelectId(item.id)}
                         aria-label={`تحديد كرت الجائزة ${item.maskedCode}`}
                         data-testid={`select-prize-${item.id}`}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-[#9CA8C7] hover:text-sky-600 dark:hover:text-[#00E5FF] cursor-pointer shrink-0"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-[#9CA8C7] hover:text-purple-600 dark:hover:text-[#C084FC] cursor-pointer shrink-0"
                       >
                         {isSelected ? (
-                          <CheckSquare className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+                          <CheckSquare className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
                         ) : (
                           <Square className="w-4 h-4" />
                         )}
@@ -1299,7 +1299,7 @@ export function AdminPrizeInventorySection({
                               ? 'text-emerald-700 dark:text-emerald-300'
                               : itemCategory === 'PREDICTION_PRIZE'
                                 ? 'text-[#9E7835] dark:text-[#E8C98F]'
-                                : 'text-sky-700 dark:text-[#00E5FF]'
+                                : 'text-purple-700 dark:text-[#C084FC]'
                           }`}
                         >
                           · {prizeCategoryArabicLabel(itemCategory)}

@@ -136,7 +136,7 @@ export function AdminNotificationsSection({
                   AndroidBridge.haptic('light');
                   onMarkAllRead();
                 }}
-                className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/[0.1] text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/[0.1] text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
               >
                 <CheckCheck className="w-4 h-4 shrink-0" />
                 <span>تحديد كمقروء</span>
@@ -179,7 +179,7 @@ export function AdminNotificationsSection({
               onClick={() => setActiveFilter('ALL')}
               className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 activeFilter === 'ALL'
-                  ? 'bg-sky-600 dark:bg-[#00E5FF]/20 text-white dark:text-[#00E5FF] border border-transparent dark:border-[#00E5FF]/40'
+                  ? 'bg-purple-600 dark:bg-[#C084FC]/20 text-white dark:text-[#C084FC] border border-transparent dark:border-[#C084FC]/40'
                   : 'bg-slate-100/80 dark:bg-white/[0.05] text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white border border-transparent'
               }`}
             >
@@ -211,7 +211,7 @@ export function AdminNotificationsSection({
                 onClick={() => setActiveFilter(secId)}
                 className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   activeFilter === secId
-                    ? 'bg-sky-600 dark:bg-[#00E5FF]/20 text-white dark:text-[#00E5FF] border border-transparent dark:border-[#00E5FF]/40'
+                    ? 'bg-purple-600 dark:bg-[#C084FC]/20 text-white dark:text-[#C084FC] border border-transparent dark:border-[#C084FC]/40'
                     : 'bg-slate-100/80 dark:bg-white/[0.05] text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white border border-transparent'
                 }`}
               >
@@ -249,7 +249,7 @@ export function AdminNotificationsSection({
                   ? 'text-rose-600 dark:text-rose-400'
                   : alert.severity === 'warning'
                   ? 'text-amber-700 dark:text-amber-300'
-                  : 'text-sky-700 dark:text-[#00E5FF]';
+                  : 'text-purple-700 dark:text-[#C084FC]';
               return (
                 <button
                   key={alert.id}
@@ -258,7 +258,7 @@ export function AdminNotificationsSection({
                     AndroidBridge.haptic('light');
                     onOpenSection(alert.targetSection);
                   }}
-                  className="w-full px-4 py-3 text-right flex items-center justify-between gap-3 hover:bg-slate-100/70 dark:hover:bg-white/[0.04] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500"
+                  className="w-full px-4 py-3 text-right flex items-center justify-between gap-3 hover:bg-slate-100/70 dark:hover:bg-white/[0.04] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     <AlertTriangle
@@ -323,7 +323,7 @@ export function AdminNotificationsSection({
                   data-testid={`admin-notification-row-${entry.id}`}
                   className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
                     !entry.isRead
-                      ? 'bg-sky-500/[0.05] dark:bg-[#00E5FF]/[0.05]'
+                      ? 'bg-purple-500/[0.05] dark:bg-[#C084FC]/[0.05]'
                       : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.02]'
                   }`}
                 >
@@ -331,7 +331,7 @@ export function AdminNotificationsSection({
                     <div
                       className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${
                         !entry.isRead
-                          ? 'bg-sky-500/12 dark:bg-[#00E5FF]/15 border-sky-500/35 dark:border-[#00E5FF]/40 text-sky-700 dark:text-[#00E5FF]'
+                          ? 'bg-purple-500/12 dark:bg-[#C084FC]/15 border-purple-500/35 dark:border-[#C084FC]/40 text-purple-700 dark:text-[#C084FC]'
                           : 'bg-slate-100 dark:bg-white/[0.05] border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-[#9CA8C7]'
                       }`}
                     >
@@ -366,7 +366,7 @@ export function AdminNotificationsSection({
                         {!entry.isRead && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="font-bold text-sky-700 dark:text-[#00E5FF]">
+                            <span className="font-bold text-purple-700 dark:text-[#C084FC]">
                               جديد
                             </span>
                           </>
@@ -383,7 +383,7 @@ export function AdminNotificationsSection({
                       onMarkEntryRead(entry.id);
                       onOpenSection(entry.sectionId);
                     }}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-500/15 dark:bg-white/[0.06] dark:hover:bg-[#00E5FF]/18 border border-slate-200/80 dark:border-white/[0.1] text-[11px] font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-purple-500/15 dark:bg-white/[0.06] dark:hover:bg-[#C084FC]/18 border border-slate-200/80 dark:border-white/[0.1] text-[11px] font-black text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
                   >
                     <span>فتح</span>
                     <ArrowUpLeft className="w-3.5 h-3.5 ltr:rotate-90" />

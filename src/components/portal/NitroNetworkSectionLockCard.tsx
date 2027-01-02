@@ -45,7 +45,7 @@ export function NitroNetworkSectionLockCard({
             compact ? 'w-10 h-10' : 'w-12 h-12'
           } ${
             isVerifying
-              ? 'bg-sky-500/12 dark:bg-[#00D9F5]/14 border-sky-500/35 dark:border-[#00D9F5]/35 text-sky-700 dark:text-[#00D9F5]'
+              ? 'bg-purple-500/12 dark:bg-[#C084FC]/14 border-purple-500/35 dark:border-[#C084FC]/35 text-purple-700 dark:text-[#C084FC]'
               : 'bg-amber-500/12 dark:bg-[#D4B274]/14 border-amber-500/35 dark:border-[#D4B274]/35 text-amber-700 dark:text-[#EAD2A2]'
           }`}
         >
@@ -93,7 +93,7 @@ export function NitroNetworkSectionLockCard({
               AndroidBridge.haptic('light');
               onRecheck();
             }}
-            className="w-full min-h-[48px] px-4 rounded-xl nn-btn-primary disabled:opacity-70 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]"
+            className="w-full min-h-[48px] px-4 rounded-xl nn-btn-primary disabled:opacity-70 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
           >
             {isRechecking ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />

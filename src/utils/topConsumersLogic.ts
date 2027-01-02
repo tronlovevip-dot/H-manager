@@ -4,6 +4,8 @@ import type {
   DailyUsagePoint,
   TombstoneEvent,
   WeeklyArchiveCorrectionEntry,
+  WeeklyCompetitionBaselineBucket,
+  WeeklyCompetitionResetState,
   WeeklyConsumerDailyDetail,
   WeeklyConsumerRankEntry,
   WeeklyConsumerVoucherDetail,
@@ -37,6 +39,16 @@ export interface WeeklyTopConsumersComputationResult {
   winners: WeeklyWinnerEntry[];
   isJointTie: boolean;
 }
+
+export const DEFAULT_WEEKLY_COMPETITION_RESET: WeeklyCompetitionResetState = {
+  activeWeekId: '',
+  announcedWeekId: '',
+  resetAtMillis: 0,
+  resetDateYmd: '',
+  baselinesByUid: {},
+  resetRoundNumber: 0,
+  updatedAtMillis: 0,
+};
 
 export interface WeeklyCorrectionCheckResult {
   hasDiscrepancy: boolean;
@@ -276,8 +288,17 @@ export function computeWeeklyTopConsumers(params: {
   customerVoucherUsages: ReadonlyArray<CustomerVoucherUsageRecord>;
   tombstones?: ReadonlyArray<TombstoneEvent>;
   nowMillis?: number;
+  competitionReset?: WeeklyCompetitionResetState | null;
 }): WeeklyTopConsumersComputationResult {
   const { window, customers, customerVoucherUsages } = params;
+  const activeReset =
+    params.competitionReset &&
+    params.competitionReset.activeWeekId === window.weekId &&
+    params.competitionReset.resetAtMillis > 0 &&
+    YMD_REGEX.test(params.competitionReset.resetDateYmd)
+      ? params.competitionReset
+      : null;
+
   const permanentDeletedUids = new Set<string>();
   for (const t of params.tombstones ?? []) {
     if (t.action === 'DELETE_PERMANENT' && t.uid) {
@@ -383,24 +404,33 @@ export function computeWeeklyTopConsumers(params: {
       (usage.lastUsedAtMillis || 0) >= window.startAtMillis &&
       (usage.lastUsedAtMillis || 0) <= window.endAtMillis
     ) {
-      // Legacy fallback: only if record has no dailyBreakdown and lastUsedAtMillis falls inside this week
-      const fallbackYmd = formatAdenDateYmdFromMillis(usage.lastUsedAtMillis);
-      if (fallbackYmd >= window.startYmd && fallbackYmd <= window.endYmd) {
-        const tuple = resolveDailyPointTuple(
-          usage.bytesUsed,
-          usage.downloadBytes,
-          usage.uploadBytes
-        );
-        if (tuple.bytesUsed > 0) {
-          const prev = bucket.days.get(fallbackYmd);
-          bucket.days.set(
-            fallbackYmd,
-            mergeDayAccumulator(prev, {
-              ...tuple,
-              secondsUsed: sanitizeFiniteNonNeg(usage.secondsUsed),
-              provenance: 'TIMESTAMP_FALLBACK',
-            })
+      // Strictly weekly-only guard: never carry cumulative multi-week totals from cards
+      // that first logged in before this week started, nor pre-reset fallback records.
+      const startedBeforeWeek =
+        (usage.firstLoginAtMillis || 0) > 0 &&
+        usage.firstLoginAtMillis < window.startAtMillis;
+      const beforeActiveReset =
+        activeReset !== null &&
+        (usage.lastUsedAtMillis || 0) <= activeReset.resetAtMillis;
+      if (!startedBeforeWeek && !beforeActiveReset) {
+        const fallbackYmd = formatAdenDateYmdFromMillis(usage.lastUsedAtMillis);
+        if (fallbackYmd >= window.startYmd && fallbackYmd <= window.endYmd) {
+          const tuple = resolveDailyPointTuple(
+            usage.bytesUsed,
+            usage.downloadBytes,
+            usage.uploadBytes
           );
+          if (tuple.bytesUsed > 0) {
+            const prev = bucket.days.get(fallbackYmd);
+            bucket.days.set(
+              fallbackYmd,
+              mergeDayAccumulator(prev, {
+                ...tuple,
+                secondsUsed: sanitizeFiniteNonNeg(usage.secondsUsed),
+                provenance: 'TIMESTAMP_FALLBACK',
+              })
+            );
+          }
         }
       }
     }
@@ -493,13 +523,46 @@ export function computeWeeklyTopConsumers(params: {
       let vUl = 0;
       let vSecs = 0;
       let vHasDlUl = false;
+      const voucherBaseline = activeReset
+        ? activeReset.baselinesByUid?.[uid]?.[vAcc.voucherCode] ?? null
+        : null;
 
       for (const [dateYmd, day] of vAcc.days.entries()) {
         if (day.bytesUsed <= 0) continue;
-        vBytes += day.bytesUsed;
-        vDl += day.downloadBytes;
-        vUl += day.uploadBytes;
-        vSecs += day.secondsUsed;
+
+        let effBytes = day.bytesUsed;
+        let effDl = day.downloadBytes;
+        let effUl = day.uploadBytes;
+        let effSecs = day.secondsUsed;
+
+        if (activeReset) {
+          if (dateYmd < activeReset.resetDateYmd) {
+            continue;
+          }
+          if (
+            voucherBaseline &&
+            (dateYmd === activeReset.resetDateYmd ||
+              day.provenance === 'TIMESTAMP_FALLBACK')
+          ) {
+            const baseBytes = sanitizeFiniteNonNeg(voucherBaseline.bytesUsed);
+            const baseDl = sanitizeFiniteNonNeg(voucherBaseline.downloadBytes);
+            const baseUl = sanitizeFiniteNonNeg(voucherBaseline.uploadBytes);
+            const baseSecs = sanitizeFiniteNonNeg(voucherBaseline.secondsUsed);
+            effDl = day.hasExplicitDlUl ? Math.max(0, day.downloadBytes - baseDl) : 0;
+            effUl = day.hasExplicitDlUl ? Math.max(0, day.uploadBytes - baseUl) : 0;
+            effBytes = Math.max(
+              Math.max(0, day.bytesUsed - baseBytes),
+              day.hasExplicitDlUl ? effDl + effUl : 0
+            );
+            effSecs = Math.max(0, day.secondsUsed - baseSecs);
+            if (effBytes <= 0) continue;
+          }
+        }
+
+        vBytes += effBytes;
+        vDl += effDl;
+        vUl += effUl;
+        vSecs += effSecs;
         if (day.hasExplicitDlUl) vHasDlUl = true;
 
         if (day.provenance === 'DAILY_BREAKDOWN') {
@@ -513,17 +576,17 @@ export function computeWeeklyTopConsumers(params: {
 
         const existingDate = perDateMap.get(dateYmd);
         if (existingDate) {
-          existingDate.bytesUsed += day.bytesUsed;
-          existingDate.downloadBytes += day.downloadBytes;
-          existingDate.uploadBytes += day.uploadBytes;
-          existingDate.secondsUsed += day.secondsUsed;
+          existingDate.bytesUsed += effBytes;
+          existingDate.downloadBytes += effDl;
+          existingDate.uploadBytes += effUl;
+          existingDate.secondsUsed += effSecs;
         } else {
           perDateMap.set(dateYmd, {
             dateYmd,
-            bytesUsed: day.bytesUsed,
-            downloadBytes: day.downloadBytes,
-            uploadBytes: day.uploadBytes,
-            secondsUsed: day.secondsUsed,
+            bytesUsed: effBytes,
+            downloadBytes: effDl,
+            uploadBytes: effUl,
+            secondsUsed: effSecs,
           });
         }
       }
@@ -644,6 +707,192 @@ export function computeWeeklyTopConsumers(params: {
     top10: rankedTop10,
     winners,
     isJointTie: winners.length > 1,
+  };
+}
+
+/**
+ * Captures a contestant-only baseline snapshot at winner-announcement time so all
+ * contestants' competition consumption immediately resets to 0 MB without deleting
+ * or altering any personal customer usage records, quotas, or past weekly archives.
+ */
+export function buildWeeklyCompetitionResetBaseline(params: {
+  window: AdenWeekWindow;
+  customers: ReadonlyArray<AdminCustomerRecord>;
+  customerVoucherUsages: ReadonlyArray<CustomerVoucherUsageRecord>;
+  tombstones?: ReadonlyArray<TombstoneEvent>;
+  announcedWeekId: string;
+  resetAtMillis: number;
+  previousResetRoundNumber?: number;
+  actorUid?: string;
+}): WeeklyCompetitionResetState {
+  const { window, customers, customerVoucherUsages } = params;
+  const resetAtMillis = Math.max(1, Math.floor(params.resetAtMillis));
+  const rawResetYmd = formatAdenDateYmdFromMillis(resetAtMillis);
+  const resetDateYmd =
+    rawResetYmd < window.startYmd
+      ? window.startYmd
+      : rawResetYmd > window.endYmd
+      ? window.endYmd
+      : rawResetYmd;
+
+  const permanentDeletedUids = new Set<string>();
+  for (const t of params.tombstones ?? []) {
+    if (t.action === 'DELETE_PERMANENT' && t.uid) {
+      permanentDeletedUids.add(t.uid.trim());
+    }
+  }
+
+  const customersByUid = new Map<string, AdminCustomerRecord>();
+  for (const c of customers) {
+    const uid = (c.uid || '').trim();
+    if (uid) customersByUid.set(uid, c);
+  }
+
+  const isEligibleUid = (uid: string): boolean => {
+    if (!uid || permanentDeletedUids.has(uid)) return false;
+    const cust = customersByUid.get(uid);
+    if (cust && (cust.isDeleted || cust.role === 'admin')) return false;
+    return true;
+  };
+
+  const baselinesByUid: Record<string, Record<string, WeeklyCompetitionBaselineBucket>> = {};
+
+  const recordBaseline = (
+    uid: string,
+    rawVoucher: string,
+    bytesUsed: number,
+    downloadBytes: number,
+    uploadBytes: number,
+    secondsUsed: number
+  ) => {
+    const cleanVoucher = normalizeVoucherLookup(rawVoucher);
+    if (!cleanVoucher || cleanVoucher === '—') return;
+    const safeBytes = sanitizeFiniteNonNeg(bytesUsed);
+    if (safeBytes <= 0) return;
+    const safeDl = sanitizeFiniteNonNeg(downloadBytes);
+    const safeUl = sanitizeFiniteNonNeg(uploadBytes);
+    const safeSecs = sanitizeFiniteNonNeg(secondsUsed);
+    if (!baselinesByUid[uid]) baselinesByUid[uid] = {};
+    const prev = baselinesByUid[uid][cleanVoucher];
+    if (!prev) {
+      baselinesByUid[uid][cleanVoucher] = {
+        bytesUsed: safeBytes,
+        downloadBytes: safeDl,
+        uploadBytes: safeUl,
+        secondsUsed: safeSecs,
+      };
+    } else {
+      const nextDl = Math.max(prev.downloadBytes, safeDl);
+      const nextUl = Math.max(prev.uploadBytes, safeUl);
+      baselinesByUid[uid][cleanVoucher] = {
+        bytesUsed: Math.max(prev.bytesUsed, safeBytes, nextDl + nextUl),
+        downloadBytes: nextDl,
+        uploadBytes: nextUl,
+        secondsUsed: Math.max(prev.secondsUsed ?? 0, safeSecs),
+      };
+    }
+  };
+
+  for (const usage of customerVoucherUsages) {
+    const uid = (usage.uid || '').trim();
+    if (!isEligibleUid(uid)) continue;
+    const breakdown = usage.dailyBreakdown ?? {};
+    const breakdownKeys = Object.keys(breakdown).filter((k) => YMD_REGEX.test(k));
+    if (breakdownKeys.length > 0) {
+      const entry = breakdown[resetDateYmd];
+      if (entry) {
+        const tuple = resolveDailyPointTuple(entry.bytesUsed, entry.dl, entry.ul);
+        recordBaseline(
+          uid,
+          usage.voucherCode,
+          tuple.bytesUsed,
+          tuple.downloadBytes,
+          tuple.uploadBytes,
+          sanitizeFiniteNonNeg(entry.secondsUsed)
+        );
+      }
+    } else if (
+      sanitizeFiniteNonNeg(usage.bytesUsed) > 0 &&
+      (usage.lastUsedAtMillis || 0) >= window.startAtMillis &&
+      (usage.lastUsedAtMillis || 0) <= window.endAtMillis
+    ) {
+      const startedBeforeWeek =
+        (usage.firstLoginAtMillis || 0) > 0 &&
+        usage.firstLoginAtMillis < window.startAtMillis;
+      if (!startedBeforeWeek) {
+        const tuple = resolveDailyPointTuple(
+          usage.bytesUsed,
+          usage.downloadBytes,
+          usage.uploadBytes
+        );
+        recordBaseline(
+          uid,
+          usage.voucherCode,
+          tuple.bytesUsed,
+          tuple.downloadBytes,
+          tuple.uploadBytes,
+          sanitizeFiniteNonNeg(usage.secondsUsed)
+        );
+      }
+    }
+  }
+
+  for (const cust of customers) {
+    const uid = (cust.uid || '').trim();
+    if (!isEligibleUid(uid)) continue;
+    if (!Array.isArray(cust.dailyRecords) || cust.dailyRecords.length === 0) continue;
+    for (const pt of cust.dailyRecords as DailyUsagePoint[]) {
+      const dateKey = (pt?.date || '').trim();
+      if (dateKey !== resetDateYmd) continue;
+      const voucherCode = normalizeVoucherLookup(
+        pt.voucherCode || cust.activeVoucher || 'LEGACY_CARD'
+      );
+      const tuple = resolveDailyPointTuple(pt.bytesUsed, pt.rxBytes, pt.txBytes);
+      recordBaseline(
+        uid,
+        voucherCode,
+        tuple.bytesUsed,
+        tuple.downloadBytes,
+        tuple.uploadBytes,
+        sanitizeFiniteNonNeg(pt.secondsUsed)
+      );
+    }
+  }
+
+  return {
+    activeWeekId: window.weekId,
+    announcedWeekId: params.announcedWeekId,
+    resetAtMillis,
+    resetDateYmd,
+    baselinesByUid,
+    resetRoundNumber: Math.max(0, Math.floor(params.previousResetRoundNumber ?? 0)) + 1,
+    updatedByUid: params.actorUid,
+    updatedAtMillis: resetAtMillis,
+  };
+}
+
+/**
+ * Builds a clean week-rollover reset record after an ended week's winner is automatically
+ * announced, marking the new week's contestant race as starting strictly from Saturday 00:00
+ * with zero carry-over from the ended week.
+ */
+export function buildRolloverWeeklyCompetitionReset(params: {
+  nextWeekWindow: AdenWeekWindow;
+  announcedWeekId: string;
+  previousResetRoundNumber?: number;
+  nowMillis: number;
+  actorUid?: string;
+}): WeeklyCompetitionResetState {
+  const { nextWeekWindow, announcedWeekId } = params;
+  return {
+    activeWeekId: nextWeekWindow.weekId,
+    announcedWeekId,
+    resetAtMillis: nextWeekWindow.startAtMillis,
+    resetDateYmd: nextWeekWindow.startYmd,
+    baselinesByUid: {},
+    resetRoundNumber: Math.max(0, Math.floor(params.previousResetRoundNumber ?? 0)) + 1,
+    updatedByUid: params.actorUid,
+    updatedAtMillis: Math.max(1, Math.floor(params.nowMillis)),
   };
 }
 

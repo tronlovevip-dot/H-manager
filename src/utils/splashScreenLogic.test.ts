@@ -85,9 +85,12 @@ test('Splash screen asset, component wiring, and CSS motion keyframes exist clea
   assert.ok(cssSrc.includes('@keyframes nitro-splash-circuit-pulse'));
   assert.ok(htmlSrc.includes('1797223381496_2fd1303b.webp'));
 
-  // Luxury refinement invariants: original logo dimensions preserved, circuit layer present,
-  // sculpted technical numerals present, and no duplicate outer border-t on features grid
-  assert.ok(splashSrc.includes('w-[140px] h-[152px] sm:w-[168px] sm:h-[182px]'));
+  // Luxury refinement invariants: horizontal logo-right-of-headline hero lockup,
+  // untouched original logo colors (no purple tinting), circuit layer, and technical numerals
+  assert.ok(splashSrc.includes('data-testid="nitro-splash-hero"'));
+  assert.ok(splashSrc.includes('data-testid="nitro-splash-headline-group"'));
+  assert.ok(splashSrc.includes('src={SPLASH_LOGO_SRC}'));
+  assert.equal(splashSrc.includes('usePurpleRecoloredLogoSrc'), false);
   assert.ok(splashSrc.includes('data-testid="nitro-splash-circuit-layer"'));
   assert.ok(splashSrc.includes('data-testid={`nitro-splash-index-${feature.indexLabel}`}'));
   assert.ok(splashSrc.includes('IntersectionObserver'));

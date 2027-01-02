@@ -2,8 +2,10 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  onSnapshot,
   serverTimestamp,
   setDoc,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import type {
   AdminLocalCustomerAppUsageRecord,
@@ -508,4 +510,65 @@ export async function fetchAndPurgeCustomerAppUsageFromCloud(params: {
       await deleteDoc(pullReqRef).catch(() => undefined);
     },
   });
+}
+
+/**
+ * Single-document real-time listener on the customer's Android device so
+ * an Admin «طلب تحديث فوري» triggers an immediate upload without waiting for app restart.
+ */
+export function subscribeCustomerAppUsagePullRequest(
+  uid: string,
+  onPending: (request: CustomerAppUsagePullRequest) => void
+): Unsubscribe {
+  const cleanUid = uid.trim();
+  if (!cleanUid) return () => undefined;
+  const pullReqRef = doc(
+    db,
+    'users',
+    cleanUid,
+    'app_usage_inbox',
+    CUSTOMER_APP_USAGE_PULL_REQUEST_DOC_ID
+  );
+  return onSnapshot(
+    pullReqRef,
+    (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data() as Record<string, unknown>;
+      if (data.status !== 'PENDING') return;
+      onPending({
+        uid: cleanUid,
+        status: 'PENDING',
+        requestedByUid: String(data.requested_by_uid || ''),
+        requestedAtMillis: Math.max(0, Math.floor(Number(data.requested_at_millis) || 0)),
+      });
+    },
+    () => undefined
+  );
+}
+
+/**
+ * Single-document real-time listener used while Admin inspects a customer's
+ * App Usage modal so fresh snapshots are fetched, saved locally, and purged automatically.
+ */
+export function subscribeAdminCustomerAppUsageSnapshot(
+  uid: string,
+  onSnapshotReady: () => void
+): Unsubscribe {
+  const cleanUid = uid.trim();
+  if (!cleanUid) return () => undefined;
+  const snapshotRef = doc(
+    db,
+    'users',
+    cleanUid,
+    'app_usage_inbox',
+    CUSTOMER_APP_USAGE_SNAPSHOT_DOC_ID
+  );
+  return onSnapshot(
+    snapshotRef,
+    (snap) => {
+      if (!snap.exists()) return;
+      onSnapshotReady();
+    },
+    () => undefined
+  );
 }

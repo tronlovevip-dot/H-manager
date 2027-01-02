@@ -209,11 +209,13 @@ export function FirstLaunchPermissionsModal({
         <div className="shrink-0 px-4 pt-4 pb-3 border-b border-slate-200/80 dark:border-[#9CA7B8]/14 space-y-3">
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-[#00D9F5]/14 border border-[#00D9F5]/38 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-[#8B5CF6]/16 border border-[#A78BFA]/40 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0 space-y-0.5">
-                <div className="nn-eyebrow text-[9px]">SYSTEM PERMISSIONS</div>
+                <div className="text-[11px] font-extrabold text-violet-700 dark:text-[#C4B5FD]">
+                  أذونات النظام
+                </div>
                 <h2
                   id="first-launch-permissions-title"
                   className="text-[15px] font-black text-slate-900 dark:text-[#F6F8FC] leading-snug"
@@ -222,7 +224,7 @@ export function FirstLaunchPermissionsModal({
                     ? 'الموافقة الإلزامية على الأذونات بعد إنشاء الحساب'
                     : 'تفعيل أذونات التشغيل الأساسية'}
                 </h2>
-                <p className="text-[11px] text-slate-600 dark:text-[#9AA3B5] leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-[#9AA3B5] leading-relaxed">
                   {mandatoryPostSignup
                     ? 'اضغط على كل إذن إلزامي أدناه للانتقال مباشرةً إلى مكان تشغيله في إعدادات الهاتف، وسيُفتح الدخول تلقائياً فور التفعيل.'
                     : 'لضمان استلام التنبيهات الجماعية وتحديث رصيدك واستهلاك التطبيقات بدقة دون توقف.'}
@@ -236,21 +238,21 @@ export function FirstLaunchPermissionsModal({
                 data-testid="first-launch-permissions-close-btn"
                 aria-label="إغلاق نافذة الأذونات"
                 onClick={handleDismissAndContinue}
-                className="min-w-[40px] min-h-[40px] rounded-xl nn-header-chip text-slate-600 dark:text-[#D5DCE8] inline-flex items-center justify-center shrink-0 cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-xl nn-header-chip text-slate-700 dark:text-[#D5DCE8] inline-flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <div className="rounded-xl nn-surface-midnight px-3 py-2.5 space-y-2">
-            <div className="flex items-center justify-between text-[11px] font-extrabold">
+          <div className="space-y-1.5 pt-0.5">
+            <div className="flex items-center justify-between text-xs font-extrabold">
               <span className="text-slate-700 dark:text-[#D5DCE8]">
                 {mandatoryLocked
                   ? `متبقّي ${criticalPendingCount} إذن إلزامي للدخول`
                   : 'حالة الأذونات على جهازك'}
               </span>
-              <span className="font-mono tabular-nums text-sky-700 dark:text-[#00D9F5]">
+              <span className="font-mono tabular-nums text-violet-700 dark:text-[#C4B5FD]">
                 {grantedCount} / {totalCount} مفعّل
               </span>
             </div>
@@ -264,106 +266,106 @@ export function FirstLaunchPermissionsModal({
         </div>
 
         {/* Scrollable Permissions List */}
-        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3 space-y-2.5">
-          {items.map((item) => {
-            const statusText = item.granted
-              ? 'مفعّل'
-              : item.required
-                ? mandatoryPostSignup
-                  ? 'إلزامي'
-                  : 'مطلوب'
-                : 'مُوصى به';
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3 space-y-3">
+          <div className="rounded-2xl nn-surface-midnight border border-slate-200/80 dark:border-white/[0.08] divide-y divide-slate-200/75 dark:divide-white/[0.07] overflow-hidden">
+            {items.map((item) => {
+              const statusText = item.granted
+                ? 'مفعّل'
+                : item.required
+                  ? mandatoryPostSignup
+                    ? 'إلزامي'
+                    : 'مطلوب'
+                  : 'مُوصى به';
 
-            if (!item.granted) {
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`perm-row-${item.id}`}
-                  aria-label={`${item.titleAr} — ${item.actionLabelAr}`}
-                  onClick={() => triggerPermissionAction(item.id)}
-                  className="w-full text-start rounded-2xl nn-surface-midnight hover:border-[#00D9F5]/45 p-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#00D9F5]"
-                >
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border bg-sky-500/12 dark:bg-[#00E5FF]/14 border-sky-500/30 dark:border-[#00E5FF]/35 text-sky-700 dark:text-[#00E5FF]">
-                        {renderIcon(item.id)}
-                      </span>
+              if (!item.granted) {
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`perm-row-${item.id}`}
+                    aria-label={`${item.titleAr} — ${item.actionLabelAr}`}
+                    onClick={() => triggerPermissionAction(item.id)}
+                    className="w-full text-start px-3.5 py-3 hover:bg-violet-500/[0.06] dark:hover:bg-white/[0.04] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#A78BFA]"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border bg-violet-500/12 dark:bg-[#8B5CF6]/18 border-violet-500/32 dark:border-[#A78BFA]/35 text-violet-700 dark:text-[#C4B5FD] mt-0.5">
+                          {renderIcon(item.id)}
+                        </span>
 
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-black text-slate-900 dark:text-white">
-                            {item.titleAr}
-                          </span>
-                          <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
-                            ·
-                          </span>
-                          <span
-                            className={`text-[10.5px] font-extrabold ${
-                              item.required
-                                ? 'text-amber-700 dark:text-amber-300'
-                                : 'text-slate-600 dark:text-slate-300'
-                            }`}
-                          >
-                            {statusText}
-                          </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white">
+                              {item.titleAr}
+                            </span>
+                            <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
+                              ·
+                            </span>
+                            <span
+                              className={`text-[11px] font-extrabold ${
+                                item.required
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {statusText}
+                            </span>
+                          </div>
+                          <p className="text-[11px] sm:text-xs text-slate-600 dark:text-[#9CA8C7] leading-snug">
+                            {item.descriptionAr}
+                          </p>
                         </div>
-                        <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-snug">
-                          {item.descriptionAr}
-                        </p>
                       </div>
-                    </div>
-                  </div>
 
-                  <div className="mt-2.5 flex justify-end">
-                    <span
-                      data-testid={`perm-action-${item.id}`}
-                      className="min-h-[36px] px-3 py-1 rounded-xl bg-sky-600 dark:bg-[#00E5FF]/20 border border-sky-500/40 dark:border-[#00E5FF]/50 text-white dark:text-[#00E5FF] text-[11px] font-black inline-flex items-center gap-1.5"
-                    >
-                      <span>{item.actionLabelAr}</span>
-                      <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                      <span
+                        data-testid={`perm-action-${item.id}`}
+                        className="shrink-0 min-h-[36px] px-2.5 py-1 rounded-xl bg-violet-500/12 dark:bg-[#8B5CF6]/18 text-violet-700 dark:text-[#C4B5FD] text-[11px] font-black inline-flex items-center gap-1"
+                      >
+                        <span>تفعيل</span>
+                        <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              }
+
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`perm-row-${item.id}`}
+                  className="bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08] px-3.5 py-3 transition-colors"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border bg-emerald-500/16 border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="w-4 h-4" />
                     </span>
-                  </div>
-                </button>
-              );
-            }
 
-            return (
-              <div
-                key={item.id}
-                data-testid={`perm-row-${item.id}`}
-                className="rounded-2xl border border-emerald-500/35 bg-emerald-500/[0.07] dark:bg-emerald-500/[0.09] p-3 transition-colors"
-              >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border bg-emerald-500/16 border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="w-4 h-4" />
-                  </span>
-
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-black text-slate-900 dark:text-white">
-                        {item.titleAr}
-                      </span>
-                      <span aria-hidden="true" className="text-emerald-500/60">
-                        ·
-                      </span>
-                      <span className="text-[10.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                        {statusText}
-                      </span>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white">
+                          {item.titleAr}
+                        </span>
+                        <span aria-hidden="true" className="text-emerald-500/60">
+                          ·
+                        </span>
+                        <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                          {statusText}
+                        </span>
+                      </div>
+                      <p className="text-[11px] sm:text-xs text-slate-600 dark:text-[#9CA8C7] leading-snug">
+                        {item.descriptionAr}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-[#9CA8C7] leading-snug">
-                      {item.descriptionAr}
-                    </p>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
 
           {helperNotice && (
             <div
               data-testid="first-launch-permissions-helper-notice"
-              className="rounded-xl border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-[11px] font-bold text-sky-900 dark:text-sky-200 leading-relaxed"
+              className="rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs font-bold text-violet-900 dark:text-violet-200 leading-relaxed"
             >
               {helperNotice}
             </div>
@@ -379,15 +381,15 @@ export function FirstLaunchPermissionsModal({
                 AndroidBridge.haptic('light');
                 setShowOemGuide((prev) => !prev);
               }}
-              className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-start text-[11px] font-extrabold text-amber-800 dark:text-[#EAD2A2] cursor-pointer"
+              className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-start text-xs font-extrabold text-amber-800 dark:text-[#EAD2A2] cursor-pointer"
             >
               <span>لم يفتح الإذن أو ظهر رمادياً؟ دليل حسب نوع هاتفك</span>
-              <span className="font-mono text-[10px] shrink-0">
+              <span className="text-[11px] font-bold shrink-0">
                 {showOemGuide ? 'إخفاء' : 'عرض'}
               </span>
             </button>
             {showOemGuide && (
-              <div className="px-3 pb-3 space-y-2 border-t border-slate-200/60 dark:border-white/[0.07] pt-2.5">
+              <div className="px-3.5 pb-3.5 space-y-2 border-t border-slate-200/60 dark:border-white/[0.07] pt-2.5">
                 <div className="flex flex-wrap gap-1.5">
                   {PERMISSION_OEM_GUIDES.map((guide) => {
                     const active = guide.id === selectedOem;
@@ -397,9 +399,9 @@ export function FirstLaunchPermissionsModal({
                         type="button"
                         data-testid={`perm-oem-tab-${guide.id}`}
                         onClick={() => setSelectedOem(guide.id)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border cursor-pointer transition-colors ${
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer transition-colors ${
                           active
-                            ? 'bg-sky-600 text-white border-sky-500 dark:bg-[#00D9F5]/20 dark:text-[#00D9F5] dark:border-[#00D9F5]/50'
+                            ? 'bg-violet-700 text-white border-violet-600 dark:bg-[#8B5CF6]/22 dark:text-[#DDD6FE] dark:border-[#A78BFA]/50'
                             : 'bg-white/60 dark:bg-white/[0.04] text-slate-600 dark:text-[#9CA8C7] border-slate-200 dark:border-white/[0.08]'
                         }`}
                       >
@@ -408,7 +410,7 @@ export function FirstLaunchPermissionsModal({
                     );
                   })}
                 </div>
-                <ol className="space-y-1 text-[10.5px] text-slate-700 dark:text-[#CBD5E1] list-decimal list-inside leading-relaxed">
+                <ol className="space-y-1 text-[11px] text-slate-700 dark:text-[#CBD5E1] list-decimal list-inside leading-relaxed">
                   {(
                     PERMISSION_OEM_GUIDES.find((g) => g.id === selectedOem) ??
                     PERMISSION_OEM_GUIDES[0]

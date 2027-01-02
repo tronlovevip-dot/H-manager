@@ -250,7 +250,7 @@ export function AdminDeviceLocationsSection({
         const isStale =
           !data ||
           !Number.isFinite(generatedAtMs) ||
-          Date.now() - generatedAtMs > 2 * 60_000;
+          Date.now() - generatedAtMs > 30_000;
 
         if (data) {
           setIndexData(data);
@@ -295,21 +295,34 @@ export function AdminDeviceLocationsSection({
     if (!isCloudAdmin || activeCustomerRefs.length === 0) return;
 
     const triggerSilentAutoRebuild = () => {
-      if (Date.now() - lastAutoRebuildMsRef.current < 30_000) return;
+      if (Date.now() - lastAutoRebuildMsRef.current < 15_000) return;
       lastAutoRebuildMsRef.current = Date.now();
       void handleRebuildIndex(false);
     };
 
-    const debounceTimer = window.setTimeout(triggerSilentAutoRebuild, 2200);
+    const debounceTimer = window.setTimeout(triggerSilentAutoRebuild, 800);
     const onAppResume = () => {
       if (document.visibilityState === 'visible') {
         triggerSilentAutoRebuild();
       }
     };
+    const onOnline = () => {
+      triggerSilentAutoRebuild();
+    };
+    const onNetworkChange = (event: Event) => {
+      const online = (event as CustomEvent<{ online?: boolean }>)?.detail?.online;
+      if (online !== false) {
+        triggerSilentAutoRebuild();
+      }
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('nitro:network-change', onNetworkChange);
     window.addEventListener('nitro:app-resume', onAppResume);
     document.addEventListener('visibilitychange', onAppResume);
     return () => {
       window.clearTimeout(debounceTimer);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('nitro:network-change', onNetworkChange);
       window.removeEventListener('nitro:app-resume', onAppResume);
       document.removeEventListener('visibilitychange', onAppResume);
     };
@@ -774,10 +787,10 @@ export function AdminDeviceLocationsSection({
       if (isSelected) {
         L.circle([item.markerLat, item.markerLng], {
           radius: 55,
-          color: isManual ? '#F59E0B' : '#00E5FF',
+          color: isManual ? '#F59E0B' : '#C084FC',
           weight: 1.5,
           dashArray: '5 5',
-          fillColor: isManual ? '#F59E0B' : '#00E5FF',
+          fillColor: isManual ? '#F59E0B' : '#C084FC',
           fillOpacity: 0.12,
           interactive: false,
         }).addTo(overlay);
@@ -878,11 +891,11 @@ export function AdminDeviceLocationsSection({
         {/* KPI 1: Available Devices Count */}
         <div
           data-testid="kpi-total-devices"
-          className="relative rounded-[20px] hud-glass-panel border border-sky-500/25 dark:border-[#00E5FF]/25 p-4 overflow-hidden"
+          className="relative rounded-[20px] hud-glass-panel border border-purple-500/25 dark:border-[#C084FC]/25 p-4 overflow-hidden"
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#00E5FF]/60 to-transparent"
+            className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#C084FC]/60 to-transparent"
           />
           <div className="flex items-start justify-between gap-2">
             <div className="space-y-1 min-w-0">
@@ -899,7 +912,7 @@ export function AdminDeviceLocationsSection({
                   'لم تُجمع أجهزة بعد'
                 ) : (
                   <>
-                    <span className="text-sky-700 dark:text-[#00E5FF]">
+                    <span className="text-purple-700 dark:text-[#C084FC]">
                       {summary.mappedDevices} على الخريطة
                     </span>
                     <span aria-hidden="true" className="mx-1.5 opacity-50">
@@ -912,7 +925,7 @@ export function AdminDeviceLocationsSection({
                 )}
               </div>
             </div>
-            <span className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/30 dark:border-[#00E5FF]/35 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/30 dark:border-[#C084FC]/35 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
               <Wifi className="w-5 h-5" />
             </span>
           </div>
@@ -966,7 +979,7 @@ export function AdminDeviceLocationsSection({
                     <span aria-hidden="true" className="opacity-45">
                       ·
                     </span>
-                    <span className="text-sky-700 dark:text-[#00D9F5]">
+                    <span className="text-purple-700 dark:text-[#C084FC]">
                       اضغط للانتقال
                     </span>
                   </span>
@@ -987,7 +1000,7 @@ export function AdminDeviceLocationsSection({
       {/* Search + Filters + Add Device + Refresh Toolbar */}
       <div className="rounded-[20px] hud-glass-panel p-3 space-y-2.5">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <div className="flex-1 flex items-center gap-2 rounded-xl bg-slate-100/80 dark:bg-white/[0.05] border border-indigo-500/15 dark:border-white/[0.1] px-3 focus-within:border-sky-500 dark:focus-within:border-[#00E5FF]/60 transition-colors">
+          <div className="flex-1 flex items-center gap-2 rounded-xl bg-slate-100/80 dark:bg-white/[0.05] border border-indigo-500/15 dark:border-white/[0.1] px-3 focus-within:border-purple-500 dark:focus-within:border-[#C084FC]/60 transition-colors">
             <Search className="w-4 h-4 text-slate-500 dark:text-[#9CA8C7] shrink-0" />
             <input
               type="search"
@@ -1082,7 +1095,7 @@ export function AdminDeviceLocationsSection({
                   }}
                   className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-extrabold tabular-nums cursor-pointer transition-colors ${
                     active
-                      ? 'bg-sky-600 text-white dark:bg-[#00E5FF]/22 dark:text-[#00E5FF] dark:border dark:border-[#00E5FF]/40'
+                      ? 'bg-purple-600 text-white dark:bg-[#C084FC]/22 dark:text-[#C084FC] dark:border dark:border-[#C084FC]/40'
                       : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -1135,7 +1148,7 @@ export function AdminDeviceLocationsSection({
                 aria-label="اسم الشبكة SSID"
                 data-testid="new-device-ssid-input"
                 required
-                className="min-h-[40px] rounded-xl bg-white dark:bg-[#090E21] border border-indigo-500/20 dark:border-white/[0.12] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00E5FF]"
+                className="min-h-[40px] rounded-xl bg-white dark:bg-[#090E21] border border-indigo-500/20 dark:border-white/[0.12] px-3 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C084FC]"
               />
               <input
                 type="text"
@@ -1145,7 +1158,7 @@ export function AdminDeviceLocationsSection({
                 placeholder="BSSID اختياري (aa:bb:cc:dd:ee:ff)"
                 aria-label="عنوان BSSID الاختياري"
                 data-testid="new-device-bssid-input"
-                className="min-h-[40px] rounded-xl bg-white dark:bg-[#090E21] border border-indigo-500/20 dark:border-white/[0.12] px-3 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00E5FF]"
+                className="min-h-[40px] rounded-xl bg-white dark:bg-[#090E21] border border-indigo-500/20 dark:border-white/[0.12] px-3 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C084FC]"
               />
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -1193,7 +1206,7 @@ export function AdminDeviceLocationsSection({
       {/* Multi-Layer Interactive Leaflet Map Container */}
       <div
         ref={mapSectionRef}
-        className="relative rounded-[22px] hud-glass-panel border border-sky-500/25 dark:border-[#00E5FF]/25 overflow-hidden"
+        className="relative rounded-[22px] hud-glass-panel border border-purple-500/25 dark:border-[#C084FC]/25 overflow-hidden"
       >
         <div
           ref={mapContainerRef}
@@ -1213,9 +1226,9 @@ export function AdminDeviceLocationsSection({
             data-testid="map-layer-switcher"
             role="group"
             aria-label="تبديل طبقة الخريطة"
-            className="pointer-events-auto inline-flex items-center gap-0.5 rounded-xl bg-[#090E21]/92 backdrop-blur-md border border-[#00E5FF]/30 p-1 shadow-lg"
+            className="pointer-events-auto inline-flex items-center gap-0.5 rounded-xl bg-[#090E21]/92 backdrop-blur-md border border-[#C084FC]/30 p-1 shadow-lg"
           >
-            <span className="px-1.5 text-[#00E5FF]" aria-hidden="true">
+            <span className="px-1.5 text-[#C084FC]" aria-hidden="true">
               <Layers className="w-3.5 h-3.5" />
             </span>
             {MAP_LAYER_OPTIONS.map((layer) => {
@@ -1229,7 +1242,7 @@ export function AdminDeviceLocationsSection({
                   onClick={() => handleSwitchMapLayer(layer.id)}
                   className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors ${
                     isActive
-                      ? 'bg-[#00E5FF]/22 text-[#00E5FF] border border-[#00E5FF]/45'
+                      ? 'bg-[#C084FC]/22 text-[#C084FC] border border-[#C084FC]/45'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
@@ -1247,7 +1260,7 @@ export function AdminDeviceLocationsSection({
               aria-label="الانتقال إلى موقعي الحالي"
               title="موقعي الحالي"
               onClick={() => void handleLocateAdminGps(Boolean(pinningTarget))}
-              className="min-w-[38px] min-h-[38px] px-2.5 rounded-xl bg-[#090E21]/92 backdrop-blur-md border border-[#00E5FF]/30 text-[#00E5FF] hover:bg-[#00E5FF]/20 text-[11px] font-extrabold inline-flex items-center gap-1.5 shadow-lg cursor-pointer disabled:opacity-60 transition-colors"
+              className="min-w-[38px] min-h-[38px] px-2.5 rounded-xl bg-[#090E21]/92 backdrop-blur-md border border-[#C084FC]/30 text-[#C084FC] hover:bg-[#C084FC]/20 text-[11px] font-extrabold inline-flex items-center gap-1.5 shadow-lg cursor-pointer disabled:opacity-60 transition-colors"
             >
               <Navigation
                 className={`w-3.5 h-3.5 shrink-0 ${
@@ -1267,7 +1280,7 @@ export function AdminDeviceLocationsSection({
                   AndroidBridge.haptic('light');
                   fitMapToMarkers(true);
                 }}
-                className="min-w-[38px] min-h-[38px] px-2.5 rounded-xl bg-[#090E21]/92 backdrop-blur-md border border-[#00E5FF]/30 text-slate-200 hover:text-[#00E5FF] text-[11px] font-extrabold inline-flex items-center gap-1.5 shadow-lg cursor-pointer transition-colors"
+                className="min-w-[38px] min-h-[38px] px-2.5 rounded-xl bg-[#090E21]/92 backdrop-blur-md border border-[#C084FC]/30 text-slate-200 hover:text-[#C084FC] text-[11px] font-extrabold inline-flex items-center gap-1.5 shadow-lg cursor-pointer transition-colors"
               >
                 <LocateFixed className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">عرض الكل</span>
@@ -1283,7 +1296,7 @@ export function AdminDeviceLocationsSection({
                 AndroidBridge.haptic('light');
                 setIsMapExpanded((prev) => !prev);
               }}
-              className="min-w-[38px] min-h-[38px] rounded-xl bg-[#090E21]/92 backdrop-blur-md border border-[#00E5FF]/30 text-slate-200 hover:text-[#00E5FF] flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+              className="min-w-[38px] min-h-[38px] rounded-xl bg-[#090E21]/92 backdrop-blur-md border border-[#C084FC]/30 text-slate-200 hover:text-[#C084FC] flex items-center justify-center shadow-lg cursor-pointer transition-colors"
             >
               {isMapExpanded ? (
                 <Minimize2 className="w-4 h-4" />
@@ -1348,7 +1361,7 @@ export function AdminDeviceLocationsSection({
                   disabled={isLocatingAdmin}
                   data-testid="map-pin-use-gps-btn"
                   onClick={() => void handleLocateAdminGps(true)}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#00E5FF]/16 hover:bg-[#00E5FF]/24 border border-[#00E5FF]/40 text-[#00E5FF] text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#C084FC]/16 hover:bg-[#C084FC]/24 border border-[#C084FC]/40 text-[#C084FC] text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <Navigation className="w-3.5 h-3.5" />
                   <span>{isLocatingAdmin ? 'جاري التحديد...' : 'موقعي الحالي'}</span>
@@ -1410,7 +1423,7 @@ export function AdminDeviceLocationsSection({
             data-testid="device-locations-empty-map-state"
             className="pointer-events-none absolute inset-x-3 bottom-3 z-[450] flex justify-center"
           >
-            <div className="pointer-events-auto max-w-md w-full rounded-2xl bg-[#090E21]/92 backdrop-blur-md border border-[#00E5FF]/35 px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.85)]">
+            <div className="pointer-events-auto max-w-md w-full rounded-2xl bg-[#090E21]/92 backdrop-blur-md border border-[#C084FC]/35 px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.85)]">
               <div className="text-center sm:text-right space-y-0.5 min-w-0">
                 <h4 className="text-xs font-black text-white">
                   لا توجد أجهزة مثبّتة على الخريطة بعد
@@ -1443,7 +1456,7 @@ export function AdminDeviceLocationsSection({
         {/* Loading Overlay */}
         {isLoading && (
           <div className="absolute inset-0 z-[550] bg-[#070B19]/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white">
-            <RefreshCw className="w-6 h-6 text-[#00E5FF] animate-spin" />
+            <RefreshCw className="w-6 h-6 text-[#C084FC] animate-spin" />
             <span className="text-xs font-bold text-[#CBD5E1]">
               جاري تحميل خريطة أماكن الأجهزة...
             </span>
@@ -1521,10 +1534,10 @@ export function AdminDeviceLocationsSection({
       {mappedDevicesList.length > 0 && (
         <div
           data-testid="device-locations-mapped-list"
-          className="rounded-[20px] hud-glass-panel border border-sky-500/20 dark:border-[#00E5FF]/20 p-3.5 space-y-2.5"
+          className="rounded-[20px] hud-glass-panel border border-purple-500/20 dark:border-[#C084FC]/20 p-3.5 space-y-2.5"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/30 dark:border-[#00E5FF]/35 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/30 dark:border-[#C084FC]/35 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
               <MapPin className="w-4 h-4" />
             </span>
             <div className="min-w-0">
@@ -1560,8 +1573,8 @@ export function AdminDeviceLocationsSection({
                   }}
                   className={`min-h-[52px] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-right cursor-pointer transition-colors ${
                     isSelected
-                      ? 'bg-[#00E5FF]/14 border border-[#00E5FF]/55'
-                      : 'hud-subpanel hover:border-[#00E5FF]/45'
+                      ? 'bg-[#C084FC]/14 border border-[#C084FC]/55'
+                      : 'hud-subpanel hover:border-[#C084FC]/45'
                   }`}
                 >
                   <div className="min-w-0 space-y-0.5">
@@ -1581,7 +1594,7 @@ export function AdminDeviceLocationsSection({
                         className={
                           sourceMeta.tone === 'manual'
                             ? 'text-amber-600 dark:text-amber-300 font-bold'
-                            : 'text-sky-700 dark:text-[#00E5FF] font-bold'
+                            : 'text-purple-700 dark:text-[#C084FC] font-bold'
                         }
                       >
                         {sourceMeta.labelAr}
@@ -1592,7 +1605,7 @@ export function AdminDeviceLocationsSection({
                     className={`w-4 h-4 shrink-0 ${
                       sourceMeta.tone === 'manual'
                         ? 'text-amber-500'
-                        : 'text-sky-600 dark:text-[#00E5FF]'
+                        : 'text-purple-600 dark:text-[#C084FC]'
                     }`}
                   />
                 </button>

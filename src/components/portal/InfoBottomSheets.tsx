@@ -105,7 +105,7 @@ export function InfoBottomSheets({
                   className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
                     activeSheet === 'price'
                       ? 'bg-[#D4B274]/14 border-[#D4B274]/38 text-[#9E7835] dark:text-[#E8C98F]'
-                      : 'bg-[#00D9F5]/12 border-[#00D9F5]/35 text-sky-700 dark:text-[#00D9F5]'
+                      : 'bg-[#C084FC]/12 border-[#C084FC]/35 text-purple-700 dark:text-[#C084FC]'
                   }`}
                 >
                   {activeSheet === 'price' ? (
@@ -180,7 +180,7 @@ export function InfoBottomSheets({
                         <div className="text-base font-black text-[#9E7835] dark:text-[#E8C98F] tabular-nums">
                           {pkg.price}
                         </div>
-                        <div className="text-[11px] font-bold text-sky-700 dark:text-[#00D9F5]">
+                        <div className="text-[11px] font-bold text-purple-700 dark:text-[#C084FC]">
                           {pkg.speed}
                         </div>
                       </div>
@@ -226,7 +226,7 @@ export function InfoBottomSheets({
                         key={`${point}-${idx}`}
                         type="button"
                         onClick={() => handleCopyPoint(point)}
-                        className="w-full min-h-[52px] px-3.5 py-3 text-right text-sm font-semibold text-slate-800 dark:text-[#E5EBF5] hover:bg-[#00D9F5]/[0.07] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                        className="w-full min-h-[52px] px-3.5 py-3 text-right text-sm font-semibold text-slate-800 dark:text-[#E5EBF5] hover:bg-[#C084FC]/[0.07] transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <span className="leading-snug">{point}</span>
                         {copiedPoint === point && (
@@ -253,7 +253,7 @@ export function InfoBottomSheets({
                   </p>
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
                     <div className="rounded-xl nn-header-chip p-3 text-center">
-                      <Wifi className="w-5 h-5 text-sky-600 dark:text-[#00D9F5] mx-auto mb-1" />
+                      <Wifi className="w-5 h-5 text-purple-600 dark:text-[#C084FC] mx-auto mb-1" />
                       <div className="text-xs font-bold text-slate-800 dark:text-[#F6F8FC]">
                         سرعة فائقة 5G
                       </div>
@@ -268,7 +268,7 @@ export function InfoBottomSheets({
                 </div>
 
                 <div className="rounded-2xl nn-surface-midnight p-4 space-y-2">
-                  <h3 className="text-base font-extrabold text-sky-700 dark:text-[#00D9F5]">
+                  <h3 className="text-base font-extrabold text-purple-700 dark:text-[#C084FC]">
                     ملاحظات مهمة
                   </h3>
                   <ul className="space-y-2 text-xs text-slate-600 dark:text-[#B9C2D3] leading-relaxed">

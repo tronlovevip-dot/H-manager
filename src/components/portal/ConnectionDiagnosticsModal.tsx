@@ -177,13 +177,11 @@ export function ConnectionDiagnosticsModal({
             exit={{ opacity: 0, y: 16, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md rounded-[26px] hud-glass-panel nn-surface-smoked border border-[#00D9F5]/25 p-4 sm:p-5 space-y-3.5 overflow-hidden shadow-2xl"
+            className="relative w-full max-w-md rounded-[26px] hud-glass-panel nn-surface-smoked border border-purple-500/20 dark:border-[#C084FC]/25 p-4 sm:p-5 space-y-3.5 overflow-hidden shadow-2xl"
           >
-            <span aria-hidden="true" className="nn-hairline-top-cyan" />
-
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-[#00D9F5]/14 border border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+                <span className="w-9 h-9 rounded-xl nn-neu-chip-violet flex items-center justify-center shrink-0">
                   <Activity className="w-4.5 h-4.5" />
                 </span>
                 <div className="min-w-0">
@@ -229,7 +227,7 @@ export function ConnectionDiagnosticsModal({
             <div className="space-y-2" data-testid="connection-diagnostics-steps">
               {isRunning && !report ? (
                 <div className="py-8 flex flex-col items-center justify-center gap-2 text-xs font-bold text-slate-500 dark:text-[#9AA3B5]">
-                  <Loader2 className="w-5 h-5 animate-spin text-[#00D9F5]" />
+                  <Loader2 className="w-5 h-5 animate-spin text-[#C084FC]" />
                   <span>جاري فحص مراحل الاتصال...</span>
                 </div>
               ) : (
@@ -251,7 +249,7 @@ export function ConnectionDiagnosticsModal({
                       key={step.id}
                       data-testid={`diagnostic-step-${step.id}`}
                       data-step-status={step.status}
-                      className="rounded-xl nn-surface-midnight px-3 py-2.5 space-y-1.5"
+                      className="rounded-xl nn-neu-well-sm px-3 py-2.5 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -263,7 +261,7 @@ export function ConnectionDiagnosticsModal({
                         {typeof step.latencyMs === 'number' && (
                           <span
                             dir="ltr"
-                            className="text-[10.5px] font-mono font-bold text-sky-700 dark:text-[#00D9F5] tabular-nums shrink-0"
+                            className="text-[10.5px] font-mono font-bold text-purple-700 dark:text-[#C084FC] tabular-nums shrink-0"
                           >
                             {step.latencyMs} ms
                           </span>
@@ -276,7 +274,7 @@ export function ConnectionDiagnosticsModal({
                         <button
                           type="button"
                           onClick={() => handleAction(step.actionType!)}
-                          className="min-h-[34px] px-3 rounded-lg bg-[#00D9F5]/12 hover:bg-[#00D9F5]/20 border border-[#00D9F5]/35 text-[11px] font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                          className="min-h-[34px] px-3 rounded-lg nn-neu-chip-violet text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer transition-all"
                         >
                           {step.actionType === 'open_wifi' ? (
                             <Wifi className="w-3.5 h-3.5" />
@@ -316,7 +314,7 @@ export function ConnectionDiagnosticsModal({
                   onClick={() => handleAction('open_support')}
                   className="min-h-[44px] px-3.5 rounded-xl nn-header-chip text-xs font-extrabold text-slate-700 dark:text-[#D5DCE8] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Headphones className="w-3.5 h-3.5 text-[#00D9F5]" />
+                  <Headphones className="w-3.5 h-3.5 text-[#C084FC]" />
                   <span>الدعم</span>
                 </button>
               )}

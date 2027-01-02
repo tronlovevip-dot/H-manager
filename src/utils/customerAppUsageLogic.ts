@@ -286,3 +286,185 @@ export function buildCustomerAppUsageSummaryText(params: {
 
   return lines.join('\n');
 }
+
+export interface AggregatedGeneralAppEntry {
+  key: string;
+  appName: string;
+  packageName: string;
+  totalRxBytes: number;
+  totalTxBytes: number;
+  totalBytes: number;
+  sharePercent: number;
+  customersCount: number;
+  topCustomerName: string;
+  topCustomerBytes: number;
+}
+
+export interface AggregatedGeneralAppSummary {
+  period: CustomerAppUsagePeriodKey;
+  reportingCustomersCount: number;
+  totalRxBytes: number;
+  totalTxBytes: number;
+  totalBytes: number;
+  topApps: AggregatedGeneralAppEntry[];
+}
+
+/**
+ * Aggregates app usage reports across distinct customers and returns the top N (default 10)
+ * most-consumed apps ranked descending by combined Wi-Fi bytes.
+ */
+export function aggregateGeneralAppConsumption(params: {
+  records: AdminLocalCustomerAppUsageRecord[];
+  period: CustomerAppUsagePeriodKey;
+  excludedUids?: Set<string>;
+  customersByUid?: Map<string, { fullName?: string }>;
+  limit?: number;
+}): AggregatedGeneralAppSummary {
+  const safeLimit = Math.max(1, Math.min(25, Math.floor(params.limit ?? 10)));
+  const excluded = params.excludedUids;
+  const byUid = new Map<string, AdminLocalCustomerAppUsageRecord>();
+
+  // Deduplicate by customer UID, preferring the freshest fetched/captured report
+  for (const rec of params.records || []) {
+    const uid = (rec?.uid || '').trim();
+    if (!uid || excluded?.has(uid)) continue;
+    const prev = byUid.get(uid);
+    if (
+      !prev ||
+      (rec.fetchedAtMillis ?? rec.capturedAtMillis ?? 0) >=
+        (prev.fetchedAtMillis ?? prev.capturedAtMillis ?? 0)
+    ) {
+      byUid.set(uid, rec);
+    }
+  }
+
+  const appBuckets = new Map<
+    string,
+    {
+      appName: string;
+      packageName: string;
+      totalRxBytes: number;
+      totalTxBytes: number;
+      totalBytes: number;
+      customerUids: Set<string>;
+      topCustomerName: string;
+      topCustomerBytes: number;
+    }
+  >();
+
+  let reportingCustomersCount = 0;
+  let totalRxBytes = 0;
+  let totalTxBytes = 0;
+  let totalBytes = 0;
+
+  for (const [uid, rec] of byUid.entries()) {
+    const periodSummary = params.period === 'today' ? rec.today : rec.last7Days;
+    const apps = periodSummary?.apps ?? [];
+    const validApps = apps.filter((a) => (a?.totalBytes ?? 0) > 0);
+    if (validApps.length === 0) continue;
+
+    reportingCustomersCount += 1;
+    const liveName = params.customersByUid?.get(uid)?.fullName?.trim();
+    const customerName = liveName || rec.customerName?.trim() || 'مشترك نيترو';
+
+    // Track per-customer per-app totals so duplicate packages within a single report never skew customer counts
+    const perCustomerMap = new Map<
+      string,
+      { appName: string; packageName: string; rx: number; tx: number; total: number }
+    >();
+
+    for (const app of validApps) {
+      const packageName = sanitizeLabel(app.packageName, '', 140);
+      const appName = sanitizeLabel(app.appName, packageName || 'تطبيق غير معروف', 100);
+      const key = (packageName || appName).toLowerCase();
+      const rx = clampSafeInt(app.rxBytes);
+      const tx = clampSafeInt(app.txBytes);
+      const tot = Math.max(rx + tx, clampSafeInt(app.totalBytes));
+      if (tot <= 0) continue;
+
+      const cur = perCustomerMap.get(key);
+      if (cur) {
+        cur.rx += rx;
+        cur.tx += tx;
+        cur.total += tot;
+        if (cur.appName === cur.packageName && appName !== packageName) {
+          cur.appName = appName;
+        }
+      } else {
+        perCustomerMap.set(key, {
+          appName,
+          packageName: packageName || key.slice(0, 140),
+          rx,
+          tx,
+          total: tot,
+        });
+      }
+    }
+
+    for (const [key, item] of perCustomerMap.entries()) {
+      totalRxBytes += item.rx;
+      totalTxBytes += item.tx;
+      totalBytes += item.total;
+
+      const bucket = appBuckets.get(key);
+      if (!bucket) {
+        appBuckets.set(key, {
+          appName: item.appName,
+          packageName: item.packageName,
+          totalRxBytes: item.rx,
+          totalTxBytes: item.tx,
+          totalBytes: item.total,
+          customerUids: new Set([uid]),
+          topCustomerName: customerName,
+          topCustomerBytes: item.total,
+        });
+      } else {
+        bucket.totalRxBytes += item.rx;
+        bucket.totalTxBytes += item.tx;
+        bucket.totalBytes += item.total;
+        bucket.customerUids.add(uid);
+        if (bucket.appName === bucket.packageName && item.appName !== item.packageName) {
+          bucket.appName = item.appName;
+        }
+        if (item.total > bucket.topCustomerBytes) {
+          bucket.topCustomerBytes = item.total;
+          bucket.topCustomerName = customerName;
+        }
+      }
+    }
+  }
+
+  const topApps: AggregatedGeneralAppEntry[] = Array.from(appBuckets.entries())
+    .map(([key, bucket]) => ({
+      key,
+      appName: bucket.appName,
+      packageName: bucket.packageName,
+      totalRxBytes: bucket.totalRxBytes,
+      totalTxBytes: bucket.totalTxBytes,
+      totalBytes: bucket.totalBytes,
+      sharePercent:
+        totalBytes > 0
+          ? Math.min(100, Math.max(0, Math.round((bucket.totalBytes / totalBytes) * 1000) / 10))
+          : 0,
+      customersCount: bucket.customerUids.size,
+      topCustomerName: bucket.topCustomerName,
+      topCustomerBytes: bucket.topCustomerBytes,
+    }))
+    .sort(
+      (a, b) =>
+        b.totalBytes - a.totalBytes ||
+        b.customersCount - a.customersCount ||
+        a.appName.localeCompare(b.appName)
+    )
+    .slice(0, safeLimit);
+
+  return {
+    period: params.period,
+    reportingCustomersCount,
+    totalRxBytes,
+    totalTxBytes,
+    totalBytes,
+    topApps,
+  };
+}
+

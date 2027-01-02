@@ -66,7 +66,7 @@ export function AccountAvatarBadge({
   if (parsed.kind === 'image') {
     return (
       <div
-        className={`${dims} relative shrink-0 overflow-hidden border border-sky-500/45 dark:border-[#00E5FF]/55 shadow-[0_6px_18px_-6px_rgba(2,132,199,0.28)] dark:shadow-[0_0_20px_-6px_rgba(0,229,255,0.45)] bg-slate-100 dark:bg-[#0A1020] ${className}`}
+        className={`${dims} relative shrink-0 overflow-hidden border border-purple-500/45 dark:border-[#C084FC]/55 shadow-[0_6px_18px_-6px_rgba(109,40,217,0.28)] dark:shadow-[0_0_20px_-6px_rgba(192,132,252,0.45)] bg-slate-100 dark:bg-[#0A1020] ${className}`}
       >
         <img
           src={parsed.dataUrl}
@@ -85,7 +85,7 @@ export function AccountAvatarBadge({
 
     const ringClass =
       parsed.preset.frameStyle === 'double-halo'
-        ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#070A12] ring-sky-500/70 dark:ring-[#00E5FF]/70'
+        ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#070A12] ring-purple-500/70 dark:ring-[#C084FC]/70'
         : parsed.preset.frameStyle === 'neon-ring'
         ? 'ring-2 ring-indigo-500/20 dark:ring-white/25'
         : 'border border-indigo-500/20 dark:border-white/20';
@@ -114,7 +114,7 @@ export function AccountAvatarBadge({
 
   return (
     <div
-      className={`${dims} relative shrink-0 bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/40 flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] ${className}`}
+      className={`${dims} relative shrink-0 bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/35 dark:border-[#C084FC]/40 flex items-center justify-center text-purple-700 dark:text-[#D8B4FE] ${className}`}
     >
       {fullName.trim() ? (
         <span className={`${textSize} font-black tracking-wide`}>

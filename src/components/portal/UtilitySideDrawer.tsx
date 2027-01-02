@@ -91,48 +91,53 @@ export function UtilitySideDrawerTrigger({
     <header
       data-testid="clean-top-header"
       data-noir-scope="true"
-      className="sticky nitro-safe-sticky-header z-40 mb-3 nn-header-deck px-1.5 min-[380px]:px-2 sm:px-3 py-2 flex items-center justify-between gap-2 bg-transparent border-0 border-b border-slate-900/[0.08] dark:border-white/[0.08] rounded-none"
+      className="sticky nitro-safe-sticky-header z-40 mb-3 -mx-3 sm:-mx-6 px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2 rounded-none"
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 nn-header-deck"
+      />
+
       <div
         data-noir-protected="true"
         data-noir-protected-domain="nitro-brand-logo"
-        className="relative z-10 flex items-center shrink-0"
+        className="relative z-30 isolate flex items-center shrink-0"
       >
         <img
           src={SPLASH_LOGO_SRC}
           alt="NITRO"
           data-testid="header-brand-logo"
           referrerPolicy="no-referrer"
-          className="h-8 min-[380px]:h-9 sm:h-10 w-auto object-contain shrink-0 select-none pointer-events-none"
+          className="h-8 sm:h-9 w-auto object-contain shrink-0 select-none pointer-events-none mix-blend-normal [filter:none]"
         />
       </div>
 
-      <div className="relative z-10 flex items-center justify-end gap-1 min-[380px]:gap-1.5 sm:gap-2 min-w-0 flex-1">
+      <div className="relative z-20 flex items-center justify-end gap-1 min-[380px]:gap-1.5 sm:gap-2 min-w-0 flex-1">
         <button
           type="button"
           onClick={onStatusPillClick}
           data-testid="header-status-pill"
           title="حالة الاتصال النشط — عرض تفاصيل الكرت والرصيد"
-          className="min-h-[44px] px-2.5 sm:px-3 rounded-[13px] sm:rounded-[14px] nn-header-chip inline-flex items-center gap-1.5 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]"
+          className="min-h-[42px] px-3 sm:px-3.5 rounded-full nn-header-chip inline-flex items-center gap-1.5 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#A78BFA]"
         >
           <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
             {isVoucherLoggedIn || isAdmin ? (
               <>
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 dark:bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10B981] opacity-75 transition-colors duration-300" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10B981] shadow-[0_0_8px_#10b981] transition-colors duration-300" />
               </>
             ) : (
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-400 dark:bg-[#64748B]" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-400 dark:bg-[#64748B] transition-colors duration-300" />
             )}
           </span>
 
           <span
             dir="ltr"
-            className="inline-flex items-center gap-1.5 font-sans tabular-nums leading-normal whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 font-sans tabular-nums leading-normal whitespace-nowrap transition-colors duration-300"
           >
             <span
               data-testid="header-account-masked"
-              className="text-[11px] sm:text-xs font-bold text-slate-900 dark:text-[#F4F7FC] leading-normal max-w-[68px] min-[380px]:max-w-[84px] sm:max-w-none truncate"
+              className="text-[11px] sm:text-xs font-bold text-slate-900 dark:text-[#F4F7FC] leading-normal max-w-[68px] min-[380px]:max-w-[84px] sm:max-w-none truncate transition-colors duration-300"
             >
               {accountMasked}
             </span>
@@ -153,16 +158,16 @@ export function UtilitySideDrawerTrigger({
             aria-current={isProfileActive ? 'page' : undefined}
             title={profileButtonLabel}
             data-testid="header-profile-btn"
-            className={`min-h-[44px] min-w-0 max-w-[165px] min-[380px]:max-w-[205px] sm:max-w-[280px] px-2.5 sm:px-3 rounded-[13px] sm:rounded-[14px] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] ${
+            className={`min-h-[42px] min-w-0 max-w-[165px] min-[380px]:max-w-[205px] sm:max-w-[280px] px-3 sm:px-3.5 rounded-full inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#A78BFA] ${
               isProfileActive
                 ? isAdmin
-                  ? 'nn-dock-tab-gold text-slate-900 dark:text-[#F8E7C2]'
-                  : 'nn-dock-tab-active text-slate-900 dark:text-[#F4F7FC]'
+                  ? 'bg-amber-500/14 dark:bg-[#D4B274]/16 border border-amber-500/45 dark:border-[#D4B274]/45 text-slate-900 dark:text-[#F8E7C2]'
+                  : 'bg-violet-500/12 dark:bg-[#8B5CF6]/18 border border-violet-500/45 dark:border-[#A78BFA]/48 text-violet-900 dark:text-[#EDE9FE]'
                 : 'nn-header-chip text-slate-800 hover:text-slate-950 dark:text-[#E2E8F0] dark:hover:text-white'
             }`}
           >
             {effectiveVerifiedSession && (profileAvatarData || trimmedCustomerName || isAdmin) ? (
-              <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg overflow-hidden shrink-0 flex items-center justify-center ring-1 ring-slate-900/10 dark:ring-[#D4B274]/35">
+              <span className="w-6 h-6 sm:w-6.5 sm:h-6.5 rounded-full overflow-hidden shrink-0 flex items-center justify-center ring-1 ring-slate-900/10 dark:ring-[#D4B274]/35">
                 <AccountAvatarBadge
                   avatarData={profileAvatarData}
                   fullName={trimmedCustomerName || (isAdmin ? adminDisplayName : 'نيترو')}
@@ -174,7 +179,7 @@ export function UtilitySideDrawerTrigger({
                 strokeWidth={1.75}
                 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
                   isProfileActive
-                    ? 'text-sky-700 dark:text-[#00F3FF]'
+                    ? 'text-violet-700 dark:text-[#C4B5FD]'
                     : 'text-[#A9833C] dark:text-[#D4AF37]'
                 }`}
               />
@@ -217,13 +222,13 @@ export function UtilitySideDrawerTrigger({
             aria-expanded={isOpen}
             aria-controls="nitro-utility-side-drawer"
             data-testid="side-drawer-trigger"
-            className="relative min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-[13px] sm:rounded-[14px] nn-header-chip flex items-center justify-center text-slate-800 hover:text-slate-950 dark:text-[#E2E8F0] dark:hover:text-white cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00F3FF]"
+            className="relative min-w-[42px] min-h-[42px] rounded-2xl nn-header-chip flex items-center justify-center text-[#1E2433] hover:text-slate-950 dark:text-[#E2E8F0] dark:hover:text-white cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#A78BFA]"
           >
             <Menu className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={1.75} />
             {unreadAdminCount > 0 && (
               <span
                 aria-hidden="true"
-                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D4AF37] dark:bg-[#00F3FF]"
+                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D4AF37] dark:bg-[#A78BFA]"
               />
             )}
           </motion.button>
@@ -287,7 +292,7 @@ export function UtilitySideDrawer({
   onLogout,
   adminEmail = '',
   isAdmin = false,
-  themeMode = 'dark',
+  themeMode = 'light',
   onToggleThemeMode,
 }: UtilitySideDrawerProps) {
   const [activeIndex, setActiveIndex] = useState<number>(0);
@@ -304,10 +309,10 @@ export function UtilitySideDrawer({
         titleAr: 'أسعار الكروت',
         subtitleAr: 'الباقات والأرصدة والسرعات',
         badgeEn: 'PACKAGES · 5G',
-        accentFrom: '#00D9F5',
-        accentTo: '#0284C7',
-        borderAccent: 'rgba(0, 217, 245, 0.52)',
-        glowColor: 'rgba(0, 217, 245, 0.34)',
+        accentFrom: '#A78BFA',
+        accentTo: '#7C3AED',
+        borderAccent: 'rgba(167,139,250,0.54)',
+        glowColor: 'rgba(139,92,246,0.34)',
         metricBadge: `${config?.packages.length ?? 6} باقات`,
       },
       {
@@ -316,9 +321,9 @@ export function UtilitySideDrawer({
         subtitleAr: 'نقاط ومراكز التوزيع المعتمدة',
         badgeEn: 'SALES POINTS',
         accentFrom: '#D4B274',
-        accentTo: '#0EA5E9',
-        borderAccent: 'rgba(212, 178, 116, 0.52)',
-        glowColor: 'rgba(212, 178, 116, 0.30)',
+        accentTo: '#8B5CF6',
+        borderAccent: 'rgba(212,178,116,0.52)',
+        glowColor: 'rgba(212,178,116,0.30)',
         metricBadge: `${config?.salesPoints.length ?? 8} نقطة`,
       },
       {
@@ -327,9 +332,9 @@ export function UtilitySideDrawer({
         subtitleAr: 'معلومات الشبكة وخدمة العملاء',
         badgeEn: 'NETWORK & SUPPORT',
         accentFrom: '#10B981',
-        accentTo: '#0284C7',
-        borderAccent: 'rgba(52, 211, 153, 0.52)',
-        glowColor: 'rgba(16, 185, 129, 0.32)',
+        accentTo: '#7C3AED',
+        borderAccent: 'rgba(52,211,153,0.52)',
+        glowColor: 'rgba(16,185,129,0.32)',
         metricBadge: 'اتصال مباشر',
       },
     ];
@@ -417,7 +422,7 @@ export function UtilitySideDrawer({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
               onClick={onClose}
-              className="fixed inset-0 bg-slate-900/40 dark:bg-[#04060C]/78 backdrop-blur-sm"
+              className="fixed inset-0 bg-slate-900/40 dark:bg-[#10131C]/78 backdrop-blur-sm"
             />
 
             <motion.div
@@ -468,10 +473,10 @@ export function UtilitySideDrawer({
                       onClose();
                       onOpenProfile();
                     }}
-                    className="w-full min-h-[60px] px-3.5 py-2.5 rounded-2xl bg-sky-500/10 hover:bg-sky-500/18 dark:bg-[#00E5FF]/12 dark:hover:bg-[#00E5FF]/20 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-between gap-2.5 text-right cursor-pointer transition-all"
+                    className="w-full min-h-[60px] px-3.5 py-2.5 rounded-2xl bg-violet-500/10 hover:bg-violet-500/18 dark:bg-[#8B5CF6]/16 dark:hover:bg-[#8B5CF6]/24 border border-violet-500/35 dark:border-[#A78BFA]/42 flex items-center justify-between gap-2.5 text-right cursor-pointer transition-all"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-9 h-9 rounded-xl bg-sky-500/15 dark:bg-[#00E5FF]/20 border border-sky-500/40 dark:border-[#00E5FF]/50 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+                      <span className="w-9 h-9 rounded-xl bg-violet-500/15 dark:bg-[#8B5CF6]/22 border border-violet-500/40 dark:border-[#A78BFA]/50 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
                         <User className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
@@ -479,7 +484,7 @@ export function UtilitySideDrawer({
                         <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7] truncate">بيانات حساب المدير وتغيير كلمة السر</div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-sky-700 dark:text-[#00E5FF] shrink-0" />
+                    <ChevronLeft className="w-4 h-4 text-violet-700 dark:text-[#C4B5FD] shrink-0" />
                   </button>
                 )}
 
@@ -512,7 +517,7 @@ export function UtilitySideDrawer({
                         </div>
                       </div>
                     </div>
-                    <span className="text-[10.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] shrink-0">
+                    <span className="text-[10.5px] font-extrabold text-violet-700 dark:text-[#C4B5FD] shrink-0">
                       {themeMode === 'dark' ? 'ليلي' : 'نهاري'}
                     </span>
                   </button>
@@ -574,49 +579,25 @@ export function UtilitySideDrawer({
           >
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-24 inset-x-0 h-56 bg-[radial-gradient(ellipse_75%_65%_at_50%_0%,rgba(0,168,204,0.10)_0%,rgba(196,158,92,0.06)_50%,transparent_80%)] dark:bg-[radial-gradient(ellipse_75%_65%_at_50%_0%,rgba(0,217,245,0.14)_0%,rgba(212,178,116,0.08)_50%,transparent_80%)]"
+              className="pointer-events-none absolute -top-24 inset-x-0 h-56 bg-[radial-gradient(ellipse_75%_65%_at_50%_0%,rgba(124,58,237,0.10)_0%,rgba(196,158,92,0.06)_50%,transparent_80%)] dark:bg-[radial-gradient(ellipse_75%_65%_at_50%_0%,rgba(139,92,246,0.16)_0%,rgba(212,178,116,0.08)_50%,transparent_80%)]"
             />
             <span aria-hidden="true" className="nn-hairline-top-gold" />
 
-            <div className="relative z-20 px-4 pt-3.5 pb-3 border-b border-slate-200/80 dark:border-[#9CA7B8]/14 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#D4B274]/20 to-[#00D9F5]/14 border border-[#D4B274]/40 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0 shadow-[0_0_16px_-6px_rgba(212,178,116,0.45)]">
-                  <Layers className="w-4 h-4" />
+            <div className="relative z-20 px-4 pt-3.5 pb-3 border-b border-slate-200/80 dark:border-[#9CA7B8]/14 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#D4B274]/20 to-[#8B5CF6]/16 border border-[#D4B274]/40 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shrink-0 shadow-[0_0_16px_-6px_rgba(212,178,116,0.45)]">
+                    <Layers className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[13px] sm:text-sm font-black text-slate-900 dark:text-[#F6F8FC] leading-tight truncate tracking-tight">
+                      معرض الخدمات
+                    </h2>
+                    <p className="text-[10.5px] font-semibold text-slate-500 dark:text-[#9AA3B5] leading-snug truncate">
+                      مرّر أو اضغط لعرض المحتوى
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F6F8FC] leading-tight whitespace-nowrap tracking-tight">
-                    معرض الخدمات
-                  </h2>
-                  <p className="text-[9.5px] font-semibold text-slate-500 dark:text-[#9AA3B5] whitespace-nowrap">
-                    مرّر أو اضغط لعرض المحتوى
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {onOpenOnboardingGuide && (
-                  <button
-                    type="button"
-                    data-testid="drawer-open-guide-btn"
-                    onClick={() => {
-                      AndroidBridge.haptic('light');
-                      onClose();
-                      onOpenOnboardingGuide();
-                    }}
-                    className="h-8 px-2.5 rounded-xl nn-header-chip text-[10.5px] font-extrabold flex items-center gap-1.5 text-sky-800 dark:text-[#00D9F5] cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-sky-700 dark:text-[#00D9F5]" />
-                    <span>تعليمات</span>
-                  </button>
-                )}
-
-                <span
-                  data-testid="drawer-tab-services"
-                  className="flex h-8 px-2.5 rounded-xl text-[10px] sm:text-[10.5px] font-extrabold border items-center gap-1 bg-[#D4B274]/12 border-[#D4B274]/35 text-[#8D6A2A] dark:text-[#E8C98F] whitespace-nowrap shrink-0"
-                >
-                  <Sparkles className="w-3 h-3 text-[#B68D40] dark:text-[#D4B274]" />
-                  <span>الخدمات</span>
-                </span>
 
                 <button
                   type="button"
@@ -626,10 +607,36 @@ export function UtilitySideDrawer({
                     AndroidBridge.haptic('light');
                     onClose();
                   }}
-                  className="w-8 h-8 rounded-xl nn-header-chip hover:border-rose-400/55 flex items-center justify-center text-slate-600 dark:text-[#9AA3B5] hover:text-rose-600 dark:hover:text-white cursor-pointer transition-colors"
+                  className="w-9 h-9 rounded-xl nn-header-chip hover:border-rose-400/55 flex items-center justify-center text-slate-600 dark:text-[#9AA3B5] hover:text-rose-600 dark:hover:text-white cursor-pointer transition-colors shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
+              </div>
+
+              <div className="flex items-center justify-start gap-2">
+                {onOpenOnboardingGuide && (
+                  <button
+                    type="button"
+                    data-testid="drawer-open-guide-btn"
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      onClose();
+                      onOpenOnboardingGuide();
+                    }}
+                    className="h-8 px-3 rounded-xl nn-header-chip text-[11px] font-extrabold flex items-center gap-1.5 text-violet-800 dark:text-[#C4B5FD] cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-violet-700 dark:text-[#C4B5FD]" />
+                    <span>تعليمات</span>
+                  </button>
+                )}
+
+                <span
+                  data-testid="drawer-tab-services"
+                  className="flex h-8 px-3 rounded-xl text-[10.5px] font-extrabold border items-center gap-1 bg-[#D4B274]/12 border-[#D4B274]/35 text-[#8D6A2A] dark:text-[#E8C98F] whitespace-nowrap shrink-0"
+                >
+                  <Sparkles className="w-3 h-3 text-[#B68D40] dark:text-[#D4B274]" />
+                  <span>الخدمات</span>
+                </span>
               </div>
             </div>
 
@@ -679,9 +686,9 @@ export function UtilitySideDrawer({
                       style={{
                         borderColor: isActive ? slide.borderAccent : undefined,
                       }}
-                      className={`relative w-full h-full min-h-[106px] sm:min-h-[114px] rounded-[20px] border p-2.5 sm:p-3 flex flex-col justify-between text-right cursor-pointer overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                      className={`relative w-full h-full min-h-[106px] sm:min-h-[114px] rounded-[20px] border p-2.5 sm:p-3 flex flex-col justify-between text-right cursor-pointer overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
                         isActive
-                          ? 'bg-gradient-to-b from-white via-[#F5F8FC] to-[#EBF2FA] dark:from-[#121D33]/96 dark:via-[#0B1222]/96 dark:to-[#070B14]/98 shadow-[0_12px_26px_-12px_rgba(2,132,199,0.26)] dark:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)]'
+                          ? 'bg-gradient-to-b from-white via-[#F7F5FF] to-[#EFEBFF] dark:from-[#171230]/96 dark:via-[#0E0B20]/96 dark:to-[#070612]/98 shadow-[0_12px_26px_-12px_rgba(109,40,217,0.24)] dark:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)]'
                           : 'bg-white/75 hover:bg-white/95 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border-slate-200/90 dark:border-white/[0.1] opacity-85 hover:opacity-100'
                       }`}
                     >
@@ -711,12 +718,12 @@ export function UtilitySideDrawer({
                             background: `linear-gradient(135deg, ${slide.accentFrom}24, ${slide.accentTo}18)`,
                             borderColor: isActive ? slide.borderAccent : undefined,
                           }}
-                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/90 dark:border-white/[0.14] flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0"
+                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/90 dark:border-white/[0.14] flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0"
                         >
                           {renderSlideIcon(slide.id, 'w-4 h-4')}
                         </span>
 
-                        <span className="px-1.5 py-0.5 rounded-full bg-slate-900/5 dark:bg-white/[0.06] border border-slate-900/10 dark:border-white/[0.12] text-[9px] font-extrabold text-sky-700 dark:text-[#7DD3FC] whitespace-nowrap truncate max-w-[64px]">
+                        <span className="px-1.5 py-0.5 rounded-full bg-slate-900/5 dark:bg-white/[0.06] border border-slate-900/10 dark:border-white/[0.12] text-[9px] font-extrabold text-violet-700 dark:text-[#C4B5FD] whitespace-nowrap truncate max-w-[64px]">
                           {slide.metricBadge}
                         </span>
                       </div>
@@ -745,7 +752,7 @@ export function UtilitySideDrawer({
                   onClick={handleStepPrev}
                   aria-label="التبويب السابق"
                   data-testid="carousel-prev-btn"
-                  className="w-7 h-7 rounded-xl hud-action-tile border-sky-300/80 dark:border-[#00D9F5]/35 text-sky-700 dark:text-[#00D9F5] flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-xl hud-action-tile border-violet-300/80 dark:border-[#A78BFA]/38 text-violet-700 dark:text-[#C4B5FD] flex items-center justify-center cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -761,7 +768,7 @@ export function UtilitySideDrawer({
                         data-testid={`carousel-dot-${s.id}`}
                         className={`h-1.5 rounded-full transition-opacity duration-200 cursor-pointer ${
                           active
-                            ? 'w-7 bg-gradient-to-r from-[#0284C7] to-[#00A8CC] dark:from-[#00F3FF] dark:to-[#0EA5E9]'
+                            ? 'w-7 bg-gradient-to-r from-[#6D28D9] to-[#8B5CF6] dark:from-[#C4B5FD] dark:to-[#8B5CF6]'
                             : 'w-2 bg-slate-300 hover:bg-slate-400 dark:bg-white/25 dark:hover:bg-white/45'
                         }`}
                       />
@@ -773,7 +780,7 @@ export function UtilitySideDrawer({
                   onClick={handleStepNext}
                   aria-label="التبويب التالي"
                   data-testid="carousel-next-btn"
-                  className="w-7 h-7 rounded-xl hud-action-tile border-sky-300/80 dark:border-[#00F3FF]/35 text-sky-700 dark:text-[#00F3FF] flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-xl hud-action-tile border-violet-300/80 dark:border-[#A78BFA]/38 text-violet-700 dark:text-[#C4B5FD] flex items-center justify-center cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
                 </button>
@@ -796,7 +803,7 @@ export function UtilitySideDrawer({
                 >
                   <div className="pb-2.5 mb-2.5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-7 h-7 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-400/40 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+                      <span className="w-7 h-7 rounded-xl bg-violet-500/12 dark:bg-[#8B5CF6]/18 border border-violet-400/40 dark:border-[#A78BFA]/38 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
                         {renderSlideIcon(activeSlide.id, 'w-4 h-4')}
                       </span>
                       <div className="min-w-0">
@@ -832,7 +839,7 @@ export function UtilitySideDrawer({
                             ? 'open-sales-sheet-btn'
                             : 'open-info-sheet-btn'
                         }
-                        className="h-7 px-2.5 rounded-xl bg-sky-500/10 dark:bg-[#00D9F5]/12 border border-sky-400/40 dark:border-[#00D9F5]/35 text-[10px] font-extrabold text-sky-700 dark:text-[#00D9F5] hover:bg-sky-500/18 dark:hover:bg-[#00D9F5]/20 inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                        className="h-7 px-2.5 rounded-xl bg-violet-500/10 dark:bg-[#8B5CF6]/16 border border-violet-400/40 dark:border-[#A78BFA]/38 text-[10px] font-extrabold text-violet-700 dark:text-[#C4B5FD] hover:bg-violet-500/18 dark:hover:bg-[#8B5CF6]/24 inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
                       >
                         <span>نافذة مستقلة</span>
                         <ArrowUpRight className="w-3 h-3" />
@@ -849,14 +856,14 @@ export function UtilitySideDrawer({
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: idx * 0.03 }}
-                            className="relative h-full min-h-[72px] rounded-2xl hud-subpanel hover:border-sky-400 dark:hover:border-[#00D9F5]/45 px-3.5 py-3 flex items-center justify-between gap-2.5 transition-all"
+                            className="relative h-full min-h-[72px] rounded-2xl hud-subpanel hover:border-violet-400 dark:hover:border-[#A78BFA]/45 px-3.5 py-3 flex items-center justify-between gap-2.5 transition-all"
                           >
                             <div className="min-w-0 space-y-1">
                               <div className="text-xs font-black text-slate-900 dark:text-white truncate">
                                 {pkg.title}
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-[#9CA8C7]">
-                                <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#7DD3FC]">
+                                <span className="inline-flex items-center gap-1 text-violet-700 dark:text-[#C4B5FD]">
                                   <Clock className="w-3 h-3" />
                                   {pkg.time}
                                 </span>
@@ -868,10 +875,10 @@ export function UtilitySideDrawer({
                             </div>
 
                             <div className="text-left shrink-0">
-                              <div className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#D4B274]/20 to-sky-500/12 dark:from-[#D4B274]/22 dark:to-[#00D9F5]/14 border border-[#D4B274]/45 dark:border-[#D4B274]/40 text-xs font-black text-[#8D6A2A] dark:text-[#F6E3B8] tabular-nums">
+                              <div className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#D4B274]/20 to-violet-500/12 dark:from-[#D4B274]/22 dark:to-[#8B5CF6]/16 border border-[#D4B274]/45 dark:border-[#D4B274]/40 text-xs font-black text-[#8D6A2A] dark:text-[#F6E3B8] tabular-nums">
                                 {pkg.price}
                               </div>
-                              <div className="mt-0.5 text-[9.5px] font-mono font-bold text-sky-700 dark:text-[#7DD3FC] text-center">
+                              <div className="mt-0.5 text-[9.5px] font-mono font-bold text-violet-700 dark:text-[#C4B5FD] text-center">
                                 {pkg.speed}
                               </div>
                             </div>
@@ -880,7 +887,7 @@ export function UtilitySideDrawer({
                       </div>
 
                       {config?.offers && (
-                        <div className="rounded-2xl bg-gradient-to-r from-[#D4B274]/12 via-sky-500/8 to-transparent dark:from-[#D4B274]/14 dark:via-[#00D9F5]/10 dark:to-transparent border border-[#D4B274]/40 dark:border-[#D4B274]/35 p-3.5 text-center space-y-1">
+                        <div className="rounded-2xl bg-gradient-to-r from-[#D4B274]/12 via-violet-500/8 to-transparent dark:from-[#D4B274]/14 dark:via-[#8B5CF6]/12 dark:to-transparent border border-[#D4B274]/40 dark:border-[#D4B274]/35 p-3.5 text-center space-y-1">
                           <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#8D6A2A] dark:text-[#E8C98F]">
                             <Tag className="w-3.5 h-3.5 text-[#A9833C] dark:text-[#D4B274]" />
                             <span>عرض خاص لمشتركي الشبكة</span>
@@ -902,7 +909,7 @@ export function UtilitySideDrawer({
                           value={salesSearch}
                           onChange={(e) => setSalesSearch(e.target.value)}
                           placeholder="ابحث عن اسم البقالة أو نقطة البيع..."
-                          className="w-full h-10 pr-9 pl-3 rounded-2xl bg-white dark:bg-black/35 border border-slate-200 dark:border-white/[0.12] focus:border-blue-500 dark:focus:border-[#60A5FA] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none"
+                          className="w-full h-10 pr-9 pl-3 rounded-2xl bg-white dark:bg-black/35 border border-slate-200 dark:border-white/[0.12] focus:border-violet-500 dark:focus:border-[#A78BFA] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-[#64748B] focus:outline-none"
                         />
                       </div>
 
@@ -919,10 +926,10 @@ export function UtilitySideDrawer({
                                 key={`${point}-${idx}`}
                                 type="button"
                                 onClick={() => void handleCopyText(point)}
-                                className="w-full min-h-[52px] px-3 py-2.5 rounded-2xl bg-white dark:bg-white/[0.04] hover:bg-blue-50 dark:hover:bg-[#3B82F6]/15 border border-slate-200 dark:border-white/[0.08] hover:border-blue-400 dark:hover:border-[#60A5FA]/45 flex items-center justify-between gap-2 text-right cursor-pointer transition-all"
+                                className="w-full min-h-[52px] px-3 py-2.5 rounded-2xl bg-white dark:bg-white/[0.04] hover:bg-violet-50 dark:hover:bg-[#8B5CF6]/15 border border-slate-200 dark:border-white/[0.08] hover:border-violet-400 dark:hover:border-[#A78BFA]/45 flex items-center justify-between gap-2 text-right cursor-pointer transition-all"
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                  <span className="w-7 h-7 rounded-lg bg-blue-500/12 dark:bg-[#3B82F6]/20 border border-blue-400/40 dark:border-[#60A5FA]/40 flex items-center justify-center text-blue-700 dark:text-[#93C5FD] text-[10px] font-mono font-black shrink-0">
+                                  <span className="w-7 h-7 rounded-lg bg-violet-500/12 dark:bg-[#8B5CF6]/20 border border-violet-400/40 dark:border-[#A78BFA]/40 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] text-[10px] font-mono font-black shrink-0">
                                     {idx + 1}
                                   </span>
                                   <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
@@ -930,7 +937,7 @@ export function UtilitySideDrawer({
                                   </span>
                                 </div>
 
-                                <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-white/[0.05] text-[10px] font-bold text-blue-700 dark:text-[#93C5FD]">
+                                <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-white/[0.05] text-[10px] font-bold text-violet-700 dark:text-[#C4B5FD]">
                                   {isCopied ? (
                                     <>
                                       <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
@@ -993,9 +1000,9 @@ export function UtilitySideDrawer({
                             }
                             onClose();
                           }}
-                          className="h-full min-h-[68px] p-3 rounded-2xl bg-sky-500/10 hover:bg-sky-500/18 dark:bg-[#00D9F5]/12 dark:hover:bg-[#00D9F5]/20 border border-sky-500/35 dark:border-[#00D9F5]/35 flex items-center gap-2.5 text-right transition-all"
+                          className="h-full min-h-[68px] p-3 rounded-2xl bg-violet-500/10 hover:bg-violet-500/18 dark:bg-[#8B5CF6]/12 dark:hover:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#A78BFA]/35 flex items-center gap-2.5 text-right transition-all"
                         >
-                          <span className="w-9 h-9 rounded-xl bg-sky-500/14 dark:bg-[#00D9F5]/18 border border-sky-500/40 dark:border-[#00D9F5]/40 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+                          <span className="w-9 h-9 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/18 border border-violet-500/40 dark:border-[#A78BFA]/40 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
                             <PhoneCall className="w-4.5 h-4.5" />
                           </span>
                           <div className="min-w-0">
@@ -1004,7 +1011,7 @@ export function UtilitySideDrawer({
                             </div>
                             <div
                               dir="ltr"
-                              className="text-[10px] font-mono text-sky-700 dark:text-[#7DD3FC] truncate text-right"
+                              className="text-[10px] font-mono text-violet-700 dark:text-[#C4B5FD] truncate text-right"
                             >
                               {phoneNumber}
                             </div>
@@ -1021,13 +1028,13 @@ export function UtilitySideDrawer({
                             onOpenUsageRoute();
                           }}
                           data-testid="drawer-open-usage-analytics"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-2xl bg-sky-500/10 hover:bg-sky-500/18 dark:bg-[#00D9F5]/12 dark:hover:bg-[#00D9F5]/20 border border-sky-500/35 dark:border-[#00D9F5]/35 flex items-center justify-between gap-2 text-right cursor-pointer transition-all"
+                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-2xl bg-violet-500/10 hover:bg-violet-500/18 dark:bg-[#8B5CF6]/12 dark:hover:bg-[#8B5CF6]/20 border border-violet-500/35 dark:border-[#A78BFA]/35 flex items-center justify-between gap-2 text-right cursor-pointer transition-all"
                         >
                           <span className="inline-flex items-center gap-2.5 text-xs font-extrabold text-slate-900 dark:text-white min-w-0 truncate">
-                            <BarChart3 className="w-4 h-4 text-sky-700 dark:text-[#00D9F5] shrink-0" />
+                            <BarChart3 className="w-4 h-4 text-violet-700 dark:text-[#C4B5FD] shrink-0" />
                             <span className="truncate">تحليلات الاستهلاك وكروتي المستخدمة</span>
                           </span>
-                          <ChevronLeft className="w-4 h-4 text-sky-700 dark:text-[#00D9F5] shrink-0" />
+                          <ChevronLeft className="w-4 h-4 text-violet-700 dark:text-[#C4B5FD] shrink-0" />
                         </button>
                       )}
 
@@ -1050,18 +1057,18 @@ export function UtilitySideDrawer({
                         </button>
                       )}
 
-                      <div className="min-h-[52px] px-3.5 py-2.5 rounded-2xl bg-sky-500/8 dark:bg-[#00D9F5]/[0.07] border border-sky-500/25 dark:border-[#00D9F5]/25 flex items-center justify-between gap-2">
+                      <div className="min-h-[52px] px-3.5 py-2.5 rounded-2xl bg-violet-500/8 dark:bg-[#8B5CF6]/[0.08] border border-violet-500/25 dark:border-[#A78BFA]/25 flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
                           النظام المتصل
                         </span>
-                        <span className="text-xs font-black text-sky-700 dark:text-[#00D9F5]">
+                        <span className="text-xs font-black text-violet-700 dark:text-[#C4B5FD]">
                           نظام شبكة نيترو المحمي
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2.5 auto-rows-fr">
                         <div className="h-full min-h-[54px] px-3 py-2.5 rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] flex items-center gap-2">
-                          <Wifi className="w-4 h-4 text-sky-600 dark:text-[#00D9F5] shrink-0" />
+                          <Wifi className="w-4 h-4 text-violet-600 dark:text-[#C4B5FD] shrink-0" />
                           <span className="text-[11px] font-bold text-slate-800 dark:text-white leading-snug">
                             تغطية 5G فائقة السرعة
                           </span>
@@ -1075,13 +1082,13 @@ export function UtilitySideDrawer({
                       </div>
 
                       <div className="rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] p-3.5 space-y-1.5">
-                        <div className="text-xs font-extrabold text-sky-700 dark:text-[#7DD3FC]">
+                        <div className="text-xs font-extrabold text-violet-700 dark:text-[#C4B5FD]">
                           إرشادات وملاحظات الشبكة
                         </div>
                         <ul className="space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                           {notes.map((n, idx) => (
                             <li key={idx} className="flex items-start gap-2">
-                              <span className="text-sky-600 dark:text-[#00D9F5] font-black">•</span>
+                              <span className="text-violet-600 dark:text-[#A78BFA] font-black">•</span>
                               <span>{n}</span>
                             </li>
                           ))}

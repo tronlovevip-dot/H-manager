@@ -138,9 +138,9 @@ export function PointsHistoryLeaderboardView({
               AndroidBridge.haptic('light');
               onBack();
             }}
-            className="min-h-[44px] px-3.5 rounded-2xl glass-pill inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+            className="min-h-[44px] px-3.5 rounded-2xl glass-pill inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
           >
-            <ArrowRight className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+            <ArrowRight className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
             <span>رجوع</span>
           </button>
 
@@ -157,7 +157,7 @@ export function PointsHistoryLeaderboardView({
               void loadData(true);
               onRefreshParent?.();
             }}
-            className="min-h-[44px] min-w-[44px] rounded-2xl glass-pill inline-flex items-center justify-center text-slate-700 dark:text-[#B4C0DC] cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+            className="min-h-[44px] min-w-[44px] rounded-2xl glass-pill inline-flex items-center justify-center text-slate-700 dark:text-[#B4C0DC] cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
@@ -174,7 +174,7 @@ export function PointsHistoryLeaderboardView({
               <span className="text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
                 {totalPoints.toLocaleString('en-US')}
               </span>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-cyan-300">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-purple-700 dark:text-[#D8B4FE]">
                 <span>نقطة نيترو</span>
               </span>
             </div>
@@ -217,7 +217,7 @@ export function PointsHistoryLeaderboardView({
             }}
             className={`min-h-[44px] rounded-xl px-3 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'leaderboard'
-                ? 'bg-white dark:bg-[#131B36] text-slate-900 dark:text-white shadow-sm border border-sky-500/35 dark:border-[#00E5FF]/35'
+                ? 'bg-white dark:bg-[#131B36] text-slate-900 dark:text-white shadow-sm border border-purple-500/35 dark:border-[#C084FC]/35'
                 : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -236,11 +236,11 @@ export function PointsHistoryLeaderboardView({
             }}
             className={`min-h-[44px] rounded-xl px-3 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'ledger'
-                ? 'bg-white dark:bg-[#0D1628] text-slate-900 dark:text-white shadow-sm border border-sky-500/40 dark:border-[#00D9F5]/40'
+                ? 'bg-white dark:bg-[#0D1628] text-slate-900 dark:text-white shadow-sm border border-purple-500/40 dark:border-[#C084FC]/40'
                 : 'text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <History className="w-4 h-4 text-sky-600 dark:text-[#00D9F5] shrink-0" />
+            <History className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
             <span>سجل نقاطي</span>
           </button>
         </div>
@@ -294,7 +294,7 @@ export function PointsHistoryLeaderboardView({
                     key={entry.userId}
                     className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl transition-colors ${
                       isMe
-                        ? 'bg-sky-500/12 dark:bg-[#00E5FF]/[0.10] border border-sky-500/30 dark:border-[#00E5FF]/30 my-1'
+                        ? 'bg-purple-500/12 dark:bg-[#C084FC]/[0.10] border border-purple-500/30 dark:border-[#C084FC]/30 my-1'
                         : ''
                     }`}
                   >
@@ -322,7 +322,7 @@ export function PointsHistoryLeaderboardView({
                     </div>
 
                     <div className="text-left shrink-0">
-                      <span className="text-base font-black tabular-nums text-sky-700 dark:text-[#00E5FF]">
+                      <span className="text-base font-black tabular-nums text-purple-700 dark:text-[#C084FC]">
                         {entry.totalPoints}
                       </span>
                       <span className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8] mr-1">
@@ -338,7 +338,7 @@ export function PointsHistoryLeaderboardView({
           {leaderboard.length > 0 && (
             <div
               data-testid="leaderboard-my-rank-sticky"
-              className="sticky bottom-2 z-10 rounded-2xl border border-sky-500/35 dark:border-[#00E5FF]/35 bg-white/95 dark:bg-[#0D1326]/95 backdrop-blur-md px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-lg"
+              className="sticky bottom-2 z-10 rounded-2xl border border-purple-500/35 dark:border-[#C084FC]/35 bg-white/95 dark:bg-[#0D1326]/95 backdrop-blur-md px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-lg"
             >
               <div className="min-w-0">
                 <p className="text-[11px] font-black text-slate-900 dark:text-white truncate">
@@ -354,7 +354,7 @@ export function PointsHistoryLeaderboardView({
                     : 'شارك بتوقع قريب لتظهر في القائمة'}
                 </p>
               </div>
-              <span className="shrink-0 font-mono text-sm font-black tabular-nums text-sky-700 dark:text-[#00E5FF]">
+              <span className="shrink-0 font-mono text-sm font-black tabular-nums text-purple-700 dark:text-[#C084FC]">
                 {effectiveLeaderboardPoints.toLocaleString('en-US')}
               </span>
             </div>
@@ -399,8 +399,8 @@ export function PointsHistoryLeaderboardView({
                     }}
                     className={`min-h-[34px] px-3 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-colors tabular-nums ${
                       active
-                        ? 'bg-sky-600 text-white border-sky-500 dark:bg-[#00E5FF]/18 dark:text-[#00E5FF] dark:border-[#00E5FF]/40'
-                        : 'bg-slate-100/80 dark:bg-white/[0.04] text-slate-600 dark:text-[#94A3B8] border-slate-200 dark:border-white/[0.08]'
+                        ? 'bg-gradient-to-l from-[#7C3AED] to-[#6D28D9] text-white border-purple-500/60 shadow-[0_6px_14px_-6px_rgba(109,40,217,0.52)] dark:bg-[#C084FC]/18 dark:from-[#9333EA]/45 dark:to-[#7C3AED]/38 dark:text-[#F3E8FF] dark:border-[#C084FC]/45'
+                        : 'bg-[#EEF2F8] dark:bg-[#202431] text-slate-600 dark:text-[#94A3B8] border-white/80 dark:border-white/[0.07] shadow-[3px_3px_7px_rgba(163,177,198,0.38),-3px_-3px_7px_rgba(255,255,255,0.85)] dark:shadow-[3px_3px_7px_rgba(10,12,18,0.65),-2px_-2px_6px_rgba(48,54,74,0.28)]'
                     }`}
                   >
                     {tab.label}

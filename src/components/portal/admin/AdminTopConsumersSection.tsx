@@ -17,6 +17,7 @@ import {
   History,
   Medal,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   TrendingUp,
@@ -25,6 +26,7 @@ import {
 import type {
   AdminCustomerRecord,
   CustomerVoucherUsageRecord,
+  WeeklyCompetitionResetState,
   WeeklyConsumerRankEntry,
   WeeklyPrizeCodeRecord,
   WeeklyTopConsumerArchiveRecord,
@@ -36,6 +38,7 @@ import type {
 import {
   buildWeeklyArchiveRecord,
   computeWeeklyTopConsumers,
+  DEFAULT_WEEKLY_COMPETITION_RESET,
   detectFinalizedArchiveDiscrepancy,
   formatDataVolumeMbGb,
   getAdenWeekWindowForMillis,
@@ -61,6 +64,7 @@ interface AdminTopConsumersSectionProps {
   ) => Promise<void>;
   weeklyShowcase?: WeeklyWinnerShowcaseConfig;
   weeklyRewardConfig?: WeeklyWinnerRewardConfig;
+  weeklyCompetitionReset?: WeeklyCompetitionResetState;
   weeklyPrizeCodes?: WeeklyPrizeCodeRecord[];
   weeklyDeliveries?: WeeklyWinnerDeliveryRecord[];
   onToggleHomeWinnerVisibility?: (nextVisible: boolean) => Promise<void> | void;
@@ -77,6 +81,11 @@ interface AdminTopConsumersSectionProps {
   onSendWeeklyPrizeNow?: (
     archive: WeeklyTopConsumerArchiveRecord
   ) => Promise<{ sentCount: number; outOfStockCount: number }>;
+  onAnnounceWeeklyWinnerAndResetContestants?: () => Promise<{
+    ok: boolean;
+    winnerNames: string[];
+    resetAtMillis: number;
+  }>;
 }
 
 function formatArabicDateTime(ts: number): string {
@@ -128,7 +137,7 @@ function CustomerAvatar({
       ? 'border-slate-400/70 dark:border-slate-300/55 bg-gradient-to-br from-slate-300/30 to-slate-500/15 text-slate-800 dark:text-slate-100'
       : rank === 3
       ? 'border-orange-500/65 dark:border-orange-400/55 bg-gradient-to-br from-orange-500/25 to-amber-700/15 text-orange-900 dark:text-orange-200'
-      : 'border-sky-500/25 dark:border-white/12 bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200';
+      : 'border-purple-500/25 dark:border-white/12 bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200';
 
   if (avatarData && avatarData.startsWith('data:image/')) {
     return (
@@ -189,6 +198,7 @@ export function AdminTopConsumersSection({
   onApplyAuditedCorrection,
   weeklyShowcase = DEFAULT_WEEKLY_WINNER_SHOWCASE,
   weeklyRewardConfig = DEFAULT_WEEKLY_WINNER_REWARD_CONFIG,
+  weeklyCompetitionReset = DEFAULT_WEEKLY_COMPETITION_RESET,
   weeklyPrizeCodes = [],
   weeklyDeliveries = [],
   onToggleHomeWinnerVisibility,
@@ -196,6 +206,7 @@ export function AdminTopConsumersSection({
   onAddWeeklyPrizeCodes,
   onDeleteWeeklyPrizeCode,
   onSendWeeklyPrizeNow,
+  onAnnounceWeeklyWinnerAndResetContestants,
 }: AdminTopConsumersSectionProps) {
   const currentWindow = useMemo(() => getAdenWeekWindowForMillis(Date.now()), []);
   const [selectedWeekId, setSelectedWeekId] = useState<string>(currentWindow.weekId);
@@ -205,6 +216,9 @@ export function AdminTopConsumersSection({
   const [isApplyingCorrection, setIsApplyingCorrection] = useState(false);
   const [correctionFeedback, setCorrectionFeedback] = useState<string | null>(null);
   const [showCorrectionForm, setShowCorrectionForm] = useState(false);
+  const [showAnnounceResetConfirm, setShowAnnounceResetConfirm] = useState(false);
+  const [isAnnouncingAndResetting, setIsAnnouncingAndResetting] = useState(false);
+  const [announceResetFeedback, setAnnounceResetFeedback] = useState<string | null>(null);
 
   // Automatic sync on mount and periodic refresh while visible
   const onRefreshSyncRef = useRef(onRefreshSync);
@@ -230,19 +244,32 @@ export function AdminTopConsumersSection({
     [weeklyArchives, currentWindow.weekId]
   );
 
-  // Live provisional calculation for current active week (never alters locked past archives)
+  const latestFinalizedArchiveForRewards = useMemo(
+    () =>
+      [...weeklyArchives]
+        .filter((a) => a.status === 'FINALIZED' && a.winners.length > 0)
+        .sort((a, b) => b.weekId.localeCompare(a.weekId))[0] ?? null,
+    [weeklyArchives]
+  );
+
+  const hasActiveResetForCurrentWeek =
+    weeklyCompetitionReset.activeWeekId === currentWindow.weekId &&
+    weeklyCompetitionReset.resetAtMillis > 0;
+
+  // Live provisional calculation for current active week (strictly weekly-only & post-reset)
   const currentWeekLive = useMemo(() => {
     const computed = computeWeeklyTopConsumers({
       window: currentWindow,
       customers,
       customerVoucherUsages,
+      competitionReset: weeklyCompetitionReset,
     });
     return buildWeeklyArchiveRecord({
       computed,
       status: 'PROVISIONAL',
       finalizedAtMillis: null,
     });
-  }, [currentWindow, customers, customerVoucherUsages]);
+  }, [currentWindow, customers, customerVoucherUsages, weeklyCompetitionReset]);
 
   const activeArchiveRecord = useMemo<WeeklyTopConsumerArchiveRecord>(() => {
     if (selectedWeekId === currentWindow.weekId) {
@@ -323,7 +350,7 @@ export function AdminTopConsumersSection({
           </div>
           <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-600 dark:text-[#9CA8C7]">
             <span className="inline-flex items-center gap-1 font-mono font-bold">
-              <CreditCard className="w-3 h-3 text-sky-600 dark:text-[#00E5FF]" />
+              <CreditCard className="w-3 h-3 text-purple-600 dark:text-[#C084FC]" />
               {revealVoucherCodes
                 ? winner.primaryVoucherCode
                 : winner.primaryMaskedVoucher}
@@ -346,7 +373,7 @@ export function AdminTopConsumersSection({
               <ArrowDown className="w-3 h-3" />
               {formatDataVolumeMbGb(winner.downloadBytes)}
             </span>
-            <span className="inline-flex items-center gap-0.5 text-sky-700 dark:text-[#00E5FF] font-bold">
+            <span className="inline-flex items-center gap-0.5 text-purple-700 dark:text-[#C084FC] font-bold">
               <ArrowUp className="w-3 h-3" />
               {formatDataVolumeMbGb(winner.uploadBytes)}
             </span>
@@ -380,7 +407,7 @@ export function AdminTopConsumersSection({
               </h3>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-[#9AA5BC]">
-              ترتيب أعلى 10 عملاء حسب الاستهلاك الفعلي (توقيت صنعاء/عدن · السبت ← الجمعة)
+              احتساب أسبوعي فقط (غير تراكمي) لأعلى 10 متسابقين (توقيت صنعاء/عدن · السبت ← الجمعة)
             </p>
           </div>
 
@@ -468,7 +495,7 @@ export function AdminTopConsumersSection({
         data-testid="weekly-winner-spotlight"
         className={`relative rounded-[22px] p-4 sm:p-5 border overflow-hidden ${
           isViewingCurrentWeek
-            ? 'bg-gradient-to-br from-sky-500/12 via-white/95 to-amber-500/10 dark:from-[#0C1B33] dark:via-[#0B1222] dark:to-[#1D160A] border-sky-500/35 dark:border-[#00E5FF]/35'
+            ? 'bg-gradient-to-br from-purple-500/12 via-white/95 to-amber-500/10 dark:from-[#0C1B33] dark:via-[#0B1222] dark:to-[#1D160A] border-purple-500/35 dark:border-[#C084FC]/35'
             : 'bg-gradient-to-br from-amber-400/18 via-amber-50/95 to-yellow-500/12 dark:from-[#221908] dark:via-[#12131F] dark:to-[#1B1409] border-amber-500/50 dark:border-amber-400/45'
         }`}
       >
@@ -482,7 +509,7 @@ export function AdminTopConsumersSection({
             <span
               className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 isViewingCurrentWeek
-                  ? 'bg-sky-500/15 dark:bg-[#00E5FF]/18 text-sky-700 dark:text-[#00E5FF] border border-sky-500/35'
+                  ? 'bg-purple-500/15 dark:bg-[#C084FC]/18 text-purple-700 dark:text-[#C084FC] border border-purple-500/35'
                   : 'bg-amber-500/20 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-500/45'
               }`}
             >
@@ -511,7 +538,7 @@ export function AdminTopConsumersSection({
               data-testid="weekly-status-indicator"
               className={`inline-flex items-center gap-1.5 text-[11px] font-black px-2.5 py-1 rounded-lg border ${
                 isViewingCurrentWeek
-                  ? 'bg-sky-500/12 dark:bg-[#00E5FF]/14 border-sky-500/35 text-sky-800 dark:text-[#00E5FF]'
+                  ? 'bg-purple-500/12 dark:bg-[#C084FC]/14 border-purple-500/35 text-purple-800 dark:text-[#C084FC]'
                   : 'bg-emerald-500/14 dark:bg-emerald-400/16 border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
               }`}
             >
@@ -530,16 +557,47 @@ export function AdminTopConsumersSection({
           </div>
         </div>
 
+        {isViewingCurrentWeek && hasActiveResetForCurrentWeek && (
+          <div
+            data-testid="weekly-competition-reset-banner"
+            className="mb-3 rounded-xl bg-purple-500/10 dark:bg-purple-500/12 border border-purple-500/30 px-3 py-2 flex items-start gap-2 text-[11px] text-purple-950 dark:text-purple-100"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-purple-700 dark:text-[#C084FC] shrink-0 mt-0.5" />
+            <div className="leading-relaxed">
+              <strong className="font-black">احتساب أسبوعي غير تراكمي:</strong>{' '}
+              تم تصفير استهلاك المتسابقين فقط منذ{' '}
+              <span className="font-mono tabular-nums font-bold">
+                {formatArabicDateTime(weeklyCompetitionReset.resetAtMillis)}
+              </span>{' '}
+              (يُحتسب فقط الاستهلاك الجديد بعد إعلان الفائز، دون التأثير على سجلات العملاء الشخصية).
+            </div>
+          </div>
+        )}
+
+        {announceResetFeedback && (
+          <div
+            role="status"
+            data-testid="weekly-announce-reset-feedback"
+            className="mb-3 rounded-xl bg-emerald-500/12 border border-emerald-500/35 px-3 py-2 text-[11.5px] font-bold text-emerald-900 dark:text-emerald-200"
+          >
+            {announceResetFeedback}
+          </div>
+        )}
+
         {activeArchiveRecord.winners.length === 0 ? (
           <div
             data-testid="weekly-empty-state"
             className="rounded-2xl bg-white/75 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08] p-5 text-center space-y-1.5"
           >
             <p className="text-sm font-black text-slate-800 dark:text-white">
-              لا توجد سجلات استهلاك حقيقية مسجّلة خلال هذا الأسبوع حتى الآن
+              {isViewingCurrentWeek && hasActiveResetForCurrentWeek
+                ? 'تم تصفير استهلاك المتسابقين بنجاح — في انتظار استهلاك جديد لهذه الجولة'
+                : 'لا توجد سجلات استهلاك حقيقية مسجّلة خلال هذا الأسبوع حتى الآن'}
             </p>
             <p className="text-xs text-slate-600 dark:text-[#9CA8C7] max-w-md mx-auto leading-relaxed">
-              يعتمد هذا القسم حصرياً على سجلات الاستهلاك الفعلية الواردة من النظام ولا يعرض أي أرقام افتراضية أو تجريبية.
+              {isViewingCurrentWeek && hasActiveResetForCurrentWeek
+                ? 'يبدأ الترتيب من 0 MB بعد إعلان الفائز الأسبوعي مع الحفاظ الكامل على سجلات العملاء وأرصدة الكروت.'
+                : 'يعتمد هذا القسم حصرياً على سجلات الاستهلاك الفعلية الأسبوعية ولا يجمع استهلاك الأسابيع السابقة.'}
             </p>
           </div>
         ) : (
@@ -554,6 +612,79 @@ export function AdminTopConsumersSection({
                 renderWinnerIdentity(w, idx)
               )}
             </div>
+
+            {isViewingCurrentWeek && onAnnounceWeeklyWinnerAndResetContestants && (
+              <div className="pt-2 border-t border-slate-200/70 dark:border-white/[0.08]">
+                {!showAnnounceResetConfirm ? (
+                  <button
+                    type="button"
+                    data-testid="announce-winner-and-reset-contestants-btn"
+                    onClick={() => {
+                      AndroidBridge.haptic('light');
+                      setAnnounceResetFeedback(null);
+                      setShowAnnounceResetConfirm(true);
+                    }}
+                    className="w-full sm:w-auto min-h-[40px] px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <RotateCcw className="w-4 h-4 shrink-0" />
+                    <span>إعلان الفائز الأسبوعي وتصفير استهلاك المتسابقين</span>
+                  </button>
+                ) : (
+                  <div
+                    data-testid="announce-winner-reset-confirm-box"
+                    className="rounded-2xl bg-amber-500/10 dark:bg-amber-500/12 border border-amber-500/40 p-3 space-y-2.5"
+                  >
+                    <div className="text-xs font-black text-amber-950 dark:text-amber-200">
+                      تأكيد إعلان الفائز وتصفير استهلاك المتسابقين فقط
+                    </div>
+                    <p className="text-[11px] text-amber-900/90 dark:text-amber-200/85 leading-relaxed">
+                      سيتم إعلان المتصدر الحالي في بطاقة الفائز الأسبوعي، وتصفير عدّاد المنافسة للمتسابقين فقط إلى{' '}
+                      <strong className="font-mono">0 MB</strong> لبدء الاحتساب الأسبوعي من جديد — دون حذف أو تعديل بيانات العملاء أو كروتهم أو أرصدة الباقات.
+                    </p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={isAnnouncingAndResetting}
+                        data-testid="confirm-announce-reset-contestants-btn"
+                        onClick={async () => {
+                          AndroidBridge.haptic('medium');
+                          setIsAnnouncingAndResetting(true);
+                          try {
+                            const res = await onAnnounceWeeklyWinnerAndResetContestants();
+                            if (res.ok) {
+                              setShowAnnounceResetConfirm(false);
+                              setAnnounceResetFeedback(
+                                `تم إعلان الفائز (${res.winnerNames.join(' & ')}) وتصفير استهلاك المتسابقين فقط بنجاح.`
+                              );
+                            }
+                          } finally {
+                            setIsAnnouncingAndResetting(false);
+                          }
+                        }}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+                      >
+                        <RotateCcw
+                          className={`w-3.5 h-3.5 ${isAnnouncingAndResetting ? 'animate-spin' : ''}`}
+                        />
+                        <span>
+                          {isAnnouncingAndResetting
+                            ? 'جاري الإعلان والتصفير...'
+                            : 'تأكيد الإعلان والتصفير'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isAnnouncingAndResetting}
+                        onClick={() => setShowAnnounceResetConfirm(false)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-200/80 dark:bg-white/[0.07] text-slate-800 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </motion.section>
@@ -565,7 +696,7 @@ export function AdminTopConsumersSection({
         onDeleteWeeklyPrizeCode &&
         onSendWeeklyPrizeNow && (
           <WeeklyWinnerRewardsPanel
-            latestFinalizedArchive={sortedArchives[0] ?? null}
+            latestFinalizedArchive={latestFinalizedArchiveForRewards}
             showcase={weeklyShowcase}
             rewardConfig={weeklyRewardConfig}
             prizeCodes={weeklyPrizeCodes}
@@ -674,7 +805,7 @@ export function AdminTopConsumersSection({
                 ↓ {formatDataVolumeMbGb(activeArchiveRecord.totalWeeklyDownloadBytes)}
               </span>
               <span className="text-slate-400">·</span>
-              <span className="text-sky-700 dark:text-[#00E5FF]">
+              <span className="text-purple-700 dark:text-[#C084FC]">
                 ↑ {formatDataVolumeMbGb(activeArchiveRecord.totalWeeklyUploadBytes)}
               </span>
             </div>
@@ -687,10 +818,10 @@ export function AdminTopConsumersSection({
 
         <div className="rounded-2xl hud-subpanel p-3.5 space-y-1">
           <div className="text-[10.5px] font-bold text-slate-600 dark:text-[#9CA8C7] flex items-center gap-1">
-            <Users className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+            <Users className="w-3.5 h-3.5 text-purple-600 dark:text-[#C084FC]" />
             <span>العملاء النشطون</span>
           </div>
-          <div className="text-base sm:text-lg font-black font-mono tabular-nums text-sky-700 dark:text-[#00E5FF]">
+          <div className="text-base sm:text-lg font-black font-mono tabular-nums text-purple-700 dark:text-[#C084FC]">
             {activeArchiveRecord.activeConsumersCount}
           </div>
         </div>
@@ -729,7 +860,7 @@ export function AdminTopConsumersSection({
                   ? 'bg-gradient-to-l from-slate-400 to-slate-500 dark:from-slate-300 dark:to-slate-500'
                   : entry.rank === 3
                   ? 'bg-gradient-to-l from-orange-400 to-amber-600'
-                  : 'bg-gradient-to-l from-sky-500 to-indigo-500 dark:from-[#00E5FF] dark:to-[#6366F1]';
+                  : 'bg-gradient-to-l from-purple-500 to-indigo-500 dark:from-[#C084FC] dark:to-[#6366F1]';
               return (
                 <div key={`bar-${entry.uid}`} className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -823,7 +954,7 @@ export function AdminTopConsumersSection({
                             {entry.customerName}
                           </span>
                           {entry.linkedVouchersCount > 1 && (
-                            <span className="text-[9.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] whitespace-nowrap">
+                            <span className="text-[9.5px] font-extrabold text-purple-700 dark:text-[#C084FC] whitespace-nowrap">
                               ({entry.linkedVouchersCount} كروت)
                             </span>
                           )}
@@ -900,7 +1031,7 @@ export function AdminTopConsumersSection({
                                     </div>
                                   </div>
                                   <div className="text-end font-mono tabular-nums shrink-0">
-                                    <div className="font-black text-sky-700 dark:text-[#00E5FF]">
+                                    <div className="font-black text-purple-700 dark:text-[#C084FC]">
                                       {formatDataVolumeMbGb(v.bytesUsed)}
                                     </div>
                                     {v.hasSeparateDlUl && (

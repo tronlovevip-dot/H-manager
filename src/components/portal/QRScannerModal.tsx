@@ -319,24 +319,24 @@ export function QRScannerModal({
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.96, y: 14, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-            className="relative w-full max-w-md rounded-[26px] glass-tier-2 glass-specular-edge glass-accent-cyan p-5 space-y-4 max-h-[92dvh] overflow-y-auto"
+            className="relative w-full max-w-md rounded-[26px] nn-modal-surface glass-tier-2 glass-specular-edge glass-accent-cyan p-4 sm:p-5 space-y-4 max-h-[92dvh] overflow-y-auto"
           >
             <span aria-hidden="true" className="nn-hairline-top-cyan" />
 
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200/75 dark:border-white/[0.08]">
-              <div className="flex items-center gap-2.5">
-                <span className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/30 dark:border-[#00D9F5]/38 flex items-center justify-center text-sky-700 dark:text-[#00D9F5]">
+            <div className="flex items-start justify-between gap-2.5 pb-3 border-b border-slate-200/75 dark:border-white/[0.08]">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <span className="w-10 h-10 shrink-0 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/30 dark:border-[#C084FC]/38 flex items-center justify-center text-purple-700 dark:text-[#C084FC]">
                   <QrCode className="w-5 h-5" />
                 </span>
-                <div>
-                  <span className="nn-eyebrow text-[9.5px] text-amber-700 dark:text-[#D4B274] block">
+                <div className="min-w-0 flex-1">
+                  <span className="nn-eyebrow text-[9px] text-amber-700 dark:text-[#D4B274] block leading-tight">
                     OPTICAL VOUCHER SCANNER
                   </span>
-                  <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F6FA]">
+                  <h2 className="text-[15px] sm:text-lg font-black text-slate-900 dark:text-[#F4F6FA] leading-snug">
                     ماسح كرت الواي فاي
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-[#9AA5BC]">
-                    مسح مدمج عبر الكاميرا أو الصورة لتعبئة الكرت تلقائياً
+                  <p className="text-[11px] text-slate-500 dark:text-[#9AA5BC] leading-snug">
+                    مسح بالكاميرا أو صورة لتعبئة الكرت
                   </p>
                 </div>
               </div>
@@ -346,13 +346,19 @@ export function QRScannerModal({
                 whileTap={{ scale: 0.92 }}
                 aria-label="إغلاق الماسح"
                 onClick={onClose}
-                className="min-w-[44px] min-h-[44px] rounded-xl nn-header-chip flex items-center justify-center text-slate-700 dark:text-[#D9E0EC] cursor-pointer"
+                className="w-10 h-10 shrink-0 rounded-xl nn-header-chip flex items-center justify-center text-slate-700 dark:text-[#D9E0EC] cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </motion.button>
             </div>
 
-            <div className="relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-[#05070E] border border-sky-500/30 dark:border-[#00D9F5]/30 shadow-[inset_0_0_26px_rgba(0,217,245,0.16)] flex items-center justify-center">
+            <div
+              className={`relative aspect-[4/3] w-full rounded-2xl overflow-hidden flex items-center justify-center border ${
+                cameraState === 'active'
+                  ? 'bg-[#05070E] border-purple-500/35 dark:border-[#C084FC]/30 shadow-[inset_0_0_24px_rgba(192,132,252,0.16)]'
+                  : 'bg-[#E6ECF4] dark:bg-[#151822] border-slate-200/90 dark:border-white/[0.06] shadow-[inset_4px_4px_10px_rgba(163,177,198,0.45),inset_-4px_-4px_10px_rgba(255,255,255,0.92)] dark:shadow-[inset_4px_4px_10px_rgba(5,6,11,0.88),inset_-2px_-2px_6px_rgba(255,255,255,0.03)]'
+              }`}
+            >
               <video
                 ref={videoRef}
                 muted
@@ -364,19 +370,21 @@ export function QRScannerModal({
               />
 
               <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-                <div className="relative w-44 h-44 glass-corner-bracket-glint">
-                  <span className="absolute top-0 right-0 w-7 h-7 border-t-[2.5px] border-r-[2.5px] border-[#00F3FF] rounded-tr-xl" />
-                  <span className="absolute top-0 left-0 w-7 h-7 border-t-[2.5px] border-l-[2.5px] border-[#D4AF37] rounded-tl-xl" />
-                  <span className="absolute bottom-0 right-0 w-7 h-7 border-b-[2.5px] border-r-[2.5px] border-[#D4AF37] rounded-br-xl" />
-                  <span className="absolute bottom-0 left-0 w-7 h-7 border-b-[2.5px] border-l-[2.5px] border-[#00F3FF] rounded-bl-xl" />
-                  <span className="animate-qr-laser absolute inset-x-2 top-1/2 h-[1.5px] rounded-full bg-[#00F3FF] shadow-[0_0_12px_rgba(0,243,255,0.85)]" />
+                <div className="relative w-40 h-40 sm:w-44 sm:h-44 glass-corner-bracket-glint">
+                  <span className="absolute top-0 right-0 w-7 h-7 border-t-[2.5px] border-r-[2.5px] border-violet-600 dark:border-[#C084FC] rounded-tr-xl" />
+                  <span className="absolute top-0 left-0 w-7 h-7 border-t-[2.5px] border-l-[2.5px] border-amber-600/80 dark:border-[#D4AF37] rounded-tl-xl" />
+                  <span className="absolute bottom-0 right-0 w-7 h-7 border-b-[2.5px] border-r-[2.5px] border-amber-600/80 dark:border-[#D4AF37] rounded-br-xl" />
+                  <span className="absolute bottom-0 left-0 w-7 h-7 border-b-[2.5px] border-l-[2.5px] border-violet-600 dark:border-[#C084FC] rounded-bl-xl" />
+                  <span className="animate-qr-laser absolute inset-x-2 top-1/2 h-[1.5px] rounded-full bg-violet-600 dark:bg-[#C084FC] shadow-[0_0_8px_rgba(124,58,237,0.45)] dark:shadow-[0_0_12px_rgba(192,132,252,0.85)]" />
                 </div>
               </div>
 
               {cameraState !== 'active' && (
-                <div className="absolute inset-0 z-0 flex flex-col items-center justify-center text-center px-6 gap-2.5 bg-[#06070B]/88">
-                  <Camera className="w-8 h-8 text-[#00F3FF]" strokeWidth={1.65} />
-                  <p className="text-xs font-semibold text-slate-200 leading-relaxed">
+                <div className="absolute inset-0 z-0 flex flex-col items-center justify-center text-center px-6 gap-2.5">
+                  <span className="w-12 h-12 rounded-2xl bg-[#EEF2F8] dark:bg-[#1E2230] border border-white/80 dark:border-white/[0.06] shadow-[-3px_-3px_8px_rgba(255,255,255,0.9),3px_3px_8px_rgba(163,177,198,0.35)] dark:shadow-none flex items-center justify-center">
+                    <Camera className="w-6 h-6 text-violet-700 dark:text-[#C084FC]" strokeWidth={1.75} />
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-relaxed max-w-[260px]">
                     {cameraMessage}
                   </p>
                 </div>
@@ -393,14 +401,14 @@ export function QRScannerModal({
                     setManualPayload(e.target.value);
                     setErrorText(null);
                   }}
-                  placeholder="أو الصق رابط QR / رقم الكرت هنا"
-                  className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl nn-input-shell text-right text-[16px] font-bold text-slate-900 dark:text-white focus:outline-none"
+                  placeholder="رابط QR أو رقم الكرت"
+                  className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl nn-input-shell text-right text-[16px] font-bold text-slate-900 dark:text-white placeholder:text-slate-500/90 dark:placeholder:text-slate-400/75 focus:outline-none"
                 />
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.96 }}
                   onClick={handleApplyManualPayload}
-                  className="min-h-[48px] px-4 rounded-xl glass-tier-3 glass-accent-cyan glass-sheen-once glass-interactive text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="min-h-[48px] px-4 rounded-xl hud-cta-primary text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-[0_6px_14px_-6px_rgba(109,40,217,0.42)]"
                 >
                   <CheckCircle2 className="w-4 h-4" strokeWidth={1.85} />
                   <span>تعبئة</span>

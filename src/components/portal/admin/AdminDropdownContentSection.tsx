@@ -357,7 +357,7 @@ export function AdminDropdownContentSection({
               }}
               className={`min-h-[52px] sm:min-h-[48px] px-1.5 sm:px-2.5 py-2 rounded-2xl border text-[10.5px] sm:text-xs font-black flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 cursor-pointer transition-all ${
                 active
-                  ? 'bg-gradient-to-l from-sky-500/16 to-[#A9833C]/14 dark:from-[#00D9F5]/16 dark:to-[#D4B274]/16 border-sky-500/50 dark:border-[#00D9F5]/55 text-slate-900 dark:text-white shadow-sm'
+                  ? 'bg-gradient-to-l from-purple-500/16 to-[#A9833C]/14 dark:from-[#C084FC]/16 dark:to-[#D4B274]/16 border-purple-500/50 dark:border-[#C084FC]/55 text-slate-900 dark:text-white shadow-sm'
                   : 'hud-subpanel text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -407,7 +407,7 @@ export function AdminDropdownContentSection({
                   className="rounded-2xl hud-subpanel p-3.5 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums">
+                    <span className="text-[11px] font-black font-mono text-purple-700 dark:text-[#C084FC] tabular-nums">
                       باقة #{idx + 1}
                     </span>
                     <div className="flex items-center gap-1">
@@ -833,7 +833,7 @@ export function AdminDropdownContentSection({
                   key={idx}
                   className="rounded-xl hud-subpanel p-2.5 flex items-center gap-2"
                 >
-                  <span className="w-6 h-6 rounded-lg bg-sky-500/12 dark:bg-[#00D9F5]/12 text-sky-700 dark:text-[#7DD3FC] text-[10px] font-mono font-black flex items-center justify-center shrink-0 tabular-nums">
+                  <span className="w-6 h-6 rounded-lg bg-purple-500/12 dark:bg-[#C084FC]/12 text-purple-700 dark:text-[#D8B4FE] text-[10px] font-mono font-black flex items-center justify-center shrink-0 tabular-nums">
                     {idx + 1}
                   </span>
                   <input

@@ -121,6 +121,7 @@ const ALLOWED_ADMIN_SECTIONS = new Set<AdminTabSection>([
   'customers',
   'device-locations',
   'top-consumers',
+  'general-consumption',
   'wheel-winners',
   'wheel-control',
   'prize-inventory',

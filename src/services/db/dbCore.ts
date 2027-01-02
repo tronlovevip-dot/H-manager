@@ -449,11 +449,21 @@ export async function backupAndMigrateLegacyStorage(): Promise<void> {
   }
 }
 
+const LOCAL_SYNC_DOM_EVENT = 'nitro:local-sync';
+
 export function broadcastSyncNotification(kind: string): void {
+  const detail = { kind, at: Date.now() };
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent(LOCAL_SYNC_DOM_EVENT, { detail }));
+    } catch {
+      // Ignore restricted environments
+    }
+  }
   if (typeof BroadcastChannel === 'undefined') return;
   try {
     const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
-    ch.postMessage({ kind, at: Date.now() });
+    ch.postMessage(detail);
     ch.close();
   } catch {
     // Ignore restricted broadcast channels
@@ -461,12 +471,27 @@ export function broadcastSyncNotification(kind: string): void {
 }
 
 export function subscribeLocalSyncChannel(onNotify: () => void): () => void {
-  if (typeof BroadcastChannel === 'undefined') return () => undefined;
-  try {
-    const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
-    ch.onmessage = () => onNotify();
-    return () => ch.close();
-  } catch {
-    return () => undefined;
+  let ch: BroadcastChannel | null = null;
+  const domHandler = () => onNotify();
+  if (typeof window !== 'undefined') {
+    window.addEventListener(LOCAL_SYNC_DOM_EVENT, domHandler);
   }
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      ch.onmessage = () => onNotify();
+    } catch {
+      ch = null;
+    }
+  }
+  return () => {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener(LOCAL_SYNC_DOM_EVENT, domHandler);
+    }
+    try {
+      ch?.close();
+    } catch {
+      // Ignore close error
+    }
+  };
 }

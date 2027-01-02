@@ -55,14 +55,14 @@ export function EmailVerificationActionView({
       data-noir-scope="true"
       className={`min-h-screen flex items-center justify-center p-5 ${
         isLight
-          ? 'bg-[#F3F5FC] text-[#0F172A]'
-          : 'bg-[#06070B] text-[#F4F6FA]'
+          ? 'bg-[#EBF0F6] text-[#1E2433]'
+          : 'bg-[#1B1E28] text-[#F4F6FB]'
       }`}
     >
       <div className="relative w-full max-w-md rounded-3xl hud-glass-panel nn-surface-floating p-6 space-y-5 overflow-hidden">
         <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/40 dark:border-[#00D9F5]/42 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/40 dark:border-[#C084FC]/42 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
             <MailCheck className="w-6 h-6" />
           </div>
           <div>
@@ -81,9 +81,9 @@ export function EmailVerificationActionView({
         {stage === 'verifying' && (
           <div
             role="status"
-            className="rounded-2xl nn-surface-midnight border-sky-500/25 dark:border-[#00D9F5]/25 p-5 flex flex-col items-center text-center gap-3"
+            className="rounded-2xl nn-surface-midnight border-purple-500/25 dark:border-[#C084FC]/25 p-5 flex flex-col items-center text-center gap-3"
           >
-            <Loader2 className="w-7 h-7 animate-spin text-sky-600 dark:text-[#00D9F5]" />
+            <Loader2 className="w-7 h-7 animate-spin text-purple-600 dark:text-[#C084FC]" />
             <p className="text-sm font-bold">
               جارٍ تأكيد وتفعيل بريدك الإلكتروني...
             </p>
@@ -110,7 +110,7 @@ export function EmailVerificationActionView({
             <button
               type="button"
               onClick={onReturnToPortal}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
+              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-purple-600 hover:from-emerald-400 hover:to-purple-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
             >
               <ArrowRight className="w-4 h-4" />
               <span>الانتقال إلى تطبيق نيترو</span>

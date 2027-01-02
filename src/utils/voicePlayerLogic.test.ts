@@ -127,9 +127,9 @@ test('SupportMediaComponents implements Luxury Voice Player & Recording Capsule 
   assert.ok(src.includes('جاري التسجيل'));
   assert.ok(src.includes('إلغاء'));
   assert.ok(src.includes('إرفاق'));
-  // Luxury obsidian capsule styles & controls
-  assert.ok(src.includes('bg-[#0f1322]/75'));
-  assert.ok(src.includes('bg-[#10121f]/80'));
+  // Luxury obsidian liquid-glass capsule styles & controls
+  assert.ok(src.includes('glass-tier-1 glass-specular-edge'));
+  assert.ok(src.includes('border-rose-500/28'));
   assert.ok(src.includes('dir="ltr"'));
   assert.ok(src.includes('tabular-nums'));
   assert.ok(src.includes('from-[#8f1d3f] via-[#b82552] to-[#7c1d4c]'));

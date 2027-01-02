@@ -116,7 +116,7 @@ export function DisableNotificationsGuideModal({
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-[#9AA5BC]">
             <span className="inline-flex items-center gap-1.5">
-              <Settings2 className="w-3.5 h-3.5 text-sky-600 dark:text-[#00D9F5]" />
+              <Settings2 className="w-3.5 h-3.5 text-purple-600 dark:text-[#C084FC]" />
               <span>أذونات الإشعارات في الهاتف</span>
             </span>
             <span className="font-black text-slate-700 dark:text-slate-200">
@@ -155,7 +155,7 @@ export function DisableNotificationsGuideModal({
               <div
                 aria-hidden="true"
                 dir="ltr"
-                className="relative inline-flex items-center justify-end w-12 h-7 p-0.5 rounded-full bg-sky-600 dark:bg-[#00B8D4] border-2 border-rose-500/75 shadow-sm"
+                className="relative inline-flex items-center justify-end w-12 h-7 p-0.5 rounded-full bg-purple-600 dark:bg-[#00B8D4] border-2 border-rose-500/75 shadow-sm"
               >
                 <span className="inline-block w-5 h-5 rounded-full bg-white shadow" />
               </div>
@@ -192,7 +192,7 @@ export function DisableNotificationsGuideModal({
           <div
             role="status"
             data-testid="disable-guide-web-fallback-note"
-            className="rounded-xl bg-sky-50 dark:bg-sky-500/12 border border-sky-500/35 px-3.5 py-2.5 text-[11px] font-bold text-sky-900 dark:text-sky-200 leading-relaxed"
+            className="rounded-xl bg-purple-50 dark:bg-purple-500/12 border border-purple-500/35 px-3.5 py-2.5 text-[11px] font-bold text-purple-900 dark:text-[#D8B4FE] leading-relaxed"
           >
             لإيقاف إشعارات المتصفح: اضغط على أيقونة القفل أو الإعدادات بجانب رابط الموقع بالأعلى، ثم اختر «الإشعارات» وحوّلها إلى «حظر».
           </div>

@@ -1,0 +1,121 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="246dp"
+    android:height="232dp"
+    android:viewportWidth="246"
+    android:viewportHeight="232">
+    <!-- 1. الظل السفلي الأيمن للسيراميك -->
+    <group android:translateX="2.2" android:translateY="2.8">
+        <path
+            android:pathData="M 58 114 L 58 166 M 94 114 L 94 166 L 76 166 L 76 72 L 170 166 L 188 166 L 188 22 L 152 22 L 152 70 M 58 78 L 58 28 L 170 140 M 72 16 L 100 44 M 122 66 L 170 114 L 170 40"
+            android:strokeColor="#528FA1BD"
+            android:strokeWidth="12.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#528FA1BD"
+            android:pathData="M 50 166 A 8.2 8.2 0 1 0 66 166 A 8.2 8.2 0 1 0 50 166 Z M 50 114 A 8.2 8.2 0 1 0 66 114 A 8.2 8.2 0 1 0 50 114 Z M 50 78 A 8.2 8.2 0 1 0 66 78 A 8.2 8.2 0 1 0 50 78 Z M 86 114 A 8.2 8.2 0 1 0 102 114 A 8.2 8.2 0 1 0 86 114 Z M 64 16 A 8.2 8.2 0 1 0 80 16 A 8.2 8.2 0 1 0 64 16 Z M 92 44 A 8.2 8.2 0 1 0 108 44 A 8.2 8.2 0 1 0 92 44 Z M 114 66 A 8.2 8.2 0 1 0 130 66 A 8.2 8.2 0 1 0 114 66 Z M 144 70 A 8.2 8.2 0 1 0 160 70 A 8.2 8.2 0 1 0 144 70 Z M 162 40 A 8.2 8.2 0 1 0 178 40 A 8.2 8.2 0 1 0 162 40 Z M 162 140 A 8.2 8.2 0 1 0 178 140 A 8.2 8.2 0 1 0 162 140 Z" />
+    </group>
+    <!-- 2. الإضاءة العلوية اليسرى للسيراميك -->
+    <group android:translateX="-1.6" android:translateY="-1.8">
+        <path
+            android:pathData="M 58 114 L 58 166 M 94 114 L 94 166 L 76 166 L 76 72 L 170 166 L 188 166 L 188 22 L 152 22 L 152 70 M 58 78 L 58 28 L 170 140 M 72 16 L 100 44 M 122 66 L 170 114 L 170 40"
+            android:strokeColor="#D9FFFFFF"
+            android:strokeWidth="12"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#D9FFFFFF"
+            android:pathData="M 50 166 A 8 8 0 1 0 66 166 A 8 8 0 1 0 50 166 Z M 50 114 A 8 8 0 1 0 66 114 A 8 8 0 1 0 50 114 Z M 50 78 A 8 8 0 1 0 66 78 A 8 8 0 1 0 50 78 Z M 86 114 A 8 8 0 1 0 102 114 A 8 8 0 1 0 86 114 Z M 64 16 A 8 8 0 1 0 80 16 A 8 8 0 1 0 64 16 Z M 92 44 A 8 8 0 1 0 108 44 A 8 8 0 1 0 92 44 Z M 114 66 A 8 8 0 1 0 130 66 A 8 8 0 1 0 114 66 Z M 144 70 A 8 8 0 1 0 160 70 A 8 8 0 1 0 144 70 Z M 162 40 A 8 8 0 1 0 178 40 A 8 8 0 1 0 162 40 Z M 162 140 A 8 8 0 1 0 178 140 A 8 8 0 1 0 162 140 Z" />
+    </group>
+    <!-- 3. جسم السيراميك الرئيسي -->
+    <path
+        android:pathData="M 58 114 L 58 166 M 94 114 L 94 166 L 76 166 L 76 72 L 170 166 L 188 166 L 188 22 L 152 22 L 152 70 M 58 78 L 58 28 L 170 140 M 72 16 L 100 44 M 122 66 L 170 114 L 170 40"
+        android:strokeColor="#EEF1F6"
+        android:strokeWidth="11.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#EEF1F6"
+        android:pathData="M 50 166 A 8 8 0 1 0 66 166 A 8 8 0 1 0 50 166 Z M 50 114 A 8 8 0 1 0 66 114 A 8 8 0 1 0 50 114 Z M 50 78 A 8 8 0 1 0 66 78 A 8 8 0 1 0 50 78 Z M 86 114 A 8 8 0 1 0 102 114 A 8 8 0 1 0 86 114 Z M 64 16 A 8 8 0 1 0 80 16 A 8 8 0 1 0 64 16 Z M 92 44 A 8 8 0 1 0 108 44 A 8 8 0 1 0 92 44 Z M 114 66 A 8 8 0 1 0 130 66 A 8 8 0 1 0 114 66 Z M 144 70 A 8 8 0 1 0 160 70 A 8 8 0 1 0 144 70 Z M 162 40 A 8 8 0 1 0 178 40 A 8 8 0 1 0 162 40 Z M 162 140 A 8 8 0 1 0 178 140 A 8 8 0 1 0 162 140 Z" />
+    <!-- 4. ظل الحفر الداخلي -->
+    <group android:translateX="-0.6" android:translateY="-0.7">
+        <path
+            android:pathData="M 58 114 L 58 166 M 94 114 L 94 166 L 76 166 L 76 72 L 170 166 L 188 166 L 188 22 L 152 22 L 152 70 M 58 78 L 58 28 L 170 140 M 72 16 L 100 44 M 122 66 L 170 114 L 170 40"
+            android:strokeColor="#5C64748B"
+            android:strokeWidth="5.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#5C64748B"
+            android:pathData="M 53.1 166 A 4.9 4.9 0 1 0 62.9 166 A 4.9 4.9 0 1 0 53.1 166 Z M 53.1 114 A 4.9 4.9 0 1 0 62.9 114 A 4.9 4.9 0 1 0 53.1 114 Z M 53.1 78 A 4.9 4.9 0 1 0 62.9 78 A 4.9 4.9 0 1 0 53.1 78 Z M 89.1 114 A 4.9 4.9 0 1 0 98.9 114 A 4.9 4.9 0 1 0 89.1 114 Z M 67.1 16 A 4.9 4.9 0 1 0 76.9 16 A 4.9 4.9 0 1 0 67.1 16 Z M 95.1 44 A 4.9 4.9 0 1 0 104.9 44 A 4.9 4.9 0 1 0 95.1 44 Z M 117.1 66 A 4.9 4.9 0 1 0 126.9 66 A 4.9 4.9 0 1 0 117.1 66 Z M 147.1 70 A 4.9 4.9 0 1 0 156.9 70 A 4.9 4.9 0 1 0 147.1 70 Z M 165.1 40 A 4.9 4.9 0 1 0 174.9 40 A 4.9 4.9 0 1 0 165.1 40 Z M 165.1 140 A 4.9 4.9 0 1 0 174.9 140 A 4.9 4.9 0 1 0 165.1 140 Z" />
+    </group>
+    <!-- 5. القناة اللونية المتدرّجة للشعار الأصلي -->
+    <path
+        android:pathData="M 58 114 L 58 166 M 94 114 L 94 166 L 76 166 L 76 72 L 170 166 L 188 166 L 188 22 L 152 22 L 152 70 M 58 78 L 58 28 L 170 140 M 72 16 L 100 44 M 122 66 L 170 114 L 170 40"
+        android:strokeWidth="4.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="48"
+                android:startY="16"
+                android:endX="192"
+                android:endY="166">
+                <item android:color="#00E5FF" android:offset="0.0" />
+                <item android:color="#3B82F6" android:offset="0.32" />
+                <item android:color="#8B5CF6" android:offset="0.68" />
+                <item android:color="#EC4899" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M 53.5 166 A 4.5 4.5 0 1 0 62.5 166 A 4.5 4.5 0 1 0 53.5 166 Z M 53.5 114 A 4.5 4.5 0 1 0 62.5 114 A 4.5 4.5 0 1 0 53.5 114 Z M 53.5 78 A 4.5 4.5 0 1 0 62.5 78 A 4.5 4.5 0 1 0 53.5 78 Z M 89.5 114 A 4.5 4.5 0 1 0 98.5 114 A 4.5 4.5 0 1 0 89.5 114 Z M 67.5 16 A 4.5 4.5 0 1 0 76.5 16 A 4.5 4.5 0 1 0 67.5 16 Z M 95.5 44 A 4.5 4.5 0 1 0 104.5 44 A 4.5 4.5 0 1 0 95.5 44 Z M 117.5 66 A 4.5 4.5 0 1 0 126.5 66 A 4.5 4.5 0 1 0 117.5 66 Z M 147.5 70 A 4.5 4.5 0 1 0 156.5 70 A 4.5 4.5 0 1 0 147.5 70 Z M 165.5 40 A 4.5 4.5 0 1 0 174.5 40 A 4.5 4.5 0 1 0 165.5 40 Z M 165.5 140 A 4.5 4.5 0 1 0 174.5 140 A 4.5 4.5 0 1 0 165.5 140 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="48"
+                android:startY="16"
+                android:endX="192"
+                android:endY="166">
+                <item android:color="#00E5FF" android:offset="0.0" />
+                <item android:color="#3B82F6" android:offset="0.32" />
+                <item android:color="#8B5CF6" android:offset="0.68" />
+                <item android:color="#EC4899" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 6. لمعة حافة رفيعة -->
+    <group android:translateX="0.7" android:translateY="0.8">
+        <path
+            android:pathData="M 58 114 L 58 166 M 94 114 L 94 166 L 76 166 L 76 72 L 170 166 L 188 166 L 188 22 L 152 22 L 152 70 M 58 78 L 58 28 L 170 140 M 72 16 L 100 44 M 122 66 L 170 114 L 170 40"
+            android:strokeColor="#66FFFFFF"
+            android:strokeWidth="1.1"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+    <!-- 7. حروف NITRO السيراميكية البارزة -->
+    <group android:translateX="1.6" android:translateY="2.0">
+        <path
+            android:pathData="M 37 216 L 37 194 L 53 216 L 53 194 M 79 194 L 79 216 M 105 194 L 121 194 M 113 194 L 113 216 M 147 216 L 147 194 L 156 194 C 163 194 163 205 156 205 L 147 205 M 155 205 L 162 216 M 198 194 A 10 11 0 1 0 198 216 A 10 11 0 1 0 198 194 Z"
+            android:strokeColor="#608FA1BD"
+            android:strokeWidth="4.4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="-1.0" android:translateY="-1.2">
+        <path
+            android:pathData="M 37 216 L 37 194 L 53 216 L 53 194 M 79 194 L 79 216 M 105 194 L 121 194 M 113 194 L 113 216 M 147 216 L 147 194 L 156 194 C 163 194 163 205 156 205 L 147 205 M 155 205 L 162 216 M 198 194 A 10 11 0 1 0 198 216 A 10 11 0 1 0 198 194 Z"
+            android:strokeColor="#CCFFFFFF"
+            android:strokeWidth="4.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+    <path
+        android:pathData="M 37 216 L 37 194 L 53 216 L 53 194 M 79 194 L 79 216 M 105 194 L 121 194 M 113 194 L 113 216 M 147 216 L 147 194 L 156 194 C 163 194 163 205 156 205 L 147 205 M 155 205 L 162 216 M 198 194 A 10 11 0 1 0 198 216 A 10 11 0 1 0 198 194 Z"
+        android:strokeColor="#ECEFF5"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

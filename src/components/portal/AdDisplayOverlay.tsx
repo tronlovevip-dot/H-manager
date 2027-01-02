@@ -382,14 +382,14 @@ export function AdDisplayOverlay({
       data-testid={
         isFullScreen ? 'mandatory-fullscreen-ad-card' : 'floating-ad-overlay-card'
       }
-      className={`rounded-[24px] hud-glass-panel border-sky-500/45 dark:border-[#00E5FF]/50 relative overflow-hidden shadow-[0_24px_65px_-12px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_65px_-10px_rgba(0,0,0,0.92)] ${
+      className={`rounded-[24px] hud-glass-panel border-purple-500/45 dark:border-[#C084FC]/50 relative overflow-hidden shadow-[0_24px_65px_-12px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_65px_-10px_rgba(0,0,0,0.92)] ${
         isFullScreen ? 'p-4 sm:p-6 space-y-4 w-full' : 'p-3.5 sm:p-4 space-y-3'
       }`}
     >
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-7 h-7 rounded-lg bg-sky-500/12 dark:bg-[#00E5FF]/15 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+          <span className="w-7 h-7 rounded-lg bg-purple-500/12 dark:bg-[#C084FC]/15 border border-purple-500/35 dark:border-[#C084FC]/40 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
             <Megaphone className="w-3.5 h-3.5" />
           </span>
           <div className="min-w-0">
@@ -413,7 +413,7 @@ export function AdDisplayOverlay({
           {ad.adType !== 'VIDEO' && sessionState === 'ready' && (
             <span
               data-testid="ad-countdown-badge"
-              className="px-2 py-1 rounded-lg bg-slate-900/5 dark:bg-black/45 border border-slate-900/10 dark:border-white/[0.12] text-[10.5px] font-mono font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 tabular-nums"
+              className="px-2 py-1 rounded-lg bg-slate-900/5 dark:bg-black/45 border border-slate-900/10 dark:border-white/[0.12] text-[10.5px] font-mono font-black text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 tabular-nums"
             >
               <Clock className="w-3 h-3" />
               <span>{remainingSeconds}ث</span>
@@ -476,7 +476,7 @@ export function AdDisplayOverlay({
                 isFullScreen ? 'h-56 sm:h-64' : 'h-36'
               }`}
             >
-              <Loader2 className="w-5 h-5 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+              <Loader2 className="w-5 h-5 animate-spin text-purple-600 dark:text-[#C084FC]" />
               <span>جاري التحقق وتجهيز محتوى الإعلان...</span>
             </div>
           ) : ad.adType === 'TEXT' ? (
@@ -617,7 +617,7 @@ export function AdDisplayOverlay({
                       </>
                     ) : (
                       <>
-                        <Volume2 className="w-3 h-3 text-[#00E5FF]" />
+                        <Volume2 className="w-3 h-3 text-[#C084FC]" />
                         <span>الصوت مفعل</span>
                       </>
                     )}
@@ -628,7 +628,7 @@ export function AdDisplayOverlay({
                 <div className="h-1.5 rounded-full bg-slate-200 dark:bg-black/50 overflow-hidden">
                   <div
                     style={{ width: `${videoProgressPct}%` }}
-                    className="h-full bg-gradient-to-r from-[#0284C7] to-[#7C3AED] dark:from-[#00E5FF] dark:to-[#A855F7] transition-all"
+                    className="h-full bg-gradient-to-r from-[#7C3AED] to-[#7C3AED] dark:from-[#C084FC] dark:to-[#A855F7] transition-all"
                   />
                 </div>
               )}

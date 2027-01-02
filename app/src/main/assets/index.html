@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="ar" dir="rtl" class="dark">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#020306" />
-    <meta name="color-scheme" content="only dark" />
+    <meta name="theme-color" content="#EBF0F6" />
+    <meta name="color-scheme" content="only light" />
     <script>
       try {
         var savedTheme = localStorage.getItem('nitro_theme_mode_v1');
-        var resolvedTheme = savedTheme === 'light' ? 'light' : 'dark';
+        var resolvedTheme = savedTheme === 'dark' ? 'dark' : 'light';
         var rootEl = document.documentElement;
         var themeMeta = document.querySelector('meta[name="theme-color"]');
         var schemeMeta = document.querySelector('meta[name="color-scheme"]');
@@ -19,17 +19,17 @@
           rootEl.classList.remove('dark');
           rootEl.setAttribute('data-theme', 'light');
           rootEl.style.colorScheme = 'only light';
-          rootEl.style.backgroundColor = '#F3F5FC';
-          rootEl.style.color = '#0B1120';
-          if (themeMeta) themeMeta.setAttribute('content', '#F3F5FC');
+          rootEl.style.backgroundColor = '#EBF0F6';
+          rootEl.style.color = '#1E2433';
+          if (themeMeta) themeMeta.setAttribute('content', '#EBF0F6');
           if (schemeMeta) schemeMeta.setAttribute('content', 'only light');
         } else {
           rootEl.classList.add('dark');
           rootEl.setAttribute('data-theme', 'dark');
           rootEl.style.colorScheme = 'only dark';
-          rootEl.style.backgroundColor = '#020306';
+          rootEl.style.backgroundColor = '#1B1E28';
           rootEl.style.color = '#F4F6FB';
-          if (themeMeta) themeMeta.setAttribute('content', '#020306');
+          if (themeMeta) themeMeta.setAttribute('content', '#1B1E28');
           if (schemeMeta) schemeMeta.setAttribute('content', 'only dark');
         }
         if (
@@ -56,37 +56,37 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <script type="module" crossorigin src="./assets/index-CLiJ3U5g.js"></script>
+    <script type="module" crossorigin src="./assets/index-Ci_q-hBO.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Dd404Og2.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-icons-BUNmZp-x.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-react-C9NKMYG3.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-motion-DMG6S1AN.js">
-    <link rel="modulepreload" crossorigin href="./assets/hotspotLogic-C-C4SVtd.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-icons-7R2F89p5.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-react-DJohDyr0.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-motion-Cbgu6PF6.js">
+    <link rel="modulepreload" crossorigin href="./assets/hotspotLogic-CR_i-rzH.js">
     <link rel="modulepreload" crossorigin href="./assets/motion-2bIBxENj.js">
     <link rel="modulepreload" crossorigin href="./assets/hybridSyncLogic-An89UbXn.js">
     <link rel="modulepreload" crossorigin href="./assets/vendor-firebase-BFQ8aOp2.js">
     <link rel="modulepreload" crossorigin href="./assets/firebaseClient-B2EYQ4kC.js">
     <link rel="modulepreload" crossorigin href="./assets/nitroFeaturesLogic-Ba36yqcc.js">
-    <link rel="modulepreload" crossorigin href="./assets/adminHubLogic-CpGoJcZZ.js">
-    <link rel="modulepreload" crossorigin href="./assets/dbCore-zGqNbDbO.js">
-    <link rel="modulepreload" crossorigin href="./assets/localNitroDb-CPQGm9xx.js">
+    <link rel="modulepreload" crossorigin href="./assets/adminHubLogic-FvQ3FHR9.js">
+    <link rel="modulepreload" crossorigin href="./assets/dbCore-C4trkDCe.js">
+    <link rel="modulepreload" crossorigin href="./assets/localNitroDb-PLsRt9j8.js">
     <link rel="modulepreload" crossorigin href="./assets/adSystemLogic-C8nGcksh.js">
     <link rel="modulepreload" crossorigin href="./assets/nitroApiTransport-C3_5yN7T.js">
     <link rel="modulepreload" crossorigin href="./assets/adminAuthLogic-Dv_eP0g0.js">
     <link rel="modulepreload" crossorigin href="./assets/customerWifiDevicesLogic-DRUV48xF.js">
-    <link rel="modulepreload" crossorigin href="./assets/androidBridge-BfW0G2Gh.js">
+    <link rel="modulepreload" crossorigin href="./assets/androidBridge-BLdTHW7i.js">
     <link rel="modulepreload" crossorigin href="./assets/welcomeGiftAndDeviceGuardLogic-1LtNo1Ns.js">
-    <link rel="modulepreload" crossorigin href="./assets/welcomePrizeDeliveryLogic-DIABUM1J.js">
+    <link rel="modulepreload" crossorigin href="./assets/welcomePrizeDeliveryLogic-Dxc-kkUl.js">
     <link rel="modulepreload" crossorigin href="./assets/preload-helper-R788qrqa.js">
     <link rel="modulepreload" crossorigin href="./assets/customerNameSyncLogic-_xmy_bhU.js">
     <link rel="modulepreload" crossorigin href="./assets/deviceLocationsService-BBSsj415.js">
-    <link rel="modulepreload" crossorigin href="./assets/usageReorgLogic-AI7xVCGL.js">
-    <link rel="modulepreload" crossorigin href="./assets/topConsumersLogic-DbRXKcNr.js">
+    <link rel="modulepreload" crossorigin href="./assets/usageReorgLogic-HkOpQFcv.js">
+    <link rel="modulepreload" crossorigin href="./assets/topConsumersLogic-CmDEXzf_.js">
     <link rel="modulepreload" crossorigin href="./assets/nitroGiftBoxLogic-DcTR67wd.js">
     <link rel="modulepreload" crossorigin href="./assets/dist-B7XC_drJ.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DhlHltD7.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-Z27_z0jx.css">
   </head>
-  <body class="antialiased selection:bg-violet-500/20 selection:text-slate-900 dark:selection:bg-[#00E5FF]/25 dark:selection:text-white">
+  <body class="antialiased selection:bg-sky-500/20 selection:text-slate-900 dark:selection:bg-[#22D3EE]/25 dark:selection:text-white">
     <div id="root"></div>
   </body>
 </html>

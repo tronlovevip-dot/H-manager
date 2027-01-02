@@ -505,7 +505,7 @@ export function calculateBalanceBreakdown(
   } else if (remainingPercent >= 40) {
     tier = 'good';
     tierLabel = 'جيد';
-    accentColor = '#0ea5e9';
+    accentColor = '#A855F7';
   } else if (remainingPercent >= 18) {
     tier = 'low';
     tierLabel = 'منخفض';

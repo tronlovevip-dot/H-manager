@@ -173,7 +173,7 @@ export function RejectedVoucherNoticeModal({
             type="button"
             data-testid="rejected-voucher-details-toggle"
             onClick={() => setShowDetails((prev) => !prev)}
-            className="w-full min-h-[44px] px-4 rounded-xl hud-action-tile border border-sky-500/35 dark:border-[#00E5FF]/35 flex items-center justify-between gap-2 text-xs sm:text-sm font-black text-sky-800 dark:text-[#00E5FF] cursor-pointer"
+            className="w-full min-h-[44px] px-4 rounded-xl hud-action-tile border border-purple-500/35 dark:border-[#C084FC]/35 flex items-center justify-between gap-2 text-xs sm:text-sm font-black text-purple-800 dark:text-[#C084FC] cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
               <History className="w-4 h-4 shrink-0" />
@@ -222,7 +222,7 @@ export function RejectedVoucherNoticeModal({
                               {share.isCurrentUser ? '· حسابك' : '· حساب آخر'}
                             </span>
                           </div>
-                          <div className="font-black text-sky-700 dark:text-[#00E5FF] tabular-nums whitespace-nowrap shrink-0">
+                          <div className="font-black text-purple-700 dark:text-[#C084FC] tabular-nums whitespace-nowrap shrink-0">
                             {share.hasMeasuredUsage
                               ? `${share.percentOfTotal}%`
                               : 'مسجل بدون قراءة رصيد'}
@@ -235,7 +235,7 @@ export function RejectedVoucherNoticeModal({
                               <div
                                 className={`h-full rounded-sm transition-all ${
                                   share.isCurrentUser
-                                    ? 'bg-sky-600 dark:bg-[#00E5FF]'
+                                    ? 'bg-purple-600 dark:bg-[#C084FC]'
                                     : 'bg-[#A9833C] dark:bg-[#D4B274]'
                                 }`}
                                 style={{

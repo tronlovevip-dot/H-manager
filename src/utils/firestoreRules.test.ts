@@ -579,3 +579,22 @@ test('firestore.rules defines every helper function it calls (no undefined isStr
   }
   assert.deepEqual([...missing], [], `Undefined helper functions in firestore.rules: ${[...missing].join(', ')}`);
 });
+
+test('firestore.rules enforces admin-only access and strict schema validation for app_settings/weekly_competition_reset', () => {
+  assert.ok(
+    rulesContent.includes('function isValidWeeklyCompetitionResetDoc(data, settingId)'),
+    'Expected isValidWeeklyCompetitionResetDoc helper in firestore.rules'
+  );
+  const start = rulesContent.indexOf('match /app_settings/{settingId}');
+  const end = rulesContent.indexOf('match /wheel_spins/{spinDocId}', start);
+  assert.ok(start > 0 && end > start, 'Expected app_settings match block');
+  const block = rulesContent.slice(start, end);
+  assert.ok(
+    block.includes("settingId != 'weekly_competition_reset'"),
+    'Non-admin verified users must NOT read app_settings/weekly_competition_reset'
+  );
+  assert.ok(
+    block.includes("settingId == 'weekly_competition_reset' && isValidWeeklyCompetitionResetDoc(incoming(), settingId)"),
+    'Admin writes to app_settings/weekly_competition_reset must validate with isValidWeeklyCompetitionResetDoc'
+  );
+});

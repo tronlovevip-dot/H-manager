@@ -164,7 +164,7 @@ export function NitroScratchModal({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const colors = ['#D4B274', '#F6E3B8', '#00D9F5', '#38BDF8', '#E2E8F0'];
+    const colors = ['#D4B274', '#F6E3B8', '#C084FC', '#C084FC', '#E2E8F0'];
     const cx = w / 2;
     const cy = h / 2;
     const particles: CelebrationParticle[] = Array.from(
@@ -462,7 +462,7 @@ export function NitroScratchModal({
       {/* Top instruction / status bar */}
       <div className="relative z-30 w-full max-w-[356px] flex items-center justify-between mb-7 sm:mb-8">
         <div className="text-right">
-          <div className="text-xs font-black text-cyan-200 tracking-wide">
+          <div className="text-xs font-black text-purple-200 tracking-wide">
             بطاقة نيترو #{slotNumber}
           </div>
           <div
@@ -504,8 +504,8 @@ export function NitroScratchModal({
         >
           <defs>
             <linearGradient id="airborneOrbitGrad" x1="0%" y1="50%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#00D9F5" stopOpacity="0.88" />
-              <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.22" />
+              <stop offset="0%" stopColor="#C084FC" stopOpacity="0.88" />
+              <stop offset="50%" stopColor="#C084FC" stopOpacity="0.22" />
               <stop offset="100%" stopColor="#D4B274" stopOpacity="0.78" />
             </linearGradient>
           </defs>
@@ -526,7 +526,7 @@ export function NitroScratchModal({
             ry="98"
             transform="rotate(14 210 210)"
             fill="none"
-            stroke="rgba(103, 232, 249, 0.34)"
+            stroke="rgba(216, 180, 254, 0.34)"
             strokeWidth="1.2"
             strokeDasharray="8 6"
           />
@@ -536,7 +536,7 @@ export function NitroScratchModal({
         {showWinAura && (
           <div
             aria-hidden="true"
-            className="nitro-win-aura pointer-events-none absolute -inset-5 rounded-[34px] bg-[radial-gradient(circle,rgba(212,178,116,0.34)_0%,rgba(0,217,245,0.24)_45%,rgba(14,165,233,0.16)_72%,transparent_100%)] blur-xl"
+            className="nitro-win-aura pointer-events-none absolute -inset-5 rounded-[34px] bg-[radial-gradient(circle,rgba(212,178,116,0.34)_0%,rgba(192,132,252,0.24)_45%,rgba(139,92,246,0.16)_72%,transparent_100%)] blur-xl"
           />
         )}
 
@@ -558,7 +558,7 @@ export function NitroScratchModal({
             >
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-5 top-0 h-[2px] bg-gradient-to-r from-[#00D9F5]/85 via-white/75 to-[#D4B274]/75"
+                className="pointer-events-none absolute inset-x-5 top-0 h-[2px] bg-gradient-to-r from-[#C084FC]/85 via-white/75 to-[#D4B274]/75"
               />
 
               <svg
@@ -568,13 +568,13 @@ export function NitroScratchModal({
               >
                 <defs>
                   <linearGradient id="modalBackRing" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#00D9F5" />
-                    <stop offset="50%" stopColor="#38BDF8" />
+                    <stop offset="0%" stopColor="#C084FC" />
+                    <stop offset="50%" stopColor="#C084FC" />
                     <stop offset="100%" stopColor="#D4B274" />
                   </linearGradient>
                   <radialGradient id="modalBackHalo" cx="50%" cy="48%" r="48%">
-                    <stop offset="0%" stopColor="#00D9F5" stopOpacity="0.30" />
-                    <stop offset="55%" stopColor="#0284C7" stopOpacity="0.14" />
+                    <stop offset="0%" stopColor="#C084FC" stopOpacity="0.30" />
+                    <stop offset="55%" stopColor="#7C3AED" stopOpacity="0.14" />
                     <stop offset="100%" stopColor="#070B14" stopOpacity="0" />
                   </radialGradient>
                 </defs>
@@ -616,7 +616,7 @@ export function NitroScratchModal({
                 />
                 <polygon
                   points="146,142 118,176 138,176 130,204 162,168 142,168"
-                  fill="#67E8F9"
+                  fill="#D8B4FE"
                   stroke="#FFFFFF"
                   strokeWidth="1.1"
                   strokeLinejoin="round"
@@ -632,14 +632,14 @@ export function NitroScratchModal({
 
               <div className="relative z-10 flex items-center justify-between">
                 <NitroCardsBrandLogo size="modal" />
-                <span className="text-xs font-mono font-bold text-[#7DD3FC] tabular-nums">
+                <span className="text-xs font-mono font-bold text-[#D8B4FE] tabular-nums">
                   #{slotNumber}
                 </span>
               </div>
 
               <div className="relative z-10 flex items-center justify-center pb-1">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-950/65 border border-cyan-300/40 text-xs font-extrabold text-cyan-100">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-300" />
+                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-950/65 border border-purple-300/40 text-xs font-extrabold text-purple-100">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-300" />
                   <span>جاري كشف البطاقة...</span>
                 </span>
               </div>
@@ -658,8 +658,8 @@ export function NitroScratchModal({
                 aria-hidden="true"
                 className={`pointer-events-none absolute inset-x-5 top-0 h-[2px] ${
                   confirmedRecord?.isWinner
-                    ? 'bg-gradient-to-r from-[#D4B274]/90 via-[#F6E3B8]/85 to-[#00D9F5]/85'
-                    : 'bg-gradient-to-r from-[#00D9F5]/75 via-white/60 to-[#94A3B8]/65'
+                    ? 'bg-gradient-to-r from-[#D4B274]/90 via-[#F6E3B8]/85 to-[#C084FC]/85'
+                    : 'bg-gradient-to-r from-[#C084FC]/75 via-white/60 to-[#94A3B8]/65'
                 }`}
               />
 
@@ -671,7 +671,7 @@ export function NitroScratchModal({
                     · بطائق نيترو
                   </span>
                 </div>
-                <span className="text-xs font-mono font-bold text-cyan-200/90 tabular-nums">
+                <span className="text-xs font-mono font-bold text-purple-200/90 tabular-nums">
                   #{slotNumber}
                 </span>
               </div>
@@ -698,10 +698,10 @@ export function NitroScratchModal({
                 ) : !confirmedRecord || isAirborneSpinning ? (
                   /* Iridescent Mystery Prism Surface shown cleanly if visible mid-spin */
                   <div className="w-full space-y-3">
-                    <div className="w-14 h-14 rounded-2xl bg-cyan-400/15 border border-cyan-300/45 flex items-center justify-center mx-auto text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,0.3)]">
+                    <div className="w-14 h-14 rounded-2xl bg-purple-400/15 border border-purple-300/45 flex items-center justify-center mx-auto text-purple-200 shadow-[0_0_24px_rgba(192,132,252,0.3)]">
                       <Sparkles className="w-6 h-6" />
                     </div>
-                    <div className="text-xs font-extrabold text-cyan-100/90">
+                    <div className="text-xs font-extrabold text-purple-100/90">
                       جاري تأكيد النتيجة من الخادم...
                     </div>
                   </div>
@@ -725,7 +725,7 @@ export function NitroScratchModal({
                     <div
                       dir="ltr"
                       data-testid="nitro-scratch-real-prize-code"
-                      className="w-full rounded-xl bg-[#070517]/92 border border-cyan-400/55 px-3 py-2.5 font-mono text-base sm:text-lg font-black tracking-widest text-cyan-200 select-all shadow-[inset_0_0_16px_rgba(0,229,255,0.16)]"
+                      className="w-full rounded-xl bg-[#070517]/92 border border-purple-400/55 px-3 py-2.5 font-mono text-base sm:text-lg font-black tracking-widest text-purple-200 select-all shadow-[inset_0_0_16px_rgba(192,132,252,0.16)]"
                     >
                       {confirmedRecord.prizeCode}
                     </div>
@@ -754,13 +754,13 @@ export function NitroScratchModal({
                     data-testid="nitro-scratch-pending-stock-result"
                     className="w-full space-y-3"
                   >
-                    <div className="w-12 h-12 rounded-2xl bg-cyan-400/18 border border-cyan-300/55 shadow-[0_0_22px_rgba(0,229,255,0.4)] flex items-center justify-center mx-auto text-cyan-200">
+                    <div className="w-12 h-12 rounded-2xl bg-purple-400/18 border border-purple-300/55 shadow-[0_0_22px_rgba(192,132,252,0.4)] flex items-center justify-center mx-auto text-purple-200">
                       <Gift className="w-6 h-6" />
                     </div>
                     <div className="text-sm sm:text-base font-black text-white">
                       مبروك الفوز! ({confirmedRecord.prizeProfile || 'جائزة نيترو'})
                     </div>
-                    <p className="text-xs font-bold text-cyan-100/95 leading-relaxed bg-[#08051A]/80 border border-cyan-400/35 rounded-xl p-3">
+                    <p className="text-xs font-bold text-purple-100/95 leading-relaxed bg-[#08051A]/80 border border-purple-400/35 rounded-xl p-3">
                       {confirmedRecord.statusMessageAr}
                     </p>
                   </div>
@@ -770,7 +770,7 @@ export function NitroScratchModal({
                     data-testid="nitro-scratch-loss-result"
                     className="w-full space-y-2.5"
                   >
-                    <div className="w-12 h-12 rounded-2xl bg-sky-500/14 border border-[#00D9F5]/35 flex items-center justify-center mx-auto text-[#7DD3FC]">
+                    <div className="w-12 h-12 rounded-2xl bg-purple-500/14 border border-[#C084FC]/35 flex items-center justify-center mx-auto text-[#D8B4FE]">
                       <Sparkles className="w-6 h-6" />
                     </div>
                     <div className="text-base sm:text-lg font-black text-white">
@@ -791,7 +791,7 @@ export function NitroScratchModal({
                       type="button"
                       data-testid="nitro-scratch-retry-btn"
                       onClick={handleRetryReveal}
-                      className="flex-1 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                      className="flex-1 min-h-[44px] rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold cursor-pointer transition-colors"
                     >
                       إعادة المحاولة
                     </button>
@@ -812,7 +812,7 @@ export function NitroScratchModal({
                     العودة إلى بطائق نيترو
                   </button>
                 ) : (
-                  <div className="min-h-[44px] flex items-center justify-center text-[11px] font-bold text-cyan-100/80">
+                  <div className="min-h-[44px] flex items-center justify-center text-[11px] font-bold text-purple-100/80">
                     جاري إظهار النتيجة...
                   </div>
                 )}

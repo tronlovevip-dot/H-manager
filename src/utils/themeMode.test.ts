@@ -24,11 +24,11 @@ function createMemoryStorage(initial: Record<string, string> = {}): ThemeStorage
   };
 }
 
-test('normalizeThemeMode defaults safely to dark and accepts light', () => {
+test('normalizeThemeMode defaults safely to light and accepts dark', () => {
   assert.equal(normalizeThemeMode('light'), 'light');
   assert.equal(normalizeThemeMode('dark'), 'dark');
-  assert.equal(normalizeThemeMode('invalid'), 'dark');
-  assert.equal(normalizeThemeMode(null), 'dark');
+  assert.equal(normalizeThemeMode('invalid'), 'light');
+  assert.equal(normalizeThemeMode(null), 'light');
 });
 
 test('toggleThemeValue alternates cleanly between dark and light', () => {
@@ -36,19 +36,19 @@ test('toggleThemeValue alternates cleanly between dark and light', () => {
   assert.equal(toggleThemeValue('light'), 'dark');
 });
 
-test('getThemeColorMeta returns crisp daylight and obsidian hex colors', () => {
+test('getThemeColorMeta returns crisp daylight ceramic and obsidian-charcoal hex colors', () => {
   assert.equal(getThemeColorMeta('light'), LIGHT_THEME_COLOR);
   assert.equal(getThemeColorMeta('dark'), DARK_THEME_COLOR);
 });
 
 test('loadInitialThemeMode and persistThemeMode round-trip safely', () => {
   const storage = createMemoryStorage();
-  assert.equal(loadInitialThemeMode(storage), 'dark');
-
-  persistThemeMode('light', storage);
-  assert.equal(storage.getItem(THEME_MODE_STORAGE_KEY), 'light');
   assert.equal(loadInitialThemeMode(storage), 'light');
 
   persistThemeMode('dark', storage);
+  assert.equal(storage.getItem(THEME_MODE_STORAGE_KEY), 'dark');
   assert.equal(loadInitialThemeMode(storage), 'dark');
+
+  persistThemeMode('light', storage);
+  assert.equal(loadInitialThemeMode(storage), 'light');
 });

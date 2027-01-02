@@ -1972,6 +1972,7 @@ export async function runHybridManualSync(params: {
   isAdmin: boolean;
   activeVoucherCode?: string;
   forceCloudCustomersSync?: boolean;
+  skipMonitorMetrics?: boolean;
   onStatusChange?: (status: SyncRelayLifecycleStatus) => void;
   onHydrate?: () => Promise<void>;
 }): Promise<ClientSyncReport> {
@@ -2067,7 +2068,7 @@ export async function runHybridManualSync(params: {
     latestStatus = 'SYNCED';
   }
 
-  if (params.isAdmin) {
+  if (params.isAdmin && !params.skipMonitorMetrics) {
     try {
       const size = await measureLocalDbSizeSummary();
       const relaySummary = await fetchRelayMonitorSummary();

@@ -62,7 +62,7 @@ export function MultiUseAlertModal({
               <span className="font-bold text-slate-700 dark:text-slate-200">
                 استهلاكك: {toArabicBytes(incident.ownerBytesUsed)}
               </span>
-              <span className="font-black text-sky-700 dark:text-[#00E5FF]">
+              <span className="font-black text-purple-700 dark:text-[#C084FC]">
                 {incident.ownerPercent}%
               </span>
             </div>

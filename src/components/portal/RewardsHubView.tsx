@@ -137,7 +137,7 @@ export interface RewardsHubViewProps {
 function renderSectionIcon(iconKey: RewardsHubSectionConfig['iconKey']) {
   switch (iconKey) {
     case 'cards':
-      return <Sparkles className="w-6 h-6 text-sky-600 dark:text-[#00E5FF]" />;
+      return <Sparkles className="w-6 h-6 text-purple-600 dark:text-[#C084FC]" />;
     case 'predictions':
       return <Trophy className="w-6 h-6 text-emerald-600 dark:text-emerald-300" />;
     case 'tasks':
@@ -155,21 +155,21 @@ function getCardAccentClasses(accent: RewardsHubSectionConfig['accent']): {
   switch (accent) {
     case 'cyan-violet':
       return {
-        glow: 'from-sky-500/16 via-cyan-500/10 to-transparent dark:from-[#00D9F5]/18 dark:via-[#0284C7]/14 to-transparent',
+        glow: 'from-purple-500/16 via-purple-500/10 to-transparent dark:from-[#C084FC]/18 dark:via-[#7C3AED]/14 to-transparent',
         emblemBg:
-          'bg-gradient-to-br from-sky-500/18 to-cyan-500/14 dark:from-[#00D9F5]/18 dark:to-[#0284C7]/24 border-sky-500/35 dark:border-[#00D9F5]/40',
-        ctaText: 'text-sky-700 dark:text-[#00D9F5]',
+          'bg-gradient-to-br from-purple-500/18 to-purple-500/14 dark:from-[#C084FC]/18 dark:to-[#7C3AED]/24 border-purple-500/35 dark:border-[#C084FC]/40',
+        ctaText: 'text-purple-700 dark:text-[#C084FC]',
       };
     case 'emerald-sky':
       return {
-        glow: 'from-emerald-500/16 via-sky-500/10 to-transparent dark:from-emerald-400/18 dark:via-[#00D9F5]/12 to-transparent',
+        glow: 'from-emerald-500/16 via-purple-500/10 to-transparent dark:from-emerald-400/18 dark:via-[#C084FC]/12 to-transparent',
         emblemBg:
-          'bg-gradient-to-br from-emerald-500/18 to-sky-500/18 dark:from-emerald-400/20 dark:to-[#00D9F5]/20 border-emerald-500/35 dark:border-emerald-400/40',
+          'bg-gradient-to-br from-emerald-500/18 to-purple-500/18 dark:from-emerald-400/20 dark:to-[#C084FC]/20 border-emerald-500/35 dark:border-emerald-400/40',
         ctaText: 'text-emerald-700 dark:text-emerald-300',
       };
     default:
       return {
-        glow: 'from-amber-500/16 via-sky-500/10 to-transparent dark:from-[#D4B274]/18 dark:via-[#00D9F5]/12 to-transparent',
+        glow: 'from-amber-500/16 via-purple-500/10 to-transparent dark:from-[#D4B274]/18 dark:via-[#C084FC]/12 to-transparent',
         emblemBg:
           'bg-gradient-to-br from-[#D4B274]/22 to-amber-500/14 dark:from-[#D4B274]/22 dark:to-[#A9833C]/22 border-[#D4B274]/45 dark:border-[#D4B274]/40',
         ctaText: 'text-[#9E7835] dark:text-[#E8C98F]',
@@ -226,9 +226,9 @@ function RewardsSectionCard({
         AndroidBridge.haptic('light');
         onOpen(section.targetView);
       }}
-      className={`group relative text-right rounded-[22px] sm:rounded-[24px] p-3.5 sm:p-5 overflow-hidden flex flex-col justify-between gap-3 sm:gap-4 min-h-[184px] sm:min-h-[196px] min-w-0 transition-all duration-200 hover:-translate-y-1 active:scale-[0.985] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+      className={`group relative text-right rounded-[22px] sm:rounded-[24px] p-3.5 sm:p-5 overflow-hidden flex flex-col justify-between gap-3 sm:gap-4 min-h-[184px] sm:min-h-[196px] min-w-0 transition-all duration-200 hover:-translate-y-1 active:scale-[0.985] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC] ${
         isNitroCards || isMatchPredictions
-          ? 'bg-white/20 dark:bg-black/20 backdrop-blur-[4px] border border-slate-300/80 dark:border-white/20 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.24),0_4px_12px_-4px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.85),0_6px_18px_-6px_rgba(0,0,0,0.58)] hover:border-sky-500/45 dark:hover:border-cyan-300/35'
+          ? 'bg-white/20 dark:bg-black/20 backdrop-blur-[4px] border border-slate-300/80 dark:border-white/20 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.24),0_4px_12px_-4px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.85),0_6px_18px_-6px_rgba(0,0,0,0.58)] hover:border-purple-500/45 dark:hover:border-purple-300/35'
           : 'cyber-card'
       }`}
     >
@@ -479,9 +479,9 @@ export function RewardsHubView({
               AndroidBridge.haptic('light');
               handleReturnToHub();
             }}
-            className="min-h-[44px] px-3.5 rounded-2xl glass-pill inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+            className="min-h-[44px] px-3.5 rounded-2xl glass-pill inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
           >
-            <ArrowRight className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+            <ArrowRight className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
             <span>رجوع إلى ربح النقاط</span>
           </button>
 
@@ -638,11 +638,11 @@ export function RewardsHubView({
               AndroidBridge.haptic('light');
               luckGamesProps.onRequestNextWheelAd?.();
             }}
-            className="w-full min-h-[56px] rounded-[22px] hud-action-tile border-sky-500/45 dark:border-[#00E5FF]/50 px-4 py-3.5 text-xs sm:text-sm font-black text-sky-700 dark:text-[#00E5FF] flex items-center justify-between gap-3 cursor-pointer shadow-[0_12px_30px_-14px_rgba(2,132,199,0.4)] dark:shadow-[0_0_26px_-10px_rgba(0,229,255,0.45)] hover:scale-[1.01] active:scale-[0.99] transition-transform"
+            className="w-full min-h-[56px] rounded-[22px] hud-action-tile border-purple-500/45 dark:border-[#C084FC]/50 px-4 py-3.5 text-xs sm:text-sm font-black text-purple-700 dark:text-[#C084FC] flex items-center justify-between gap-3 cursor-pointer shadow-[0_12px_30px_-14px_rgba(109,40,217,0.4)] dark:shadow-[0_0_26px_-10px_rgba(192,132,252,0.45)] hover:scale-[1.01] active:scale-[0.99] transition-transform"
           >
             <span className="flex items-center gap-2.5 text-right">
-              <span className="w-9 h-9 rounded-xl bg-sky-500/15 dark:bg-[#00E5FF]/15 border border-sky-500/40 dark:border-[#00E5FF]/45 flex items-center justify-center shrink-0">
-                <PlayCircle className="w-5 h-5 text-sky-600 dark:text-[#00E5FF]" />
+              <span className="w-9 h-9 rounded-xl bg-purple-500/15 dark:bg-[#C084FC]/15 border border-purple-500/40 dark:border-[#C084FC]/45 flex items-center justify-center shrink-0">
+                <PlayCircle className="w-5 h-5 text-purple-600 dark:text-[#C084FC]" />
               </span>
               <span className="leading-snug">شاهد إعلان واربح نقطة</span>
             </span>

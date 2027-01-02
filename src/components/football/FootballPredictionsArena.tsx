@@ -113,7 +113,7 @@ function TeamCrest({
         className={`${dimClass} ${
           borderless
             ? 'bg-white/10 text-white'
-            : 'bg-white/12 border border-cyan-200/25 text-white'
+            : 'bg-white/12 border border-purple-200/25 text-white'
         } flex items-center justify-center font-black shrink-0`}
       >
         {initials}
@@ -130,7 +130,7 @@ function TeamCrest({
       className={`${dimClass} object-contain shrink-0 ${
         borderless
           ? 'bg-transparent border-0 p-0'
-          : 'bg-white/12 p-1 border border-cyan-200/25'
+          : 'bg-white/12 p-1 border border-purple-200/25'
       }`}
     />
   );
@@ -745,7 +745,7 @@ export function FootballPredictionsArena({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed bottom-10 left-1/4 -z-10 h-72 w-72 rounded-full bg-[#00D9F5]/10 blur-3xl"
+        className="pointer-events-none fixed bottom-10 left-1/4 -z-10 h-72 w-72 rounded-full bg-[#C084FC]/10 blur-3xl"
       />
 
       {/* 1. External Top Bar (Outside & Above the Form): Back + Total Points + Refresh */}
@@ -760,18 +760,18 @@ export function FootballPredictionsArena({
             AndroidBridge.haptic('light');
             onBack();
           }}
-          className="min-h-[44px] px-3.5 rounded-2xl bg-[#002875]/62 hover:bg-[#003291]/78 backdrop-blur-md border border-white/22 inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-white cursor-pointer whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+          className="min-h-[44px] px-3.5 rounded-2xl bg-[#002875]/62 hover:bg-[#003291]/78 backdrop-blur-md border border-white/22 inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-white cursor-pointer whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200"
         >
-          <ArrowRight className="w-4 h-4 text-cyan-200 shrink-0" />
+          <ArrowRight className="w-4 h-4 text-purple-200 shrink-0" />
           <span>رجوع إلى هدايا نيترو</span>
         </button>
 
         <div className="flex items-center gap-2 shrink-0">
           <div
             data-testid="predictions-header-points"
-            className="min-h-[44px] px-3 rounded-2xl bg-[#002875]/75 backdrop-blur-md border border-cyan-200/30 inline-flex items-center gap-1.5 text-xs font-bold text-cyan-50 tabular-nums whitespace-nowrap"
+            className="min-h-[44px] px-3 rounded-2xl bg-[#002875]/75 backdrop-blur-md border border-purple-200/30 inline-flex items-center gap-1.5 text-xs font-bold text-purple-50 tabular-nums whitespace-nowrap"
           >
-            <NitroPointIcon size="sm" alt="" className="ring-1 ring-cyan-300/35" />
+            <NitroPointIcon size="sm" alt="" className="ring-1 ring-purple-300/35" />
             <span>{totalPoints.toLocaleString('en-US')} نقطة نيترو</span>
           </div>
 
@@ -780,7 +780,7 @@ export function FootballPredictionsArena({
             aria-label="تحديث البيانات"
             data-testid="predictions-refresh-btn"
             onClick={handleForceRefreshAll}
-            className="min-h-[44px] min-w-[44px] rounded-2xl bg-[#002875]/62 hover:bg-[#003291]/78 backdrop-blur-md border border-white/22 inline-flex items-center justify-center text-white cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+            className="min-h-[44px] min-w-[44px] rounded-2xl bg-[#002875]/62 hover:bg-[#003291]/78 backdrop-blur-md border border-white/22 inline-flex items-center justify-center text-white cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200"
           >
             <RefreshCw
               className={`w-4 h-4 ${
@@ -838,7 +838,7 @@ export function FootballPredictionsArena({
               <div className="space-y-1 text-[10.5px] sm:text-xs font-black">
                 <div
                   data-testid="predictions-earned-points-label"
-                  className="flex items-center gap-1.5 text-cyan-50 tabular-nums"
+                  className="flex items-center gap-1.5 text-purple-50 tabular-nums"
                 >
                   <PredictionPointIcon size="xs" alt="" className="ring-1 ring-white/50" />
                   <span className="truncate">
@@ -860,14 +860,14 @@ export function FootballPredictionsArena({
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
                     canRedeemPrize
-                      ? 'bg-gradient-to-l from-[#00D9F5] via-sky-400 to-[#D4B274] shadow-[0_0_12px_rgba(0,217,245,0.5)]'
-                      : 'bg-gradient-to-l from-[#00D9F5] via-sky-400 to-[#0EA5E9]/90'
+                      ? 'bg-gradient-to-l from-[#C084FC] via-purple-400 to-[#D4B274] shadow-[0_0_12px_rgba(192,132,252,0.5)]'
+                      : 'bg-gradient-to-l from-[#C084FC] via-purple-400 to-[#A855F7]/90'
                   }`}
                   style={{ width: `${redeemProgressPct}%` }}
                 />
               </div>
 
-              <p className="text-[9.5px] sm:text-[10.5px] font-semibold text-sky-50/90 leading-snug">
+              <p className="text-[9.5px] sm:text-[10.5px] font-semibold text-purple-50/90 leading-snug">
                 الدخول: 1 نقطة نيترو (تُسترد عند الفوز) · أهداف: +3 · فوز: +2 · تعادل: +1 · الصدارة لا تُصفّر عند الاستبدال
               </p>
 
@@ -876,10 +876,10 @@ export function FootballPredictionsArena({
                 data-testid="redeem-prediction-prize-btn"
                 disabled={!canRedeemPrize || redeemingPrize}
                 onClick={() => void handleRedeemPredictionPrize()}
-                className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+                className={`w-full min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200 ${
                   canRedeemPrize
-                    ? 'bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white cursor-pointer shadow-[0_8px_22px_-8px_rgba(0,217,245,0.55)] hover:brightness-110 active:scale-[0.98]'
-                    : 'bg-white/[0.12] text-white/90 border border-cyan-100/25 cursor-not-allowed'
+                    ? 'bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white cursor-pointer shadow-[0_8px_22px_-8px_rgba(192,132,252,0.55)] hover:brightness-110 active:scale-[0.98]'
+                    : 'bg-white/[0.12] text-white/90 border border-purple-100/25 cursor-not-allowed'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -894,7 +894,7 @@ export function FootballPredictionsArena({
 
               <p
                 data-testid="predictions-aden-time"
-                className="text-[9px] sm:text-[10px] font-semibold text-sky-100/78 leading-tight tabular-nums"
+                className="text-[9px] sm:text-[10px] font-semibold text-purple-100/78 leading-tight tabular-nums"
               >
                 {formatAdenLastUpdated(activeUpdatedAt)} · تحديث تلقائي كل 15 دقيقة
               </p>
@@ -931,7 +931,7 @@ export function FootballPredictionsArena({
                 <div className="relative">
                   <Search
                     aria-hidden="true"
-                    className="w-3.5 h-3.5 text-cyan-200/80 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-3.5 h-3.5 text-purple-200/80 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   />
                   <input
                     type="search"
@@ -940,7 +940,7 @@ export function FootballPredictionsArena({
                     placeholder="ابحث عن دوري..."
                     aria-label="البحث عن دوري"
                     data-testid="league-search-input"
-                    className="w-full min-h-[40px] pr-9 pl-3 rounded-xl bg-[#00184D]/82 backdrop-blur-md border border-cyan-200/30 text-xs font-semibold text-white placeholder:text-sky-100/60 focus:outline-none focus:border-cyan-200/80"
+                    className="w-full min-h-[40px] pr-9 pl-3 rounded-xl bg-[#00184D]/82 backdrop-blur-md border border-purple-200/30 text-xs font-semibold text-white placeholder:text-purple-100/60 focus:outline-none focus:border-purple-200/80"
                   />
                 </div>
               )}
@@ -956,18 +956,18 @@ export function FootballPredictionsArena({
                     AndroidBridge.haptic('light');
                     setSelectedSlug(ALL_LEAGUES_SLUG);
                   }}
-                  className={`min-h-[36px] px-2.5 sm:px-3 rounded-xl border inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+                  className={`min-h-[36px] px-2.5 sm:px-3 rounded-xl border inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200 ${
                     selectedSlug === ALL_LEAGUES_SLUG
-                      ? 'bg-gradient-to-l from-[#00D9F5]/34 via-sky-500/38 to-[#0284C7]/34 border-cyan-200/80 text-white shadow-[0_0_16px_-6px_rgba(0,217,245,0.55)]'
-                      : 'bg-[#001A57]/68 border-cyan-100/22 text-sky-50 hover:bg-[#002D85]/85 hover:border-cyan-200/50 hover:text-white'
+                      ? 'bg-gradient-to-l from-[#C084FC]/34 via-purple-500/38 to-[#7C3AED]/34 border-purple-200/80 text-white shadow-[0_0_16px_-6px_rgba(192,132,252,0.55)]'
+                      : 'bg-[#001A57]/68 border-purple-100/22 text-purple-50 hover:bg-[#002D85]/85 hover:border-purple-200/50 hover:text-white'
                   }`}
                 >
-                  <Trophy className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+                  <Trophy className="w-3.5 h-3.5 text-purple-200 shrink-0" />
                   <span>الكل</span>
                 </button>
 
                 {visibleLeagues.length === 0 ? (
-                  <span className="text-[11px] font-semibold text-sky-100/85 py-1">
+                  <span className="text-[11px] font-semibold text-purple-100/85 py-1">
                     لا توجد دوريات مطابقة للبحث
                   </span>
                 ) : (
@@ -983,10 +983,10 @@ export function FootballPredictionsArena({
                           AndroidBridge.haptic('light');
                           setSelectedSlug(league.slug);
                         }}
-                        className={`min-h-[36px] px-2.5 rounded-xl border inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+                        className={`min-h-[36px] px-2.5 rounded-xl border inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200 ${
                           isSelected
-                            ? 'bg-gradient-to-l from-[#00D9F5]/34 via-sky-500/38 to-[#0284C7]/34 border-cyan-200/80 text-white shadow-[0_0_16px_-6px_rgba(0,217,245,0.55)]'
-                            : 'bg-[#001A57]/68 border-cyan-100/22 text-sky-50 hover:bg-[#002D85]/85 hover:border-cyan-200/50 hover:text-white'
+                            ? 'bg-gradient-to-l from-[#C084FC]/34 via-purple-500/38 to-[#7C3AED]/34 border-purple-200/80 text-white shadow-[0_0_16px_-6px_rgba(192,132,252,0.55)]'
+                            : 'bg-[#001A57]/68 border-purple-100/22 text-purple-50 hover:bg-[#002D85]/85 hover:border-purple-200/50 hover:text-white'
                         }`}
                       >
                         {league.logo ? (
@@ -1016,7 +1016,7 @@ export function FootballPredictionsArena({
                         return !prev;
                       });
                     }}
-                    className="min-h-[36px] px-2 inline-flex items-center text-[10.5px] sm:text-[11px] font-extrabold text-cyan-200 hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[36px] px-2 inline-flex items-center text-[10.5px] sm:text-[11px] font-extrabold text-purple-200 hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                   >
                     {showAllLeagues ? 'عرض أقل' : `عرض المزيد (+${hiddenLeaguesCount})`}
                   </button>
@@ -1029,7 +1029,7 @@ export function FootballPredictionsArena({
           <div
             role="tablist"
             aria-label="تبويبات توقعات المباريات"
-            className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-[#001445]/72 backdrop-blur-md border border-cyan-200/22"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-[#001445]/72 backdrop-blur-md border border-purple-200/22"
           >
             <button
               type="button"
@@ -1040,13 +1040,13 @@ export function FootballPredictionsArena({
                 AndroidBridge.haptic('light');
                 setActiveTab('matches');
               }}
-              className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+              className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200 ${
                 activeTab === 'matches'
-                  ? 'bg-gradient-to-l from-cyan-400/38 to-sky-500/42 text-white border border-cyan-200/70 shadow-[0_4px_14px_-6px_rgba(34,211,238,0.65)]'
-                  : 'text-sky-100/85 hover:text-white hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-l from-purple-400/38 to-purple-500/42 text-white border border-purple-200/70 shadow-[0_4px_14px_-6px_rgba(192,132,252,0.65)]'
+                  : 'text-purple-100/85 hover:text-white hover:bg-white/[0.08]'
               }`}
             >
-              <Trophy className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+              <Trophy className="w-3.5 h-3.5 text-purple-200 shrink-0" />
               <span className="truncate">المباريات والتوقعات</span>
             </button>
 
@@ -1060,13 +1060,13 @@ export function FootballPredictionsArena({
                 setActiveTab('my-predictions');
                 onRefreshUserPoints?.();
               }}
-              className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+              className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200 ${
                 activeTab === 'my-predictions'
-                  ? 'bg-gradient-to-l from-[#00D9F5]/36 to-[#0284C7]/40 text-white border border-cyan-200/70 shadow-[0_4px_14px_-6px_rgba(0,217,245,0.55)]'
-                  : 'text-sky-100/85 hover:text-white hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-l from-[#C084FC]/36 to-[#7C3AED]/40 text-white border border-purple-200/70 shadow-[0_4px_14px_-6px_rgba(192,132,252,0.55)]'
+                  : 'text-purple-100/85 hover:text-white hover:bg-white/[0.08]'
               }`}
             >
-              <BookmarkCheck className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+              <BookmarkCheck className="w-3.5 h-3.5 text-purple-200 shrink-0" />
               <span className="truncate">
                 توقعاتي{predictions.length > 0 ? ` (${predictions.length})` : ''}
               </span>
@@ -1081,13 +1081,13 @@ export function FootballPredictionsArena({
                 AndroidBridge.haptic('light');
                 setActiveTab('standings');
               }}
-              className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+              className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200 ${
                 activeTab === 'standings'
-                  ? 'bg-gradient-to-l from-cyan-400/38 to-sky-500/42 text-white border border-cyan-200/70 shadow-[0_4px_14px_-6px_rgba(34,211,238,0.65)]'
-                  : 'text-sky-100/85 hover:text-white hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-l from-purple-400/38 to-purple-500/42 text-white border border-purple-200/70 shadow-[0_4px_14px_-6px_rgba(192,132,252,0.65)]'
+                  : 'text-purple-100/85 hover:text-white hover:bg-white/[0.08]'
               }`}
             >
-              <ListOrdered className="w-3.5 h-3.5 text-sky-200 shrink-0" />
+              <ListOrdered className="w-3.5 h-3.5 text-purple-200 shrink-0" />
               <span className="truncate">جدول الترتيب</span>
             </button>
 
@@ -1100,10 +1100,10 @@ export function FootballPredictionsArena({
                 AndroidBridge.haptic('light');
                 setActiveTab('leaderboard');
               }}
-              className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+              className={`min-h-[42px] rounded-xl px-2 flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200 ${
                 activeTab === 'leaderboard'
-                  ? 'bg-gradient-to-l from-[#D4B274]/34 to-sky-500/36 text-white border border-[#D4B274]/70 shadow-[0_4px_14px_-6px_rgba(212,178,116,0.55)]'
-                  : 'text-sky-100/85 hover:text-white hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-l from-[#D4B274]/34 to-purple-500/36 text-white border border-[#D4B274]/70 shadow-[0_4px_14px_-6px_rgba(212,178,116,0.55)]'
+                  : 'text-purple-100/85 hover:text-white hover:bg-white/[0.08]'
               }`}
             >
               <Crown className="w-3.5 h-3.5 text-[#E8C98F] shrink-0" />
@@ -1127,7 +1127,7 @@ export function FootballPredictionsArena({
                 <Gift className="w-4 h-4 shrink-0" />
                 <span>مبروك! تم استبدال نقاط التوقعات بنجاح</span>
               </div>
-              <p className="text-xs font-bold text-sky-100">
+              <p className="text-xs font-bold text-purple-100">
                 {redeemedPrize.prizeProfile || 'كرت جائزة نيترو'}
               </p>
             </div>
@@ -1143,13 +1143,13 @@ export function FootballPredictionsArena({
 
           <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-2xl bg-[#001445]/80 border border-emerald-300/35">
             <div className="space-y-0.5 min-w-0">
-              <span className="text-[10px] font-bold text-sky-100/75 block">
+              <span className="text-[10px] font-bold text-purple-100/75 block">
                 كود الكرت الخاص بك
               </span>
               <code
                 dir="ltr"
                 data-testid="redeemed-prize-code-value"
-                className="text-base sm:text-lg font-black tracking-widest text-cyan-200 select-all"
+                className="text-base sm:text-lg font-black tracking-widest text-purple-200 select-all"
               >
                 {redeemedPrize.prizeCode}
               </code>
@@ -1159,15 +1159,15 @@ export function FootballPredictionsArena({
               type="button"
               data-testid="copy-redeemed-prize-code-btn"
               onClick={() => void handleCopyRedeemedCode(redeemedPrize.prizeCode || '')}
-              className="min-h-[42px] px-3.5 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white inline-flex items-center gap-1.5 text-xs font-extrabold cursor-pointer shrink-0"
+              className="min-h-[42px] px-3.5 rounded-xl bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white inline-flex items-center gap-1.5 text-xs font-extrabold cursor-pointer shrink-0"
             >
               <Copy className="w-3.5 h-3.5 shrink-0" />
               <span>{copiedRedeemedCode ? 'تم النسخ!' : 'نسخ الكود'}</span>
             </button>
           </div>
 
-          <div className="flex items-start gap-2 text-[11px] font-semibold text-sky-100/90">
-            <MessageSquare className="w-4 h-4 text-cyan-200 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 text-[11px] font-semibold text-purple-100/90">
+            <MessageSquare className="w-4 h-4 text-purple-200 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               تم إرسال رسالة تلقائية من النظام إلى رسائلك تتضمن كود الجائزة، وتصفير نقاط التوقعات إلى 0 مع الإبقاء على نقاط الصدارة التراكمية ({(redeemedPrize.leaderboardPoints ?? effectiveLeaderboardPoints).toLocaleString('en-US')}) كما هي.
             </p>
@@ -1227,8 +1227,8 @@ export function FootballPredictionsArena({
                 }}
                 className={`min-h-[38px] px-3 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer border backdrop-blur-md ${
                   matchFilter === opt.id
-                    ? 'bg-cyan-300 text-[#00184D] border-cyan-100/80 shadow-[0_6px_16px_-8px_rgba(34,211,238,0.85)]'
-                    : 'bg-[#001A57]/58 text-sky-50 border-cyan-100/20 hover:bg-[#002875]/75'
+                    ? 'bg-purple-300 text-[#00184D] border-purple-100/80 shadow-[0_6px_16px_-8px_rgba(192,132,252,0.85)]'
+                    : 'bg-[#001A57]/58 text-purple-50 border-purple-100/20 hover:bg-[#002875]/75'
                 }`}
               >
                 {opt.label}
@@ -1243,7 +1243,7 @@ export function FootballPredictionsArena({
               ))}
             </div>
           ) : matchesError ? (
-            <div className="rounded-[22px] bg-[#001A57]/68 backdrop-blur-md border border-cyan-200/22 p-6 text-center space-y-3">
+            <div className="rounded-[22px] bg-[#001A57]/68 backdrop-blur-md border border-purple-200/22 p-6 text-center space-y-3">
               <p className="text-sm font-bold text-rose-200">
                 {matchesError}
               </p>
@@ -1251,7 +1251,7 @@ export function FootballPredictionsArena({
                 type="button"
                 data-testid="matches-retry-btn"
                 onClick={() => void loadScoreboard(selectedSlug, true)}
-                className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white text-xs font-extrabold cursor-pointer"
               >
                 إعادة المحاولة
               </button>
@@ -1260,13 +1260,13 @@ export function FootballPredictionsArena({
             filteredMatches.length > 0 ? (
               <div
                 data-testid="matches-all-predicted-empty"
-                className="rounded-[22px] bg-[#001A57]/68 backdrop-blur-md border border-cyan-200/22 p-8 text-center space-y-3"
+                className="rounded-[22px] bg-[#001A57]/68 backdrop-blur-md border border-purple-200/22 p-8 text-center space-y-3"
               >
                 <BookmarkCheck className="w-10 h-10 mx-auto text-emerald-300" />
                 <p className="text-sm font-bold text-white">
                   لقد سجّلت توقعك لجميع المباريات المعروضة هنا
                 </p>
-                <p className="text-xs text-sky-100/80">
+                <p className="text-xs text-purple-100/80">
                   تم نقل توقعاتك إلى تبويب توقعاتي حيث يمكنك متابعتها أو تعديلها قبل بداية المباراة.
                 </p>
                 <button
@@ -1276,18 +1276,18 @@ export function FootballPredictionsArena({
                     AndroidBridge.haptic('light');
                     setActiveTab('my-predictions');
                   }}
-                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white text-xs font-extrabold cursor-pointer"
                 >
                   الانتقال إلى توقعاتي
                 </button>
               </div>
             ) : (
-              <div className="rounded-[22px] bg-[#001A57]/68 backdrop-blur-md border border-cyan-200/22 p-8 text-center space-y-3">
-                <CalendarClock className="w-10 h-10 mx-auto text-sky-200/75" />
+              <div className="rounded-[22px] bg-[#001A57]/68 backdrop-blur-md border border-purple-200/22 p-8 text-center space-y-3">
+                <CalendarClock className="w-10 h-10 mx-auto text-purple-200/75" />
                 <p className="text-sm font-bold text-white">
                   لا توجد مباريات في هذه البطولة اليوم ضمن هذا التصنيف
                 </p>
-                <p className="text-xs text-sky-100/80">
+                <p className="text-xs text-purple-100/80">
                   يمكنك اختيار بطولة أخرى من الأعلى أو إعادة المحاولة لتحديث الجدول.
                 </p>
                 <button
@@ -1315,12 +1315,12 @@ export function FootballPredictionsArena({
                   statusBadge.tone === 'open' || statusBadge.tone === 'exact'
                     ? 'bg-emerald-400/20 text-emerald-100 border-emerald-300/45'
                     : statusBadge.tone === 'saved' || statusBadge.tone === 'diff'
-                    ? 'bg-cyan-400/20 text-cyan-100 border-cyan-300/45'
+                    ? 'bg-purple-400/20 text-purple-100 border-purple-300/45'
                     : statusBadge.tone === 'outcome'
                     ? 'bg-[#D4B274]/22 text-[#F6E3B8] border-[#D4B274]/50'
                     : statusBadge.tone === 'wrong'
                     ? 'bg-rose-400/20 text-rose-100 border-rose-300/45'
-                    : 'bg-white/12 text-sky-100/85 border-white/20';
+                    : 'bg-white/12 text-purple-100/85 border-white/20';
                 const schedule = buildMatchTimingSchedule(match, nowMillis);
                 const isScheduleExpanded = Boolean(expandedScheduleIds[match.id]);
 
@@ -1332,9 +1332,9 @@ export function FootballPredictionsArena({
                   >
                     {/* Header: League Name (in All mode) + Status & Prediction Badge */}
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <div className="flex flex-col items-start gap-0.5 text-[9.5px] sm:text-[11px] font-bold text-sky-100/85 truncate tabular-nums min-w-0">
+                      <div className="flex flex-col items-start gap-0.5 text-[9.5px] sm:text-[11px] font-bold text-purple-100/85 truncate tabular-nums min-w-0">
                         {selectedSlug === ALL_LEAGUES_SLUG && match.leagueSlug && (
-                          <span className="text-[9.5px] sm:text-[10.5px] font-extrabold text-cyan-200 truncate max-w-full">
+                          <span className="text-[9.5px] sm:text-[10.5px] font-extrabold text-purple-200 truncate max-w-full">
                             {getArabicLeagueName(
                               leagueBySlug.get(match.leagueSlug) || {
                                 slug: match.leagueSlug,
@@ -1352,7 +1352,7 @@ export function FootballPredictionsArena({
                             {translateMatchStatusToArabic(match.statusDetail)}
                           </span>
                         ) : (
-                          <span className="text-sky-100/80 truncate max-w-full">
+                          <span className="text-purple-100/80 truncate max-w-full">
                             {schedule.kickoffShortAr}
                           </span>
                         )}
@@ -1386,7 +1386,7 @@ export function FootballPredictionsArena({
                             {match.homeScore ?? 0} - {match.awayScore ?? 0}
                           </div>
                         ) : (
-                          <div className="text-[10px] sm:text-xs font-black text-sky-100/75">
+                          <div className="text-[10px] sm:text-xs font-black text-purple-100/75">
                             ضد
                           </div>
                         )}
@@ -1413,18 +1413,18 @@ export function FootballPredictionsArena({
                         aria-controls={`match-schedule-panel-${match.id}`}
                         data-testid={`toggle-match-schedule-btn-${match.id}`}
                         onClick={() => toggleMatchScheduleDetails(match.id)}
-                        className="w-full min-h-[30px] sm:min-h-[34px] px-2 py-1 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[9.5px] sm:text-[10.5px] font-bold text-sky-100/90 flex items-center justify-between gap-1.5 cursor-pointer transition-colors"
+                        className="w-full min-h-[30px] sm:min-h-[34px] px-2 py-1 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[9.5px] sm:text-[10.5px] font-bold text-purple-100/90 flex items-center justify-between gap-1.5 cursor-pointer transition-colors"
                       >
                         <span className="inline-flex items-center gap-1 truncate">
-                          <CalendarClock className="w-3 h-3 text-cyan-200 shrink-0" />
+                          <CalendarClock className="w-3 h-3 text-purple-200 shrink-0" />
                           <span className="truncate">
                             {isScheduleExpanded ? 'إخفاء تفاصيل المواعيد' : 'تفاصيل المواعيد والعداد'}
                           </span>
                         </span>
                         {isScheduleExpanded ? (
-                          <ChevronUp className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+                          <ChevronUp className="w-3.5 h-3.5 text-purple-200 shrink-0" />
                         ) : (
-                          <ChevronDown className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+                          <ChevronDown className="w-3.5 h-3.5 text-purple-200 shrink-0" />
                         )}
                       </button>
 
@@ -1434,19 +1434,19 @@ export function FootballPredictionsArena({
                           data-testid={`match-schedule-strip-${match.id}`}
                           className="bg-transparent border-0 p-0 pt-0.5 space-y-1 text-[9.5px] sm:text-[10.5px] tabular-nums"
                         >
-                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-purple-100/78">
                             <span className="font-bold shrink-0">بدء المباراة</span>
                             <span className="font-extrabold text-white truncate">
                               {schedule.kickoffShortAr}
                             </span>
                           </div>
-                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-purple-100/78">
                             <span className="font-bold shrink-0">بدء التخمين</span>
                             <span className="font-extrabold text-emerald-200 truncate">
                               {schedule.predictionStartAr}
                             </span>
                           </div>
-                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-sky-100/78">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1 text-purple-100/78">
                             <span className="font-bold shrink-0">انتهاء التخمين</span>
                             <span className="font-extrabold text-amber-200 truncate">
                               {schedule.predictionEndAr}
@@ -1457,8 +1457,8 @@ export function FootballPredictionsArena({
                             data-testid={`match-countdown-${match.id}`}
                             className={`pt-0.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-1 tabular-nums ${
                               schedule.countdown.expired
-                                ? 'text-sky-100/70'
-                                : 'text-cyan-200'
+                                ? 'text-purple-100/70'
+                                : 'text-purple-200'
                             }`}
                           >
                             <span className="inline-flex items-center gap-1 font-bold truncate">
@@ -1500,7 +1500,7 @@ export function FootballPredictionsArena({
                               </button>
                             </div>
 
-                            <span className="text-[10px] sm:text-xs font-bold text-sky-100/70">
+                            <span className="text-[10px] sm:text-xs font-bold text-purple-100/70">
                               :
                             </span>
 
@@ -1533,7 +1533,7 @@ export function FootballPredictionsArena({
                               disabled={isSaving}
                               data-testid={`save-prediction-btn-${match.id}`}
                               onClick={() => void handleSavePrediction(match)}
-                              className="flex-1 min-h-[36px] sm:min-h-[42px] px-2 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-[10.5px] sm:text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60 whitespace-nowrap shadow-[0_6px_16px_-8px_rgba(0,217,245,0.6)]"
+                              className="flex-1 min-h-[36px] sm:min-h-[42px] px-2 rounded-xl bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white text-[10.5px] sm:text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60 whitespace-nowrap shadow-[0_6px_16px_-8px_rgba(192,132,252,0.6)]"
                             >
                               <span>{isSaving ? 'جاري التسجيل...' : 'تسجيل'}</span>
                             </button>
@@ -1555,7 +1555,7 @@ export function FootballPredictionsArena({
                         </>
                       ) : (
                         <div className="flex items-center justify-between gap-1.5">
-                          <div className="text-[10px] sm:text-xs font-bold text-sky-100/80 tabular-nums truncate">
+                          <div className="text-[10px] sm:text-xs font-bold text-purple-100/80 tabular-nums truncate">
                             لم تسجّل توقعاً
                           </div>
 
@@ -1567,7 +1567,7 @@ export function FootballPredictionsArena({
                               AndroidBridge.haptic('light');
                               setSelectedMatchForModal(match);
                             }}
-                            className="min-h-[34px] sm:min-h-[38px] px-2 sm:px-3 rounded-xl bg-white/14 hover:bg-white/24 border border-cyan-200/30 text-[10px] sm:text-xs font-extrabold text-cyan-100 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                            className="min-h-[34px] sm:min-h-[38px] px-2 sm:px-3 rounded-xl bg-white/14 hover:bg-white/24 border border-purple-200/30 text-[10px] sm:text-xs font-extrabold text-purple-100 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>التفاصيل</span>
@@ -1591,24 +1591,24 @@ export function FootballPredictionsArena({
         >
           {/* Compact Summary Strip */}
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <div className="rounded-2xl bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-3 text-center space-y-0.5">
-              <div className="text-[10.5px] sm:text-xs font-bold text-sky-100/80">
+            <div className="rounded-2xl bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-3 text-center space-y-0.5">
+              <div className="text-[10.5px] sm:text-xs font-bold text-purple-100/80">
                 المختارة حالياً
               </div>
-              <div className="text-lg sm:text-xl font-black text-cyan-200 tabular-nums">
+              <div className="text-lg sm:text-xl font-black text-purple-200 tabular-nums">
                 {partitionedPredictions.selectedPending.length}
               </div>
             </div>
-            <div className="rounded-2xl bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-3 text-center space-y-0.5">
-              <div className="text-[10.5px] sm:text-xs font-bold text-sky-100/80">
+            <div className="rounded-2xl bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-3 text-center space-y-0.5">
+              <div className="text-[10.5px] sm:text-xs font-bold text-purple-100/80">
                 توقعات ناجحة
               </div>
               <div className="text-lg sm:text-xl font-black text-emerald-200 tabular-nums">
                 {partitionedPredictions.won.length}
               </div>
             </div>
-            <div className="rounded-2xl bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-3 text-center space-y-0.5">
-              <div className="text-[10.5px] sm:text-xs font-bold text-sky-100/80">
+            <div className="rounded-2xl bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-3 text-center space-y-0.5">
+              <div className="text-[10.5px] sm:text-xs font-bold text-purple-100/80">
                 توقعات خاسرة
               </div>
               <div className="text-lg sm:text-xl font-black text-rose-200 tabular-nums">
@@ -1620,25 +1620,25 @@ export function FootballPredictionsArena({
           {/* Top Section: Selected / Active Predictions Chosen by the Customer */}
           <section
             data-testid="my-predictions-selected-section"
-            className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-4 sm:p-5 space-y-3"
+            className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-4 sm:p-5 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-                <BookmarkCheck className="w-4 h-4 text-cyan-200" />
+                <BookmarkCheck className="w-4 h-4 text-purple-200" />
                 <span>التوقعات التي اخترتها</span>
               </h3>
-              <span className="text-[11px] font-semibold text-sky-100/80 tabular-nums">
+              <span className="text-[11px] font-semibold text-purple-100/80 tabular-nums">
                 {partitionedPredictions.selectedPending.length} قيد الانتظار
               </span>
             </div>
 
             {partitionedPredictions.selectedPending.length === 0 ? (
               <div className="py-8 text-center space-y-3">
-                <CalendarClock className="w-9 h-9 mx-auto text-sky-200/70" />
+                <CalendarClock className="w-9 h-9 mx-auto text-purple-200/70" />
                 <p className="text-sm font-bold text-white">
                   لا توجد توقعات مختارة قيد الانتظار حالياً
                 </p>
-                <p className="text-xs text-sky-100/80">
+                <p className="text-xs text-purple-100/80">
                   اختر أي مباراة مفتوحة من تبويب المباريات والتوقعات وسجل توقعك ليظهر هنا.
                 </p>
                 <button
@@ -1647,7 +1647,7 @@ export function FootballPredictionsArena({
                     AndroidBridge.haptic('light');
                     setActiveTab('matches');
                   }}
-                  className="min-h-[40px] px-4 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-xl bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white text-xs font-extrabold cursor-pointer"
                 >
                   تصفح المباريات للتوقع
                 </button>
@@ -1682,17 +1682,17 @@ export function FootballPredictionsArena({
                     <article
                       key={pred.id}
                       data-testid={`my-selected-prediction-${pred.eventId}`}
-                      className="rounded-2xl p-3.5 bg-black/20 border border-cyan-200/18 space-y-2.5"
+                      className="rounded-2xl p-3.5 bg-black/20 border border-purple-200/18 space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold">
-                        <span className="text-cyan-200 truncate">
+                        <span className="text-purple-200 truncate">
                           {leagueLabel || 'مباراة مختارة'}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-md border tabular-nums shrink-0 ${
                             isLive
                               ? 'bg-rose-400/20 border-rose-300/45 text-rose-100'
-                              : 'bg-cyan-400/20 border-cyan-300/45 text-cyan-100'
+                              : 'bg-purple-400/20 border-purple-300/45 text-purple-100'
                           }`}
                         >
                           {isLive
@@ -1717,11 +1717,11 @@ export function FootballPredictionsArena({
                           </span>
                         </div>
 
-                        <div className="px-2.5 py-1 rounded-xl bg-cyan-400/18 border border-cyan-200/35 text-center shrink-0">
-                          <span className="text-[9.5px] font-bold text-sky-100/80 block">
+                        <div className="px-2.5 py-1 rounded-xl bg-purple-400/18 border border-purple-200/35 text-center shrink-0">
+                          <span className="text-[9.5px] font-bold text-purple-100/80 block">
                             توقعك
                           </span>
-                          <span className="text-sm sm:text-base font-black text-cyan-100 tabular-nums whitespace-nowrap">
+                          <span className="text-sm sm:text-base font-black text-purple-100 tabular-nums whitespace-nowrap">
                             {pred.predictedHome} - {pred.predictedAway}
                           </span>
                         </div>
@@ -1770,7 +1770,7 @@ export function FootballPredictionsArena({
                               </button>
                             </div>
 
-                            <span className="text-xs font-bold text-sky-100/70">
+                            <span className="text-xs font-bold text-purple-100/70">
                               :
                             </span>
 
@@ -1803,7 +1803,7 @@ export function FootballPredictionsArena({
                               disabled={isSaving}
                               data-testid={`save-edited-prediction-btn-${pred.eventId}`}
                               onClick={() => void handleSaveEditedPrediction(pred, linkedMatch)}
-                              className="flex-1 min-h-[38px] px-3 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60"
+                              className="flex-1 min-h-[38px] px-3 rounded-xl bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white text-xs font-extrabold flex items-center justify-center cursor-pointer disabled:opacity-60"
                             >
                               <span>{isSaving ? 'جاري الحفظ...' : 'حفظ التعديل'}</span>
                             </button>
@@ -1820,7 +1820,7 @@ export function FootballPredictionsArena({
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between gap-2 text-[10.5px] text-sky-100/80 tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-[10.5px] text-purple-100/80 tabular-nums">
                         <span className="truncate">
                           {pred.lockAt ? `موعد المباراة: ${formatAdenKickoffTime(pred.lockAt)}` : 'بانتظار النتيجة النهائية'}
                         </span>
@@ -1830,7 +1830,7 @@ export function FootballPredictionsArena({
                               type="button"
                               data-testid={`edit-my-prediction-btn-${pred.eventId}`}
                               onClick={() => startEditingPrediction(pred)}
-                              className="min-h-[32px] px-2.5 rounded-lg bg-cyan-400/20 border border-cyan-200/40 text-[10.5px] font-extrabold text-cyan-100 cursor-pointer whitespace-nowrap"
+                              className="min-h-[32px] px-2.5 rounded-lg bg-purple-400/20 border border-purple-200/40 text-[10.5px] font-extrabold text-purple-100 cursor-pointer whitespace-nowrap"
                             >
                               تعديل التوقع
                             </button>
@@ -1842,7 +1842,7 @@ export function FootballPredictionsArena({
                                 AndroidBridge.haptic('light');
                                 setSelectedMatchForModal(linkedMatch);
                               }}
-                              className="inline-flex items-center gap-1 font-extrabold text-cyan-200 hover:underline cursor-pointer shrink-0"
+                              className="inline-flex items-center gap-1 font-extrabold text-purple-200 hover:underline cursor-pointer shrink-0"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>التفاصيل</span>
@@ -1865,7 +1865,7 @@ export function FootballPredictionsArena({
             {/* Won Predictions */}
             <section
               data-testid="my-predictions-won-section"
-              className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-4 sm:p-5 space-y-3"
+              className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-4 sm:p-5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm sm:text-base font-black text-emerald-200 flex items-center gap-2">
@@ -1879,8 +1879,8 @@ export function FootballPredictionsArena({
 
               {partitionedPredictions.won.length === 0 ? (
                 <div className="py-8 text-center space-y-1.5">
-                  <CheckCircle2 className="w-8 h-8 mx-auto text-sky-200/60" />
-                  <p className="text-xs font-bold text-sky-100/80">
+                  <CheckCircle2 className="w-8 h-8 mx-auto text-purple-200/60" />
+                  <p className="text-xs font-bold text-purple-100/80">
                     لا توجد توقعات ناجحة محسومة بعد
                   </p>
                 </div>
@@ -1898,7 +1898,7 @@ export function FootballPredictionsArena({
                           <p className="text-xs sm:text-sm font-extrabold text-white truncate">
                             {pred.homeTeamName || 'المضيف'} × {pred.awayTeamName || 'الضيف'}
                           </p>
-                          <p className="text-[11px] text-sky-100/80 tabular-nums">
+                          <p className="text-[11px] text-purple-100/80 tabular-nums">
                             توقعك: <strong className="text-white">{pred.predictedHome} - {pred.predictedAway}</strong>
                             {pred.actualHome !== null && pred.actualAway !== null ? (
                               <>
@@ -1929,7 +1929,7 @@ export function FootballPredictionsArena({
             {/* Lost Predictions */}
             <section
               data-testid="my-predictions-lost-section"
-              className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-4 sm:p-5 space-y-3"
+              className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-4 sm:p-5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm sm:text-base font-black text-rose-200 flex items-center gap-2">
@@ -1943,8 +1943,8 @@ export function FootballPredictionsArena({
 
               {partitionedPredictions.lost.length === 0 ? (
                 <div className="py-8 text-center space-y-1.5">
-                  <XCircle className="w-8 h-8 mx-auto text-sky-200/60" />
-                  <p className="text-xs font-bold text-sky-100/80">
+                  <XCircle className="w-8 h-8 mx-auto text-purple-200/60" />
+                  <p className="text-xs font-bold text-purple-100/80">
                     لا توجد توقعات خاسرة محسومة بعد
                   </p>
                 </div>
@@ -1960,7 +1960,7 @@ export function FootballPredictionsArena({
                         <p className="text-xs sm:text-sm font-extrabold text-white truncate">
                           {pred.homeTeamName || 'المضيف'} × {pred.awayTeamName || 'الضيف'}
                         </p>
-                        <p className="text-[11px] text-sky-100/80 tabular-nums">
+                        <p className="text-[11px] text-purple-100/80 tabular-nums">
                           توقعك: <strong className="text-white">{pred.predictedHome} - {pred.predictedAway}</strong>
                           {pred.actualHome !== null && pred.actualAway !== null ? (
                             <>
@@ -1997,7 +1997,7 @@ export function FootballPredictionsArena({
       {activeTab === 'standings' && (
         <div
           data-testid="standings-panel"
-          className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-4 sm:p-5 space-y-4"
+          className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-4 sm:p-5 space-y-4"
         >
           {standingsLoading ? (
             <div className="space-y-2">
@@ -2015,7 +2015,7 @@ export function FootballPredictionsArena({
                   type="button"
                   data-testid="standings-retry-btn"
                   onClick={() => void loadStandings(effectiveStandingsSlug, true)}
-                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white text-xs font-extrabold cursor-pointer"
                 >
                   إعادة المحاولة
                 </button>
@@ -2042,7 +2042,7 @@ export function FootballPredictionsArena({
                       {group.name}
                     </h3>
                     {selectedSlug === ALL_LEAGUES_SLUG && (
-                      <p className="text-[10.5px] font-bold text-cyan-200/90">
+                      <p className="text-[10.5px] font-bold text-purple-200/90">
                         يُعرض ترتيب:{' '}
                         {getArabicLeagueName(
                           leagueBySlug.get(effectiveStandingsSlug) || {
@@ -2053,7 +2053,7 @@ export function FootballPredictionsArena({
                       </p>
                     )}
                   </div>
-                  <span className="text-[11px] font-semibold text-sky-100/80 tabular-nums">
+                  <span className="text-[11px] font-semibold text-purple-100/80 tabular-nums">
                     موسم {group.season}
                   </span>
                 </div>
@@ -2061,7 +2061,7 @@ export function FootballPredictionsArena({
                 <div className="overflow-x-auto -mx-1 px-1">
                   <table className="w-full text-xs text-right border-collapse min-w-[520px]">
                     <thead>
-                      <tr className="border-b border-white/15 text-sky-100/80">
+                      <tr className="border-b border-white/15 text-purple-100/80">
                         <th className="py-2.5 pl-2 font-extrabold w-8">المركز</th>
                         <th className="py-2.5 pl-2 font-extrabold">الفريق</th>
                         <th className="py-2.5 px-1.5 font-extrabold text-center">لعب</th>
@@ -2078,7 +2078,7 @@ export function FootballPredictionsArena({
                           key={`${group.id}-${row.team.id}-${row.rank}`}
                           className="hover:bg-white/[0.06] transition-colors"
                         >
-                          <td className="py-2.5 pl-2 font-black text-sky-100">
+                          <td className="py-2.5 pl-2 font-black text-purple-100">
                             {row.rank}
                           </td>
                           <td className="py-2.5 pl-2">
@@ -2094,13 +2094,13 @@ export function FootballPredictionsArena({
                               </span>
                             </div>
                           </td>
-                          <td className="py-2.5 px-1.5 text-center text-sky-100/85">
+                          <td className="py-2.5 px-1.5 text-center text-purple-100/85">
                             {row.played}
                           </td>
                           <td className="py-2.5 px-1.5 text-center text-emerald-200 font-bold">
                             {row.wins}
                           </td>
-                          <td className="py-2.5 px-1.5 text-center text-sky-100/75">
+                          <td className="py-2.5 px-1.5 text-center text-purple-100/75">
                             {row.draws}
                           </td>
                           <td className="py-2.5 px-1.5 text-center text-rose-200">
@@ -2108,11 +2108,11 @@ export function FootballPredictionsArena({
                           </td>
                           <td
                             dir="ltr"
-                            className="py-2.5 px-1.5 text-center font-semibold text-sky-100"
+                            className="py-2.5 px-1.5 text-center font-semibold text-purple-100"
                           >
                             {row.goalDiff}
                           </td>
-                          <td className="py-2.5 pr-1.5 text-center font-black text-cyan-200">
+                          <td className="py-2.5 pr-1.5 text-center font-black text-purple-200">
                             {row.points}
                           </td>
                         </tr>
@@ -2133,13 +2133,13 @@ export function FootballPredictionsArena({
           className="grid grid-cols-1 lg:grid-cols-2 gap-4"
         >
           {/* Leaderboard Top 50 */}
-          <div className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-4 sm:p-5 space-y-3">
+          <div className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
                 <Crown className="w-4 h-4 text-amber-300" />
                 <span>المتصدرون (أفضل 50)</span>
               </h3>
-              <span className="text-[11px] font-semibold text-sky-100/80 tabular-nums">
+              <span className="text-[11px] font-semibold text-purple-100/80 tabular-nums">
                 {leaderboard.length} مشارك
               </span>
             </div>
@@ -2158,18 +2158,18 @@ export function FootballPredictionsArena({
                 <button
                   type="button"
                   onClick={() => void loadLeaderboardAndLedger(true)}
-                  className="min-h-[42px] px-4 rounded-xl bg-gradient-to-l from-[#00D9F5] via-[#0EA5E9] to-[#0284C7] text-white text-xs font-extrabold cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-gradient-to-l from-[#C084FC] via-[#A855F7] to-[#7C3AED] text-white text-xs font-extrabold cursor-pointer"
                 >
                   إعادة المحاولة
                 </button>
               </div>
             ) : leaderboard.length === 0 ? (
               <div className="py-10 text-center space-y-2">
-                <Trophy className="w-9 h-9 mx-auto text-sky-200/65" />
+                <Trophy className="w-9 h-9 mx-auto text-purple-200/65" />
                 <p className="text-sm font-bold text-white">
                   لا يوجد متصدرون بعد
                 </p>
-                <p className="text-xs text-sky-100/80">
+                <p className="text-xs text-purple-100/80">
                   سيظهر ترتيب المتصدرين فور انتهاء وتسوية أولى المباريات.
                 </p>
               </div>
@@ -2181,7 +2181,7 @@ export function FootballPredictionsArena({
                     <div
                       key={entry.userId}
                       className={`py-3 px-2.5 flex items-center justify-between gap-3 rounded-xl ${
-                        isMe ? 'bg-cyan-400/18' : ''
+                        isMe ? 'bg-purple-400/18' : ''
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -2193,7 +2193,7 @@ export function FootballPredictionsArena({
                               ? 'bg-white/20 text-white'
                               : entry.rank === 3
                               ? 'bg-orange-400/25 text-orange-200'
-                              : 'bg-white/10 text-sky-100'
+                              : 'bg-white/10 text-purple-100'
                           }`}
                         >
                           #{entry.rank}
@@ -2205,17 +2205,17 @@ export function FootballPredictionsArena({
                               : entry.displayName}{' '}
                             {isMe ? '(أنت)' : ''}
                           </p>
-                          <p className="text-[11px] text-sky-100/78 tabular-nums">
+                          <p className="text-[11px] text-purple-100/78 tabular-nums">
                             {entry.exactCount} أهداف · {entry.outcomeCount} فوز · {entry.goalDiffCount} تعادل · {entry.settledCount} مباراة
                           </p>
                         </div>
                       </div>
 
                       <div className="text-left shrink-0 tabular-nums">
-                        <span className="text-base font-black text-cyan-200">
+                        <span className="text-base font-black text-purple-200">
                           {entry.totalPoints}
                         </span>
-                        <span className="text-[10px] font-bold text-sky-100/78 mr-1">
+                        <span className="text-[10px] font-bold text-purple-100/78 mr-1">
                           نقاط الصدارة
                         </span>
                       </div>
@@ -2227,13 +2227,13 @@ export function FootballPredictionsArena({
           </div>
 
           {/* My Points Ledger */}
-          <div className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-cyan-200/22 p-4 sm:p-5 space-y-3">
+          <div className="rounded-[24px] bg-[#001A57]/60 backdrop-blur-md border border-purple-200/22 p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-                <History className="w-4 h-4 text-cyan-200" />
+                <History className="w-4 h-4 text-purple-200" />
                 <span>سجل نقاطي</span>
               </h3>
-              <span className="text-[11px] font-semibold text-sky-100/80 tabular-nums">
+              <span className="text-[11px] font-semibold text-purple-100/80 tabular-nums">
                 {ledger.length} عملية
               </span>
             </div>
@@ -2246,11 +2246,11 @@ export function FootballPredictionsArena({
               </div>
             ) : ledger.length === 0 ? (
               <div className="py-10 text-center space-y-2">
-                <History className="w-9 h-9 mx-auto text-sky-200/65" />
+                <History className="w-9 h-9 mx-auto text-purple-200/65" />
                 <p className="text-sm font-bold text-white">
                   سجل نقاطك فارغ حالياً
                 </p>
-                <p className="text-xs text-sky-100/80">
+                <p className="text-xs text-purple-100/80">
                   تُضاف نقاط التوقعات تلقائياً هنا وإلى رصيد نقاط نيترو بعد تسوية المباريات.
                 </p>
               </div>
@@ -2275,13 +2275,13 @@ export function FootballPredictionsArena({
                         <p className="text-xs font-extrabold text-white truncate">
                           {meta.label}
                         </p>
-                        <p className="text-[11px] text-sky-100/80 tabular-nums">
+                        <p className="text-[11px] text-purple-100/80 tabular-nums">
                           {isRedemption
                             ? `استبدال كرت من مخزن الجوائز${item.maskedCode ? ` · كود: ${item.maskedCode}` : ''}`
                             : `توقعك ${item.predictedHome}-${item.predictedAway} · الفعلية ${item.actualHome}-${item.actualAway}`}
                         </p>
                         {item.createdAtIso && (
-                          <p className="text-[10px] text-sky-100/65 tabular-nums">
+                          <p className="text-[10px] text-purple-100/65 tabular-nums">
                             {formatAdenKickoffTime(item.createdAtIso)}
                           </p>
                         )}
@@ -2294,13 +2294,13 @@ export function FootballPredictionsArena({
                               ? 'text-emerald-200'
                               : isRedemption
                               ? 'text-amber-200'
-                              : 'text-sky-100/75'
+                              : 'text-purple-100/75'
                           }`}
                         >
                           <PredictionPointIcon size="xs" alt="" />
                           <span>{deltaDisplay} نقاط التوقعات</span>
                         </p>
-                        <p className="text-[10px] text-sky-100/75">
+                        <p className="text-[10px] text-purple-100/75">
                           نقاط الصدارة: {item.newTotalPoints}
                           {typeof item.newPredictionPoints === 'number'
                             ? ` · الرصيد: ${item.newPredictionPoints}`

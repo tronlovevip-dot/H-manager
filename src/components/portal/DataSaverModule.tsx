@@ -37,42 +37,44 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
           transition={{ type: 'spring', stiffness: 460, damping: 28 }}
           onClick={handleToggle}
           data-testid="data-saver-toggle"
-          className={`glass-tier-1 glass-specular-edge glass-interactive min-w-0 max-w-full min-h-[44px] rounded-2xl px-3 sm:px-3.5 py-2 inline-flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer select-none text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F3FF] ${
-            enabled ? 'glass-accent-cyan shadow-[0_8px_22px_-10px_rgba(0,243,255,0.38)]' : ''
+          className={`min-w-0 max-w-full min-h-[48px] rounded-2xl px-3.5 sm:px-4 py-2 inline-flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer select-none text-right transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA] ${
+            enabled
+              ? 'bg-[linear-gradient(145deg,#F3EFFF_0%,#E6DFF9_100%)] dark:bg-[linear-gradient(145deg,rgba(49,33,89,0.88)_0%,rgba(28,24,48,0.96)_100%)] border border-violet-500/45 dark:border-[#A855F7]/68 shadow-[-5px_-5px_12px_rgba(255,255,255,0.90),5px_6px_14px_rgba(124,58,237,0.20)] dark:shadow-[0_0_20px_-6px_rgba(139,92,246,0.52),inset_0_1px_0_rgba(255,255,255,0.16)]'
+              : 'bg-[linear-gradient(145deg,#F6F9FD_0%,#E8EEF6_100%)] dark:bg-[linear-gradient(145deg,#252A38_0%,#1D212E_100%)] border border-white/75 dark:border-white/[0.055] shadow-[-5px_-5px_12px_rgba(255,255,255,0.94),5px_6px_14px_rgba(163,177,198,0.40)] dark:shadow-[-4px_-4px_10px_rgba(255,255,255,0.03),5px_6px_14px_rgba(6,8,14,0.82)]'
           }`}
         >
           <span
             aria-hidden="true"
-            className={`relative w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-all duration-200 ${
+            className={`relative w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 ${
               enabled
-                ? 'bg-[#00F3FF]/12 border-[#00F3FF]/30 text-sky-700 dark:text-[#00F3FF]'
-                : 'bg-slate-100/75 dark:bg-white/[0.035] border-slate-300/40 dark:border-white/[0.08] text-slate-500 dark:text-[#9AA3B5]'
+                ? 'bg-[#7C3AED]/14 dark:bg-[#8B5CF6]/24 text-[#6D28D9] dark:text-[#C4B5FD] shadow-[inset_2px_2px_4px_rgba(109,40,217,0.14),inset_-2px_-2px_4px_rgba(255,255,255,0.65)] dark:shadow-[inset_2px_2px_5px_rgba(10,6,22,0.55)]'
+                : 'bg-[#E6ECF4] dark:bg-[#151822] text-[#64748B] dark:text-[#9AA3B5] shadow-[inset_2px_2px_4px_rgba(163,177,198,0.45),inset_-2px_-2px_4px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_5px_rgba(5,7,13,0.8)]'
             }`}
           >
             {enabled ? (
-              <ShieldCheck className="w-4 h-4" strokeWidth={1.85} />
+              <ShieldCheck className="w-4 h-4" strokeWidth={1.9} />
             ) : (
-              <Shield className="w-4 h-4" strokeWidth={1.65} />
+              <Shield className="w-4 h-4" strokeWidth={1.7} />
             )}
           </span>
 
           <div className="min-w-0 flex flex-col justify-center">
-            <span className="text-[11px] font-extrabold leading-tight truncate text-slate-900 dark:text-[#F6F8FC]">
+            <span className="text-xs font-extrabold leading-tight truncate text-[#1E2433] dark:text-[#F6F8FC]">
               {updatesCopy.titleAr}
             </span>
             <span
               data-testid="data-saver-state-label"
-              className={`text-[9.5px] font-bold leading-tight truncate mt-0.5 ${
+              className={`text-[11px] font-bold leading-tight truncate mt-0.5 ${
                 enabled
-                  ? 'text-emerald-700 dark:text-[#2FE3A7]'
-                  : 'text-slate-500 dark:text-[#9AA3B5]'
+                  ? 'text-[#6D28D9] dark:text-[#C4B5FD]'
+                  : 'text-[#64748B] dark:text-[#9AA3B5]'
               }`}
             >
               {updatesCopy.stateLabelAr}
             </span>
           </div>
 
-          {/* Precision Obsidian Liquid Glass Toggle Switch */}
+          {/* Tactile Ceramic / Obsidian Neumorphic Toggle Switch */}
           <span
             aria-hidden="true"
             dir="ltr"
@@ -93,7 +95,7 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
             AndroidBridge.haptic('light');
             setShowInfo((prev) => !prev);
           }}
-          className="w-10 h-10 rounded-xl nn-header-chip inline-flex items-center justify-center text-slate-500 dark:text-[#9AA3B5] hover:text-sky-600 dark:hover:text-[#00D9F5] shrink-0 cursor-pointer"
+          className="min-w-[46px] min-h-[46px] rounded-2xl nn-header-chip inline-flex items-center justify-center text-[#64748B] dark:text-[#9AA3B5] hover:text-[#7C3AED] dark:hover:text-[#C4B5FD] shrink-0 cursor-pointer"
         >
           <Info className="w-4 h-4" />
         </button>
@@ -102,7 +104,7 @@ export function DataSaverModule({ enabled, onToggle }: DataSaverModuleProps) {
       {showInfo && (
         <div
           data-testid="data-saver-info-panel"
-          className="max-w-sm w-full rounded-xl nn-surface-midnight border border-sky-500/25 dark:border-[#00D9F5]/20 px-3 py-2 text-[10.5px] text-slate-700 dark:text-[#CBD5E1] leading-relaxed text-center"
+          className="max-w-sm w-full rounded-2xl bg-[#E6ECF4] dark:bg-[#151822] shadow-[var(--neu-inset-sm)] border border-white/55 dark:border-white/[0.04] px-4 py-3 text-xs text-[#334155] dark:text-[#CBD5E1] leading-relaxed text-center"
         >
           {enforcementDetailAr}
         </div>

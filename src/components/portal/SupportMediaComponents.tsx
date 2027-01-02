@@ -576,16 +576,16 @@ function LuxuryVoiceAudioPlayer({
       }`}
     >
       {showHeader && (
-        <div className="flex items-center justify-between gap-2 px-1 text-[10.5px] font-semibold text-slate-200/85">
+        <div className="flex items-center justify-between gap-2 px-1 text-[10.5px] font-bold text-[#334155] dark:text-slate-200/90">
           <div className="inline-flex items-center gap-1.5 min-w-0">
-            <Mic className="w-3 h-3 text-cyan-300/90 shrink-0" strokeWidth={1.8} />
+            <Mic className="w-3 h-3 text-[#7C3AED] dark:text-[#C4B5FD] shrink-0" strokeWidth={2} />
             <span>رسالة صوتية</span>
             {effectiveDuration > 0 && (
               <>
-                <span aria-hidden="true" className="text-slate-400/70">
+                <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
                   •
                 </span>
-                <span className="font-mono text-[10.5px] text-slate-300/80 tabular-nums">
+                <span className="font-mono text-[10.5px] font-bold text-[#475569] dark:text-slate-300/90 tabular-nums">
                   {formatAudioDuration(effectiveDuration)}
                 </span>
               </>
@@ -635,28 +635,28 @@ function LuxuryVoiceAudioPlayer({
         }}
       />
 
-      {/* Brushed Obsidian Glass Audio Instrument Capsule */}
+      {/* Recessed Ceramic / Matte Obsidian Audio Capsule */}
       <div
         dir="ltr"
-        className={`relative flex items-center rounded-2xl glass-tier-1 glass-specular-edge ${
+        className={`relative flex items-center rounded-2xl glass-tier-1 glass-specular-edge bg-none! bg-[#E6ECF4]! dark:bg-[#151822]! border-white/75! dark:border-white/[0.06]! shadow-[inset_3px_3px_6px_rgba(163,177,198,0.48),inset_-3px_-3px_6px_rgba(255,255,255,0.92)]! dark:shadow-[inset_3px_3px_7px_rgba(5,7,13,0.82),inset_-2px_-2px_5px_rgba(48,54,74,0.22)]! ${
           compact ? 'gap-1.5 px-2 py-1.5' : 'gap-2 px-2.5 py-2'
         }`}
       >
-        {/* Circular Dark-Glass Play/Pause Button with Refined Cyan-to-Slate Ring */}
+        {/* Sculpted Royal-Violet Play/Pause Button */}
         <button
           type="button"
           onClick={togglePlay}
           aria-label={isPlaying ? 'إيقاف مؤقت للرسالة الصوتية' : 'تشغيل الرسالة الصوتية'}
           data-testid={testId ? `${testId}-play-btn` : undefined}
-          className={`relative shrink-0 rounded-full p-[1.5px] bg-gradient-to-br from-[#00D9F5] via-sky-500 to-[#0284C7] transition-all duration-200 cursor-pointer touch-manipulation active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70 ${
+          className={`relative shrink-0 rounded-full p-[1.5px] bg-gradient-to-br from-[#A78BFA] via-[#7C3AED] to-[#5B21B6] dark:from-[#C084FC] dark:via-[#8B5CF6] dark:to-[#6D28D9] transition-all duration-200 cursor-pointer touch-manipulation active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 ${
             compact ? 'w-8 h-8' : 'w-9 h-9'
           } ${
             isPlaying
-              ? 'shadow-[0_0_16px_rgba(0,217,245,0.42)]'
-              : 'shadow-[0_4px_14px_-4px_rgba(0,217,245,0.24)] hover:shadow-[0_0_14px_rgba(0,217,245,0.38)]'
+              ? 'shadow-[0_4px_14px_-2px_rgba(109,40,217,0.52)] dark:shadow-[0_0_18px_rgba(192,132,252,0.50)]'
+              : 'shadow-[0_4px_12px_-3px_rgba(109,40,217,0.40)] dark:shadow-[0_4px_14px_-4px_rgba(192,132,252,0.32)]'
           }`}
         >
-          <span className="w-full h-full rounded-full bg-[#0c1020]/95 flex items-center justify-center text-white">
+          <span className="w-full h-full rounded-full bg-gradient-to-br from-[#8B5CF6] to-[#6D28D9] dark:from-[#2A2248] dark:to-[#181529] flex items-center justify-center text-white">
             {isPlaying ? (
               <Pause className="w-3.5 h-3.5 fill-white text-white" strokeWidth={1.8} />
             ) : (
@@ -671,7 +671,7 @@ function LuxuryVoiceAudioPlayer({
         {/* Current Playback Time */}
         <span
           data-testid={testId ? `${testId}-time` : undefined}
-          className="text-xs font-medium text-slate-200 tabular-nums shrink-0 min-w-[30px] text-center select-none"
+          className="text-xs font-semibold text-[#1E2433] dark:text-slate-200 tabular-nums shrink-0 min-w-[30px] text-center select-none"
         >
           {formatAudioDuration(currentTime)}
         </span>
@@ -691,7 +691,7 @@ function LuxuryVoiceAudioPlayer({
           onPointerUp={handleTrackPointerUp}
           onPointerCancel={handleTrackPointerUp}
           onKeyDown={handleTrackKeyDown}
-          className={`relative flex-1 h-8 flex items-center justify-between gap-[2px] cursor-pointer touch-none select-none px-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 rounded-lg overflow-hidden ${
+          className={`relative flex-1 h-8 flex items-center justify-between gap-[2px] cursor-pointer touch-none select-none px-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500/60 rounded-lg overflow-hidden ${
             compact ? 'min-w-[44px]' : 'min-w-[68px]'
           }`}
         >
@@ -705,8 +705,8 @@ function LuxuryVoiceAudioPlayer({
                 style={{ height: `${barHeightPx}px` }}
                 className={`w-[2.5px] shrink-0 rounded-full transition-colors duration-150 ${
                   played
-                    ? 'bg-gradient-to-t from-[#0284C7] via-[#0EA5E9] to-[#00F3FF]'
-                    : 'bg-white/20'
+                    ? 'bg-gradient-to-t from-[#6D28D9] via-[#7C3AED] to-[#A78BFA] dark:from-[#7C3AED] dark:via-[#A855F7] dark:to-[#C084FC]'
+                    : 'bg-[#94A3B8]/65 dark:bg-white/24'
                 }`}
               />
             );
@@ -719,7 +719,7 @@ function LuxuryVoiceAudioPlayer({
           onClick={handleCycleSpeed}
           aria-label={`سرعة التشغيل ${formatPlaybackRateLabel(playbackRate)}`}
           data-testid={testId ? `${testId}-speed-btn` : undefined}
-          className="shrink-0 min-w-[34px] h-6 px-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-medium text-slate-200 tabular-nums inline-flex items-center justify-center cursor-pointer transition-colors"
+          className="shrink-0 min-w-[34px] h-6 px-1.5 rounded-full bg-[#EEF2F8] hover:bg-white dark:bg-[#232736] dark:hover:bg-[#2B3042] border border-white/85 dark:border-white/10 shadow-[2px_2px_5px_rgba(163,177,198,0.40),-2px_-2px_5px_rgba(255,255,255,0.88)] dark:shadow-none text-[11px] font-bold text-[#1E2433] dark:text-slate-200 tabular-nums inline-flex items-center justify-center cursor-pointer transition-colors"
         >
           {formatPlaybackRateLabel(playbackRate)}
         </button>
@@ -730,12 +730,12 @@ function LuxuryVoiceAudioPlayer({
           onClick={handleToggleMute}
           aria-label={isMuted ? 'إلغاء كتم الصوت' : 'كتم الصوت'}
           data-testid={testId ? `${testId}-mute-btn` : undefined}
-          className="shrink-0 w-7 h-7 rounded-full hover:bg-white/[0.08] text-slate-300 hover:text-white inline-flex items-center justify-center cursor-pointer transition-colors"
+          className="shrink-0 w-7 h-7 rounded-full hover:bg-white/75 dark:hover:bg-white/[0.10] text-[#475569] hover:text-[#1E2433] dark:text-slate-300 dark:hover:text-white inline-flex items-center justify-center cursor-pointer transition-colors"
         >
           {isMuted ? (
-            <VolumeX className="w-4 h-4 text-rose-300" strokeWidth={1.6} />
+            <VolumeX className="w-4 h-4 text-rose-600 dark:text-rose-300" strokeWidth={1.8} />
           ) : (
-            <Volume2 className="w-4 h-4" strokeWidth={1.6} />
+            <Volume2 className="w-4 h-4" strokeWidth={1.8} />
           )}
         </button>
       </div>
@@ -743,7 +743,7 @@ function LuxuryVoiceAudioPlayer({
       {playbackError && (
         <span
           role="alert"
-          className="px-1 text-[10px] font-semibold text-rose-300"
+          className="px-1 text-[10px] font-semibold text-rose-600 dark:text-rose-300"
         >
           {playbackError}
         </span>
@@ -849,12 +849,12 @@ function LuxuryVoiceRecordingBar({
   return (
     <div
       data-testid="support-voice-recording-bar"
-      className="relative overflow-hidden rounded-2xl glass-tier-1 glass-specular-edge border-rose-500/28 px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2.5"
+      className="relative overflow-hidden rounded-2xl bg-[#F4EDF1] dark:bg-[#231922] border border-rose-500/28 dark:border-rose-500/35 shadow-[inset_2px_2px_5px_rgba(190,24,93,0.08),inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_6px_rgba(7,8,13,0.82)] px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2.5"
     >
       {/* Subtle ambient radial ruby glow along the RTL right edge near live indicator */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_48%_120%_at_96%_50%,rgba(225,29,72,0.16)_0%,rgba(0,243,255,0.05)_42%,transparent_72%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_48%_120%_at_96%_50%,rgba(225,29,72,0.12)_0%,rgba(192,132,252,0.04)_42%,transparent_72%)]"
       />
 
       {/* Right side (RTL start): Live indicator + Specular Pulse Ring + Status text + Timer */}
@@ -864,15 +864,15 @@ function LuxuryVoiceRecordingBar({
         </span>
 
         <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs whitespace-nowrap">
-          <span className="font-bold text-white">
+          <span className="font-bold text-[#1E2433] dark:text-white">
             {budget.nearLimit ? 'قارب الحد الأقصى' : 'جاري التسجيل'}
           </span>
-          <span aria-hidden="true" className="text-rose-300/60">
+          <span aria-hidden="true" className="text-rose-500/60 dark:text-rose-300/60">
             ·
           </span>
           <span
-            className={`font-mono font-semibold tabular-nums ${
-              budget.nearLimit ? 'text-amber-300' : 'text-slate-200'
+            className={`font-mono font-bold tabular-nums ${
+              budget.nearLimit ? 'text-amber-700 dark:text-amber-300' : 'text-[#334155] dark:text-slate-200'
             }`}
           >
             {formatAudioDuration(recordSeconds)}
@@ -881,7 +881,7 @@ function LuxuryVoiceRecordingBar({
             <span
               data-testid="support-voice-recording-size"
               className={`hidden sm:inline font-mono text-[10px] font-bold tabular-nums ${
-                budget.nearLimit ? 'text-amber-300' : 'text-[#9AA6BD]'
+                budget.nearLimit ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-[#9AA6BD]'
               }`}
             >
               {budget.rawKb}/{budget.maxKb}KB
@@ -915,9 +915,9 @@ function LuxuryVoiceRecordingBar({
           type="button"
           onClick={onCancel}
           aria-label="إلغاء التسجيل الصوتي"
-          className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-colors active:scale-95 whitespace-nowrap"
+          className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full bg-[#EEF2F8] hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-white/80 dark:border-white/10 text-[#334155] dark:text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-colors active:scale-95 whitespace-nowrap shadow-[2px_2px_5px_rgba(163,177,198,0.38),-2px_-2px_5px_rgba(255,255,255,0.88)] dark:shadow-none"
         >
-          <Trash2 className="w-3.5 h-3.5 text-slate-300 shrink-0" strokeWidth={1.6} />
+          <Trash2 className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300 shrink-0" strokeWidth={1.6} />
           <span>إلغاء</span>
         </button>
         <button
@@ -935,11 +935,11 @@ function LuxuryVoiceRecordingBar({
       {/* Live audio byte-budget hairline progress (GPU scaleX) */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.08]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-slate-300/60 dark:bg-white/[0.08]"
       >
         <span
           className={`block w-full h-full origin-right transition-transform duration-200 ${
-            budget.nearLimit ? 'bg-amber-400' : 'bg-rose-500/85'
+            budget.nearLimit ? 'bg-amber-500' : 'bg-rose-500/85'
           }`}
           style={{ transform: `scaleX(${Math.max(0, Math.min(1, budget.ratio)).toFixed(3)})` }}
         />
@@ -966,7 +966,7 @@ export function SupportMessageMediaView({
         onClick={() => onOpenImage(message.mediaDataUrl!, message.text || 'صورة مرفقة')}
         data-testid={`support-msg-image-${message.id}`}
         aria-label="عرض الصورة بالحجم الكامل"
-        className="block rounded-xl overflow-hidden border border-white/20 dark:border-white/10 cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500"
+        className="block rounded-xl overflow-hidden border border-white/20 dark:border-white/10 cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500"
       >
         <img
           src={message.mediaDataUrl}
@@ -1361,7 +1361,7 @@ export function SupportMediaComposer({
             type="button"
             onClick={() => setPendingMedia(null)}
             aria-label="إزالة المرفق"
-            className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-rose-500/20 border border-white/10 text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-8 h-8 rounded-full bg-[#EEF2F8] hover:bg-rose-500/15 dark:bg-white/[0.06] dark:hover:bg-rose-500/20 border border-white/80 dark:border-white/10 text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
@@ -1393,7 +1393,7 @@ export function SupportMediaComposer({
             onClick={() => fileInputRef.current?.click()}
             aria-label="إرفاق صورة"
             data-testid="support-attach-image-btn"
-            className={`${btnHeight} w-10 rounded-xl hud-action-tile text-sky-700 dark:text-[#00E5FF] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50`}
+            className={`${btnHeight} w-10 rounded-xl hud-action-tile text-purple-700 dark:text-[#C084FC] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50`}
           >
             {processingImage ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1408,7 +1408,7 @@ export function SupportMediaComposer({
             onClick={() => void startRecording()}
             aria-label="تسجيل رسالة صوتية"
             data-testid="support-record-voice-btn"
-            className={`${btnHeight} w-10 rounded-xl glass-tier-3 glass-interactive text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50`}
+            className={`${btnHeight} w-10 rounded-xl bg-[#EEF2F8] dark:bg-[#232736] border border-white/80 dark:border-white/[0.07] shadow-[3px_3px_7px_rgba(163,177,198,0.40),-3px_-3px_7px_rgba(255,255,255,0.92)] dark:shadow-[3px_3px_7px_rgba(7,8,13,0.72),-2px_-2px_5px_rgba(255,255,255,0.03)] text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50 active:scale-95 transition-transform`}
           >
             <Mic className="w-4 h-4" strokeWidth={1.75} />
           </button>

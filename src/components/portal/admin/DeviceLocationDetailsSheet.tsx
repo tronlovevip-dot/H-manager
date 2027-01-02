@@ -122,7 +122,7 @@ export function DeviceLocationDetailsSheet({
       : sourceMeta.tone === 'accurate'
         ? 'text-emerald-300 bg-emerald-500/15 border-emerald-400/35'
         : sourceMeta.tone === 'approx'
-          ? 'text-sky-300 bg-sky-500/15 border-sky-400/35'
+          ? 'text-purple-300 bg-purple-500/15 border-purple-400/35'
           : 'text-rose-300 bg-rose-500/15 border-rose-400/35';
 
   const handleCopyBssid = async () => {
@@ -154,7 +154,7 @@ export function DeviceLocationDetailsSheet({
       onWheel={(e) => e.stopPropagation()}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[86dvh] flex flex-col rounded-t-[26px] sm:rounded-[26px] bg-[#0B1024]/96 dark:bg-[#0B1024]/96 border border-[#00E5FF]/30 shadow-[0_-12px_48px_-12px_rgba(0,0,0,0.85),0_0_32px_-12px_rgba(0,229,255,0.28)] overflow-hidden text-white"
+        className="w-full sm:max-w-lg max-h-[86dvh] flex flex-col rounded-t-[26px] sm:rounded-[26px] bg-[#0B1024]/96 dark:bg-[#0B1024]/96 border border-[#C084FC]/30 shadow-[0_-12px_48px_-12px_rgba(0,0,0,0.85),0_0_32px_-12px_rgba(192,132,252,0.28)] overflow-hidden text-white"
         style={{
           paddingBottom: 'calc(0.75rem + var(--nitro-safe-bottom, 0px))',
         }}
@@ -174,7 +174,7 @@ export function DeviceLocationDetailsSheet({
         {/* Sheet Header */}
         <div className="px-4 pt-2.5 pb-3 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-[#00E5FF]/14 border border-[#00E5FF]/40 flex items-center justify-center text-[#00E5FF] shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-[#C084FC]/14 border border-[#C084FC]/40 flex items-center justify-center text-[#C084FC] shrink-0">
               <Wifi className="w-5 h-5" />
             </div>
             <div className="min-w-0 space-y-1">
@@ -186,7 +186,7 @@ export function DeviceLocationDetailsSheet({
                 {deviceTitle}
               </h3>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[#9CA8C7] tabular-nums">
-                <span className="inline-flex items-center gap-1 text-[#00E5FF] font-bold">
+                <span className="inline-flex items-center gap-1 text-[#C084FC] font-bold">
                   <Users className="w-3.5 h-3.5 shrink-0" />
                   <span>{device.clientCount} عميل</span>
                 </span>
@@ -263,7 +263,7 @@ export function DeviceLocationDetailsSheet({
                     );
                   }
                 }}
-                className="inline-flex items-center gap-1 text-[#00E5FF] hover:text-cyan-200 font-bold"
+                className="inline-flex items-center gap-1 text-[#C084FC] hover:text-purple-200 font-bold"
               >
                 <span>فتح في خرائط Google</span>
                 <ExternalLink className="w-3 h-3" />
@@ -300,7 +300,7 @@ export function DeviceLocationDetailsSheet({
                   AndroidBridge.haptic('light');
                   onRecenterOnDevice(device);
                 }}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#00E5FF]/14 hover:bg-[#00E5FF]/22 border border-[#00E5FF]/40 text-[#00E5FF] text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#C084FC]/14 hover:bg-[#C084FC]/22 border border-[#C084FC]/40 text-[#C084FC] text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
               >
                 <Crosshair className="w-3.5 h-3.5 shrink-0" />
                 <span>إعادة التمركز</span>
@@ -336,7 +336,7 @@ export function DeviceLocationDetailsSheet({
           </div>
 
           {showClientSearch && (
-            <div className="flex items-center gap-2 rounded-xl bg-white/[0.05] border border-white/[0.1] px-3 focus-within:border-[#00E5FF]/60 transition-colors">
+            <div className="flex items-center gap-2 rounded-xl bg-white/[0.05] border border-white/[0.1] px-3 focus-within:border-[#C084FC]/60 transition-colors">
               <Search className="w-4 h-4 text-[#9CA8C7] shrink-0" />
               <input
                 type="search"
@@ -387,7 +387,7 @@ export function DeviceLocationDetailsSheet({
                   onClose();
                   onSelectCustomer(client.customerId);
                 }}
-                className="w-full min-h-[56px] rounded-2xl bg-white/[0.045] hover:bg-[#00E5FF]/[0.1] active:bg-[#00E5FF]/[0.14] border border-white/[0.08] hover:border-[#00E5FF]/45 px-3.5 py-2.5 flex items-center justify-between gap-3 text-right cursor-pointer transition-colors"
+                className="w-full min-h-[56px] rounded-2xl bg-white/[0.045] hover:bg-[#C084FC]/[0.1] active:bg-[#C084FC]/[0.14] border border-white/[0.08] hover:border-[#C084FC]/45 px-3.5 py-2.5 flex items-center justify-between gap-3 text-right cursor-pointer transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="w-9 h-9 rounded-xl bg-[#D946EF]/15 border border-[#D946EF]/35 text-[#F0ABFC] flex items-center justify-center shrink-0">
@@ -431,7 +431,7 @@ export function DeviceLocationDetailsSheet({
 
                 <ChevronLeft
                   aria-hidden="true"
-                  className="w-4 h-4 text-[#00E5FF] shrink-0"
+                  className="w-4 h-4 text-[#C084FC] shrink-0"
                 />
               </button>
             ))

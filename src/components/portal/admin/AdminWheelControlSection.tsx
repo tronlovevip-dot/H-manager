@@ -598,7 +598,7 @@ export function AdminWheelControlSection({
           <div className="rounded-2xl hud-subpanel p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-black text-slate-900 dark:text-white inline-flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+                <Layers className="w-3.5 h-3.5 text-purple-600 dark:text-[#C084FC]" />
                 <span>نسبة كشط البطاقة المطلوبة</span>
               </div>
               <div className="flex items-center gap-1">
@@ -624,7 +624,7 @@ export function AdminWheelControlSection({
                   aria-label="نسبة كشط البطاقة المطلوبة"
                   className="w-16 h-8 rounded-lg hud-input-chassis px-2 text-center font-mono text-xs font-black text-slate-900 dark:text-white"
                 />
-                <span className="text-xs font-black text-sky-700 dark:text-[#00E5FF]">
+                <span className="text-xs font-black text-purple-700 dark:text-[#C084FC]">
                   %
                 </span>
               </div>
@@ -641,7 +641,7 @@ export function AdminWheelControlSection({
                 setRevealThresholdPercent(Number(e.target.value));
               }}
               aria-label="شريط تحديد نسبة كشط البطاقة"
-              className="w-full accent-sky-600 dark:accent-[#00E5FF] cursor-pointer"
+              className="w-full accent-purple-600 dark:accent-[#C084FC] cursor-pointer"
             />
           </div>
         </div>
@@ -681,7 +681,7 @@ export function AdminWheelControlSection({
             className={`h-full transition-all duration-300 ${
               validation.totalWinProbability > 100
                 ? 'bg-rose-500'
-                : 'bg-gradient-to-l from-emerald-500 via-[#00D9F5] to-[#D4B274]'
+                : 'bg-gradient-to-l from-emerald-500 via-[#C084FC] to-[#D4B274]'
             }`}
             style={{ width: `${Math.min(100, validation.totalWinProbability)}%` }}
           />
@@ -692,7 +692,7 @@ export function AdminWheelControlSection({
       <section className="rounded-[22px] hud-glass-panel p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <CreditCard className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+            <CreditCard className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
             <div className="min-w-0">
               <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 أولاً: عدد نقاط نيترو الممنوحة حسب فئة الكرت
@@ -703,7 +703,7 @@ export function AdminWheelControlSection({
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="px-2.5 py-1 rounded-xl hud-subpanel text-[11px] font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums shrink-0">
+            <span className="px-2.5 py-1 rounded-xl hud-subpanel text-[11px] font-black font-mono text-purple-700 dark:text-[#C084FC] tabular-nums shrink-0">
               {cardTierRules.length} فئات
             </span>
             <button
@@ -713,7 +713,7 @@ export function AdminWheelControlSection({
                 setTierFormFeedback(null);
                 setShowAddTierForm((prev) => !prev);
               }}
-              className="min-h-[34px] px-2.5 rounded-xl bg-sky-500/15 dark:bg-[#00E5FF]/15 border border-sky-500/45 dark:border-[#00E5FF]/45 text-[11px] font-black text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] px-2.5 rounded-xl bg-purple-500/15 dark:bg-[#C084FC]/15 border border-purple-500/45 dark:border-[#C084FC]/45 text-[11px] font-black text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               {showAddTierForm ? (
                 <>
@@ -733,10 +733,10 @@ export function AdminWheelControlSection({
         {showAddTierForm && (
           <div
             data-testid="wheel-add-tier-form"
-            className="rounded-2xl bg-sky-500/[0.07] dark:bg-[#00E5FF]/[0.06] border border-sky-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-2.5"
+            className="rounded-2xl bg-purple-500/[0.07] dark:bg-[#C084FC]/[0.06] border border-purple-500/35 dark:border-[#C084FC]/35 p-3.5 space-y-2.5"
           >
             <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+              <Plus className="w-3.5 h-3.5 text-purple-600 dark:text-[#C084FC]" />
               <span>إضافة فئة كرت جديدة</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -918,7 +918,7 @@ export function AdminWheelControlSection({
                           aria-label={`تعديل اسم ${tier.label}`}
                           title="تعديل اسم الكرت"
                           data-testid={`wheel-tier-edit-btn-${tier.tierId}`}
-                          className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] border border-slate-300/70 dark:border-white/[0.12] flex items-center justify-center text-sky-700 dark:text-[#00E5FF] cursor-pointer shrink-0 hover:bg-sky-500/15"
+                          className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] border border-slate-300/70 dark:border-white/[0.12] flex items-center justify-center text-purple-700 dark:text-[#C084FC] cursor-pointer shrink-0 hover:bg-purple-500/15"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -1050,9 +1050,9 @@ export function AdminWheelControlSection({
                   setIsDirty(true);
                   setOddsMode('UNIFIED');
                 }}
-                className={`min-h-[38px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                className={`min-h-[38px] px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
                   oddsMode === 'UNIFIED'
-                    ? 'bg-sky-600 text-white shadow-sm'
+                    ? 'bg-purple-600 text-white shadow-sm'
                     : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -1147,11 +1147,11 @@ export function AdminWheelControlSection({
         {oddsMode === 'UNIFIED' && (
           <div
             data-testid="wheel-unified-controls"
-            className="rounded-2xl bg-sky-500/10 dark:bg-[#00E5FF]/[0.08] border border-sky-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-3"
+            className="rounded-2xl bg-purple-500/10 dark:bg-[#C084FC]/[0.08] border border-purple-500/35 dark:border-[#C084FC]/35 p-3.5 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+                <Sparkles className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
                 <span className="text-xs font-extrabold text-slate-900 dark:text-white">
                   تحديد نسبة موحدة ({selectedPrizeTierIds.length} فئة محددة):
                 </span>
@@ -1177,7 +1177,7 @@ export function AdminWheelControlSection({
                     className="w-24 min-h-[40px] rounded-xl hud-input-chassis px-3 text-center font-mono text-xs font-black text-slate-900 dark:text-white"
                   />
                 </div>
-                <span className="text-xs font-black text-sky-700 dark:text-[#00E5FF]">%</span>
+                <span className="text-xs font-black text-purple-700 dark:text-[#C084FC]">%</span>
                 <button
                   type="button"
                   onClick={handleApplyUnifiedRate}
@@ -1208,7 +1208,7 @@ export function AdminWheelControlSection({
                 data-testid={`wheel-prize-rule-${rule.tierId}`}
                 className={`rounded-2xl hud-subpanel p-3 space-y-2.5 transition-all ${
                   oddsMode === 'UNIFIED' && isSelectedForUnified
-                    ? 'border-sky-500/50 dark:border-[#00E5FF]/50 bg-sky-500/[0.06] dark:bg-[#00E5FF]/[0.06]'
+                    ? 'border-purple-500/50 dark:border-[#C084FC]/50 bg-purple-500/[0.06] dark:bg-[#C084FC]/[0.06]'
                     : ''
                 }`}
               >
@@ -1262,7 +1262,7 @@ export function AdminWheelControlSection({
                           onChange={() => handleToggleUnifiedSelection(rule.tierId)}
                           aria-label={`تحديد ${rule.prizeProfile}`}
                           data-testid={`wheel-prize-select-${rule.tierId}`}
-                          className="w-4 h-4 accent-sky-600 rounded cursor-pointer shrink-0"
+                          className="w-4 h-4 accent-purple-600 rounded cursor-pointer shrink-0"
                         />
                       )}
                       <div className="min-w-0 flex-1">
@@ -1276,7 +1276,7 @@ export function AdminWheelControlSection({
                             aria-label={`تعديل اسم ${rule.prizeProfile}`}
                             title="تعديل اسم الباقة"
                             data-testid={`wheel-prize-edit-btn-${rule.tierId}`}
-                            className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] border border-slate-300/70 dark:border-white/[0.12] flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] cursor-pointer shrink-0 hover:bg-sky-500/15"
+                            className="w-7 h-7 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] border border-slate-300/70 dark:border-white/[0.12] flex items-center justify-center text-purple-700 dark:text-[#D8B4FE] cursor-pointer shrink-0 hover:bg-purple-500/15"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -1418,7 +1418,7 @@ export function AdminWheelControlSection({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+            <Activity className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
             <div>
               <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 ثالثاً: إحصائيات ومشاركات بطائق نيترو
@@ -1432,7 +1432,7 @@ export function AdminWheelControlSection({
             type="button"
             disabled={isLoadingStats}
             onClick={() => void refreshStats()}
-            className="min-h-[34px] px-2.5 rounded-xl hud-action-tile text-[11px] font-bold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            className="min-h-[34px] px-2.5 rounded-xl hud-action-tile text-[11px] font-bold text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${isLoadingStats ? 'animate-spin' : ''}`}
@@ -1450,7 +1450,7 @@ export function AdminWheelControlSection({
           </div>
           <div className="rounded-xl hud-subpanel p-2.5">
             <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">البطائق المكشوفة</div>
-            <div className="text-sm font-black font-mono text-sky-700 dark:text-[#00E5FF] tabular-nums">
+            <div className="text-sm font-black font-mono text-purple-700 dark:text-[#C084FC] tabular-nums">
               {nitroStats?.totalRevealedCards ?? 0}
             </div>
           </div>

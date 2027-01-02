@@ -148,7 +148,7 @@ export function OnboardingGuideModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-950/65 dark:bg-[#040509]/84 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#1B1E28]/35 dark:bg-[#0B0D14]/78 backdrop-blur-sm"
           />
 
           {/* Modal Container */}
@@ -157,13 +157,13 @@ export function OnboardingGuideModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-[1040px] max-h-[94dvh] rounded-[26px] hud-glass-panel nn-surface-floating flex flex-col overflow-hidden"
+            className="relative z-10 w-full max-w-[1040px] max-h-[94dvh] rounded-[26px] hud-glass-panel nn-surface-floating bg-[#EBF0F6] dark:bg-[#1B1E28] border border-white/80 dark:border-white/[0.08] flex flex-col overflow-hidden"
           >
             <span aria-hidden="true" className="nn-hairline-top-cyan" />
             {/* Top Header Bar */}
-            <div className="px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/70 dark:border-white/[0.08] flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0 bg-white/30 dark:bg-white/[0.02]">
+            <div className="px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-slate-300/55 dark:border-white/[0.07] flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0 bg-[#EEF2F8]/95 dark:bg-[#202431]/95">
               <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                <span className="w-9 h-9 sm:w-10 sm:h-10 mt-0.5 sm:mt-0 rounded-2xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/25 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+                <span className="w-9 h-9 sm:w-10 sm:h-10 mt-0.5 sm:mt-0 rounded-2xl bg-[#E4EBF4] dark:bg-[#151822] border border-white/75 dark:border-white/[0.08] shadow-[inset_2px_2px_5px_rgba(155,168,188,0.35),inset_-2px_-2px_5px_rgba(255,255,255,0.85)] dark:shadow-[inset_2px_2px_6px_rgba(9,11,16,0.75)] flex items-center justify-center text-[#7C3AED] dark:text-[#C084FC] shrink-0">
                   <BookOpen className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -230,7 +230,7 @@ export function OnboardingGuideModal({
                   }}
                   aria-label="إغلاق الدليل التعليمي"
                   data-testid="onboarding-close-btn"
-                  className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-slate-200 dark:border-white/[0.10] flex items-center justify-center text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
+                  className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-[#EEF2F8] hover:bg-[#E4EBF4] dark:bg-[#202431] dark:hover:bg-[#262B3A] border border-white/80 dark:border-white/[0.08] shadow-[3px_3px_7px_rgba(155,168,188,0.34),-3px_-3px_7px_rgba(255,255,255,0.86)] dark:shadow-[3px_3px_8px_rgba(10,12,18,0.62)] flex items-center justify-center text-[#1E2433] dark:text-slate-200 transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -238,7 +238,7 @@ export function OnboardingGuideModal({
             </div>
 
             {/* Chapter Switcher Strip */}
-            <div className="px-3.5 sm:px-6 py-2.5 border-b border-slate-200/70 dark:border-white/[0.06] bg-white/20 dark:bg-white/[0.015] shrink-0 overflow-x-auto">
+            <div className="px-3.5 sm:px-6 py-2.5 border-b border-slate-300/50 dark:border-white/[0.06] bg-[#E6ECF4]/75 dark:bg-[#171A24]/90 shrink-0 overflow-x-auto">
               <div
                 role="tablist"
                 aria-label="أقسام الشرح التعليمي"
@@ -255,12 +255,12 @@ export function OnboardingGuideModal({
                       aria-selected={isActive}
                       data-testid={`onboarding-tab-${slide.id}`}
                       onClick={() => handleJumpToSlide(idx)}
-                      className={`min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
                         isActive
-                          ? 'bg-slate-900 text-white dark:bg-[#00D9F5] dark:text-[#06070B] shadow-sm'
+                          ? 'bg-gradient-to-l from-[#7C3AED] to-[#6D28D9] text-white border-white/30 dark:from-[#C084FC] dark:to-[#A855F7] dark:text-[#151822] dark:border-white/25 shadow-[0_6px_16px_-6px_rgba(124,58,237,0.5)]'
                           : isPassed
-                          ? 'bg-slate-100 text-slate-800 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.10]'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.05]'
+                          ? 'bg-[#EEF2F8] text-[#1E2433] border-white/75 hover:bg-[#E4EBF4] dark:bg-[#202431] dark:text-slate-200 dark:border-white/[0.07] dark:hover:bg-[#262B3A]'
+                          : 'bg-transparent border-transparent text-[#475569] hover:text-[#1E2433] hover:bg-[#EEF2F8]/80 dark:text-slate-400 dark:hover:text-white dark:hover:bg-[#202431]/75'
                       }`}
                     >
                       <span className="font-mono tabular-nums text-[11px] opacity-80">
@@ -313,7 +313,7 @@ export function OnboardingGuideModal({
                   className="grid grid-cols-1 lg:grid-cols-12 items-stretch min-h-full"
                 >
                   {/* Visual Stage: Authentic NITRO App Screen + Directional Arrows */}
-                  <div className="lg:col-span-7 p-3.5 sm:p-6 flex flex-col justify-between gap-3.5 bg-slate-50/45 dark:bg-black/20 border-b lg:border-b-0 lg:border-l border-slate-200/70 dark:border-white/[0.08]">
+                  <div className="lg:col-span-7 p-3.5 sm:p-6 flex flex-col justify-between gap-3.5 bg-[#E6ECF4]/65 dark:bg-[#151822]/45 border-b lg:border-b-0 lg:border-l border-slate-300/55 dark:border-white/[0.07]">
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-600 dark:text-slate-300">
                         <span className="font-extrabold text-slate-800 dark:text-slate-100">
@@ -336,11 +336,11 @@ export function OnboardingGuideModal({
                     {activeHotspot && (
                       <div
                         data-testid="onboarding-active-callout"
-                        className="rounded-2xl nn-surface-midnight border-sky-500/30 dark:border-[#00D9F5]/28 p-3.5 space-y-2"
+                        className="rounded-2xl nn-surface-midnight border-purple-500/30 dark:border-[#C084FC]/28 p-3.5 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="w-7 h-7 rounded-lg bg-sky-600 dark:bg-[#00D9F5] text-white dark:text-[#06070B] font-mono tabular-nums text-xs font-black flex items-center justify-center shrink-0">
+                            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#7C3AED] to-[#6D28D9] dark:from-[#C084FC] dark:to-[#A855F7] text-white dark:text-[#151822] font-mono tabular-nums text-xs font-black flex items-center justify-center shrink-0">
                               {activeHotspot.number}
                             </span>
                             <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-snug">
@@ -357,8 +357,8 @@ export function OnboardingGuideModal({
                                 aria-label={`شرح السهم ${h.number}`}
                                 className={`min-w-[32px] min-h-[32px] rounded-lg font-mono tabular-nums text-xs font-black transition-colors cursor-pointer ${
                                   idx === activeHotspotIndex
-                                    ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
-                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/[0.12]'
+                                    ? 'bg-gradient-to-br from-[#7C3AED] to-[#6D28D9] text-white dark:from-[#C084FC] dark:to-[#A855F7] dark:text-[#151822]'
+                                    : 'bg-[#E6ECF4] text-slate-600 hover:bg-[#DCE4F0] dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/[0.12]'
                                 }`}
                               >
                                 {h.number}
@@ -378,7 +378,7 @@ export function OnboardingGuideModal({
                   <div className="lg:col-span-5 p-4 sm:p-6 flex flex-col justify-between gap-4">
                     <div className="space-y-4">
                       <div className="space-y-1.5">
-                        <div className="flex items-center gap-2 text-xs font-bold text-sky-700 dark:text-sky-400">
+                        <div className="flex items-center gap-2 text-xs font-bold text-purple-700 dark:text-[#C084FC]">
                           <span className="font-mono tabular-nums">
                             {currentSlide.chapterNumber}
                           </span>
@@ -406,17 +406,17 @@ export function OnboardingGuideModal({
                                 <button
                                   type="button"
                                   onClick={() => handleSelectHotspot(idx)}
-                                  className={`w-full text-right p-2.5 rounded-xl border transition-colors cursor-pointer flex items-start gap-2.5 ${
+                                  className={`w-full text-right p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
                                     matchesHotspot
-                                      ? 'bg-sky-50/90 dark:bg-sky-500/10 border-sky-300/80 dark:border-sky-400/35'
-                                      : 'bg-transparent border-transparent hover:bg-slate-50 dark:hover:bg-white/[0.03]'
+                                      ? 'bg-[#EEF2F8] dark:bg-[#202431] border-[#7C3AED]/45 dark:border-[#C084FC]/45 shadow-[4px_4px_10px_rgba(155,168,188,0.34),-3px_-3px_8px_rgba(255,255,255,0.88)] dark:shadow-[4px_4px_12px_rgba(10,12,18,0.65)]'
+                                      : 'bg-transparent border-transparent hover:bg-[#EEF2F8]/70 dark:hover:bg-[#202431]/55'
                                   }`}
                                 >
                                   <span
                                     className={`w-6 h-6 mt-0.5 rounded-lg font-mono tabular-nums text-[11px] font-black flex items-center justify-center shrink-0 ${
                                       matchesHotspot
-                                        ? 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950'
-                                        : 'bg-slate-100 text-slate-700 dark:bg-white/[0.08] dark:text-slate-300'
+                                        ? 'bg-gradient-to-br from-[#7C3AED] to-[#6D28D9] text-white dark:from-[#C084FC] dark:to-[#A855F7] dark:text-[#151822]'
+                                        : 'bg-[#E4EBF4] text-[#475569] dark:bg-[#151822] dark:text-slate-300'
                                     }`}
                                   >
                                     {step.number}
@@ -438,9 +438,9 @@ export function OnboardingGuideModal({
                     </div>
 
                     {/* Pro Tip Footer Box */}
-                    <div className="rounded-xl bg-amber-50/85 dark:bg-[#D4B274]/[0.09] border border-amber-200/90 dark:border-[#D4B274]/30 p-3 flex items-start gap-2.5">
+                    <div className="rounded-xl bg-[#FAF4E8] dark:bg-[#D4B274]/[0.10] border border-amber-300/65 dark:border-[#D4B274]/30 p-3 flex items-start gap-2.5 shadow-[inset_1px_1px_4px_rgba(180,140,60,0.08)]">
                       <Lightbulb className="w-4 h-4 text-amber-600 dark:text-[#E8CFA0] shrink-0 mt-0.5" />
-                      <div className="text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                      <div className="text-[11.5px] sm:text-xs text-[#334155] dark:text-slate-200 leading-relaxed">
                         <span className="font-extrabold text-amber-800 dark:text-[#E8CFA0]">
                           معلومة سريعة:{' '}
                         </span>
@@ -453,7 +453,7 @@ export function OnboardingGuideModal({
             </div>
 
             {/* Bottom Navigation Bar */}
-            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200/70 dark:border-white/[0.08] bg-white/25 dark:bg-white/[0.02] flex items-center justify-between gap-3 shrink-0">
+            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-300/55 dark:border-white/[0.07] bg-[#EEF2F8]/95 dark:bg-[#202431]/95 flex items-center justify-between gap-3 shrink-0">
               <button
                 type="button"
                 disabled={isFirstSlide}
@@ -478,10 +478,10 @@ export function OnboardingGuideModal({
                     onClick={() => handleJumpToSlide(idx)}
                     className={`h-2 rounded-full transition-all cursor-pointer ${
                       idx === slideIndex
-                        ? 'w-7 bg-sky-600 dark:bg-[#00D9F5]'
+                        ? 'w-7 bg-[#7C3AED] dark:bg-[#C084FC]'
                         : idx < slideIndex
-                        ? 'w-2.5 bg-sky-600/45 dark:bg-[#00D9F5]/45'
-                        : 'w-2 bg-slate-300 dark:bg-white/20'
+                        ? 'w-2.5 bg-[#7C3AED]/45 dark:bg-[#C084FC]/45'
+                        : 'w-2 bg-slate-300/90 dark:bg-white/20'
                     }`}
                   />
                 ))}

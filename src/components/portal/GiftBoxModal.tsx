@@ -199,18 +199,18 @@ export function GiftBoxModal({
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-        className="relative w-full max-w-lg max-h-[88vh] flex flex-col rounded-[28px] hud-glass-panel border border-[#D4B274]/45 dark:border-[#00D9F5]/35 shadow-[0_24px_60px_-14px_rgba(15,23,42,0.32)] dark:shadow-[0_28px_70px_-12px_rgba(0,0,0,0.92)] overflow-hidden"
+        className="relative w-full max-w-lg max-h-[88vh] flex flex-col rounded-[28px] hud-glass-panel border border-[#D4B274]/45 dark:border-[#C084FC]/35 shadow-[0_24px_60px_-14px_rgba(15,23,42,0.32)] dark:shadow-[0_28px_70px_-12px_rgba(0,0,0,0.92)] overflow-hidden"
       >
         {/* Decorative top glow line */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#D4B274]/80 via-[#00D9F5]/75 to-transparent"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#D4B274]/80 via-[#C084FC]/75 to-transparent"
         />
 
         {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0 bg-gradient-to-l from-[#00D9F5]/[0.06] via-transparent to-[#D4B274]/[0.08]">
+        <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0 bg-gradient-to-l from-[#C084FC]/[0.06] via-transparent to-[#D4B274]/[0.08]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#D4B274]/26 via-[#D4B274]/14 to-[#00D9F5]/16 border border-[#D4B274]/50 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shadow-[0_6px_18px_-8px_rgba(212,178,116,0.45)] shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#D4B274]/26 via-[#D4B274]/14 to-[#C084FC]/16 border border-[#D4B274]/50 flex items-center justify-center text-[#9E7835] dark:text-[#E8C98F] shadow-[0_6px_18px_-8px_rgba(212,178,116,0.45)] shrink-0">
               <Gift className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -238,7 +238,7 @@ export function GiftBoxModal({
                 disabled={isRefreshing}
                 onClick={() => void onRefresh()}
                 aria-label="تحديث صندوق الهدايا"
-                className="min-w-[40px] min-h-[40px] rounded-xl hud-action-tile flex items-center justify-center text-sky-700 dark:text-[#00E5FF] cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                className="min-w-[40px] min-h-[40px] rounded-xl hud-action-tile flex items-center justify-center text-purple-700 dark:text-[#C084FC] cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
               >
                 <RefreshCw
                   className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`}
@@ -250,7 +250,7 @@ export function GiftBoxModal({
               onClick={onClose}
               aria-label="إغلاق صندوق الهدايا"
               data-testid="gift-box-close-btn"
-              className="min-w-[40px] min-h-[40px] rounded-xl hud-action-tile flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+              className="min-w-[40px] min-h-[40px] rounded-xl hud-action-tile flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -279,9 +279,9 @@ export function GiftBoxModal({
                       AndroidBridge.haptic('light');
                       setActiveFilter(tab.id);
                     }}
-                    className={`min-h-[36px] px-2 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF] ${
+                    className={`min-h-[36px] px-2 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC] ${
                       isSelected
-                        ? 'bg-white dark:bg-[#131B36] text-slate-900 dark:text-white border border-sky-500/35 dark:border-[#00E5FF]/40 shadow-sm'
+                        ? 'bg-white dark:bg-[#131B36] text-slate-900 dark:text-white border border-purple-500/35 dark:border-[#C084FC]/40 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 border border-transparent'
                     }`}
                   >
@@ -289,7 +289,7 @@ export function GiftBoxModal({
                     <span
                       className={`font-mono text-[10px] font-black tabular-nums px-1.5 py-0.5 rounded-md ${
                         isSelected
-                          ? 'bg-sky-500/15 dark:bg-[#00E5FF]/18 text-sky-700 dark:text-[#00E5FF]'
+                          ? 'bg-purple-500/15 dark:bg-[#C084FC]/18 text-purple-700 dark:text-[#C084FC]'
                           : 'bg-slate-200/80 dark:bg-white/[0.06] text-slate-600 dark:text-slate-400'
                       }`}
                     >
@@ -309,7 +309,7 @@ export function GiftBoxModal({
               data-testid="gift-box-empty-state"
               className="rounded-2xl hud-subpanel p-8 text-center space-y-3"
             >
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-400/35 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-600 dark:text-[#00D9F5]">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-400/35 dark:border-[#C084FC]/35 flex items-center justify-center text-purple-600 dark:text-[#C084FC]">
                 <Sparkles className="w-7 h-7" />
               </div>
               <div className="space-y-1">
@@ -335,7 +335,7 @@ export function GiftBoxModal({
               <button
                 type="button"
                 onClick={() => setActiveFilter('ALL')}
-                className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] cursor-pointer"
+                className="min-h-[40px] px-4 rounded-xl hud-action-tile text-xs font-extrabold text-purple-700 dark:text-[#C084FC] cursor-pointer"
               >
                 عرض كل الهدايا ({filterSummary.allCount})
               </button>
@@ -364,7 +364,7 @@ export function GiftBoxModal({
                 <article
                   key={gift.prizeDeliveryId}
                   data-testid={`gift-box-card-${gift.prizeDeliveryId}`}
-                  className="rounded-2xl hud-subpanel border border-amber-400/35 dark:border-cyan-400/25 p-3.5 space-y-3"
+                  className="rounded-2xl hud-subpanel border border-amber-400/35 dark:border-purple-400/25 p-3.5 space-y-3"
                 >
                   {/* Card Top: Prize Name + Status Badge */}
                   <div className="flex items-start justify-between gap-2">
@@ -373,7 +373,7 @@ export function GiftBoxModal({
                         {gift.prizeProfile || 'جائزة نيترو'}
                       </h3>
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-[#9CA8C7]">
-                        <Calendar className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-[#00D9F5]" />
+                        <Calendar className="w-3.5 h-3.5 shrink-0 text-purple-600 dark:text-[#C084FC]" />
                         <span>
                           {formatGiftDateAr(
                             gift.awardedAtMillis || gift.deliveredAtMillis
@@ -394,7 +394,7 @@ export function GiftBoxModal({
                   <div
                     dir="ltr"
                     data-testid={`gift-code-value-${gift.prizeDeliveryId}`}
-                    className="rounded-xl bg-slate-900/[0.06] dark:bg-[#070B14]/92 border border-sky-500/40 dark:border-[#00D9F5]/40 px-3 py-2.5 font-mono text-sm sm:text-base font-black tracking-widest text-center text-sky-900 dark:text-[#00D9F5] select-all"
+                    className="rounded-xl bg-slate-900/[0.06] dark:bg-[#070B14]/92 border border-purple-500/40 dark:border-[#C084FC]/40 px-3 py-2.5 font-mono text-sm sm:text-base font-black tracking-widest text-center text-purple-900 dark:text-[#C084FC] select-all"
                   >
                     {gift.prizeCode}
                   </div>
@@ -418,7 +418,7 @@ export function GiftBoxModal({
                       type="button"
                       data-testid={`gift-use-code-btn-${gift.prizeDeliveryId}`}
                       onClick={() => onUseGiftCode?.(trimmedCode)}
-                      className="w-full min-h-[42px] px-3 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                      className="w-full min-h-[42px] px-3 rounded-xl hud-cta-primary text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
                     >
                       <Zap className="w-4 h-4 shrink-0" />
                       <span>استخدام الكود للاتصال الآن</span>
@@ -457,7 +457,7 @@ export function GiftBoxModal({
                             : gift.prizeDeliveryId
                         )
                       }
-                      className="min-h-[42px] px-2 rounded-xl hud-action-tile text-[11px] sm:text-xs font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center justify-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00E5FF]"
+                      className="min-h-[42px] px-2 rounded-xl hud-action-tile text-[11px] sm:text-xs font-extrabold text-purple-700 dark:text-[#C084FC] inline-flex items-center justify-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
                     >
                       <Info className="w-3.5 h-3.5 shrink-0" />
                       <span>التفاصيل</span>
@@ -556,7 +556,7 @@ export function GiftBoxModal({
 
               <div
                 dir="ltr"
-                className="rounded-xl bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/10 px-3 py-2 font-mono text-xs font-black text-center text-slate-900 dark:text-cyan-200"
+                className="rounded-xl bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/10 px-3 py-2 font-mono text-xs font-black text-center text-slate-900 dark:text-[#D8B4FE]"
               >
                 {confirmDeleteGift.prizeProfile} · {confirmDeleteGift.prizeCode}
               </div>

@@ -597,3 +597,111 @@ test('resolvePriorVoucherUsageBaseline and resolveCumulativeVoucherUsage resume 
   assert.equal(cumulative.effectiveUsedBytes, 650_000_000);
   assert.equal(cumulative.effectiveTotalBytes, 1_000_000_000);
 });
+
+test('mergeLiveSessionTelemetry prevents cross-midnight / cross-week active session carryover into the new day bucket', () => {
+  const fridayKey = '2026-12-04'; // End of Week 1
+  const saturdayKey = '2026-12-05'; // Start of Week 2
+  const fridayPoint: DailyUsagePoint = {
+    date: fridayKey,
+    voucherCode: 'WEEKROLL1',
+    bytesUsed: 550_000_000,
+    rxBytes: 500_000_000,
+    txBytes: 50_000_000,
+    secondsUsed: 7200,
+  };
+  const voucher: UsedVoucherRecord = {
+    id: 'uv_WEEKROLL1',
+    voucherCode: 'WEEKROLL1',
+    maskedCode: '•••• OLL1',
+    packageName: '4M/8M',
+    speedProfile: '4M/8M',
+    status: 'ACTIVE',
+    firstLoginAtMillis: NOW - 7_200_000,
+    lastUsedAtMillis: NOW - 60_000,
+    totalBytesUsed: 550_000_000,
+    downloadBytesUsed: 500_000_000,
+    uploadBytesUsed: 50_000_000,
+    remainBytes: 450_000_000,
+    initialTotalBytes: 1_000_000_000,
+    sessionsCount: 1,
+  };
+  const baseSession = {
+    loggedIn: true,
+    username: 'WEEKROLL1',
+    ip: '10.0.14.25',
+    speedValue: '4M/8M',
+    blockGoogleUpdates: false,
+    bytesOut: 500_000_000,
+    bytesIn: 50_000_000,
+    remainBytesTotal: 450_000_000,
+    sessionTimeLeft: '10h',
+    uptime: '2h0m0s',
+    hasDataQuota: true,
+    remainBytesKnown: true,
+    timeLeftKnown: true,
+  };
+
+  // First poll after midnight (Saturday 00:05): router session counter grew by +20 MB DL / +2 MB UL
+  const satTick1 = mergeLiveSessionTelemetry({
+    currentSession: baseSession,
+    snapshot: {
+      username: 'WEEKROLL1',
+      ip: '10.0.14.25',
+      bytesOut: 520_000_000,
+      bytesIn: 52_000_000,
+      remainBytesTotal: 428_000_000,
+      uptime: '2h5m0s',
+    },
+    todayKey: saturdayKey,
+    activeSessionId: 'sess_cross_midnight',
+    lastWatermark: {
+      sessionId: 'sess_cross_midnight',
+      voucherCode: 'WEEKROLL1',
+      rxBytes: 500_000_000,
+      txBytes: 50_000_000,
+      secondsUsed: 7200,
+    },
+    existingDailyRecords: [fridayPoint],
+    existingVouchers: [voucher],
+    existingSessions: [],
+    uptimeSeconds: 7500,
+    nowMillis: NOW + 300_000,
+  });
+
+  // Saturday bucket must contain ONLY the new 22 MB delta, NOT Friday's 550 MB!
+  assert.equal(satTick1.nextDailyPoint.date, saturdayKey);
+  assert.equal(satTick1.nextDailyPoint.rxBytes, 20_000_000);
+  assert.equal(satTick1.nextDailyPoint.txBytes, 2_000_000);
+  assert.equal(satTick1.nextDailyPoint.bytesUsed, 22_000_000);
+  assert.equal(satTick1.nextDailyPoint.secondsUsed, 300);
+  // Meanwhile personal voucher lifetime total accurately reflects 572 MB
+  assert.equal(satTick1.nextVouchers[0].totalBytesUsed, 572_000_000);
+
+  // Second poll on Saturday (00:10): +15 MB DL / +1 MB UL
+  const satTick2 = mergeLiveSessionTelemetry({
+    currentSession: satTick1.nextSession,
+    snapshot: {
+      username: 'WEEKROLL1',
+      ip: '10.0.14.25',
+      bytesOut: 535_000_000,
+      bytesIn: 53_000_000,
+      remainBytesTotal: 412_000_000,
+      uptime: '2h10m0s',
+    },
+    todayKey: saturdayKey,
+    activeSessionId: 'sess_cross_midnight',
+    lastWatermark: satTick1.nextWatermark,
+    existingDailyRecords: [fridayPoint, satTick1.nextDailyPoint],
+    existingVouchers: satTick1.nextVouchers,
+    existingSessions: satTick1.nextSessions,
+    uptimeSeconds: 7800,
+    nowMillis: NOW + 600_000,
+  });
+
+  // Saturday bucket must now be 35 MB DL + 3 MB UL = 38 MB (still zero carryover from Friday!)
+  assert.equal(satTick2.nextDailyPoint.rxBytes, 35_000_000);
+  assert.equal(satTick2.nextDailyPoint.txBytes, 3_000_000);
+  assert.equal(satTick2.nextDailyPoint.bytesUsed, 38_000_000);
+  assert.equal(satTick2.nextDailyPoint.secondsUsed, 600);
+  assert.equal(satTick2.nextVouchers[0].totalBytesUsed, 588_000_000);
+});

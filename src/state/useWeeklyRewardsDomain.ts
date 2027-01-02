@@ -11,12 +11,17 @@ import type {
   PortalSubRoute,
   PrizeVoucherRecord,
   UserProfile,
+  WeeklyCompetitionResetState,
   WeeklyPrizeCodeRecord,
   WeeklyTopConsumerArchiveRecord,
   WeeklyWinnerDeliveryRecord,
   WeeklyWinnerRewardConfig,
   WeeklyWinnerShowcaseConfig,
 } from '../types/nitroFeatures';
+import {
+  buildRolloverWeeklyCompetitionReset,
+  getAdenWeekWindowForMillis,
+} from '../utils/topConsumersLogic';
 import {
   loadLocalSupportThreads,
   saveLocalSupportMessage,
@@ -38,11 +43,14 @@ import {
   subscribeWeeklyTopConsumerArchives,
 } from '../services/weeklyTopConsumersService';
 import {
+  loadLocalWeeklyCompetitionReset,
   loadLocalWeeklyWinnerRewardConfig,
   loadLocalWeeklyWinnerShowcase,
+  saveWeeklyCompetitionReset,
   saveWeeklyWinnerShowcase,
   subscribeAdminWeeklyWinnerDeliveries,
   subscribeUserWeeklyWinnerDeliveries,
+  subscribeWeeklyCompetitionReset,
   subscribeWeeklyPrizeCodes,
   subscribeWeeklyWinnerRewardConfig,
   subscribeWeeklyWinnerShowcase,
@@ -157,6 +165,8 @@ export function useWeeklyRewardsDomain({
     useState<WeeklyWinnerRewardConfig>(() =>
       loadLocalWeeklyWinnerRewardConfig()
     );
+  const [weeklyCompetitionReset, setWeeklyCompetitionReset] =
+    useState<WeeklyCompetitionResetState>(() => loadLocalWeeklyCompetitionReset());
   const [weeklyPrizeCodes, setWeeklyPrizeCodes] = useState<
     WeeklyPrizeCodeRecord[]
   >([]);
@@ -250,6 +260,10 @@ export function useWeeklyRewardsDomain({
       true,
       setWeeklyRewardConfig
     );
+    const unsubCompetitionReset = subscribeWeeklyCompetitionReset(
+      true,
+      setWeeklyCompetitionReset
+    );
     const unsubPrizeCodes = subscribeWeeklyPrizeCodes(true, setWeeklyPrizeCodes);
     const unsubDeliveries = subscribeAdminWeeklyWinnerDeliveries(
       true,
@@ -258,6 +272,7 @@ export function useWeeklyRewardsDomain({
     return () => {
       unsubArchives();
       unsubRewardCfg();
+      unsubCompetitionReset();
       unsubPrizeCodes();
       unsubDeliveries();
     };
@@ -310,6 +325,28 @@ export function useWeeklyRewardsDomain({
         if (!cancelled) {
           setWeeklyWinnerShowcase(syncedShowcase);
         }
+        // Automatically mark fresh non-cumulative weekly cycle for contestants when
+        // an ended week's winner is announced (never touches personal customer data).
+        const currentWindow = getAdenWeekWindowForMillis(Date.now());
+        if (
+          latestFinalized.weekId < currentWindow.weekId &&
+          weeklyCompetitionReset.activeWeekId !== currentWindow.weekId
+        ) {
+          const rollover = buildRolloverWeeklyCompetitionReset({
+            nextWeekWindow: currentWindow,
+            announcedWeekId: latestFinalized.weekId,
+            previousResetRoundNumber: weeklyCompetitionReset.resetRoundNumber,
+            nowMillis: Date.now(),
+            actorUid: firebaseUser.uid,
+          });
+          const savedReset = await saveWeeklyCompetitionReset({
+            resetState: rollover,
+            adminUid: firebaseUser.uid,
+          });
+          if (!cancelled) {
+            setWeeklyCompetitionReset(savedReset);
+          }
+        }
       }
     });
     return () => {
@@ -325,6 +362,8 @@ export function useWeeklyRewardsDomain({
     weeklyTopConsumerArchives,
     weeklyWinnerShowcase.weekId,
     weeklyWinnerShowcase.isVisible,
+    weeklyCompetitionReset.activeWeekId,
+    weeklyCompetitionReset.resetRoundNumber,
     setWeeklyTopConsumerArchives,
     setTopConsumersLastUpdatedAtMillis,
   ]);
@@ -753,6 +792,8 @@ export function useWeeklyRewardsDomain({
     setWeeklyWinnerShowcase,
     weeklyRewardConfig,
     setWeeklyRewardConfig,
+    weeklyCompetitionReset,
+    setWeeklyCompetitionReset,
     weeklyPrizeCodes,
     adminWeeklyDeliveries,
     userWeeklyDeliveries,

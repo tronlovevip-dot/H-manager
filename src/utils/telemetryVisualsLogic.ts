@@ -78,11 +78,11 @@ export interface ConsumingAppsWaveChartGeometry {
 
 export const CONSUMING_APP_CHART_PALETTE: ReadonlyArray<string> = [
   '#FF3B6B',
-  '#00E5FF',
+  '#C084FC',
   '#A855F7',
   '#FF9F1C',
   '#22E584',
-  '#3B82F6',
+  '#8B5CF6',
 ];
 
 export function mapUsagePeriodToWifiFilter(

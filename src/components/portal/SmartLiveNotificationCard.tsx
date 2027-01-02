@@ -99,12 +99,12 @@ function LiveToggleRow({
         disabled={disabled}
         data-testid={testId}
         onClick={onToggle}
-        className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]"
+        className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
       >
         <span
           className={`text-[11px] font-black transition-colors ${
             checked && !disabled
-              ? 'text-sky-700 dark:text-[#00D9F5]'
+              ? 'text-purple-700 dark:text-[#C084FC]'
               : 'text-slate-500 dark:text-[#8E9BB0]'
           }`}
         >
@@ -321,7 +321,7 @@ export function SmartLiveNotificationCard({
       : runtimeSummary.tone === 'amber'
       ? 'border-amber-500/45 dark:border-amber-400/45 bg-amber-50/90 dark:bg-amber-950/45'
       : runtimeSummary.tone === 'sky'
-      ? 'border-sky-500/40 dark:border-sky-400/40 bg-sky-50/90 dark:bg-sky-950/45'
+      ? 'border-purple-500/40 dark:border-purple-400/40 bg-purple-50/90 dark:bg-purple-950/45'
       : 'border-slate-200 dark:border-white/15 bg-slate-100/90 dark:bg-slate-900/60';
 
   const bannerTitleToneClass =
@@ -332,7 +332,7 @@ export function SmartLiveNotificationCard({
       : runtimeSummary.tone === 'amber'
       ? 'text-amber-900 dark:text-amber-200'
       : runtimeSummary.tone === 'sky'
-      ? 'text-sky-900 dark:text-sky-200'
+      ? 'text-purple-900 dark:text-[#D8B4FE]'
       : 'text-slate-900 dark:text-slate-100';
 
   const bannerDetailToneClass =
@@ -343,7 +343,7 @@ export function SmartLiveNotificationCard({
       : runtimeSummary.tone === 'amber'
       ? 'text-amber-800/90 dark:text-amber-100/85'
       : runtimeSummary.tone === 'sky'
-      ? 'text-sky-800/90 dark:text-sky-100/85'
+      ? 'text-purple-800/90 dark:text-purple-100/85'
       : 'text-slate-600 dark:text-slate-300';
 
   const isLtrMetric = (val: string) => /^[0-9]/.test(val.trim());
@@ -356,7 +356,7 @@ export function SmartLiveNotificationCard({
       : healthPresentation.tone === 'rose'
       ? 'bg-rose-500'
       : healthPresentation.tone === 'cyan'
-      ? 'bg-sky-500 animate-pulse'
+      ? 'bg-purple-500 animate-pulse'
       : 'bg-slate-400';
 
   return (
@@ -377,14 +377,14 @@ export function SmartLiveNotificationCard({
               isNetworkLocked
                 ? 'bg-amber-500/14 dark:bg-[#D4B274]/14 border-amber-500/40 dark:border-[#D4B274]/35 text-amber-700 dark:text-[#EAD2A2]'
                 : settings.enabled && resolvedRuntimeState !== 'PERMISSION_DENIED'
-                ? 'bg-sky-500/12 dark:bg-[#00D9F5]/12 border-sky-500/35 dark:border-[#00D9F5]/30 text-sky-700 dark:text-[#00D9F5]'
+                ? 'bg-purple-500/12 dark:bg-[#C084FC]/12 border-purple-500/35 dark:border-[#C084FC]/30 text-purple-700 dark:text-[#C084FC]'
                 : 'bg-slate-200/70 dark:bg-white/[0.06] border-slate-300 dark:border-white/[0.12] text-slate-500 dark:text-[#8E9BB0]'
             }`}
           >
             {isNetworkLocked ? <Lock className="w-5 h-5" /> : <Radio className="w-5 h-5" />}
           </span>
           <div className="min-w-0">
-            <div className="nn-eyebrow text-sky-700/80 dark:text-[#00D9F5]/80 mb-0.5">
+            <div className="nn-eyebrow text-purple-700/80 dark:text-[#C084FC]/80 mb-0.5">
               LIVE TELEMETRY MONITOR
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -412,7 +412,7 @@ export function SmartLiveNotificationCard({
           disabled={isNetworkLocked}
           data-testid="smart-live-notif-master-toggle"
           onClick={() => updateSettings({ enabled: !settings.enabled })}
-          className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5]"
+          className="inline-flex items-center gap-2 min-h-[44px] px-1 -my-1.5 rounded-xl cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC]"
         >
           <span
             className={`text-[11px] font-black transition-colors ${
@@ -613,7 +613,7 @@ export function SmartLiveNotificationCard({
           title="قياس استجابة النظام (Ping)"
           subtitle="فحص ذكي كل 10 ثوانٍ عبر Wi-Fi فقط مع توزيع الحمل وتوفير البطارية"
           icon={<Activity className="w-4 h-4" />}
-          accentClass="bg-sky-500/12 dark:bg-[#00E5FF]/14 border-sky-500/35 dark:border-[#00E5FF]/35 text-sky-700 dark:text-[#00E5FF]"
+          accentClass="bg-purple-500/12 dark:bg-[#C084FC]/14 border-purple-500/35 dark:border-[#C084FC]/35 text-purple-700 dark:text-[#C084FC]"
           testId="smart-live-notif-ping-toggle"
           onToggle={() => updateSettings({ pingEnabled: !settings.pingEnabled })}
         />

@@ -66,7 +66,7 @@ function getPermissionLabel(snapshot: PushRegistrationSnapshot): {
   if (!snapshot.isNativePlatform) {
     return {
       label: 'وضع المعاينة على الويب (يعمل FCM الكامل على Android)',
-      toneClass: 'text-sky-700 dark:text-[#00E5FF]',
+      toneClass: 'text-purple-700 dark:text-[#C084FC]',
     };
   }
   switch (snapshot.permissionState) {
@@ -122,7 +122,7 @@ function getDeliveryMeta(status: PushDeliveryStatus): {
     default:
       return {
         label: 'بانتظار الدالة السحابية',
-        toneClass: 'text-sky-700 dark:text-[#00E5FF]',
+        toneClass: 'text-purple-700 dark:text-[#C084FC]',
       };
   }
 }
@@ -300,7 +300,7 @@ export function AdminNotificationsPanel() {
       <div className="rounded-2xl hud-glass-panel border border-indigo-500/18 dark:border-white/[0.09] p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-purple-500/14 dark:bg-[#C084FC]/16 border border-purple-500/35 dark:border-[#C084FC]/40 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
               <BellRing className="w-5 h-5" />
             </div>
             <div className="min-w-0 space-y-0.5">
@@ -334,7 +334,7 @@ export function AdminNotificationsPanel() {
         >
           <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07] p-3 space-y-1">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-[#9CA8C7]">
-              <Smartphone className="w-3.5 h-3.5 text-sky-600 dark:text-[#00E5FF]" />
+              <Smartphone className="w-3.5 h-3.5 text-purple-600 dark:text-[#C084FC]" />
               <span>حالة تسجيل الجهاز الحالي</span>
             </div>
             <div className={`font-extrabold ${permissionMeta.toneClass}`}>
@@ -455,7 +455,7 @@ export function AdminNotificationsPanel() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="مثال: عرض خاص لمشتركي شبكة نيترو اليوم!"
-            className="w-full rounded-xl bg-white/90 dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 dark:focus:ring-[#00E5FF]"
+            className="w-full rounded-xl bg-white/90 dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 dark:focus:ring-[#C084FC]"
           />
         </div>
 
@@ -475,7 +475,7 @@ export function AdminNotificationsPanel() {
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="اكتب الرسالة التي ستظهر في شريط إشعارات هاتف العميل..."
-            className="w-full rounded-xl bg-white/90 dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 dark:focus:ring-[#00E5FF]"
+            className="w-full rounded-xl bg-white/90 dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 dark:focus:ring-[#C084FC]"
           />
         </div>
 
@@ -500,7 +500,7 @@ export function AdminNotificationsPanel() {
                   onClick={() => setTargetAudience(opt.id)}
                   className={`min-h-[36px] px-2 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer transition-colors ${
                     targetAudience === opt.id
-                      ? 'bg-sky-600/18 dark:bg-[#00E5FF]/18 border-sky-500/50 dark:border-[#00E5FF]/55 text-sky-800 dark:text-[#00E5FF]'
+                      ? 'bg-purple-600/18 dark:bg-[#C084FC]/18 border-purple-500/50 dark:border-[#C084FC]/55 text-purple-800 dark:text-[#C084FC]'
                       : 'bg-slate-100/80 dark:bg-white/[0.04] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
                   }`}
                 >
@@ -522,7 +522,7 @@ export function AdminNotificationsPanel() {
               data-testid="push-broadcast-route-select"
               value={targetRoute}
               onChange={(e) => setTargetRoute(e.target.value as PortalSubRoute)}
-              className="w-full min-h-[38px] rounded-xl bg-white/90 dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 dark:focus:ring-[#00E5FF]"
+              className="w-full min-h-[38px] rounded-xl bg-white/90 dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 dark:focus:ring-[#C084FC]"
             >
               <option value="home">الصفحة الرئيسية</option>
               <option value="games">بطائق نيترو والجوائز</option>
@@ -540,10 +540,10 @@ export function AdminNotificationsPanel() {
               htmlFor="push-broadcast-duration"
               className="text-xs font-black text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5"
             >
-              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-[#00E5FF]" />
+              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-[#C084FC]" />
               <span>مدة عرض التنبيه في الشريط المتحرك:</span>
             </label>
-            <span className="text-[11px] font-extrabold text-amber-700 dark:text-[#00E5FF] tabular-nums">
+            <span className="text-[11px] font-extrabold text-amber-700 dark:text-[#C084FC] tabular-nums">
               {formatBroadcastDurationAr(durationMinutes)}
             </span>
           </div>
@@ -558,7 +558,7 @@ export function AdminNotificationsPanel() {
                 onClick={() => setDurationMinutes(preset.minutes)}
                 className={`min-h-[34px] px-2 py-1 rounded-xl border text-[10.5px] font-extrabold cursor-pointer transition-colors ${
                   durationMinutes === preset.minutes
-                    ? 'bg-amber-500/18 dark:bg-[#00E5FF]/18 border-amber-500/55 dark:border-[#00E5FF]/55 text-amber-800 dark:text-[#00E5FF]'
+                    ? 'bg-amber-500/18 dark:bg-[#C084FC]/18 border-amber-500/55 dark:border-[#C084FC]/55 text-amber-800 dark:text-[#C084FC]'
                     : 'bg-white/80 dark:bg-white/[0.04] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-[#9CA8C7]'
                 }`}
               >
@@ -589,7 +589,7 @@ export function AdminNotificationsPanel() {
                   );
                 }
               }}
-              className="w-28 min-h-[34px] rounded-xl bg-white dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-2.5 py-1 text-xs font-mono font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500 dark:focus:ring-[#00E5FF]"
+              className="w-28 min-h-[34px] rounded-xl bg-white dark:bg-[#0D1323] border border-slate-300/80 dark:border-white/[0.12] px-2.5 py-1 text-xs font-mono font-bold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-500 dark:focus:ring-[#C084FC]"
             />
             <span className="text-[10.5px] text-slate-500 dark:text-[#9CA8C7]">
               دقيقة (حتى 7 أيام)
@@ -642,10 +642,10 @@ export function AdminNotificationsPanel() {
       {activeTicker && isBroadcastAlertActive(activeTicker) && (
         <div
           data-testid="admin-active-ticker-status"
-          className="rounded-2xl hud-glass-panel border border-amber-500/35 dark:border-[#00E5FF]/35 p-3.5 space-y-2.5"
+          className="rounded-2xl hud-glass-panel border border-amber-500/35 dark:border-[#C084FC]/35 p-3.5 space-y-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-black text-amber-800 dark:text-[#00E5FF]">
+            <span className="text-xs font-black text-amber-800 dark:text-[#C084FC]">
               الشريط المتحرك النشط حالياً لدى العملاء:
             </span>
             <button
@@ -669,7 +669,7 @@ export function AdminNotificationsPanel() {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-sky-600 dark:text-[#00E5FF] shrink-0" />
+            <Clock className="w-4 h-4 text-purple-600 dark:text-[#C084FC] shrink-0" />
             <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
               سجل إشعارات الدفع المرسلة
             </h4>

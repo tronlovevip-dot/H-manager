@@ -56,7 +56,7 @@ export function BroadcastTickerBar({
     >
       {/* Frosted Pearl Alert Badge */}
       <div className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-slate-200/70 dark:bg-white/[0.08] border border-slate-300/70 dark:border-white/20 px-2.5 py-1 text-[11px] font-bold text-slate-800 dark:text-[#E2E8F0]">
-        <Megaphone className="w-3.5 h-3.5 shrink-0 text-sky-700 dark:text-[#67E8F9]" strokeWidth={1.85} />
+        <Megaphone className="w-3.5 h-3.5 shrink-0 text-purple-700 dark:text-[#D8B4FE]" strokeWidth={1.85} />
         <span>تنبيه</span>
       </div>
 
@@ -68,7 +68,7 @@ export function BroadcastTickerBar({
             onNavigateRoute(alert.targetRoute);
           }
         }}
-        className="flex-1 min-w-0 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D9F5] rounded-lg"
+        className="flex-1 min-w-0 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C084FC] rounded-lg"
         title={fullText}
       >
         <div className="nitro-broadcast-marquee-viewport py-0.5">
@@ -80,7 +80,7 @@ export function BroadcastTickerBar({
               } as CSSProperties
             }
           >
-            <span className="text-sky-700 dark:text-[#67E8F9] font-black">
+            <span className="text-purple-700 dark:text-[#D8B4FE] font-black">
               {alert.title}:
             </span>
             <span className="text-slate-800 dark:text-[#D5DCE8] font-bold">
@@ -95,7 +95,7 @@ export function BroadcastTickerBar({
         data-testid="broadcast-ticker-countdown"
         className="shrink-0 inline-flex items-center gap-1 rounded-xl nn-header-chip px-2 py-1 text-[10px] font-extrabold text-slate-700 dark:text-[#D5DCE8] tabular-nums"
       >
-        <Clock className="w-3 h-3 text-sky-600 dark:text-[#00D9F5] shrink-0" />
+        <Clock className="w-3 h-3 text-purple-600 dark:text-[#C084FC] shrink-0" />
         <span>{remainingLabel}</span>
       </div>
 

@@ -65,7 +65,7 @@ function AppGlyphBadge({
 
   const renderFallbackMark = () => {
     if (slice.isOtherBucket) {
-      return <MoreHorizontal className={`${iconDim} text-sky-200 dark:text-sky-200`} />;
+      return <MoreHorizontal className={`${iconDim} text-purple-200 dark:text-[#D8B4FE]`} />;
     }
     if (pkg.includes('youtube') || name.includes('youtube')) {
       return (
@@ -80,9 +80,9 @@ function AppGlyphBadge({
         <svg viewBox="0 0 24 24" className={iconDim} aria-hidden="true">
           <path
             d="M15.8 4.2c.8 1.5 2 2.4 3.5 2.7v2.7a7.3 7.3 0 0 1-3.5-1.1v5.9a5.2 5.2 0 1 1-4.5-5.1v2.8a2.5 2.5 0 1 0 1.8 2.4V3.5h2.7v.7Z"
-            fill="#00E5FF"
+            fill="#C084FC"
             transform="translate(-0.7 -0.4)"
-            opacity="0.85"
+            opacity="0.88"
           />
           <path
             d="M15.8 4.2c.8 1.5 2 2.4 3.5 2.7v2.7a7.3 7.3 0 0 1-3.5-1.1v5.9a5.2 5.2 0 1 1-4.5-5.1v2.8a2.5 2.5 0 1 0 1.8 2.4V3.5h2.7v.7Z"
@@ -139,7 +139,7 @@ function AppGlyphBadge({
     if (pkg.includes('telegram') || name.includes('telegram')) {
       return (
         <svg viewBox="0 0 24 24" className={iconDim} aria-hidden="true">
-          <circle cx="12" cy="12" r="10" fill="#0EA5E9" />
+          <circle cx="12" cy="12" r="10" fill="#8B5CF6" />
           <path
             d="M16.9 7.8 6.4 11.9c-.7.3-.7.8-.1 1l2.7.8 6.2-3.9c.3-.2.6-.1.4.1l-5 4.5-.2 2.8c.3 0 .4-.1.6-.3l1.4-1.3 2.8 2.1c.5.3.9.1 1-.5l1.8-8.5c.2-.8-.3-1.2-1.1-.9Z"
             fill="#FFFFFF"
@@ -294,17 +294,19 @@ export function ConsumingAppsChart({
         {/* Precision Ambient Horizon Glow */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 inset-x-10 h-44 rounded-full bg-sky-400/12 dark:bg-[#00D9F5]/10 blur-3xl"
+          className="pointer-events-none absolute -top-24 inset-x-10 h-44 rounded-full bg-purple-500/14 dark:bg-[var(--container-glow-primary)] blur-3xl"
         />
 
         {/* 1. Header Row: Telemetry Icon + Title + Segmented Period Switcher */}
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-11 h-11 rounded-2xl border border-sky-400/40 dark:border-[#00D9F5]/35 bg-sky-500/10 dark:bg-[linear-gradient(145deg,rgba(0,217,245,0.16),rgba(12,18,32,0.9))] shadow-[0_0_20px_rgba(0,217,245,0.2)] flex items-center justify-center shrink-0">
+            <span
+              className="w-11 h-11 rounded-2xl border border-purple-400/45 dark:border-[var(--border-accent-strong)] bg-purple-500/12 dark:bg-[linear-gradient(145deg,rgba(139,92,246,0.26),rgba(88,28,135,0.32))] shadow-[0_0_22px_var(--container-glow-icon)] flex items-center justify-center shrink-0"
+            >
               <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
-                <rect x="4" y="13" width="3.6" height="7" rx="1.4" fill="#67E8F9" />
-                <rect x="10.2" y="9" width="3.6" height="11" rx="1.4" fill="#22D3EE" />
-                <rect x="16.4" y="4.5" width="3.6" height="15.5" rx="1.4" fill="#CBD5E1" />
+                <rect x="4" y="13" width="3.6" height="7" rx="1.4" fill="#D8B4FE" />
+                <rect x="10.2" y="9" width="3.6" height="11" rx="1.4" fill="#C084FC" />
+                <rect x="16.4" y="4.5" width="3.6" height="15.5" rx="1.4" fill="#FFFFFF" />
               </svg>
             </span>
 
@@ -318,8 +320,8 @@ export function ConsumingAppsChart({
                   aria-hidden="true"
                   className="hidden sm:inline-flex items-center gap-1 shrink-0"
                 >
-                  <span className="w-10 h-px bg-gradient-to-l from-[#00D9F5]/65 to-transparent" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#00D9F5] shadow-[0_0_8px_#00D9F5]" />
+                  <span className="w-10 h-px bg-gradient-to-l from-[#C084FC]/70 to-transparent" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#A855F7] shadow-[0_0_8px_#A855F7]" />
                 </span>
               </div>
             </div>
@@ -347,7 +349,7 @@ export function ConsumingAppsChart({
                       interactive ? 'cursor-pointer' : 'cursor-default'
                     } ${
                       isActive
-                        ? 'bg-sky-600 text-white dark:bg-white/[0.14] dark:text-white border border-sky-400/50 dark:border-white/20 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+                        ? 'bg-purple-600 text-white dark:bg-[rgba(139,92,246,0.22)] dark:text-[#E9D5FF] border border-purple-400/50 dark:border-[rgba(192,132,252,0.40)] dark:shadow-[inset_0_1px_0_rgba(216,180,254,0.20)]'
                         : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB] border border-transparent'
                     }`}
                   >
@@ -366,7 +368,7 @@ export function ConsumingAppsChart({
                 void loadApps();
               }}
               aria-label="تحديث الرسم البياني للتطبيقات"
-              className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-white/[0.07] border border-slate-300/70 dark:border-white/12 flex items-center justify-center text-sky-700 dark:text-[#67E8F9] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0 disabled:opacity-60"
+              className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-white/[0.06] border border-purple-300/60 dark:border-[var(--border-container)] flex items-center justify-center text-purple-700 dark:text-[#C084FC] hover:text-slate-900 dark:hover:text-[#E9D5FF] hover:border-purple-400/50 transition-colors cursor-pointer shrink-0 disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -376,7 +378,7 @@ export function ConsumingAppsChart({
         {/* 2. Body States */}
         {isLoading ? (
           <div className="relative z-10 rounded-2xl nn-surface-midnight p-7 flex flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-[#8E9BB0]">
-            <Loader2 className="w-5 h-5 animate-spin text-sky-600 dark:text-[#00D9F5]" />
+            <Loader2 className="w-5 h-5 animate-spin text-purple-600 dark:text-[#C084FC]" />
             <span>جاري تحليل استهلاك التطبيقات للواي فاي...</span>
           </div>
         ) : !usageResult.isNativePlatform ? (
@@ -385,35 +387,35 @@ export function ConsumingAppsChart({
             data-testid="consuming-apps-chart-web-notice"
             className="relative z-10 rounded-2xl nn-surface-midnight p-4 flex flex-col sm:flex-row items-center gap-4"
           >
-            <div className="relative w-full sm:w-[190px] h-[96px] shrink-0 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#06070B]/85 overflow-hidden flex items-center justify-center">
+            <div className="relative w-full sm:w-[190px] h-[96px] shrink-0 rounded-2xl border border-white/55 dark:border-white/[0.04] bg-[#E6ECF4] dark:bg-[#151822] shadow-[var(--neu-inset-sm)] overflow-hidden flex items-center justify-center">
               <svg viewBox="0 0 200 96" className="w-full h-full" aria-hidden="true">
                 <defs>
                   <linearGradient id={`previewWave-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
                     <stop offset="0%" stopColor="#FF3B6B" />
-                    <stop offset="28%" stopColor="#00E5FF" />
+                    <stop offset="28%" stopColor="#C084FC" />
                     <stop offset="55%" stopColor="#A855F7" />
                     <stop offset="78%" stopColor="#FF9F1C" />
                     <stop offset="100%" stopColor="#22E584" />
                   </linearGradient>
                 </defs>
-                <line x1="16" y1="80" x2="186" y2="80" stroke="rgba(148,163,184,0.28)" strokeWidth="1" />
-                <line x1="16" y1="16" x2="16" y2="80" stroke="rgba(148,163,184,0.28)" strokeWidth="1" />
+                <line x1="16" y1="80" x2="186" y2="80" stroke="rgba(168,85,247,0.28)" strokeWidth="1" />
+                <line x1="16" y1="16" x2="16" y2="80" stroke="rgba(168,85,247,0.28)" strokeWidth="1" />
                 <path
                   d="M 26 36 C 46 36, 48 54, 68 54 C 88 54, 90 48, 110 48 C 130 48, 132 66, 152 66 C 166 66, 170 42, 180 42"
                   fill="none"
                   stroke={`url(#previewWave-${uid})`}
                   strokeWidth="2.6"
                   strokeLinecap="round"
-                  opacity="0.85"
+                  opacity="0.88"
                 />
                 <circle cx="26" cy="36" r="3.2" fill="#FF3B6B" />
-                <circle cx="68" cy="54" r="3.2" fill="#00E5FF" />
+                <circle cx="68" cy="54" r="3.2" fill="#C084FC" />
                 <circle cx="110" cy="48" r="3.2" fill="#A855F7" />
                 <circle cx="152" cy="66" r="3.2" fill="#FF9F1C" />
                 <circle cx="180" cy="42" r="3.2" fill="#22E584" />
               </svg>
-              <div className="absolute top-2 inset-x-2 flex items-center justify-center gap-1 text-[10px] font-extrabold text-sky-700 dark:text-sky-300">
-                <Smartphone className="w-3.5 h-3.5" />
+              <div className="absolute top-2 inset-x-2 flex items-center justify-center gap-1 text-[10px] font-extrabold text-purple-700 dark:text-[var(--text-accent-light)]">
+                <Smartphone className="w-3.5 h-3.5 text-purple-600 dark:text-[var(--icon-accent)]" />
                 <span>أندرويد فقط</span>
               </div>
             </div>
@@ -422,7 +424,7 @@ export function ConsumingAppsChart({
               <div className="text-xs font-black text-slate-900 dark:text-white">
                 رسم استهلاك التطبيقات الحقيقي (NetworkStatsManager)
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-sky-200/75 leading-relaxed">
+              <p className="text-[11px] text-slate-600 dark:text-[#C4B5FD]/80 leading-relaxed">
                 يعرض هذا الرسم البياني المنحنى التفاعلي للتطبيقات الأكثر استهلاكاً للواي فاي على تطبيق أندرويد المثبت مباشرة دون أي أرقام تقديرية.
               </p>
             </div>
@@ -441,7 +443,7 @@ export function ConsumingAppsChart({
                 <div className="text-xs font-black text-slate-900 dark:text-white">
                   يلزم تفعيل إذن الوصول لبيانات الاستخدام
                 </div>
-                <p className="text-[11px] text-slate-600 dark:text-sky-200/80 leading-relaxed">
+                <p className="text-[11px] text-slate-600 dark:text-[#C4B5FD]/80 leading-relaxed">
                   فعّل الإذن لعرض منحنى استهلاك التطبيقات الأكثر سحباً لرصيدك خلال {periodLabelAr}.
                 </p>
               </div>
@@ -494,7 +496,7 @@ export function ConsumingAppsChart({
                           left: `${pt.xPercent}%`,
                           top: `${Math.round(pt.calloutTopOffsetPx * 0.85)}px`,
                         }}
-                        className={`absolute -translate-x-1/2 flex flex-col items-center text-center cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-xl px-0.5 sm:px-1 ${
+                        className={`absolute -translate-x-1/2 flex flex-col items-center text-center cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-xl px-0.5 sm:px-1 ${
                           dimmed ? 'opacity-45 scale-95' : 'opacity-100'
                         } ${isSelected ? 'scale-105 z-20' : 'z-10 hover:scale-105'}`}
                       >
@@ -551,8 +553,8 @@ export function ConsumingAppsChart({
                     </linearGradient>
 
                     <linearGradient id={areaGradId} x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.22" />
-                      <stop offset="60%" stopColor="#6366F1" stopOpacity="0.08" />
+                      <stop offset="0%" stopColor="#A855F7" stopOpacity="0.24" />
+                      <stop offset="60%" stopColor="#8B5CF6" stopOpacity="0.10" />
                       <stop offset="100%" stopColor="#020617" stopOpacity="0" />
                     </linearGradient>
 
@@ -583,8 +585,8 @@ export function ConsumingAppsChart({
                         y2={tick.y}
                         stroke={
                           idx === waveChart.yTicks.length - 1
-                            ? 'rgba(148, 163, 184, 0.35)'
-                            : 'rgba(148, 163, 184, 0.14)'
+                            ? 'rgba(168, 85, 247, 0.35)'
+                            : 'rgba(168, 85, 247, 0.14)'
                         }
                         strokeWidth={idx === waveChart.yTicks.length - 1 ? '1.2' : '1'}
                         strokeDasharray={idx === waveChart.yTicks.length - 1 ? undefined : '2 6'}
@@ -594,14 +596,14 @@ export function ConsumingAppsChart({
                         cx={waveChart.plotLeft}
                         cy={tick.y}
                         r="2.4"
-                        fill="#7DD3FC"
+                        fill="#C084FC"
                       />
                       {/* Y-axis scale label */}
                       <text
                         x={waveChart.plotLeft - 10}
                         y={tick.y + 4}
                         textAnchor="end"
-                        className="fill-slate-600 dark:fill-sky-100/85 text-[11px] font-bold font-mono"
+                        className="fill-slate-600 dark:fill-purple-200/85 text-[11px] font-bold font-mono"
                       >
                         {tick.label}
                       </text>
@@ -614,7 +616,7 @@ export function ConsumingAppsChart({
                     y1={waveChart.plotTop}
                     x2={waveChart.plotLeft}
                     y2={waveChart.plotBottom}
-                    stroke="rgba(125, 211, 252, 0.34)"
+                    stroke="rgba(192, 132, 252, 0.36)"
                     strokeWidth="1.2"
                   />
 
@@ -723,7 +725,7 @@ export function ConsumingAppsChart({
             {activeSlice && (
               <div
                 data-testid="consuming-apps-selected-inspector"
-                className="rounded-2xl nn-surface-midnight border-sky-300/45 dark:border-[#00D9F5]/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                className="rounded-2xl nn-surface-midnight border-purple-300/45 dark:border-[var(--border-container-hover)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
@@ -745,8 +747,8 @@ export function ConsumingAppsChart({
                 </div>
 
                 <div className="flex items-center gap-3 text-[11px] font-bold tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#67E8F9]">
-                    <ArrowDown className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1 text-purple-700 dark:text-[var(--text-accent-light)]">
+                    <ArrowDown className="w-3.5 h-3.5 text-purple-600 dark:text-[var(--icon-accent)]" />
                     <span>تحميل:</span>
                     <span dir="ltr" className="font-mono">
                       {activeSlice.formattedRx}

@@ -161,6 +161,9 @@ import {
   markAccountOnboardingSeen,
 } from '../utils/onboardingLogic';
 import { LiveSessionTelemetry } from './portal/LiveSessionTelemetry';
+import { ConnectedWelcomeCard } from './portal/ConnectedWelcomeCard';
+import { ConnectionStatusCard } from './portal/ConnectionStatusCard';
+import { usePostLoginWelcomeFlow } from '../hooks/usePostLoginWelcomeFlow';
 import type { BottomSheetKind } from './portal/InfoBottomSheets';
 import { BottomNavBar } from './portal/BottomNavBar';
 import { useBottomNavPopoverActions } from '../hooks/useBottomNavPopoverActions';
@@ -236,7 +239,7 @@ interface PortalPreviewProps {
 export function PortalPreview({
   config: initialConfig,
   onUpdateConfig,
-  themeMode = 'dark',
+  themeMode = 'light',
   onToggleThemeMode,
   onAmbientMoodChange,
 }: PortalPreviewProps) {
@@ -742,6 +745,9 @@ export function PortalPreview({
     isSwitchingSpeedOrUpdates,
     handleQrVoucherDetected,
     handleRefreshUsageAnalytics,
+    isSinkingToConnected,
+    freshLoginWelcome,
+    lastStatusInfo,
   } = useHotspotSessionDomain({
     config,
     firebaseUser,
@@ -766,6 +772,19 @@ export function PortalPreview({
     hydrateFromLocalStore,
     onBriefNotice: showBriefNotice,
     isNetworkLocked: sectionLock.isLocked,
+  });
+
+  const {
+    welcomeUiPhase,
+    welcomeWasFreshEntrance,
+    resolvedWelcomePackage,
+  } = usePostLoginWelcomeFlow({
+    session,
+    freshLoginWelcome,
+    statusInfo: lastStatusInfo,
+    configPackages: config.packages,
+    usedVouchers,
+    savedCards,
   });
 
   const {
@@ -886,6 +905,8 @@ export function PortalPreview({
     setWeeklyWinnerShowcase,
     weeklyRewardConfig,
     setWeeklyRewardConfig,
+    weeklyCompetitionReset,
+    setWeeklyCompetitionReset,
     weeklyPrizeCodes,
     adminWeeklyDeliveries,
     userWeeklyDeliveries,
@@ -1632,6 +1653,7 @@ export function PortalPreview({
     weeklyTopConsumerArchives,
     weeklyWinnerShowcase,
     weeklyRewardConfig,
+    weeklyCompetitionReset,
     weeklyPrizeCodes,
     adminWeeklyDeliveries,
     setIsDbControlBusy,
@@ -1639,6 +1661,7 @@ export function PortalPreview({
     setPortalContentOverride,
     setWeeklyWinnerShowcase,
     setWeeklyRewardConfig,
+    setWeeklyCompetitionReset,
     setWeeklyTopConsumerArchives,
     setTopConsumersLastUpdatedAtMillis,
     setAdminThreads,
@@ -1794,21 +1817,22 @@ export function PortalPreview({
             variants={SHEET_PANEL_VARIANTS}
             initial="initial"
             animate="animate"
-            className="relative w-full max-w-xs rounded-[24px] hud-glass-panel p-6 text-center shadow-2xl overflow-hidden"
+            className="relative w-full max-w-xs rounded-[24px] nn-modal-surface hud-glass-panel p-5 text-center overflow-hidden space-y-4"
           >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-8 top-0 h-px hud-top-hairline"
-            />
-            <button
-              type="button"
-              aria-label="إغلاق التنبيه"
-              onClick={() => setPopup((p) => ({ ...p, open: false }))}
-              className="absolute top-2.5 left-2.5 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <p className="text-base font-semibold text-slate-900 dark:text-slate-100 mt-4 leading-relaxed">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/75 dark:border-white/[0.08]">
+              <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                تنبيه النظام
+              </span>
+              <button
+                type="button"
+                aria-label="إغلاق التنبيه"
+                onClick={() => setPopup((p) => ({ ...p, open: false }))}
+                className="w-9 h-9 rounded-xl nn-header-chip flex items-center justify-center text-slate-700 dark:text-[#C4B5FD] hover:text-rose-600 dark:hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[15px] font-bold text-slate-900 dark:text-slate-100 leading-relaxed px-1">
               {popup.message}
             </p>
             {popup.isError && (() => {
@@ -1824,7 +1848,7 @@ export function PortalPreview({
                       AndroidBridge.openExternalUrl(smsUrl);
                     }
                   }}
-                  className="mt-4 min-h-[48px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl hud-cta-primary text-sm font-bold"
+                  className="w-full min-h-[46px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl hud-cta-primary text-sm font-bold shadow-[0_6px_16px_-6px_rgba(109,40,217,0.42)]"
                 >
                   إرسال الخطأ للدعم
                 </a>
@@ -1892,7 +1916,7 @@ export function PortalPreview({
           role="alert"
           aria-live="assertive"
           data-testid="foreground-push-notification-banner"
-          className="fixed nitro-safe-fixed-top left-1/2 -translate-x-1/2 z-[75] max-w-md w-[calc(100%-24px)] rounded-[22px] bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-sky-500/45 dark:border-[#00E5FF]/45 p-4 shadow-[0_18px_42px_-10px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-10px_rgba(0,0,0,0.92)] space-y-3"
+          className="fixed nitro-safe-fixed-top left-1/2 -translate-x-1/2 z-[75] max-w-md w-[calc(100%-24px)] rounded-[22px] bg-white/95 dark:bg-[#0B101D]/95 backdrop-blur-xl border border-violet-500/45 dark:border-[#A78BFA]/45 p-4 shadow-[0_18px_42px_-10px_rgba(15,23,42,0.28)] dark:shadow-[0_22px_50px_-10px_rgba(0,0,0,0.92)] space-y-3"
         >
           <div className="flex items-start justify-between gap-3">
             <button
@@ -1928,7 +1952,7 @@ export function PortalPreview({
               }}
               className="flex items-start gap-3 text-right min-w-0 flex-1 cursor-pointer"
             >
-              <span className="w-10 h-10 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+              <span className="w-10 h-10 rounded-xl bg-violet-500/14 dark:bg-[#8B5CF6]/18 border border-violet-500/35 dark:border-[#A78BFA]/42 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
                 <BellRing className="w-5 h-5" />
               </span>
               <span className="min-w-0 space-y-0.5">
@@ -1999,7 +2023,11 @@ export function PortalPreview({
 
       <DepthRecessShell
         recessed={isAnyOverlayOpen}
-        className={`relative z-10 w-full max-w-[740px] mx-auto flex-1 flex flex-col min-w-0 ${
+        className={`relative z-10 w-full mx-auto flex-1 flex flex-col min-w-0 ${
+          activeRoute === 'home' && screen === 'login'
+            ? 'max-w-[740px] lg:max-w-[1040px]'
+            : 'max-w-[740px]'
+        } ${
           !isVerifiedSession && activeRoute === 'profile'
             ? 'nitro-safe-main-pad-guest'
             : 'nitro-safe-main-pad-nav'
@@ -2095,16 +2123,28 @@ export function PortalPreview({
         <CinematicRouteStage routeKey={activeRoute} className="w-full min-w-0 flex-1 flex flex-col">
         {activeRoute === 'home' && (
           <ErrorBoundary scopeLabel="نظام الاتصال" compact resetKey={screen}>
-            {screen === 'login' && (
-              <div className="space-y-3">
+            {screen === 'login' && !session.loggedIn && (
+              <div
+                data-testid="home-unified-container"
+                className="relative isolate rounded-[28px] p-0 sm:p-2 lg:p-5 dark:p-4 dark:sm:p-5 dark:lg:p-6"
+              >
+                {/* Dedicated Leaf Glass Layer: cohesive matte card in dark mode, clean canvas in light mode */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none !absolute inset-0 rounded-[28px] overflow-hidden opacity-0 dark:opacity-100 glass-tier-1 glass-specular-edge nn-cockpit-vault transition-opacity duration-200"
+                >
+                  <span className="pointer-events-none absolute inset-x-8 top-0 h-px opacity-50 bg-gradient-to-r from-transparent via-[#A78BFA]/45 to-transparent" />
+                </div>
+
+                <div className="relative z-10 space-y-4">
                 {captivePortalState.captivePortalActive && (
                   <div
                     role="status"
                     data-testid="captive-portal-login-banner"
-                    className="rounded-2xl hud-glass-panel border border-sky-500/35 dark:border-[#00E5FF]/35 px-4 py-3 flex items-center justify-between gap-3"
+                    className="rounded-2xl bg-violet-500/[0.06] dark:bg-white/[0.04] border border-violet-500/30 dark:border-[#A78BFA]/30 px-4 py-3 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-[#00E5FF]/14 border border-sky-500/30 dark:border-[#00E5FF]/30 flex items-center justify-center text-sky-600 dark:text-[#00E5FF] shrink-0">
+                      <span className="w-9 h-9 rounded-xl bg-violet-500/12 dark:bg-[#8B5CF6]/18 border border-violet-500/32 dark:border-[#A78BFA]/35 flex items-center justify-center text-violet-700 dark:text-[#C4B5FD] shrink-0">
                         <Wifi className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
@@ -2143,39 +2183,43 @@ export function PortalPreview({
                   <form
                     onSubmit={handleLoginSubmit}
                     noValidate
-                    className="space-y-3"
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-0 lg:items-stretch"
                   >
-                    <VoucherCommandDeck
-                      cardInput={cardInput}
-                      onCardChange={handleCardChange}
-                      onCardBlur={() => setCardTouched(true)}
-                      cardValidation={cardValidation}
-                      showCardError={showCardError}
-                      showCardSuccess={showCardSuccess}
-                      isShaking={isShaking}
-                      isConnecting={isConnecting}
-                      savedCards={savedCards}
-                      usedVouchers={usedVouchers}
-                      availableGifts={
-                        isVerifiedSession && !isCloudAdmin
-                          ? customerMyPrizes
-                          : undefined
-                      }
-                      userUid={
-                        isVerifiedSession && !isCloudAdmin
-                          ? (firebaseUser?.uid ?? null)
-                          : null
-                      }
-                      onSelectSavedCard={(username) => {
-                        setCardInput(username);
-                        setCardTouched(true);
-                      }}
-                      onRemoveSavedCard={handleRemoveSavedCard}
-                      onOpenQrScanner={() => setQrModalOpen(true)}
-                      onSubmit={handleLoginSubmit}
-                    />
+                    <div className="lg:col-span-7 lg:pe-6 flex flex-col">
+                      <VoucherCommandDeck
+                        embedded
+                        isSinking={isSinkingToConnected}
+                        cardInput={cardInput}
+                        onCardChange={handleCardChange}
+                        onCardBlur={() => setCardTouched(true)}
+                        cardValidation={cardValidation}
+                        showCardError={showCardError}
+                        showCardSuccess={showCardSuccess}
+                        isShaking={isShaking}
+                        isConnecting={isConnecting}
+                        savedCards={savedCards}
+                        usedVouchers={usedVouchers}
+                        availableGifts={
+                          isVerifiedSession && !isCloudAdmin
+                            ? customerMyPrizes
+                            : undefined
+                        }
+                        userUid={
+                          isVerifiedSession && !isCloudAdmin
+                            ? (firebaseUser?.uid ?? null)
+                            : null
+                        }
+                        onSelectSavedCard={(username) => {
+                          setCardInput(username);
+                          setCardTouched(true);
+                        }}
+                        onRemoveSavedCard={handleRemoveSavedCard}
+                        onOpenQrScanner={() => setQrModalOpen(true)}
+                        onSubmit={handleLoginSubmit}
+                      />
+                    </div>
 
-                    <div className="space-y-0.5">
+                    <div className="lg:col-span-5 pt-2 dark:pt-4 dark:border-t dark:border-white/[0.06] lg:pt-0 lg:border-t-0 lg:ps-6 lg:border-s lg:border-slate-300/55 lg:dark:border-white/[0.08] space-y-2.5 lg:space-y-3 flex flex-col justify-between">
                       <SpeedSelectorGrid
                         speedOptions={config.speedOptions}
                         selectedSpeedValue={selectedSpeedValue}
@@ -2197,7 +2241,7 @@ export function PortalPreview({
                   </form>
                 )}
 
-                <WeeklyWinnerHomeBanner showcase={weeklyWinnerShowcase} />
+                <WeeklyWinnerHomeBanner showcase={weeklyWinnerShowcase} embedded />
 
                 {isVerifiedSession &&
                   !isCloudAdmin &&
@@ -2229,17 +2273,19 @@ export function PortalPreview({
                   )}
 
                 <UtilityActionGrid
+                  embedded
                   developerName={config.developerName}
                   sliderImages={cloudSliderImages}
                   sliderVisible={portalMedia.sliderVisible}
                   sliderHidden={sliderHidden}
                   onToggleSlider={() => setSliderHidden((v) => !v)}
                 />
+                </div>
               </div>
             )}
 
-            {screen === 'status' && session.loggedIn && (
-              <div className="space-y-3">
+            {session.loggedIn && (screen === 'status' || screen === 'login') && (
+              <div className="space-y-3.5" data-testid="connected-home-stage">
                 {captivePortalState.wifiConnected &&
                   !captivePortalState.validatedByOs &&
                   (captivePortalState.lastValidationFailedReason === 'CAPTIVE_STILL_ACTIVE' ||
@@ -2247,7 +2293,7 @@ export function PortalPreview({
                     <div
                       role="status"
                       data-testid="captive-portal-retry-banner"
-                      className="rounded-2xl hud-glass-panel border border-amber-500/40 dark:border-amber-400/40 px-4 py-3 flex items-center justify-between gap-3"
+                      className="rounded-2xl hud-glass-panel nn-surface-smoked border border-amber-500/40 dark:border-amber-400/40 px-4 py-3 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
@@ -2268,7 +2314,33 @@ export function PortalPreview({
                     </div>
                   )}
 
+                {welcomeUiPhase !== 'hidden' && (
+                  <ConnectedWelcomeCard
+                    packageTitle={resolvedWelcomePackage.title}
+                    voucherCode={resolvedWelcomePackage.displayCode}
+                    isSinking={welcomeUiPhase === 'sinking' || welcomeUiPhase === 'collapsed'}
+                    isCollapsed={welcomeUiPhase === 'collapsed'}
+                    animateEntrance={welcomeWasFreshEntrance}
+                  />
+                )}
+
+                <ConnectionStatusCard
+                  session={session}
+                  onDisconnect={handleVoucherLogout}
+                  animateEntrance={welcomeWasFreshEntrance && welcomeUiPhase === 'visible'}
+                />
+
+                <SpeedSelectorGrid
+                  speedOptions={config.speedOptions}
+                  selectedSpeedValue={session.speedValue || selectedSpeedValue}
+                  onSelectSpeed={(nextSpeed) => {
+                    handleSelectPreferredSpeed(nextSpeed);
+                    handleSwitchSessionSpeed(nextSpeed);
+                  }}
+                />
+
                 <LiveSessionTelemetry
+                  hideTopVoucherBanner
                   session={session}
                   sessionSpeedOption={sessionSpeedObj}
                   speedOptions={config.speedOptions}
@@ -2347,7 +2419,7 @@ export function PortalPreview({
                         );
                       }
                     }}
-                    className="min-h-[48px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl hud-action-tile text-sky-700 dark:text-[#7DD3FC] text-xs font-bold"
+                    className="min-h-[48px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl hud-action-tile text-violet-700 dark:text-[#C4B5FD] text-xs font-bold"
                   >
                     اتصل بنا ({config.phoneNumber})
                   </a>
@@ -2825,6 +2897,7 @@ export function PortalPreview({
                 topConsumersLastUpdatedAtMillis={topConsumersLastUpdatedAtMillis}
                 weeklyShowcase={weeklyWinnerShowcase}
                 weeklyRewardConfig={weeklyRewardConfig}
+                weeklyCompetitionReset={weeklyCompetitionReset}
                 weeklyPrizeCodes={weeklyPrizeCodes}
                 weeklyDeliveries={adminWeeklyDeliveries}
                 onToggleHomeWinnerVisibility={adminRouteHandlers.onToggleHomeWinnerVisibility}
@@ -2833,6 +2906,9 @@ export function PortalPreview({
                 onDeleteWeeklyPrizeCode={adminRouteHandlers.onDeleteWeeklyPrizeCode}
                 onSendWeeklyPrizeNow={adminRouteHandlers.onSendWeeklyPrizeNow}
                 onRefreshTopConsumers={adminRouteHandlers.onRefreshTopConsumers}
+                onAnnounceWeeklyWinnerAndResetContestants={
+                  adminRouteHandlers.onAnnounceWeeklyWinnerAndResetContestants
+                }
                 onApplyWeeklyArchiveCorrection={adminRouteHandlers.onApplyWeeklyArchiveCorrection}
                 onCheckForUpdates={appUpdate.checkForUpdatesNow}
                 isCheckingForUpdates={appUpdate.isCheckingManually}

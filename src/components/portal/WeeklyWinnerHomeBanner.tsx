@@ -14,6 +14,7 @@ import { AndroidBridge } from '../../utils/androidBridge';
 
 interface WeeklyWinnerHomeBannerProps {
   showcase: WeeklyWinnerShowcaseConfig | null | undefined;
+  embedded?: boolean;
 }
 
 /** Realistic metallic gold crown rendered directly inline without a box container. */
@@ -68,7 +69,10 @@ function MetallicGoldCrown({ className = '' }: { className?: string }) {
  * "Stop Google Updates" (`DataSaverModule`) button on the Home screen.
  * Displays ONLY public display name, formatted weekly consumption, and week range.
  */
-export function WeeklyWinnerHomeBanner({ showcase }: WeeklyWinnerHomeBannerProps) {
+export function WeeklyWinnerHomeBanner({
+  showcase,
+  embedded = false,
+}: WeeklyWinnerHomeBannerProps) {
   if (!shouldDisplayWeeklyWinnerOnHome(showcase) || !showcase) {
     return null;
   }
@@ -78,6 +82,53 @@ export function WeeklyWinnerHomeBanner({ showcase }: WeeklyWinnerHomeBannerProps
   const winnerNames = showcase.winners.map((w) => w.customerName).join(' • ');
   const topBytes = showcase.winners[0]?.totalBytes ?? 0;
 
+  if (embedded) {
+    return (
+      <div className="w-full pt-3.5 pb-0.5 border-t border-slate-200/65 dark:border-white/[0.08]">
+        <motion.section
+          aria-label="الفائز الأسبوعي"
+          data-testid="home-weekly-winner-banner"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+          className="nn-weekly-gold-plaque relative mx-auto text-center"
+        >
+          <div className="flex flex-col items-center justify-center gap-1 text-center">
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs font-bold">
+              <MetallicGoldCrown className="w-[16px] h-[14px] -mt-[1px]" />
+              <span className="nn-gold-shimmer-text">
+                {isJointTie ? 'فائزا الأسبوع المشتركان' : 'الفائز الأسبوعي'}
+              </span>
+              <span aria-hidden="true" className="text-slate-600/80 dark:text-slate-300/75 dark:drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
+                ·
+              </span>
+              <span className="nn-gold-shimmer-text-soft font-semibold [word-spacing:0.1em]">
+                {weekLabel}
+              </span>
+            </div>
+
+            <p className="text-[17px] font-black tracking-[0.01em] nn-gold-shimmer-text">
+              {winnerNames}
+            </p>
+
+            <p className="text-xs font-semibold flex flex-wrap items-center justify-center gap-1.5">
+              <span className="nn-gold-shimmer-text-soft">الأعلى استهلاكاً</span>
+              <span aria-hidden="true" className="text-slate-600/80 dark:text-slate-300/75 dark:drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
+                ·
+              </span>
+              <span
+                dir="ltr"
+                className="nn-gold-shimmer-text tabular-nums font-extrabold tracking-[0.02em]"
+              >
+                {formatDataVolumeMbGb(topBytes)}
+              </span>
+            </p>
+          </div>
+        </motion.section>
+      </div>
+    );
+  }
+
   return (
     <motion.section
       aria-label="الفائز الأسبوعي"
@@ -85,15 +136,19 @@ export function WeeklyWinnerHomeBanner({ showcase }: WeeklyWinnerHomeBannerProps
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="nn-weekly-gold-plaque mt-3 mx-auto px-3 py-1.5 text-center"
+      className="nn-weekly-gold-plaque relative overflow-hidden mt-3 mx-auto w-full max-w-md rounded-2xl px-4 py-3 text-center bg-[#EEF2F8] dark:bg-[#202431] border border-[#B68D40]/32 dark:border-[#D4AF37]/28 shadow-[-6px_-6px_14px_rgba(255,255,255,0.92),6px_8px_18px_rgba(163,177,198,0.40)] dark:shadow-[-5px_-5px_12px_rgba(255,255,255,0.03),8px_10px_22px_rgba(6,8,14,0.84)]"
     >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-slate-400/55 dark:via-slate-200/55 to-transparent"
+      />
       <div className="flex flex-col items-center justify-center gap-1 text-center">
-        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[11px] font-bold">
-          <MetallicGoldCrown className="w-[15px] h-[13px] -mt-[1px]" />
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs font-bold">
+          <MetallicGoldCrown className="w-[16px] h-[14px] -mt-[1px]" />
           <span className="nn-gold-shimmer-text">
             {isJointTie ? 'فائزا الأسبوع المشتركان' : 'الفائز الأسبوعي'}
           </span>
-          <span aria-hidden="true" className="text-[#8E6520]/65 dark:text-[#D9B45A]/65 drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
+          <span aria-hidden="true" className="text-slate-600/80 dark:text-slate-300/75 dark:drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
             ·
           </span>
           <span className="nn-gold-shimmer-text-soft font-semibold [word-spacing:0.1em]">
@@ -101,13 +156,13 @@ export function WeeklyWinnerHomeBanner({ showcase }: WeeklyWinnerHomeBannerProps
           </span>
         </div>
 
-        <p className="text-[16px] font-black tracking-[0.01em] nn-gold-shimmer-text">
+        <p className="text-[17px] font-black tracking-[0.01em] nn-gold-shimmer-text">
           {winnerNames}
         </p>
 
-        <p className="text-[11px] font-semibold flex flex-wrap items-center justify-center gap-1.5">
+        <p className="text-xs font-semibold flex flex-wrap items-center justify-center gap-1.5">
           <span className="nn-gold-shimmer-text-soft">الأعلى استهلاكاً</span>
-          <span aria-hidden="true" className="text-[#8E6520]/65 dark:text-[#D9B45A]/65 drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
+          <span aria-hidden="true" className="text-slate-600/80 dark:text-slate-300/75 dark:drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]">
             ·
           </span>
           <span

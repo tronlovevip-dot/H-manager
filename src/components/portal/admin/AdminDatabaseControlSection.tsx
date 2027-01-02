@@ -353,7 +353,7 @@ export function AdminDatabaseControlSection({
       <div className="rounded-[22px] hud-glass-panel p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Database className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+            <Database className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
             <div>
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 NITRO DATABASE CONTROL · مركز التحكم بالقاعدة
@@ -370,7 +370,7 @@ export function AdminDatabaseControlSection({
               disabled={isBusy}
               onClick={() => void onRefreshMetrics()}
               data-testid="db-refresh-metrics-btn"
-              className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer"
+              className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-extrabold text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`} />
               <span>تحديث القياس</span>
@@ -394,7 +394,7 @@ export function AdminDatabaseControlSection({
             <span className="font-bold text-slate-700 dark:text-slate-200">
               حجم القاعدة المحلية المقاس (تقدير التطبيق للسجلات):
             </span>
-            <span dir="ltr" className="font-mono font-black text-sky-700 dark:text-[#00E5FF] tabular-nums">
+            <span dir="ltr" className="font-mono font-black text-purple-700 dark:text-[#C084FC] tabular-nums">
               {formatBytesCompact(dbSizeSummary?.totalBytes ?? 0)} / 900 MB ({percentUsed}%)
             </span>
           </div>
@@ -406,7 +406,7 @@ export function AdminDatabaseControlSection({
                   ? 'bg-rose-500'
                   : dbSizeSummary?.nearLimit
                   ? 'bg-amber-400'
-                  : 'bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6]'
+                  : 'bg-gradient-to-r from-[#C084FC] to-[#8B5CF6]'
               }`}
             />
           </div>
@@ -471,7 +471,7 @@ export function AdminDatabaseControlSection({
       <div className="rounded-[22px] hud-glass-panel p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Cloud className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
+            <Cloud className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
             <div>
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 مراقب وسيط المزامنة المؤقت (Firestore Relay)
@@ -488,9 +488,9 @@ export function AdminDatabaseControlSection({
             disabled={isBusy}
             onClick={() => void onCleanupRelayDocs()}
             data-testid="cleanup-relay-docs-btn"
-            className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-black text-sky-700 dark:text-[#7DD3FC] inline-flex items-center gap-1 cursor-pointer"
+            className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-black text-purple-700 dark:text-[#D8B4FE] inline-flex items-center gap-1 cursor-pointer"
           >
-            <Trash2 className="w-3.5 h-3.5 text-sky-600 dark:text-[#00D9F5]" />
+            <Trash2 className="w-3.5 h-3.5 text-purple-600 dark:text-[#C084FC]" />
             <span>تنظيف وثائق Relay المستلمة/المنتهية</span>
           </button>
         </div>
@@ -504,7 +504,7 @@ export function AdminDatabaseControlSection({
           </div>
           <div className="rounded-xl hud-subpanel p-2.5">
             <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">حجم Relay التقديري</div>
-            <div dir="ltr" className="font-mono font-black text-sky-700 dark:text-[#00E5FF] text-right tabular-nums">
+            <div dir="ltr" className="font-mono font-black text-purple-700 dark:text-[#C084FC] text-right tabular-nums">
               {formatBytesCompact(relaySummary?.estimatedBytes ?? 0)}
             </div>
           </div>
@@ -538,7 +538,7 @@ export function AdminDatabaseControlSection({
             value={ttlDraft}
             onChange={(e) => setTtlDraft(e.target.value)}
             aria-label="مدة صلاحية وثائق المزامنة بالساعات"
-            className="w-20 min-h-[38px] rounded-xl hud-input-chassis px-2.5 text-xs font-mono text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="w-20 min-h-[38px] rounded-xl hud-input-chassis px-2.5 text-xs font-mono text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
           />
           <button
             type="button"
@@ -555,7 +555,7 @@ export function AdminDatabaseControlSection({
               setFeedback(null);
               void onUpdateRelayTtlHours(parsed);
             }}
-            className="min-h-[38px] px-3.5 rounded-xl hud-action-tile text-[11px] font-bold text-slate-800 dark:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="min-h-[38px] px-3.5 rounded-xl hud-action-tile text-[11px] font-bold text-slate-800 dark:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
           >
             تحديث TTL
           </button>
@@ -565,7 +565,7 @@ export function AdminDatabaseControlSection({
       {/* 3. Real Size History Chart */}
       <div className="rounded-[22px] hud-glass-panel p-4 space-y-2.5">
         <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+          <Activity className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
           <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
             رسم تطور حجم قاعدة البيانات الفعلي
           </h3>
@@ -579,7 +579,7 @@ export function AdminDatabaseControlSection({
             <svg viewBox="0 0 300 80" className="w-full h-24 overflow-visible">
               <polyline
                 fill="none"
-                className="stroke-sky-600 dark:stroke-[#00E5FF]"
+                className="stroke-purple-600 dark:stroke-[#C084FC]"
                 strokeWidth="2.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -639,7 +639,7 @@ export function AdminDatabaseControlSection({
 
           {/* Restore Backup */}
           <div className="rounded-2xl hud-subpanel p-3 space-y-2">
-            <div className="text-xs font-black text-sky-700 dark:text-[#7DD3FC]">
+            <div className="text-xs font-black text-purple-700 dark:text-[#D8B4FE]">
               استعادة نسخة احتياطية مشفرة
             </div>
             <input
@@ -655,7 +655,7 @@ export function AdminDatabaseControlSection({
               data-testid="pick-backup-file-btn"
               className="w-full min-h-[40px] rounded-xl hud-action-tile text-xs font-extrabold text-slate-800 dark:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Upload className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+              <Upload className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
               <span>
                 {pendingRestoreFileName
                   ? `ملف جاهز: ${pendingRestoreFileName}`
@@ -693,7 +693,7 @@ export function AdminDatabaseControlSection({
       <div className="rounded-[22px] hud-glass-panel p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+            <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
             <div>
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 ترحيل البيانات التاريخية السحابية (مرة واحدة)
@@ -784,7 +784,7 @@ export function AdminDatabaseControlSection({
         )}
 
         {migrationReport && (
-          <div className="rounded-xl hud-subpanel border-sky-500/35 dark:border-[#00E5FF]/35 p-3 space-y-2 text-[11px]">
+          <div className="rounded-xl hud-subpanel border-purple-500/35 dark:border-[#C084FC]/35 p-3 space-y-2 text-[11px]">
             <div className="flex items-center justify-between gap-2">
               <span className="font-black text-slate-900 dark:text-white">
                 تقرير التحقق من الترحيل:
@@ -837,7 +837,7 @@ export function AdminDatabaseControlSection({
       {/* 6. Database Operations Log */}
       <div className="rounded-[22px] hud-glass-panel p-4 space-y-2.5">
         <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-sky-600 dark:text-[#7DD3FC]" />
+          <History className="w-4 h-4 text-purple-600 dark:text-[#D8B4FE]" />
           <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
             سجل عمليات قاعدة البيانات ({dbOpsLogs.length})
           </h3>
@@ -862,7 +862,7 @@ export function AdminDatabaseControlSection({
                   </span>
                 </div>
                 <p className="text-slate-600 dark:text-[#9CA8C7]">{log.details || log.reason}</p>
-                <div className="flex flex-wrap gap-2 text-[10px] font-mono text-sky-700 dark:text-[#00E5FF]">
+                <div className="flex flex-wrap gap-2 text-[10px] font-mono text-purple-700 dark:text-[#C084FC]">
                   <span>
                     قبل: {formatBytesCompact(log.sizeBeforeBytes)} → بعد:{' '}
                     {formatBytesCompact(log.sizeAfterBytes)}
@@ -891,7 +891,7 @@ export function AdminDatabaseControlSection({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Megaphone className="w-4 h-4 text-sky-600 dark:text-[#00E5FF]" />
+            <Megaphone className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
             <div>
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                 <BarChart3 className="w-3.5 h-3.5 text-[#9E7835] dark:text-[#D4B274]" />
@@ -914,7 +914,7 @@ export function AdminDatabaseControlSection({
                 disabled={isBusy}
                 onClick={() => void onRefreshAdAnalytics()}
                 data-testid="refresh-ad-analytics-btn"
-                className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-extrabold text-sky-700 dark:text-[#00E5FF] inline-flex items-center gap-1 cursor-pointer"
+                className="h-8 px-2.5 rounded-xl hud-action-tile text-[10.5px] font-extrabold text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`} />
                 <span>تحديث الإحصائيات</span>
@@ -957,7 +957,7 @@ export function AdminDatabaseControlSection({
         >
           <div className="rounded-xl hud-subpanel p-2.5">
             <div className="text-[10px] text-slate-600 dark:text-[#9CA8C7]">التخزين السحابي المستخدم</div>
-            <div dir="ltr" className="font-mono font-black text-sky-700 dark:text-[#00E5FF] text-right tabular-nums">
+            <div dir="ltr" className="font-mono font-black text-purple-700 dark:text-[#C084FC] text-right tabular-nums">
               {formatAdBytes(adAnalytics?.storageUsedBytes ?? 0)}
             </div>
           </div>

@@ -18,15 +18,16 @@ import type {
   PrizeVoucherRecord,
 } from '../types/nitroFeatures';
 
-test('ADMIN_CONTROL_CENTER_SECTIONS covers all 12 Admin sections without duplicates or Home', () => {
+test('ADMIN_CONTROL_CENTER_SECTIONS covers all 13 Admin sections without duplicates or Home', () => {
   const ids = ADMIN_CONTROL_CENTER_SECTIONS.map((s) => s.id);
-  assert.equal(ids.length, 12);
-  assert.equal(new Set(ids).size, 12);
+  assert.equal(ids.length, 13);
+  assert.equal(new Set(ids).size, 13);
   for (const expected of [
     'notifications',
     'customers',
     'device-locations',
     'top-consumers',
+    'general-consumption',
     'wheel-winners',
     'wheel-control',
     'prize-inventory',
@@ -73,6 +74,8 @@ test('computeAdminControlHubMetrics and getControlSectionMetricLabel return accu
     customers: [{ uid: 'u1' } as AdminCustomerRecord, { uid: 'u2' } as AdminCustomerRecord],
     topConsumersCount: 6,
     weeklyArchivesCount: 3,
+    generalConsumptionAppsCount: 10,
+    generalConsumptionCustomersCount: 4,
     winners: [{ id: 'w1' } as GameWinnerRecord],
     wheelGovernance: gov,
     prizes: [
@@ -106,6 +109,18 @@ test('computeAdminControlHubMetrics and getControlSectionMetricLabel return accu
   );
   assert.equal(getControlSectionMetricLabel('customers', metrics), '2 عميل');
   assert.equal(getControlSectionMetricLabel('top-consumers', metrics), '6 متصدر · 3 أسبوع');
+  assert.equal(
+    getControlSectionMetricLabel('general-consumption', metrics),
+    '10 تطبيق · 4 عميل'
+  );
+  assert.equal(
+    getControlSectionMetricLabel('general-consumption', {
+      ...metrics,
+      generalConsumptionAppsCount: 0,
+      generalConsumptionCustomersCount: 0,
+    }),
+    'أعلى 10 تطبيقات'
+  );
   assert.equal(getControlSectionMetricLabel('wheel-winners', metrics), '1 فائز');
   assert.equal(getControlSectionMetricLabel('wheel-control', metrics), '1 شرائح مفعّلة');
   assert.equal(getControlSectionMetricLabel('prize-inventory', metrics), '1 كرت متاح');

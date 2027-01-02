@@ -108,11 +108,11 @@ export function ConsumptionHubView({
         <section className="relative rounded-[24px] hud-glass-panel nn-surface-smoked p-4 overflow-hidden">
           <div className="nn-hairline-top-cyan" />
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-white/[0.08] border border-slate-300/70 dark:border-white/20 flex items-center justify-center text-sky-700 dark:text-[#67E8F9] shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-purple-500/12 dark:bg-[linear-gradient(145deg,rgba(139,92,246,0.26),rgba(88,28,135,0.32))] border border-purple-500/35 dark:border-[var(--border-accent-strong)] flex items-center justify-center text-purple-700 dark:text-[var(--icon-accent)] shrink-0 shadow-[0_0_22px_var(--container-glow-icon)]">
               <Lock className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <div className="nn-eyebrow text-sky-700/80 dark:text-[#67E8F9] mb-0.5">
+              <div className="nn-eyebrow text-purple-700/85 dark:text-[var(--text-accent-light)] mb-0.5">
                 NETWORK GUARD
               </div>
               <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F7FB] tracking-tight">
@@ -147,11 +147,11 @@ export function ConsumptionHubView({
         <div className="nn-hairline-top-cyan" />
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/12 border border-sky-500/35 dark:border-[#00D9F5]/30 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0 shadow-[0_0_16px_rgba(0,217,245,0.16)]">
+            <span className="w-10 h-10 rounded-xl bg-purple-500/12 dark:bg-[linear-gradient(145deg,rgba(139,92,246,0.26),rgba(88,28,135,0.32))] border border-purple-500/35 dark:border-[var(--border-accent-strong)] flex items-center justify-center text-purple-700 dark:text-[var(--icon-accent)] shrink-0 shadow-[0_0_22px_var(--container-glow-icon)]">
               <BarChart3 className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <div className="nn-eyebrow text-sky-700/80 dark:text-[#00D9F5]/80 mb-0.5">
+              <div className="nn-eyebrow text-purple-700/85 dark:text-[var(--text-accent-light)] mb-0.5">
                 DATA TELEMETRY
               </div>
               <HeroFocusHeading
@@ -187,7 +187,7 @@ export function ConsumptionHubView({
                 }}
                 className={`relative min-h-[42px] px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'text-sky-950 dark:text-white'
+                    ? 'text-purple-950 dark:text-[#E9D5FF]'
                     : 'text-slate-600 dark:text-[#8E9BB0] hover:text-slate-900 dark:hover:text-[#F4F7FB]'
                 }`}
               >

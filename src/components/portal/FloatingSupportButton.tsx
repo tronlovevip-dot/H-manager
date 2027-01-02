@@ -247,12 +247,12 @@ export function FloatingSupportButton({
         touchAction: 'none',
       }}
       data-noir-scope="true"
-      className={`fixed left-0 top-0 z-40 rounded-[18px] flex flex-col items-center justify-center gap-0.5 select-none transition-all duration-200 cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#00D9F5] ${
+      className={`fixed left-0 top-0 z-40 rounded-[18px] flex flex-col items-center justify-center gap-0.5 select-none transition-all duration-200 cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-[#C084FC] ${
         isDragging ? 'scale-105 shadow-2xl' : 'hover:scale-[1.03]'
       } ${
         isActive
-          ? 'bg-gradient-to-br from-[#0284C7] via-[#0EA5E9] to-[#7C5CFF] dark:from-[#00D9F5] dark:via-[#0EA5E9] dark:to-[#7C5CFF] border border-white/60 dark:border-white/40 text-white dark:text-[#06070B] shadow-[0_14px_30px_-6px_rgba(2,132,199,0.52)] dark:shadow-[0_0_28px_-4px_rgba(0,217,245,0.62)]'
-          : 'nn-surface-floating text-sky-700 dark:text-[#00D9F5]'
+          ? 'bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#7C5CFF] dark:from-[#C084FC] dark:via-[#A855F7] dark:to-[#7C5CFF] border border-white/60 dark:border-white/40 text-white dark:text-[#151822] shadow-[0_14px_30px_-6px_rgba(109,40,217,0.52)] dark:shadow-[0_0_28px_-4px_rgba(192,132,252,0.62)]'
+          : 'nn-surface-floating text-purple-700 dark:text-[#C084FC]'
       }`}
     >
       <MessageSquareText
@@ -267,7 +267,7 @@ export function FloatingSupportButton({
         <span
           data-testid="floating-support-badge"
           aria-label="رسائل جديدة من الدعم"
-          className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D4B274] text-[#06070B] text-[9.5px] font-black flex items-center justify-center border border-white dark:border-[#06070B] shadow-sm tabular-nums"
+          className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D4B274] text-[#151822] text-[9.5px] font-black flex items-center justify-center border border-[#EEF2F8] dark:border-[#1B1E28] shadow-sm tabular-nums"
         >
           {unreadCount > 9 ? '9+' : unreadCount}
         </span>

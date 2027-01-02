@@ -199,11 +199,11 @@ export function BottomNavBar({
     return (
       <nav
         aria-label="تسجيل الدخول للوصول الكامل"
-        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
+        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-1.5 px-3 sm:px-6 bg-gradient-to-t from-[#EBF0F6] via-[#EBF0F6]/85 to-transparent dark:from-[#1B1E28] dark:via-[#1B1E28]/88 dark:to-transparent"
         data-testid="bottom-nav-bar"
         data-noir-scope="true"
       >
-        <div className="pointer-events-auto relative w-full max-w-[720px] mx-auto rounded-[24px] glass-tier-2 glass-specular-edge nn-bottom-dock p-1.5 overflow-hidden">
+        <div className="pointer-events-auto relative w-full max-w-[720px] mx-auto rounded-[20px] glass-tier-2 glass-specular-edge nn-bottom-dock p-1 overflow-hidden">
           <span aria-hidden="true" className="nn-specular-ridge" />
           <button
             type="button"
@@ -218,7 +218,7 @@ export function BottomNavBar({
                 onSelectTab('profile');
               }
             }}
-            className="glass-tier-3 glass-accent-cyan glass-sheen-once glass-interactive relative z-10 w-full min-h-[50px] rounded-[18px] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2"
+            className="glass-tier-3 glass-accent-cyan glass-sheen-once glass-interactive relative z-10 w-full min-h-[44px] rounded-[16px] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2"
           >
             <LogIn className="w-4 h-4 shrink-0" strokeWidth={1.85} />
             <span className="whitespace-nowrap">قم بتسجيل الدخول</span>
@@ -263,7 +263,7 @@ export function BottomNavBar({
     return (
       <nav
         aria-label="التنقل الرئيسي للإدارة"
-        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6"
+        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none nitro-safe-bottom-nav pt-3 px-3 sm:px-6 bg-gradient-to-t from-[#EBF0F6] via-[#EBF0F6]/82 to-transparent dark:from-[#1B1E28] dark:via-[#1B1E28]/85 dark:to-transparent"
         data-testid="bottom-nav-bar"
         data-admin-nav="true"
         data-pinned-count={cleanPinned.length}
@@ -296,26 +296,26 @@ export function BottomNavBar({
                     layoutId={SHARED_PILL_LAYOUT_IDS.bottomNav}
                     aria-hidden="true"
                     transition={LUXURY_SPRING}
-                    className="motion-glass-pill pointer-events-none absolute inset-0 rounded-[16px]"
+                    className="motion-glass-pill pointer-events-none absolute inset-0 z-0 rounded-[16px]"
                   />
                   <motion.span
                     layoutId={SHARED_PILL_LAYOUT_IDS.bottomNavBeam}
                     aria-hidden="true"
                     transition={LUXURY_SPRING}
-                    className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-500 dark:via-[#00F3FF] to-transparent"
+                    className="pointer-events-none absolute top-0 inset-x-4 z-10 h-[2px] rounded-full bg-gradient-to-r from-transparent via-violet-500 dark:via-[#A78BFA] to-transparent"
                   />
                 </>
               )}
               <Home
-                className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
+                className={`relative z-10 w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                   isHomeActive
-                    ? 'text-sky-700 dark:text-[#00D9F5] scale-105'
+                    ? 'text-violet-700 dark:text-[#C4B5FD] scale-105'
                     : 'text-slate-500 group-hover:text-slate-800 dark:text-[#8A99B8] dark:group-hover:text-white'
                 }`}
                 strokeWidth={isHomeActive ? 2.05 : 1.65}
               />
               <span
-                className={`${
+                className={`relative z-10 ${
                   totalTabs >= 5
                     ? 'text-[9.5px] sm:text-[11px]'
                     : hasPinnedShortcuts
@@ -353,17 +353,17 @@ export function BottomNavBar({
                     layoutId={SHARED_PILL_LAYOUT_IDS.bottomNav}
                     aria-hidden="true"
                     transition={LUXURY_SPRING}
-                    className="motion-glass-pill-gold pointer-events-none absolute inset-0 rounded-[16px]"
+                    className="motion-glass-pill-gold pointer-events-none absolute inset-0 z-0 rounded-[16px]"
                   />
                   <motion.span
                     layoutId={SHARED_PILL_LAYOUT_IDS.bottomNavBeam}
                     aria-hidden="true"
                     transition={LUXURY_SPRING}
-                    className="pointer-events-none absolute top-0 inset-x-4 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#F3D999] to-transparent"
+                    className="pointer-events-none absolute top-0 inset-x-4 z-10 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#F3D999] to-transparent"
                   />
                 </>
               )}
-              <span className="relative inline-flex items-center justify-center">
+              <span className="relative z-10 inline-flex items-center justify-center">
                 <LayoutDashboard
                   className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                     isAdminHubActive
@@ -376,7 +376,7 @@ export function BottomNavBar({
                   <span
                     data-testid="bottom-nav-admin-inbox-dot"
                     aria-label={`${totalUnseenBadge} تحديثات جديدة`}
-                    className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#06070B]"
+                    className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-[#EEF2F8] dark:ring-[#202431]"
                   >
                     {totalUnseenBadge > 99 ? '99+' : totalUnseenBadge}
                   </span>
@@ -384,7 +384,7 @@ export function BottomNavBar({
               </span>
 
               <span
-                className={`${
+                className={`relative z-10 ${
                   totalTabs >= 5
                     ? 'text-[9.5px] sm:text-[11px]'
                     : hasPinnedShortcuts
@@ -442,17 +442,17 @@ export function BottomNavBar({
                         layoutId={SHARED_PILL_LAYOUT_IDS.bottomNav}
                         aria-hidden="true"
                         transition={LUXURY_SPRING}
-                        className="motion-glass-pill-gold pointer-events-none absolute inset-0 rounded-[16px]"
+                        className="motion-glass-pill-gold pointer-events-none absolute inset-0 z-0 rounded-[16px]"
                       />
                       <motion.span
                         layoutId={SHARED_PILL_LAYOUT_IDS.bottomNavBeam}
                         aria-hidden="true"
                         transition={LUXURY_SPRING}
-                        className="pointer-events-none absolute top-0 inset-x-3 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#F3D999] to-transparent"
+                        className="pointer-events-none absolute top-0 inset-x-3 z-10 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#A9833C] dark:via-[#F3D999] to-transparent"
                       />
                     </>
                   )}
-                  <span className="relative inline-flex items-center justify-center">
+                  <span className="relative z-10 inline-flex items-center justify-center">
                     <ShortcutIcon
                       className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                         isShortcutActive
@@ -464,7 +464,7 @@ export function BottomNavBar({
                     {badgeCount > 0 && (
                       <span
                         data-testid={`bottom-nav-pinned-badge-${sectionId}`}
-                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#06070B]"
+                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-[#EEF2F8] dark:ring-[#202431]"
                       >
                         {badgeCount > 99 ? '99+' : badgeCount}
                       </span>
@@ -472,7 +472,7 @@ export function BottomNavBar({
                   </span>
 
                   <span
-                    className={`${
+                    className={`relative z-10 ${
                       totalTabs >= 5 ? 'text-[9.5px] sm:text-[11px]' : 'text-[10px] sm:text-[11px]'
                     } font-extrabold leading-none whitespace-nowrap truncate max-w-full`}
                   >
@@ -555,7 +555,7 @@ export function BottomNavBar({
           setOpenPopoverTab(null);
           onSelectTab(tab.id);
         }}
-        className={`group relative min-w-0 min-h-[52px] rounded-full px-0.5 min-[360px]:px-1 sm:px-2.5 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:focus-visible:ring-[#22D3EE] ${tabStateClasses} ${
+        className={`group relative min-w-0 min-h-[52px] rounded-full px-0.5 min-[360px]:px-1 sm:px-2.5 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:focus-visible:ring-[#A78BFA] ${tabStateClasses} ${
           isLockedTab ? 'opacity-75' : ''
         }`}
       >
@@ -564,22 +564,22 @@ export function BottomNavBar({
             layoutId={SHARED_PILL_LAYOUT_IDS.bottomNav}
             aria-hidden="true"
             transition={LUXURY_SPRING}
-            className={`pointer-events-none absolute inset-0 rounded-full ${
+            className={`pointer-events-none absolute inset-0 z-0 rounded-full ${
               isRewardsTab ? 'motion-glass-pill-gold' : 'motion-glass-pill'
             }`}
           />
         )}
 
-        <span className="relative flex items-center justify-center">
+        <span className="relative z-10 flex items-center justify-center">
           <Icon
             className={`w-[19px] h-[19px] shrink-0 transition-colors duration-150 ${
               isActive
                 ? isRewardsTab
                   ? 'text-[#A9833C] dark:text-[#EBD29D]'
-                  : 'text-sky-600 dark:text-[#00D9F5]'
+                  : 'text-[#7C3AED] dark:text-[#C084FC]'
                 : isPopoverOnlyOpen
-                ? 'text-slate-900 dark:text-[#E8F0FC]'
-                : 'text-slate-500 group-hover:text-slate-900 dark:text-[#8897B4] dark:group-hover:text-[#E6EEF9]'
+                ? 'text-[#1E2433] dark:text-[#E8F0FC]'
+                : 'text-[#64748B] group-hover:text-[#1E2433] dark:text-[#8E9AB2] dark:group-hover:text-[#E6EEF9]'
             }`}
             strokeWidth={isActive ? 2.05 : isPopoverOnlyOpen ? 1.9 : 1.65}
           />
@@ -587,7 +587,7 @@ export function BottomNavBar({
             <span
               data-testid="bottom-nav-consumption-lock-badge"
               aria-label="مغلق خارج شبكة نيترو"
-              className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-200 dark:bg-white/15 border border-slate-300 dark:border-white/25 text-slate-800 dark:text-white flex items-center justify-center ring-1 ring-white dark:ring-[#06070B]"
+              className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-200 dark:bg-white/15 border border-slate-300 dark:border-white/25 text-slate-800 dark:text-white flex items-center justify-center ring-1 ring-[#EEF2F8] dark:ring-[#202431]"
             >
               <Lock className="w-2.5 h-2.5" strokeWidth={2.75} />
             </span>
@@ -596,7 +596,7 @@ export function BottomNavBar({
             <span
               data-testid="bottom-nav-support-unread-badge"
               aria-label={`${unreadSupportCount} رسائل دعم غير مقروءة`}
-              className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-white dark:ring-[#06070B]"
+              className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[9px] font-black font-mono flex items-center justify-center tabular-nums ring-1 ring-[#EEF2F8] dark:ring-[#202431]"
             >
               {unreadSupportCount > 99 ? '99+' : unreadSupportCount}
             </span>
@@ -604,14 +604,14 @@ export function BottomNavBar({
         </span>
 
         <span
-          className={`text-[9.5px] min-[360px]:text-[10px] sm:text-[11px] leading-[1.15] whitespace-nowrap ${
+          className={`relative z-10 text-[9.5px] min-[360px]:text-[10px] sm:text-[11px] leading-[1.15] whitespace-nowrap ${
             isActive
               ? isRewardsTab
                 ? 'font-bold text-slate-950 dark:text-[#F8E7C2]'
-                : 'font-bold text-slate-950 dark:text-[#F4F7FC]'
+                : 'font-bold text-[#7C3AED] dark:text-[#C084FC]'
               : isPopoverOnlyOpen
-              ? 'font-bold text-slate-900 dark:text-[#E8F0FC]'
-              : 'font-medium text-slate-600 group-hover:text-slate-950 dark:text-[#8E9DBB] dark:group-hover:text-[#E6EEF9]'
+              ? 'font-bold text-[#1E2433] dark:text-[#E8F0FC]'
+              : 'font-medium text-[#64748B] group-hover:text-[#1E2433] dark:text-[#8E9AB2] dark:group-hover:text-[#E6EEF9]'
           }`}
         >
           {tab.label}
@@ -637,13 +637,13 @@ export function BottomNavBar({
         aria-label="التنقل الرئيسي للتطبيق"
         className={`fixed bottom-0 left-0 right-0 ${
           openPopoverTab ? 'z-50' : 'z-40'
-        } pointer-events-none nitro-safe-bottom-nav pt-2 sm:px-6`}
+        } pointer-events-none nitro-safe-bottom-nav pt-3 px-3 sm:px-6 bg-gradient-to-t from-[#EBF0F6] via-[#EBF0F6]/82 to-transparent dark:from-[#1B1E28] dark:via-[#1B1E28]/85 dark:to-transparent`}
         data-testid="bottom-nav-bar"
         data-noir-scope="true"
       >
         <div
           ref={dockRef}
-          className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-full nn-bottom-dock px-1 min-[360px]:px-1.5 sm:px-2.5 py-1.5 overflow-hidden"
+          className="pointer-events-auto relative w-full max-w-[760px] mx-auto rounded-[32px] nn-bottom-dock px-1.5 min-[360px]:px-2 sm:px-2.5 py-1.5 overflow-hidden"
         >
           <div dir="rtl" className="relative z-10 grid grid-cols-6 items-center gap-0 sm:gap-1">
             {SUBSCRIBER_NAV_ITEMS.map(renderTabButton)}

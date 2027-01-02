@@ -4,6 +4,7 @@ import type { AdminLocalCustomerAppUsageRecord } from '../types/nitroFeatures';
 import {
   CUSTOMER_APP_USAGE_AUTO_UPLOAD_COOLDOWN_MS,
   CUSTOMER_APP_USAGE_MAX_APPS,
+  aggregateGeneralAppConsumption,
   buildCustomerAppUsageSnapshotPayload,
   buildCustomerAppUsageSummaryText,
   executeFetchCommitThenDeleteFlow,
@@ -209,3 +210,106 @@ test('buildCustomerAppUsageSummaryText builds clear Arabic copy for manual shari
   assert.match(emptyWeekSummary, /آخر 7 أيام/);
   assert.match(emptyWeekSummary, /لم يُسجَّل استهلاك بارز/);
 });
+
+test('aggregateGeneralAppConsumption merges across customers, tracks top consumer, excludes UIDs, handles periods, and caps at 10', () => {
+  const makeRec = (
+    uid: string,
+    customerName: string,
+    todayApps: Array<{ appName: string; packageName: string; rxBytes: number; txBytes: number }>,
+    weekApps: Array<{ appName: string; packageName: string; rxBytes: number; txBytes: number }>,
+    fetchedAtMillis = 1_750_000_000_000
+  ): AdminLocalCustomerAppUsageRecord => {
+    const payload = buildCustomerAppUsageSnapshotPayload({
+      uid,
+      capturedAtMillis: fetchedAtMillis,
+      todayRawApps: todayApps,
+      weekRawApps: weekApps,
+    });
+    return {
+      uid,
+      customerName,
+      customerPhone: '771000000',
+      capturedAtMillis: fetchedAtMillis,
+      fetchedAtMillis,
+      cloudDeletedAtMillis: fetchedAtMillis,
+      pendingCloudDelete: false,
+      today: payload.today,
+      last7Days: payload.last7Days,
+    };
+  };
+
+  const extraApps = Array.from({ length: 12 }, (_, i) => ({
+    appName: `Extra ${i + 1}`,
+    packageName: `com.extra.app${i + 1}`,
+    rxBytes: (i + 1) * 10 * 1024 * 1024,
+    txBytes: 1024 * 1024,
+  }));
+
+  const records: AdminLocalCustomerAppUsageRecord[] = [
+    makeRec(
+      'u1',
+      'علي',
+      [
+        { appName: 'YouTube', packageName: 'com.google.android.youtube', rxBytes: 200_000_000, txBytes: 10_000_000 },
+      ],
+      [
+        { appName: 'YouTube', packageName: 'com.google.android.youtube', rxBytes: 500_000_000, txBytes: 20_000_000 },
+        { appName: 'YouTube', packageName: 'com.google.android.youtube', rxBytes: 100_000_000, txBytes: 0 },
+        ...extraApps,
+      ]
+    ),
+    makeRec(
+      'u2',
+      'سالم',
+      [
+        { appName: 'TikTok', packageName: 'com.zhiliaoapp.musically', rxBytes: 300_000_000, txBytes: 5_000_000 },
+      ],
+      [
+        { appName: 'YouTube', packageName: 'com.google.android.youtube', rxBytes: 900_000_000, txBytes: 30_000_000 },
+        { appName: 'TikTok', packageName: 'com.zhiliaoapp.musically', rxBytes: 700_000_000, txBytes: 20_000_000 },
+      ]
+    ),
+    // Excluded admin/deleted customer should be ignored
+    makeRec(
+      'u-excluded',
+      'محذوف',
+      [
+        { appName: 'Huge', packageName: 'com.huge.app', rxBytes: 9_000_000_000, txBytes: 0 },
+      ],
+      [
+        { appName: 'Huge', packageName: 'com.huge.app', rxBytes: 9_000_000_000, txBytes: 0 },
+      ]
+    ),
+  ];
+
+  const weekSummary = aggregateGeneralAppConsumption({
+    records,
+    period: 'last7Days',
+    excludedUids: new Set(['u-excluded']),
+    customersByUid: new Map([['u2', { fullName: 'سالم المحدث' }]]),
+  });
+
+  assert.equal(weekSummary.reportingCustomersCount, 2);
+  assert.equal(weekSummary.topApps.length, 10);
+  assert.equal(weekSummary.topApps[0].packageName, 'com.google.android.youtube');
+  assert.equal(weekSummary.topApps[0].customersCount, 2);
+  assert.equal(weekSummary.topApps[0].topCustomerName, 'سالم المحدث');
+  assert.equal(weekSummary.topApps[0].topCustomerBytes, 930_000_000);
+  assert.equal(weekSummary.topApps[0].totalBytes, 1_550_000_000);
+  assert.ok(weekSummary.topApps[0].sharePercent > 0 && weekSummary.topApps[0].sharePercent <= 100);
+  assert.equal(weekSummary.topApps[1].packageName, 'com.zhiliaoapp.musically');
+  assert.equal(weekSummary.topApps[1].customersCount, 1);
+
+  const todaySummary = aggregateGeneralAppConsumption({
+    records,
+    period: 'today',
+    excludedUids: new Set(['u-excluded']),
+  });
+  assert.equal(todaySummary.reportingCustomersCount, 2);
+  assert.equal(todaySummary.topApps.length, 2);
+  assert.equal(todaySummary.topApps[0].packageName, 'com.zhiliaoapp.musically');
+  assert.equal(todaySummary.topApps[0].totalBytes, 305_000_000);
+  assert.equal(todaySummary.topApps[1].packageName, 'com.google.android.youtube');
+  assert.equal(todaySummary.topApps[1].totalBytes, 210_000_000);
+});
+

@@ -216,14 +216,14 @@ export function MobileGoogleOAuthHandoff({
       data-noir-scope="true"
       className={`min-h-screen flex items-center justify-center p-5 ${
         isLight
-          ? 'bg-[#F3F5FC] text-[#0F172A]'
-          : 'bg-[#06070B] text-[#F4F6FA]'
+          ? 'bg-[#EBF0F6] text-[#1E2433]'
+          : 'bg-[#1B1E28] text-[#F4F6FB]'
       }`}
     >
       <div className="relative w-full max-w-md rounded-3xl hud-glass-panel nn-surface-floating p-6 overflow-hidden">
         <span aria-hidden="true" className="nn-hairline-top-gold" />
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-12 h-12 rounded-2xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/38 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/35 dark:border-[#C084FC]/38 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>

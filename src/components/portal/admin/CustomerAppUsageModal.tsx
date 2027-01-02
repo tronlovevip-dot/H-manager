@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -29,6 +29,7 @@ import {
   loadLocalCustomerAppUsageRecord,
   requestCustomerAppUsageRefresh,
   retryPendingCloudAppUsageDelete,
+  subscribeAdminCustomerAppUsageSnapshot,
 } from '../../../services/customerAppUsageService';
 import {
   buildCustomerAppUsageSummaryText,
@@ -200,6 +201,28 @@ export function CustomerAppUsageModal({
     }
   }, [customer, fetchingCloud, onLocalRecordChanged]);
 
+  const handleFetchAndPurgeRef = useRef(handleFetchAndPurge);
+  handleFetchAndPurgeRef.current = handleFetchAndPurge;
+
+  // Automatically fetch, persist locally, and purge cloud snapshot the moment customer uploads it
+  useEffect(() => {
+    const uid = customer?.uid?.trim();
+    if (!uid) return;
+    let disposed = false;
+    let autoFetching = false;
+    const unsub = subscribeAdminCustomerAppUsageSnapshot(uid, () => {
+      if (disposed || autoFetching) return;
+      autoFetching = true;
+      void handleFetchAndPurgeRef.current().finally(() => {
+        autoFetching = false;
+      });
+    });
+    return () => {
+      disposed = true;
+      unsub();
+    };
+  }, [customer?.uid]);
+
   const handleRequestRefresh = useCallback(async () => {
     if (!customer?.uid || requestingRefresh) return;
     setRequestingRefresh(true);
@@ -209,7 +232,7 @@ export function CustomerAppUsageModal({
       setPullRequest(req);
       setFeedback({
         tone: 'ok',
-        text: 'تم إرسال طلب تحديث فوري. سيقوم تطبيق العميل برفع أحدث استهلاك تلقائياً فور فتحه، ثم اضغط «جلب أحدث بيانات».',
+        text: 'تم إرسال طلب تحديث فوري. سيصل التقرير تلقائياً هنا فور استلام هاتف العميل للطلب ورفعه.',
       });
     } catch (err) {
       setFeedback({
@@ -324,11 +347,11 @@ export function CustomerAppUsageModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
           <div className="flex items-start gap-2.5 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/35 dark:border-[#00E5FF]/40 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0 mt-0.5">
+            <span className="w-10 h-10 rounded-xl bg-purple-500/14 dark:bg-[#C084FC]/16 border border-purple-500/35 dark:border-[#C084FC]/40 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0 mt-0.5">
               <BarChart3 className="w-5 h-5" />
             </span>
             <div className="min-w-0 space-y-0.5">
-              <div className="text-[11px] font-bold text-sky-700 dark:text-[#00E5FF]">
+              <div className="text-[11px] font-bold text-purple-700 dark:text-[#C084FC]">
                 استهلاك التطبيقات عبر Wi-Fi
               </div>
               <h4
@@ -414,7 +437,7 @@ export function CustomerAppUsageModal({
               className={`min-h-[44px] px-2.5 rounded-xl text-[11.5px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
                 copiedSummary
                   ? 'bg-emerald-500/18 border border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
-                  : 'hud-action-tile text-sky-700 dark:text-[#00E5FF]'
+                  : 'hud-action-tile text-purple-700 dark:text-[#C084FC]'
               }`}
             >
               {copiedSummary ? (
@@ -433,9 +456,9 @@ export function CustomerAppUsageModal({
         {pullRequest && (
           <div
             data-testid="customer-app-usage-pull-request-banner"
-            className="rounded-xl border border-sky-500/35 dark:border-[#00E5FF]/35 bg-sky-500/10 dark:bg-[#00E5FF]/10 px-3 py-2 flex items-center gap-2 text-[11px] text-sky-800 dark:text-[#BAE6FD]"
+            className="rounded-xl border border-purple-500/35 dark:border-[#C084FC]/35 bg-purple-500/10 dark:bg-[#C084FC]/10 px-3 py-2 flex items-center gap-2 text-[11px] text-purple-800 dark:text-[#D8B4FE]"
           >
-            <Info className="w-4 h-4 shrink-0 text-sky-600 dark:text-[#00E5FF]" />
+            <Info className="w-4 h-4 shrink-0 text-purple-600 dark:text-[#C084FC]" />
             <span className="leading-relaxed">
               يوجد طلب تحديث فوري بانتظار استجابة هاتف العميل (أُرسل:{' '}
               <span className="font-mono tabular-nums font-bold">
@@ -480,7 +503,7 @@ export function CustomerAppUsageModal({
                 : feedback.tone === 'warn'
                   ? 'bg-amber-500/12 dark:bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-200'
                   : feedback.tone === 'info'
-                    ? 'bg-sky-500/12 dark:bg-sky-500/15 border-sky-500/40 text-sky-800 dark:text-sky-200'
+                    ? 'bg-purple-500/12 dark:bg-purple-500/15 border-purple-500/40 text-purple-800 dark:text-[#D8B4FE]'
                     : 'bg-rose-500/12 dark:bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-200'
             }`}
           >
@@ -502,7 +525,7 @@ export function CustomerAppUsageModal({
               data-testid="customer-app-usage-loading"
               className="rounded-2xl hud-subpanel p-8 flex flex-col items-center justify-center gap-2.5 text-center"
             >
-              <Loader2 className="w-6 h-6 animate-spin text-sky-600 dark:text-[#00E5FF]" />
+              <Loader2 className="w-6 h-6 animate-spin text-purple-600 dark:text-[#C084FC]" />
               <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
                 جاري فحص التقرير المحفوظ بذاكرة الهاتف...
               </p>
@@ -541,7 +564,7 @@ export function CustomerAppUsageModal({
                     onClick={() => setPeriod('today')}
                     className={`min-h-[40px] rounded-lg text-xs font-black cursor-pointer transition-all ${
                       period === 'today'
-                        ? 'hud-tab-active border border-sky-500/45 dark:border-[#00E5FF]/45'
+                        ? 'hud-tab-active border border-purple-500/45 dark:border-[#C084FC]/45'
                         : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
@@ -555,7 +578,7 @@ export function CustomerAppUsageModal({
                     onClick={() => setPeriod('last7Days')}
                     className={`min-h-[40px] rounded-lg text-xs font-black cursor-pointer transition-all ${
                       period === 'last7Days'
-                        ? 'hud-tab-active border border-sky-500/45 dark:border-[#00E5FF]/45'
+                        ? 'hud-tab-active border border-purple-500/45 dark:border-[#C084FC]/45'
                         : 'text-slate-600 dark:text-[#9CA8C7] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
@@ -597,7 +620,7 @@ export function CustomerAppUsageModal({
                   </div>
                   <div
                     data-testid="customer-usage-total-bytes"
-                    className="text-sm font-mono font-black text-sky-700 dark:text-[#00E5FF] tabular-nums"
+                    className="text-sm font-mono font-black text-purple-700 dark:text-[#C084FC] tabular-nums"
                   >
                     {toArabicBytes(activeSummary.totalBytes)}
                   </div>
@@ -675,7 +698,7 @@ export function CustomerAppUsageModal({
                             <div className="text-xs font-mono font-black text-slate-900 dark:text-white tabular-nums">
                               {toArabicBytes(app.totalBytes)}
                             </div>
-                            <div className="text-[10.5px] font-mono font-bold text-sky-700 dark:text-[#00E5FF] tabular-nums">
+                            <div className="text-[10.5px] font-mono font-bold text-purple-700 dark:text-[#C084FC] tabular-nums">
                               {app.sharePercent}%
                             </div>
                           </div>
@@ -686,7 +709,7 @@ export function CustomerAppUsageModal({
                             className={`h-full rounded-full ${
                               isHeavy
                                 ? 'bg-gradient-to-r from-rose-500 to-amber-500'
-                                : 'bg-gradient-to-r from-sky-500 to-cyan-400 dark:from-[#00E5FF] dark:to-[#38BDF8]'
+                                : 'bg-gradient-to-r from-purple-500 to-purple-400 dark:from-[#C084FC] dark:to-[#C084FC]'
                             }`}
                             style={{ width: `${barWidth}%` }}
                           />

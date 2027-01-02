@@ -37,6 +37,8 @@ import {
   computeMultiUseVouchers,
   filterAdminHubCustomers,
   formatSecondsToArabicDuration,
+  isAdminAccountRecord,
+  isCustomerConnected,
 } from '../../../utils/adminHubLogic';
 import { validateAdminCustomerEdit } from '../../../utils/adminManagementLogic';
 import { toArabicBytes } from '../../../utils/hotspotLogic';
@@ -64,6 +66,8 @@ interface AdminCustomersSectionProps {
 
 const CUSTOMER_FILTERS: Array<{ id: AdminCustomerFilter; label: string }> = [
   { id: 'ALL', label: 'الكل' },
+  { id: 'ONLINE', label: 'متصلون' },
+  { id: 'OFFLINE', label: 'غير متصلين' },
   { id: 'NEW', label: 'الجدد' },
   { id: 'ACTIVE', label: 'النشطون' },
   { id: 'INACTIVE_7D', label: 'خاملون +7 أيام' },
@@ -254,6 +258,21 @@ export function AdminCustomersSection({
     [customers, customerVoucherUsages]
   );
 
+  const connectionCounts = useMemo(() => {
+    const nowMs = Date.now();
+    let online = 0;
+    let offline = 0;
+    for (const c of customers) {
+      if (c.isDeleted || c.isDisabled || isAdminAccountRecord(c)) continue;
+      if (isCustomerConnected(c, nowMs)) {
+        online += 1;
+      } else {
+        offline += 1;
+      }
+    }
+    return { online, offline };
+  }, [customers]);
+
   const visibleMultiUseGroups = useMemo(
     () =>
       filter === 'MULTI_USE'
@@ -355,7 +374,7 @@ export function AdminCustomersSection({
               SUBSCRIBER CRM LEDGER
             </span>
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-sky-600 dark:text-[#00D9F5]" />
+              <Users className="w-4 h-4 text-purple-600 dark:text-[#C084FC]" />
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-[#F4F6FA] tabular-nums">
                 {filter === 'MULTI_USE'
                   ? `كروت الاستخدام متعدد المشتركين (${visibleMultiUseGroups.length})`
@@ -377,7 +396,7 @@ export function AdminCustomersSection({
                     visibleCustomers.length
                   );
                 }}
-                className="min-h-[34px] px-2.5 rounded-xl bg-[#00D9F5]/12 hover:bg-[#00D9F5]/20 border border-[#00D9F5]/35 text-[11px] font-black text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                className="min-h-[34px] px-2.5 rounded-xl bg-[#C084FC]/12 hover:bg-[#C084FC]/20 border border-[#C084FC]/35 text-[11px] font-black text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
               >
                 <Bell className="w-3.5 h-3.5 shrink-0" />
                 <span>إشعار الشريحة</span>
@@ -392,20 +411,42 @@ export function AdminCustomersSection({
             const label =
               f.id === 'MULTI_USE' && allMultiUseCount > 0
                 ? `${f.label} (${allMultiUseCount})`
-                : f.label;
+                : f.id === 'ONLINE'
+                  ? `${f.label} (${connectionCounts.online})`
+                  : f.id === 'OFFLINE'
+                    ? `${f.label} (${connectionCounts.offline})`
+                    : f.label;
+            const activeClass =
+              f.id === 'ONLINE'
+                ? 'bg-emerald-500/14 dark:bg-emerald-500/18 border-emerald-500/45 dark:border-emerald-400/45 text-emerald-700 dark:text-emerald-300'
+                : f.id === 'OFFLINE'
+                  ? 'bg-slate-500/14 dark:bg-slate-400/16 border-slate-400/50 dark:border-white/20 text-slate-800 dark:text-slate-200'
+                  : 'bg-purple-500/14 dark:bg-[#C084FC]/14 border-purple-500/45 dark:border-[#C084FC]/45 text-purple-800 dark:text-[#C084FC]';
             return (
               <button
                 key={f.id}
                 type="button"
                 data-testid={`customer-filter-${f.id}`}
                 onClick={() => setFilter(f.id)}
-                className={`h-8 px-3 rounded-xl text-[11px] font-extrabold whitespace-nowrap cursor-pointer border transition-all tabular-nums ${
+                className={`h-8 px-3 rounded-xl text-[11px] font-extrabold whitespace-nowrap cursor-pointer border transition-all tabular-nums inline-flex items-center gap-1.5 ${
                   active
-                    ? 'bg-sky-500/14 dark:bg-[#00D9F5]/14 border-sky-500/45 dark:border-[#00D9F5]/45 text-sky-800 dark:text-[#00D9F5]'
+                    ? activeClass
                     : 'bg-slate-100/85 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-[#9AA5BC] hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {label}
+                {f.id === 'ONLINE' && (
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0"
+                  />
+                )}
+                {f.id === 'OFFLINE' && (
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"
+                  />
+                )}
+                <span>{label}</span>
               </button>
             );
           })}
@@ -464,7 +505,7 @@ export function AdminCustomersSection({
             data-testid="multi-use-empty-state"
             className="rounded-[22px] hud-glass-panel nn-surface-smoked p-6 text-center text-xs text-slate-600 dark:text-[#9AA5BC] space-y-1"
           >
-            <Layers className="w-6 h-6 mx-auto text-sky-600 dark:text-[#00D9F5] opacity-80" />
+            <Layers className="w-6 h-6 mx-auto text-purple-600 dark:text-[#C084FC] opacity-80" />
             <p className="font-bold text-slate-800 dark:text-white">
               لا توجد كروت مستخدمة من أكثر من عميل حتى الآن.
             </p>
@@ -483,7 +524,7 @@ export function AdminCustomersSection({
                 <span aria-hidden="true" className="nn-hairline-top-cyan" />
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-white/[0.08]">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/30 dark:border-[#00D9F5]/35 flex items-center justify-center text-sky-700 dark:text-[#00D9F5] shrink-0">
+                    <span className="w-9 h-9 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/30 dark:border-[#C084FC]/35 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
                       <Layers className="w-4 h-4" />
                     </span>
                     <div className="min-w-0">
@@ -537,7 +578,7 @@ export function AdminCustomersSection({
                               type="button"
                               onClick={() => void onMessageCustomer(matchedCust)}
                               aria-label={`مراسلة ${p.customerName}`}
-                              className="h-8 px-2.5 rounded-lg nn-header-chip text-[10.5px] font-extrabold text-sky-700 dark:text-[#00D9F5] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                              className="h-8 px-2.5 rounded-lg nn-header-chip text-[10.5px] font-extrabold text-purple-700 dark:text-[#C084FC] inline-flex items-center gap-1 cursor-pointer shrink-0"
                             >
                               <MessageSquare className="w-3 h-3" />
                               <span>مراسلة</span>
@@ -551,7 +592,7 @@ export function AdminCustomersSection({
                               <span className="text-slate-600 dark:text-[#9AA5BC]">
                                 نسبة الميجا ({toArabicBytes(p.bytesUsed)})
                               </span>
-                              <span className="font-mono font-black text-sky-700 dark:text-[#00D9F5] tabular-nums">
+                              <span className="font-mono font-black text-purple-700 dark:text-[#C084FC] tabular-nums">
                                 {p.bytesPercent}%
                               </span>
                             </div>
@@ -600,6 +641,7 @@ export function AdminCustomersSection({
         <div className="space-y-2" data-testid="admin-customers-list">
           {visibleCustomers.map((cust) => {
             const isHighlighted = highlightedUid === cust.uid;
+            const connected = isCustomerConnected(cust);
             return (
               <button
                 key={cust.uid}
@@ -611,19 +653,39 @@ export function AdminCustomersSection({
                   setModalView('actions');
                 }}
                 aria-label={`فتح خيارات العميل ${cust.fullName || 'مشترك نيترو'}`}
-                className={`w-full rounded-[18px] hud-glass-panel nn-surface-midnight px-4 py-3.5 flex items-center justify-between gap-3 text-right cursor-pointer transition-all duration-200 hover:border-sky-500/40 dark:hover:border-[#00D9F5]/40 active:scale-[0.99] ${
+                className={`w-full rounded-[18px] hud-glass-panel nn-surface-midnight px-4 py-3.5 flex items-center justify-between gap-3 text-right cursor-pointer transition-all duration-200 hover:border-purple-500/40 dark:hover:border-[#C084FC]/40 active:scale-[0.99] ${
                   isHighlighted
-                    ? 'ring-2 ring-sky-500 dark:ring-[#00D9F5] shadow-[0_0_24px_-6px_rgba(0,217,245,0.55)]'
+                    ? 'ring-2 ring-purple-500 dark:ring-[#C084FC] shadow-[0_0_24px_-6px_rgba(192,132,252,0.55)]'
                     : ''
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-[#D4B274]/12 border border-amber-500/30 dark:border-[#D4B274]/35 flex items-center justify-center text-amber-700 dark:text-[#E8CFA0] shrink-0">
+                  <div className="relative w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-[#D4B274]/12 border border-amber-500/30 dark:border-[#D4B274]/35 flex items-center justify-center text-amber-700 dark:text-[#E8CFA0] shrink-0">
                     <User className="w-4.5 h-4.5" />
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#EEF2F8] dark:ring-[#202431] ${
+                        connected
+                          ? 'bg-emerald-500 dark:bg-emerald-400'
+                          : 'bg-slate-400 dark:bg-slate-500'
+                      }`}
+                    />
                   </div>
-                  <span className="text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate">
-                    {cust.fullName || 'مشترك نيترو'}
-                  </span>
+                  <div className="min-w-0 text-right">
+                    <span className="block text-sm font-black text-slate-900 dark:text-[#F4F6FA] truncate">
+                      {cust.fullName || 'مشترك نيترو'}
+                    </span>
+                    <span
+                      data-testid={`customer-connection-status-${cust.uid}`}
+                      className={`text-[10.5px] font-bold ${
+                        connected
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-slate-500 dark:text-[#9AA5BC]'
+                      }`}
+                    >
+                      {connected ? 'متصل الآن' : 'غير متصل'}
+                    </span>
+                  </div>
                 </div>
                 <ChevronLeft className="w-4 h-4 text-slate-400 dark:text-[#9AA5BC] shrink-0" />
               </button>
@@ -665,12 +727,12 @@ export function AdminCustomersSection({
                       }}
                       aria-label="رجوع إلى قائمة خيارات العميل"
                       data-testid="customer-modal-back-btn"
-                      className="w-9 h-9 rounded-xl hud-action-tile text-sky-700 dark:text-[#00E5FF] flex items-center justify-center cursor-pointer shrink-0"
+                      className="w-9 h-9 rounded-xl hud-action-tile text-purple-700 dark:text-[#C084FC] flex items-center justify-center cursor-pointer shrink-0"
                     >
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   ) : (
-                    <div className="w-10 h-10 rounded-xl bg-sky-500/12 dark:bg-[#00D9F5]/14 border border-sky-500/35 dark:border-[#00D9F5]/40 flex items-center justify-center text-sky-700 dark:text-[#7DD3FC] shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-purple-500/12 dark:bg-[#C084FC]/14 border border-purple-500/35 dark:border-[#C084FC]/40 flex items-center justify-center text-purple-700 dark:text-[#D8B4FE] shrink-0">
                       <User className="w-5 h-5" />
                     </div>
                   )}
@@ -714,7 +776,7 @@ export function AdminCustomersSection({
                         type="button"
                         onClick={() => setModalView('info')}
                         data-testid={`info-customer-${cust.uid}`}
-                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-sky-700 dark:text-[#00E5FF] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-purple-700 dark:text-[#C084FC] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Info className="w-4 h-4 shrink-0" />
                         <span>معلومات</span>
@@ -742,7 +804,7 @@ export function AdminCustomersSection({
                           setVouchersModalCustomer(cust);
                         }}
                         data-testid={`view-vouchers-customer-${cust.uid}`}
-                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-sky-700 dark:text-[#00E5FF] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-purple-700 dark:text-[#C084FC] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <CreditCard className="w-4 h-4 shrink-0" />
                         <span>الكروت</span>
@@ -755,7 +817,7 @@ export function AdminCustomersSection({
                           setDevicesModalCustomer(cust);
                         }}
                         data-testid={`view-devices-customer-${cust.uid}`}
-                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-sky-700 dark:text-[#7DD3FC] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                        className="min-h-[52px] px-3 rounded-2xl hud-action-tile text-purple-700 dark:text-[#D8B4FE] text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Wifi className="w-4 h-4 shrink-0" />
                         <span>الأجهزة</span>
@@ -792,7 +854,7 @@ export function AdminCustomersSection({
                         type="button"
                         onClick={() => startEdit(cust)}
                         data-testid={`edit-customer-${cust.uid}`}
-                        className="min-h-[48px] px-2 rounded-2xl hud-action-tile text-sky-700 dark:text-[#7DD3FC] text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer"
+                        className="min-h-[48px] px-2 rounded-2xl hud-action-tile text-purple-700 dark:text-[#D8B4FE] text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer"
                       >
                         <Edit3 className="w-4 h-4" />
                         <span>تعديل</span>
@@ -894,13 +956,13 @@ export function AdminCustomersSection({
                           <NitroPointIcon size="xs" alt="" />
                           <span>نقاط نيترو</span>
                         </div>
-                        <div className="font-mono font-bold text-sky-700 dark:text-[#00D9F5] tabular-nums mt-0.5">
+                        <div className="font-mono font-bold text-purple-700 dark:text-[#C084FC] tabular-nums mt-0.5">
                           {cust.remainingAttempts}
                         </div>
                       </div>
                       <div className="rounded-xl hud-subpanel p-2.5">
                         <div className="text-slate-600 dark:text-[#9CA8C7]">الاستهلاك</div>
-                        <div className="font-mono font-black text-sky-700 dark:text-[#00E5FF] tabular-nums">
+                        <div className="font-mono font-black text-purple-700 dark:text-[#C084FC] tabular-nums">
                           {toArabicBytes(cust.bytesUsedTotal)}
                         </div>
                       </div>
@@ -1141,7 +1203,7 @@ export function AdminCustomersSection({
           <div className="w-full max-w-lg rounded-[24px] hud-glass-panel p-5 space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-start justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-white/[0.08]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-sky-500/14 dark:bg-[#00E5FF]/16 border border-sky-500/40 dark:border-[#00E5FF]/45 flex items-center justify-center text-sky-700 dark:text-[#00E5FF] shrink-0">
+                <span className="w-10 h-10 rounded-xl bg-purple-500/14 dark:bg-[#C084FC]/16 border border-purple-500/40 dark:border-[#C084FC]/45 flex items-center justify-center text-purple-700 dark:text-[#C084FC] shrink-0">
                   <CreditCard className="w-5 h-5" />
                 </span>
                 <div className="min-w-0">
@@ -1206,7 +1268,7 @@ export function AdminCustomersSection({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-[#9CA8C7] tabular-nums">
                       <span>{v.packageName}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono text-sky-700 dark:text-[#00E5FF]">
+                      <span className="font-mono text-purple-700 dark:text-[#C084FC]">
                         {toArabicBytes(v.bytesUsed)}
                       </span>
                       <span aria-hidden="true">·</span>
