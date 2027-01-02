@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-01T22:23:36.296Z",
+  "generatedAt": "2027-01-02T02:49:06.171Z",
   "source": "github-actions-cron",
   "leagues": [
     {
@@ -436,6 +436,414 @@
         "homeScore": null,
         "awayScore": null,
         "venueName": "MHPArena"
+      }
+    ],
+    "esp.1": [
+      {
+        "id": "401882750",
+        "leagueSlug": "esp.1",
+        "name": "Atlético Madrid at Rayo Vallecano",
+        "shortName": "ATM @ RAY",
+        "date": "2027-01-02T13:00:00.000Z",
+        "dateAden": "2027-01-02 16:00",
+        "lockAt": "2027-01-02T13:00:00.000Z",
+        "lockAtMillis": 1798894800000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "101",
+          "name": "Rayo Vallecano",
+          "abbreviation": "RAY",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/101.png"
+        },
+        "awayTeam": {
+          "id": "1068",
+          "name": "Atlético Madrid",
+          "abbreviation": "ATM",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1068.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Estadio de Vallecas"
+      },
+      {
+        "id": "401882753",
+        "leagueSlug": "esp.1",
+        "name": "Valencia at Levante",
+        "shortName": "VAL @ LEV",
+        "date": "2027-01-02T15:15:00.000Z",
+        "dateAden": "2027-01-02 18:15",
+        "lockAt": "2027-01-02T15:15:00.000Z",
+        "lockAtMillis": 1798902900000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "1538",
+          "name": "Levante",
+          "abbreviation": "LEV",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1538.png"
+        },
+        "awayTeam": {
+          "id": "94",
+          "name": "Valencia",
+          "abbreviation": "VAL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/94.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Estadi Ciutat de València"
+      },
+      {
+        "id": "401882748",
+        "leagueSlug": "esp.1",
+        "name": "Osasuna at Real Sociedad",
+        "shortName": "OSA @ RSO",
+        "date": "2027-01-02T17:30:00.000Z",
+        "dateAden": "2027-01-02 20:30",
+        "lockAt": "2027-01-02T17:30:00.000Z",
+        "lockAtMillis": 1798911000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "89",
+          "name": "Real Sociedad",
+          "abbreviation": "RSO",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/89.png"
+        },
+        "awayTeam": {
+          "id": "97",
+          "name": "Osasuna",
+          "abbreviation": "OSA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/97.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Reale Arena"
+      },
+      {
+        "id": "401882754",
+        "leagueSlug": "esp.1",
+        "name": "Barcelona at Espanyol",
+        "shortName": "BAR @ ESP",
+        "date": "2027-01-02T20:00:00.000Z",
+        "dateAden": "2027-01-02 23:00",
+        "lockAt": "2027-01-02T20:00:00.000Z",
+        "lockAtMillis": 1798920000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "88",
+          "name": "Espanyol",
+          "abbreviation": "ESP",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/88.png"
+        },
+        "awayTeam": {
+          "id": "83",
+          "name": "Barcelona",
+          "abbreviation": "BAR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/83.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "RCDE Stadium"
+      },
+      {
+        "id": "401882747",
+        "leagueSlug": "esp.1",
+        "name": "Sevilla at Villarreal",
+        "shortName": "SEV @ VIL",
+        "date": "2027-01-03T13:00:00.000Z",
+        "dateAden": "2027-01-03 16:00",
+        "lockAt": "2027-01-03T13:00:00.000Z",
+        "lockAtMillis": 1798981200000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "102",
+          "name": "Villarreal",
+          "abbreviation": "VIL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/102.png"
+        },
+        "awayTeam": {
+          "id": "243",
+          "name": "Sevilla",
+          "abbreviation": "SEV",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/243.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Estadio de la Cerámica"
+      },
+      {
+        "id": "401882749",
+        "leagueSlug": "esp.1",
+        "name": "Getafe at Real Madrid",
+        "shortName": "GET @ RMA",
+        "date": "2027-01-03T15:15:00.000Z",
+        "dateAden": "2027-01-03 18:15",
+        "lockAt": "2027-01-03T15:15:00.000Z",
+        "lockAtMillis": 1798989300000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "86",
+          "name": "Real Madrid",
+          "abbreviation": "RMA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/86.png"
+        },
+        "awayTeam": {
+          "id": "2922",
+          "name": "Getafe",
+          "abbreviation": "GET",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2922.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Santiago Bernabéu"
+      },
+      {
+        "id": "401882752",
+        "leagueSlug": "esp.1",
+        "name": "Elche at Málaga",
+        "shortName": "ELC @ MCF",
+        "date": "2027-01-03T17:30:00.000Z",
+        "dateAden": "2027-01-03 20:30",
+        "lockAt": "2027-01-03T17:30:00.000Z",
+        "lockAtMillis": 1798997400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "99",
+          "name": "Málaga",
+          "abbreviation": "MCF",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/99.png"
+        },
+        "awayTeam": {
+          "id": "3751",
+          "name": "Elche",
+          "abbreviation": "ELC",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3751.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "La Rosaleda"
+      },
+      {
+        "id": "401882751",
+        "leagueSlug": "esp.1",
+        "name": "Athletic Club at Racing Santander",
+        "shortName": "ATH @ RAC",
+        "date": "2027-01-03T17:30:00.000Z",
+        "dateAden": "2027-01-03 20:30",
+        "lockAt": "2027-01-03T17:30:00.000Z",
+        "lockAtMillis": 1798997400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "87",
+          "name": "Racing Santander",
+          "abbreviation": "RAC",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/87.png"
+        },
+        "awayTeam": {
+          "id": "93",
+          "name": "Athletic Club",
+          "abbreviation": "ATH",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/93.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "El Sardineros"
+      },
+      {
+        "id": "401882755",
+        "leagueSlug": "esp.1",
+        "name": "Deportivo at Celta Vigo",
+        "shortName": "DEP @ CEL",
+        "date": "2027-01-03T20:00:00.000Z",
+        "dateAden": "2027-01-03 23:00",
+        "lockAt": "2027-01-03T20:00:00.000Z",
+        "lockAtMillis": 1799006400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "85",
+          "name": "Celta Vigo",
+          "abbreviation": "CEL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/85.png"
+        },
+        "awayTeam": {
+          "id": "90",
+          "name": "Deportivo",
+          "abbreviation": "DEP",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/90.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Balaidos"
+      },
+      {
+        "id": "401882756",
+        "leagueSlug": "esp.1",
+        "name": "Alavés at Real Betis",
+        "shortName": "ALA @ BET",
+        "date": "2027-01-04T20:00:00.000Z",
+        "dateAden": "2027-01-04 23:00",
+        "lockAt": "2027-01-04T20:00:00.000Z",
+        "lockAtMillis": 1799092800000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "244",
+          "name": "Real Betis",
+          "abbreviation": "BET",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/244.png"
+        },
+        "awayTeam": {
+          "id": "96",
+          "name": "Alavés",
+          "abbreviation": "ALA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/96.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Estadio La Cartuja"
+      },
+      {
+        "id": "401882742",
+        "leagueSlug": "esp.1",
+        "name": "Getafe at Elche",
+        "shortName": "GET @ ELC",
+        "date": "2027-01-08T20:00:00.000Z",
+        "dateAden": "2027-01-08 23:00",
+        "lockAt": "2027-01-08T20:00:00.000Z",
+        "lockAtMillis": 1799438400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "3751",
+          "name": "Elche",
+          "abbreviation": "ELC",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3751.png"
+        },
+        "awayTeam": {
+          "id": "2922",
+          "name": "Getafe",
+          "abbreviation": "GET",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2922.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Estadio Martínez Valero"
+      },
+      {
+        "id": "401882744",
+        "leagueSlug": "esp.1",
+        "name": "Racing Santander at Atlético Madrid",
+        "shortName": "RAC @ ATM",
+        "date": "2027-01-09T13:00:00.000Z",
+        "dateAden": "2027-01-09 16:00",
+        "lockAt": "2027-01-09T13:00:00.000Z",
+        "lockAtMillis": 1799499600000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "1068",
+          "name": "Atlético Madrid",
+          "abbreviation": "ATM",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1068.png"
+        },
+        "awayTeam": {
+          "id": "87",
+          "name": "Racing Santander",
+          "abbreviation": "RAC",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/87.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Riyadh Air Metropolitano"
+      },
+      {
+        "id": "401882743",
+        "leagueSlug": "esp.1",
+        "name": "Rayo Vallecano at Deportivo",
+        "shortName": "RAY @ DEP",
+        "date": "2027-01-09T15:15:00.000Z",
+        "dateAden": "2027-01-09 18:15",
+        "lockAt": "2027-01-09T15:15:00.000Z",
+        "lockAtMillis": 1799507700000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "90",
+          "name": "Deportivo",
+          "abbreviation": "DEP",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/90.png"
+        },
+        "awayTeam": {
+          "id": "101",
+          "name": "Rayo Vallecano",
+          "abbreviation": "RAY",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/101.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Riazor"
+      },
+      {
+        "id": "401882739",
+        "leagueSlug": "esp.1",
+        "name": "Levante at Real Madrid",
+        "shortName": "LEV @ RMA",
+        "date": "2027-01-09T20:00:00.000Z",
+        "dateAden": "2027-01-09 23:00",
+        "lockAt": "2027-01-09T20:00:00.000Z",
+        "lockAtMillis": 1799524800000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "86",
+          "name": "Real Madrid",
+          "abbreviation": "RMA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/86.png"
+        },
+        "awayTeam": {
+          "id": "1538",
+          "name": "Levante",
+          "abbreviation": "LEV",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1538.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Santiago Bernabéu"
       }
     ],
     "ita.1": [
@@ -1022,209 +1430,6 @@
     ],
     "eng.1": [
       {
-        "id": "401878730",
-        "leagueSlug": "eng.1",
-        "name": "Brentford at Coventry City",
-        "shortName": "BRE @ COV",
-        "date": "2026-12-30T19:30:00.000Z",
-        "dateAden": "2026-12-30 22:30",
-        "lockAt": "2026-12-30T19:30:00.000Z",
-        "lockAtMillis": 1798659000000,
-        "state": "post",
-        "completed": true,
-        "statusDetail": "FT",
-        "clock": "90'+5'",
-        "homeTeam": {
-          "id": "388",
-          "name": "Coventry City",
-          "abbreviation": "COV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/388.png"
-        },
-        "awayTeam": {
-          "id": "337",
-          "name": "Brentford",
-          "abbreviation": "BRE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/337.png"
-        },
-        "homeScore": 1,
-        "awayScore": 3,
-        "venueName": "Coventry Building Society Arena"
-      },
-      {
-        "id": "401879193",
-        "leagueSlug": "eng.1",
-        "name": "AFC Bournemouth at Crystal Palace",
-        "shortName": "BOU @ CRY",
-        "date": "2026-12-30T19:30:00.000Z",
-        "dateAden": "2026-12-30 22:30",
-        "lockAt": "2026-12-30T19:30:00.000Z",
-        "lockAtMillis": 1798659000000,
-        "state": "post",
-        "completed": true,
-        "statusDetail": "FT",
-        "clock": "90'+6'",
-        "homeTeam": {
-          "id": "384",
-          "name": "Crystal Palace",
-          "abbreviation": "CRY",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/384.png"
-        },
-        "awayTeam": {
-          "id": "349",
-          "name": "AFC Bournemouth",
-          "abbreviation": "BOU",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/349.png"
-        },
-        "homeScore": 0,
-        "awayScore": 2,
-        "venueName": "Selhurst Park"
-      },
-      {
-        "id": "401879191",
-        "leagueSlug": "eng.1",
-        "name": "Arsenal at Fulham",
-        "shortName": "ARS @ FUL",
-        "date": "2026-12-30T19:30:00.000Z",
-        "dateAden": "2026-12-30 22:30",
-        "lockAt": "2026-12-30T19:30:00.000Z",
-        "lockAtMillis": 1798659000000,
-        "state": "post",
-        "completed": true,
-        "statusDetail": "FT",
-        "clock": "90'+4'",
-        "homeTeam": {
-          "id": "370",
-          "name": "Fulham",
-          "abbreviation": "FUL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/370.png"
-        },
-        "awayTeam": {
-          "id": "359",
-          "name": "Arsenal",
-          "abbreviation": "ARS",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
-        },
-        "homeScore": 1,
-        "awayScore": 2,
-        "venueName": "Craven Cottage"
-      },
-      {
-        "id": "401879188",
-        "leagueSlug": "eng.1",
-        "name": "Sunderland at Manchester United",
-        "shortName": "SUN @ MAN",
-        "date": "2026-12-30T19:30:00.000Z",
-        "dateAden": "2026-12-30 22:30",
-        "lockAt": "2026-12-30T19:30:00.000Z",
-        "lockAtMillis": 1798659000000,
-        "state": "post",
-        "completed": true,
-        "statusDetail": "FT",
-        "clock": "90'+3'",
-        "homeTeam": {
-          "id": "360",
-          "name": "Manchester United",
-          "abbreviation": "MAN",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/360.png"
-        },
-        "awayTeam": {
-          "id": "366",
-          "name": "Sunderland",
-          "abbreviation": "SUN",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/366.png"
-        },
-        "homeScore": 2,
-        "awayScore": 0,
-        "venueName": "Old Trafford"
-      },
-      {
-        "id": "401879187",
-        "leagueSlug": "eng.1",
-        "name": "Nottingham Forest at Newcastle United",
-        "shortName": "NFO @ NEW",
-        "date": "2026-12-30T19:30:00.000Z",
-        "dateAden": "2026-12-30 22:30",
-        "lockAt": "2026-12-30T19:30:00.000Z",
-        "lockAtMillis": 1798659000000,
-        "state": "post",
-        "completed": true,
-        "statusDetail": "FT",
-        "clock": "90'+7'",
-        "homeTeam": {
-          "id": "361",
-          "name": "Newcastle United",
-          "abbreviation": "NEW",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/361.png"
-        },
-        "awayTeam": {
-          "id": "393",
-          "name": "Nottingham Forest",
-          "abbreviation": "NFO",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/393.png"
-        },
-        "homeScore": 2,
-        "awayScore": 2,
-        "venueName": "St. James' Park"
-      },
-      {
-        "id": "401879194",
-        "leagueSlug": "eng.1",
-        "name": "Liverpool at Aston Villa",
-        "shortName": "LIV @ AVL",
-        "date": "2026-12-30T20:15:00.000Z",
-        "dateAden": "2026-12-30 23:15",
-        "lockAt": "2026-12-30T20:15:00.000Z",
-        "lockAtMillis": 1798661700000,
-        "state": "post",
-        "completed": true,
-        "statusDetail": "FT",
-        "clock": "90'+7'",
-        "homeTeam": {
-          "id": "362",
-          "name": "Aston Villa",
-          "abbreviation": "AVL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/362.png"
-        },
-        "awayTeam": {
-          "id": "364",
-          "name": "Liverpool",
-          "abbreviation": "LIV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/364.png"
-        },
-        "homeScore": 2,
-        "awayScore": 5,
-        "venueName": "Villa Park"
-      },
-      {
-        "id": "401879189",
-        "leagueSlug": "eng.1",
-        "name": "Chelsea at Ipswich Town",
-        "shortName": "CHE @ IPS",
-        "date": "2026-12-30T20:15:00.000Z",
-        "dateAden": "2026-12-30 23:15",
-        "lockAt": "2026-12-30T20:15:00.000Z",
-        "lockAtMillis": 1798661700000,
-        "state": "post",
-        "completed": true,
-        "statusDetail": "FT",
-        "clock": "90'+5'",
-        "homeTeam": {
-          "id": "373",
-          "name": "Ipswich Town",
-          "abbreviation": "IPS",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/373.png"
-        },
-        "awayTeam": {
-          "id": "363",
-          "name": "Chelsea",
-          "abbreviation": "CHE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/363.png"
-        },
-        "homeScore": 0,
-        "awayScore": 4,
-        "venueName": "Portman Road"
-      },
-      {
         "id": "401879182",
         "leagueSlug": "eng.1",
         "name": "Everton at Leeds United",
@@ -1774,101 +1979,72 @@
         "homeScore": null,
         "awayScore": null,
         "venueName": "Elland Road"
+      },
+      {
+        "id": "401879170",
+        "leagueSlug": "eng.1",
+        "name": "Newcastle United at Manchester United",
+        "shortName": "NEW @ MAN",
+        "date": "2027-01-07T20:00:00.000Z",
+        "dateAden": "2027-01-07 23:00",
+        "lockAt": "2027-01-07T20:00:00.000Z",
+        "lockAtMillis": 1799352000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "360",
+          "name": "Manchester United",
+          "abbreviation": "MAN",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/360.png"
+        },
+        "awayTeam": {
+          "id": "361",
+          "name": "Newcastle United",
+          "abbreviation": "NEW",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/361.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Old Trafford"
       }
     ],
-    "esp.1": [
+    "fra.1": [
       {
-        "id": "401882750",
-        "leagueSlug": "esp.1",
-        "name": "Atlético Madrid at Rayo Vallecano",
-        "shortName": "ATM @ RAY",
-        "date": "2027-01-02T13:00:00.000Z",
-        "dateAden": "2027-01-02 16:00",
-        "lockAt": "2027-01-02T13:00:00.000Z",
-        "lockAtMillis": 1798894800000,
+        "id": "401876367",
+        "leagueSlug": "fra.1",
+        "name": "Marseille at Brest",
+        "shortName": "OLM @ BRE",
+        "date": "2027-01-02T16:00:00.000Z",
+        "dateAden": "2027-01-02 19:00",
+        "lockAt": "2027-01-02T16:00:00.000Z",
+        "lockAtMillis": 1798905600000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "101",
-          "name": "Rayo Vallecano",
-          "abbreviation": "RAY",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/101.png"
+          "id": "6997",
+          "name": "Brest",
+          "abbreviation": "BRE",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/6997.png"
         },
         "awayTeam": {
-          "id": "1068",
-          "name": "Atlético Madrid",
-          "abbreviation": "ATM",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1068.png"
+          "id": "176",
+          "name": "Marseille",
+          "abbreviation": "OLM",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/176.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Estadio de Vallecas"
+        "venueName": "Stade Francis-Le Blé"
       },
       {
-        "id": "401882753",
-        "leagueSlug": "esp.1",
-        "name": "Valencia at Levante",
-        "shortName": "VAL @ LEV",
-        "date": "2027-01-02T15:15:00.000Z",
-        "dateAden": "2027-01-02 18:15",
-        "lockAt": "2027-01-02T15:15:00.000Z",
-        "lockAtMillis": 1798902900000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "1538",
-          "name": "Levante",
-          "abbreviation": "LEV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1538.png"
-        },
-        "awayTeam": {
-          "id": "94",
-          "name": "Valencia",
-          "abbreviation": "VAL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/94.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Estadi Ciutat de València"
-      },
-      {
-        "id": "401882748",
-        "leagueSlug": "esp.1",
-        "name": "Osasuna at Real Sociedad",
-        "shortName": "OSA @ RSO",
-        "date": "2027-01-02T17:30:00.000Z",
-        "dateAden": "2027-01-02 20:30",
-        "lockAt": "2027-01-02T17:30:00.000Z",
-        "lockAtMillis": 1798911000000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "89",
-          "name": "Real Sociedad",
-          "abbreviation": "RSO",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/89.png"
-        },
-        "awayTeam": {
-          "id": "97",
-          "name": "Osasuna",
-          "abbreviation": "OSA",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/97.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Reale Arena"
-      },
-      {
-        "id": "401882754",
-        "leagueSlug": "esp.1",
-        "name": "Barcelona at Espanyol",
-        "shortName": "BAR @ ESP",
+        "id": "401876363",
+        "leagueSlug": "fra.1",
+        "name": "Nice at AS Monaco",
+        "shortName": "NICE @ MON",
         "date": "2027-01-02T20:00:00.000Z",
         "dateAden": "2027-01-02 23:00",
         "lockAt": "2027-01-02T20:00:00.000Z",
@@ -1878,310 +2054,979 @@
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "88",
-          "name": "Espanyol",
-          "abbreviation": "ESP",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/88.png"
+          "id": "174",
+          "name": "AS Monaco",
+          "abbreviation": "MON",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/174.png"
         },
         "awayTeam": {
-          "id": "83",
-          "name": "Barcelona",
-          "abbreviation": "BAR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/83.png"
+          "id": "2502",
+          "name": "Nice",
+          "abbreviation": "NICE",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2502.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "RCDE Stadium"
+        "venueName": "Stade Louis II"
       },
       {
-        "id": "401882747",
-        "leagueSlug": "esp.1",
-        "name": "Sevilla at Villarreal",
-        "shortName": "SEV @ VIL",
-        "date": "2027-01-03T13:00:00.000Z",
-        "dateAden": "2027-01-03 16:00",
-        "lockAt": "2027-01-03T13:00:00.000Z",
-        "lockAtMillis": 1798981200000,
+        "id": "401876364",
+        "leagueSlug": "fra.1",
+        "name": "AJ Auxerre at Lorient",
+        "shortName": "AUX @ LOR",
+        "date": "2027-01-02T20:00:00.000Z",
+        "dateAden": "2027-01-02 23:00",
+        "lockAt": "2027-01-02T20:00:00.000Z",
+        "lockAtMillis": 1798920000000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "102",
-          "name": "Villarreal",
-          "abbreviation": "VIL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/102.png"
+          "id": "273",
+          "name": "Lorient",
+          "abbreviation": "LOR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/273.png"
         },
         "awayTeam": {
-          "id": "243",
-          "name": "Sevilla",
-          "abbreviation": "SEV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/243.png"
+          "id": "172",
+          "name": "AJ Auxerre",
+          "abbreviation": "AUX",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/172.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Estadio de la Cerámica"
+        "venueName": "Stade du Moustoir - Yves Allainmat"
       },
       {
-        "id": "401882749",
-        "leagueSlug": "esp.1",
-        "name": "Getafe at Real Madrid",
-        "shortName": "GET @ RMA",
-        "date": "2027-01-03T15:15:00.000Z",
-        "dateAden": "2027-01-03 18:15",
-        "lockAt": "2027-01-03T15:15:00.000Z",
-        "lockAtMillis": 1798989300000,
+        "id": "401876361",
+        "leagueSlug": "fra.1",
+        "name": "Angers at Toulouse",
+        "shortName": "ANG @ TOU",
+        "date": "2027-01-02T20:00:00.000Z",
+        "dateAden": "2027-01-02 23:00",
+        "lockAt": "2027-01-02T20:00:00.000Z",
+        "lockAtMillis": 1798920000000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "86",
-          "name": "Real Madrid",
-          "abbreviation": "RMA",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/86.png"
+          "id": "179",
+          "name": "Toulouse",
+          "abbreviation": "TOU",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/179.png"
         },
         "awayTeam": {
-          "id": "2922",
-          "name": "Getafe",
-          "abbreviation": "GET",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2922.png"
+          "id": "7868",
+          "name": "Angers",
+          "abbreviation": "ANG",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/7868.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Santiago Bernabéu"
+        "venueName": "Stadium Municipal de Toulouse"
       },
       {
-        "id": "401882752",
-        "leagueSlug": "esp.1",
-        "name": "Elche at Málaga",
-        "shortName": "ELC @ MCF",
-        "date": "2027-01-03T17:30:00.000Z",
-        "dateAden": "2027-01-03 20:30",
-        "lockAt": "2027-01-03T17:30:00.000Z",
-        "lockAtMillis": 1798997400000,
+        "id": "401876360",
+        "leagueSlug": "fra.1",
+        "name": "Stade Rennais at Troyes",
+        "shortName": "REN @ TRY",
+        "date": "2027-01-02T20:00:00.000Z",
+        "dateAden": "2027-01-02 23:00",
+        "lockAt": "2027-01-02T20:00:00.000Z",
+        "lockAtMillis": 1798920000000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "99",
-          "name": "Málaga",
-          "abbreviation": "MCF",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/99.png"
+          "id": "170",
+          "name": "Troyes",
+          "abbreviation": "TRY",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/170.png"
         },
         "awayTeam": {
-          "id": "3751",
-          "name": "Elche",
-          "abbreviation": "ELC",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3751.png"
+          "id": "169",
+          "name": "Stade Rennais",
+          "abbreviation": "REN",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/169.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "La Rosaleda"
+        "venueName": "Stade de l'Aube"
       },
       {
-        "id": "401882751",
-        "leagueSlug": "esp.1",
-        "name": "Athletic Club at Racing Santander",
-        "shortName": "ATH @ RAC",
-        "date": "2027-01-03T17:30:00.000Z",
-        "dateAden": "2027-01-03 20:30",
-        "lockAt": "2027-01-03T17:30:00.000Z",
-        "lockAtMillis": 1798997400000,
+        "id": "401876366",
+        "leagueSlug": "fra.1",
+        "name": "Lyon at Le Mans",
+        "shortName": "LYON @ MNS",
+        "date": "2027-01-03T14:00:00.000Z",
+        "dateAden": "2027-01-03 17:00",
+        "lockAt": "2027-01-03T14:00:00.000Z",
+        "lockAtMillis": 1798984800000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "87",
-          "name": "Racing Santander",
-          "abbreviation": "RAC",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/87.png"
+          "id": "2697",
+          "name": "Le Mans",
+          "abbreviation": "MNS",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2697.png"
         },
         "awayTeam": {
-          "id": "93",
-          "name": "Athletic Club",
-          "abbreviation": "ATH",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/93.png"
+          "id": "167",
+          "name": "Lyon",
+          "abbreviation": "LYON",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/167.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "El Sardineros"
+        "venueName": "Stade Marie-Marvingt"
       },
       {
-        "id": "401882755",
-        "leagueSlug": "esp.1",
-        "name": "Deportivo at Celta Vigo",
-        "shortName": "DEP @ CEL",
-        "date": "2027-01-03T20:00:00.000Z",
-        "dateAden": "2027-01-03 23:00",
-        "lockAt": "2027-01-03T20:00:00.000Z",
-        "lockAtMillis": 1799006400000,
+        "id": "401876365",
+        "leagueSlug": "fra.1",
+        "name": "Strasbourg at Lille",
+        "shortName": "STR @ LILL",
+        "date": "2027-01-03T16:15:00.000Z",
+        "dateAden": "2027-01-03 19:15",
+        "lockAt": "2027-01-03T16:15:00.000Z",
+        "lockAtMillis": 1798992900000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "85",
-          "name": "Celta Vigo",
-          "abbreviation": "CEL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/85.png"
+          "id": "166",
+          "name": "Lille",
+          "abbreviation": "LILL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/166.png"
         },
         "awayTeam": {
-          "id": "90",
-          "name": "Deportivo",
-          "abbreviation": "DEP",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/90.png"
+          "id": "180",
+          "name": "Strasbourg",
+          "abbreviation": "STR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/180.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Balaidos"
+        "venueName": "Decathlon Arena - Stade Pierre-Mauroy"
       },
       {
-        "id": "401882756",
-        "leagueSlug": "esp.1",
-        "name": "Alavés at Real Betis",
-        "shortName": "ALA @ BET",
-        "date": "2027-01-04T20:00:00.000Z",
-        "dateAden": "2027-01-04 23:00",
-        "lockAt": "2027-01-04T20:00:00.000Z",
-        "lockAtMillis": 1799092800000,
+        "id": "401876362",
+        "leagueSlug": "fra.1",
+        "name": "Le Havre AC at Paris FC",
+        "shortName": "HAC @ PAR",
+        "date": "2027-01-03T16:15:00.000Z",
+        "dateAden": "2027-01-03 19:15",
+        "lockAt": "2027-01-03T16:15:00.000Z",
+        "lockAtMillis": 1798992900000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "244",
-          "name": "Real Betis",
-          "abbreviation": "BET",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/244.png"
+          "id": "6851",
+          "name": "Paris FC",
+          "abbreviation": "PAR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/6851.png"
         },
         "awayTeam": {
-          "id": "96",
-          "name": "Alavés",
-          "abbreviation": "ALA",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/96.png"
+          "id": "3236",
+          "name": "Le Havre AC",
+          "abbreviation": "HAC",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3236.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Estadio La Cartuja"
+        "venueName": "Stade Jean Bouin"
       },
       {
-        "id": "401882742",
-        "leagueSlug": "esp.1",
-        "name": "Getafe at Elche",
-        "shortName": "GET @ ELC",
-        "date": "2027-01-08T20:00:00.000Z",
-        "dateAden": "2027-01-08 23:00",
-        "lockAt": "2027-01-08T20:00:00.000Z",
-        "lockAtMillis": 1799438400000,
+        "id": "401876359",
+        "leagueSlug": "fra.1",
+        "name": "Paris Saint-Germain at Lens",
+        "shortName": "PSG @ RCL",
+        "date": "2027-01-03T19:45:00.000Z",
+        "dateAden": "2027-01-03 22:45",
+        "lockAt": "2027-01-03T19:45:00.000Z",
+        "lockAtMillis": 1799005500000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "3751",
-          "name": "Elche",
-          "abbreviation": "ELC",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3751.png"
+          "id": "175",
+          "name": "Lens",
+          "abbreviation": "RCL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/175.png"
         },
         "awayTeam": {
-          "id": "2922",
-          "name": "Getafe",
-          "abbreviation": "GET",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2922.png"
+          "id": "160",
+          "name": "Paris Saint-Germain",
+          "abbreviation": "PSG",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/160.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Estadio Martínez Valero"
+        "venueName": "Stade Bollaert-Delelis"
       },
       {
-        "id": "401882744",
-        "leagueSlug": "esp.1",
-        "name": "Racing Santander at Atlético Madrid",
-        "shortName": "RAC @ ATM",
-        "date": "2027-01-09T13:00:00.000Z",
-        "dateAden": "2027-01-09 16:00",
-        "lockAt": "2027-01-09T13:00:00.000Z",
-        "lockAtMillis": 1799499600000,
+        "id": "401876355",
+        "leagueSlug": "fra.1",
+        "name": "Lille at Marseille",
+        "shortName": "LILL @ OLM",
+        "date": "2027-01-15T19:45:00.000Z",
+        "dateAden": "2027-01-15 22:45",
+        "lockAt": "2027-01-15T19:45:00.000Z",
+        "lockAtMillis": 1800042300000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "1068",
-          "name": "Atlético Madrid",
-          "abbreviation": "ATM",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1068.png"
+          "id": "176",
+          "name": "Marseille",
+          "abbreviation": "OLM",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/176.png"
         },
         "awayTeam": {
-          "id": "87",
-          "name": "Racing Santander",
-          "abbreviation": "RAC",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/87.png"
+          "id": "166",
+          "name": "Lille",
+          "abbreviation": "LILL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/166.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Riyadh Air Metropolitano"
+        "venueName": "Stade Vélodrome"
       },
       {
-        "id": "401882743",
-        "leagueSlug": "esp.1",
-        "name": "Rayo Vallecano at Deportivo",
-        "shortName": "RAY @ DEP",
-        "date": "2027-01-09T15:15:00.000Z",
-        "dateAden": "2027-01-09 18:15",
-        "lockAt": "2027-01-09T15:15:00.000Z",
-        "lockAtMillis": 1799507700000,
+        "id": "401876358",
+        "leagueSlug": "fra.1",
+        "name": "Paris Saint-Germain at Angers",
+        "shortName": "PSG @ ANG",
+        "date": "2027-01-16T16:15:00.000Z",
+        "dateAden": "2027-01-16 19:15",
+        "lockAt": "2027-01-16T16:15:00.000Z",
+        "lockAtMillis": 1800116100000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "90",
-          "name": "Deportivo",
-          "abbreviation": "DEP",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/90.png"
+          "id": "7868",
+          "name": "Angers",
+          "abbreviation": "ANG",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/7868.png"
         },
         "awayTeam": {
-          "id": "101",
-          "name": "Rayo Vallecano",
-          "abbreviation": "RAY",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/101.png"
+          "id": "160",
+          "name": "Paris Saint-Germain",
+          "abbreviation": "PSG",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/160.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Riazor"
+        "venueName": "Stade Raymond Kopa"
       },
       {
-        "id": "401882739",
-        "leagueSlug": "esp.1",
-        "name": "Levante at Real Madrid",
-        "shortName": "LEV @ RMA",
-        "date": "2027-01-09T20:00:00.000Z",
-        "dateAden": "2027-01-09 23:00",
-        "lockAt": "2027-01-09T20:00:00.000Z",
-        "lockAtMillis": 1799524800000,
+        "id": "401876357",
+        "leagueSlug": "fra.1",
+        "name": "Troyes at AJ Auxerre",
+        "shortName": "TRY @ AUX",
+        "date": "2027-01-16T19:45:00.000Z",
+        "dateAden": "2027-01-16 22:45",
+        "lockAt": "2027-01-16T19:45:00.000Z",
+        "lockAtMillis": 1800128700000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "86",
-          "name": "Real Madrid",
-          "abbreviation": "RMA",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/86.png"
+          "id": "172",
+          "name": "AJ Auxerre",
+          "abbreviation": "AUX",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/172.png"
         },
         "awayTeam": {
-          "id": "1538",
-          "name": "Levante",
-          "abbreviation": "LEV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1538.png"
+          "id": "170",
+          "name": "Troyes",
+          "abbreviation": "TRY",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/170.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Santiago Bernabéu"
+        "venueName": "Stade de l'Abbé-Deschamps"
+      },
+      {
+        "id": "401876353",
+        "leagueSlug": "fra.1",
+        "name": "Le Havre AC at Nice",
+        "shortName": "HAC @ NICE",
+        "date": "2027-01-16T19:45:00.000Z",
+        "dateAden": "2027-01-16 22:45",
+        "lockAt": "2027-01-16T19:45:00.000Z",
+        "lockAtMillis": 1800128700000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "2502",
+          "name": "Nice",
+          "abbreviation": "NICE",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2502.png"
+        },
+        "awayTeam": {
+          "id": "3236",
+          "name": "Le Havre AC",
+          "abbreviation": "HAC",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3236.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Allianz Riviera"
+      },
+      {
+        "id": "401876351",
+        "leagueSlug": "fra.1",
+        "name": "Lens at Stade Rennais",
+        "shortName": "RCL @ REN",
+        "date": "2027-01-16T19:45:00.000Z",
+        "dateAden": "2027-01-16 22:45",
+        "lockAt": "2027-01-16T19:45:00.000Z",
+        "lockAtMillis": 1800128700000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "169",
+          "name": "Stade Rennais",
+          "abbreviation": "REN",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/169.png"
+        },
+        "awayTeam": {
+          "id": "175",
+          "name": "Lens",
+          "abbreviation": "RCL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/175.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Roazhon Park"
+      },
+      {
+        "id": "401876350",
+        "leagueSlug": "fra.1",
+        "name": "Le Mans at Strasbourg",
+        "shortName": "MNS @ STR",
+        "date": "2027-01-16T19:45:00.000Z",
+        "dateAden": "2027-01-16 22:45",
+        "lockAt": "2027-01-16T19:45:00.000Z",
+        "lockAtMillis": 1800128700000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "180",
+          "name": "Strasbourg",
+          "abbreviation": "STR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/180.png"
+        },
+        "awayTeam": {
+          "id": "2697",
+          "name": "Le Mans",
+          "abbreviation": "MNS",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2697.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Stade de la Meinau"
+      },
+      {
+        "id": "401876352",
+        "leagueSlug": "fra.1",
+        "name": "Toulouse at Paris FC",
+        "shortName": "TOU @ PAR",
+        "date": "2027-01-17T14:00:00.000Z",
+        "dateAden": "2027-01-17 17:00",
+        "lockAt": "2027-01-17T14:00:00.000Z",
+        "lockAtMillis": 1800194400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "6851",
+          "name": "Paris FC",
+          "abbreviation": "PAR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/6851.png"
+        },
+        "awayTeam": {
+          "id": "179",
+          "name": "Toulouse",
+          "abbreviation": "TOU",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/179.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Stade Jean Bouin"
+      },
+      {
+        "id": "401876354",
+        "leagueSlug": "fra.1",
+        "name": "Brest at AS Monaco",
+        "shortName": "BRE @ MON",
+        "date": "2027-01-17T16:15:00.000Z",
+        "dateAden": "2027-01-17 19:15",
+        "lockAt": "2027-01-17T16:15:00.000Z",
+        "lockAtMillis": 1800202500000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "174",
+          "name": "AS Monaco",
+          "abbreviation": "MON",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/174.png"
+        },
+        "awayTeam": {
+          "id": "6997",
+          "name": "Brest",
+          "abbreviation": "BRE",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/6997.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Stade Louis II"
+      },
+      {
+        "id": "401876356",
+        "leagueSlug": "fra.1",
+        "name": "Lorient at Lyon",
+        "shortName": "LOR @ LYON",
+        "date": "2027-01-17T19:45:00.000Z",
+        "dateAden": "2027-01-17 22:45",
+        "lockAt": "2027-01-17T19:45:00.000Z",
+        "lockAtMillis": 1800215100000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "167",
+          "name": "Lyon",
+          "abbreviation": "LYON",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/167.png"
+        },
+        "awayTeam": {
+          "id": "273",
+          "name": "Lorient",
+          "abbreviation": "LOR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/273.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Groupama Stadium"
+      }
+    ],
+    "ger.1": [
+      {
+        "id": "401884691",
+        "leagueSlug": "ger.1",
+        "name": "Mainz at Borussia Dortmund",
+        "shortName": "M05 @ DOR",
+        "date": "2027-01-08T19:30:00.000Z",
+        "dateAden": "2027-01-08 22:30",
+        "lockAt": "2027-01-08T19:30:00.000Z",
+        "lockAtMillis": 1799436600000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "124",
+          "name": "Borussia Dortmund",
+          "abbreviation": "DOR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/124.png"
+        },
+        "awayTeam": {
+          "id": "2950",
+          "name": "Mainz",
+          "abbreviation": "M05",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2950.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Signal Iduna Park"
+      },
+      {
+        "id": "401884688",
+        "leagueSlug": "ger.1",
+        "name": "Schalke 04 at Eintracht Frankfurt",
+        "shortName": "S04 @ SGE",
+        "date": "2027-01-09T14:30:00.000Z",
+        "dateAden": "2027-01-09 17:30",
+        "lockAt": "2027-01-09T14:30:00.000Z",
+        "lockAtMillis": 1799505000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "125",
+          "name": "Eintracht Frankfurt",
+          "abbreviation": "SGE",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/125.png"
+        },
+        "awayTeam": {
+          "id": "133",
+          "name": "Schalke 04",
+          "abbreviation": "S04",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/133.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Deutsche Bank Park"
+      },
+      {
+        "id": "401884685",
+        "leagueSlug": "ger.1",
+        "name": "SC Freiburg at FC Cologne",
+        "shortName": "SCF @ KOE",
+        "date": "2027-01-09T14:30:00.000Z",
+        "dateAden": "2027-01-09 17:30",
+        "lockAt": "2027-01-09T14:30:00.000Z",
+        "lockAtMillis": 1799505000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "122",
+          "name": "FC Cologne",
+          "abbreviation": "KOE",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/122.png"
+        },
+        "awayTeam": {
+          "id": "126",
+          "name": "SC Freiburg",
+          "abbreviation": "SCF",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/126.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "RheinEnergieStadion"
+      },
+      {
+        "id": "401884683",
+        "leagueSlug": "ger.1",
+        "name": "RB Leipzig at SC Paderborn 07",
+        "shortName": "RBL @ SCP",
+        "date": "2027-01-09T14:30:00.000Z",
+        "dateAden": "2027-01-09 17:30",
+        "lockAt": "2027-01-09T14:30:00.000Z",
+        "lockAtMillis": 1799505000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "3307",
+          "name": "SC Paderborn 07",
+          "abbreviation": "SCP",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3307.png"
+        },
+        "awayTeam": {
+          "id": "11420",
+          "name": "RB Leipzig",
+          "abbreviation": "RBL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/11420.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Home Deluxe Arena"
+      },
+      {
+        "id": "401884689",
+        "leagueSlug": "ger.1",
+        "name": "SV Elversberg at TSG Hoffenheim",
+        "shortName": "ELV @ TSG",
+        "date": "2027-01-09T14:30:00.000Z",
+        "dateAden": "2027-01-09 17:30",
+        "lockAt": "2027-01-09T14:30:00.000Z",
+        "lockAtMillis": 1799505000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "7911",
+          "name": "TSG Hoffenheim",
+          "abbreviation": "TSG",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/7911.png"
+        },
+        "awayTeam": {
+          "id": "10388",
+          "name": "SV Elversberg",
+          "abbreviation": "ELV",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/10388.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "PreZero Arena"
+      },
+      {
+        "id": "401884690",
+        "leagueSlug": "ger.1",
+        "name": "FC Augsburg at VfB Stuttgart",
+        "shortName": "FCA @ VFB",
+        "date": "2027-01-09T14:30:00.000Z",
+        "dateAden": "2027-01-09 17:30",
+        "lockAt": "2027-01-09T14:30:00.000Z",
+        "lockAtMillis": 1799505000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "134",
+          "name": "VfB Stuttgart",
+          "abbreviation": "VFB",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/134.png"
+        },
+        "awayTeam": {
+          "id": "3841",
+          "name": "FC Augsburg",
+          "abbreviation": "FCA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3841.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "MHPArena"
+      },
+      {
+        "id": "401884687",
+        "leagueSlug": "ger.1",
+        "name": "Bayern Munich at Borussia Mönchengladbach",
+        "shortName": "MUN @ BMG",
+        "date": "2027-01-09T17:30:00.000Z",
+        "dateAden": "2027-01-09 20:30",
+        "lockAt": "2027-01-09T17:30:00.000Z",
+        "lockAtMillis": 1799515800000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "268",
+          "name": "Borussia Mönchengladbach",
+          "abbreviation": "BMG",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/268.png"
+        },
+        "awayTeam": {
+          "id": "132",
+          "name": "Bayern Munich",
+          "abbreviation": "MUN",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/132.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "BORUSSIA-PARK"
+      },
+      {
+        "id": "401884684",
+        "leagueSlug": "ger.1",
+        "name": "1. FC Union Berlin at Werder Bremen",
+        "shortName": "FCU @ SVW",
+        "date": "2027-01-10T14:30:00.000Z",
+        "dateAden": "2027-01-10 17:30",
+        "lockAt": "2027-01-10T14:30:00.000Z",
+        "lockAtMillis": 1799591400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "137",
+          "name": "Werder Bremen",
+          "abbreviation": "SVW",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/137.png"
+        },
+        "awayTeam": {
+          "id": "598",
+          "name": "1. FC Union Berlin",
+          "abbreviation": "FCU",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/598.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Weserstadion"
+      },
+      {
+        "id": "401884686",
+        "leagueSlug": "ger.1",
+        "name": "Bayer Leverkusen at Hamburg SV",
+        "shortName": "B04 @ HSV",
+        "date": "2027-01-10T16:30:00.000Z",
+        "dateAden": "2027-01-10 19:30",
+        "lockAt": "2027-01-10T16:30:00.000Z",
+        "lockAtMillis": 1799598600000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "127",
+          "name": "Hamburg SV",
+          "abbreviation": "HSV",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/127.png"
+        },
+        "awayTeam": {
+          "id": "131",
+          "name": "Bayer Leverkusen",
+          "abbreviation": "B04",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/131.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Volksparkstadion"
+      },
+      {
+        "id": "401884681",
+        "leagueSlug": "ger.1",
+        "name": "VfB Stuttgart at RB Leipzig",
+        "shortName": "VFB @ RBL",
+        "date": "2027-01-12T17:30:00.000Z",
+        "dateAden": "2027-01-12 20:30",
+        "lockAt": "2027-01-12T17:30:00.000Z",
+        "lockAtMillis": 1799775000000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "11420",
+          "name": "RB Leipzig",
+          "abbreviation": "RBL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/11420.png"
+        },
+        "awayTeam": {
+          "id": "134",
+          "name": "VfB Stuttgart",
+          "abbreviation": "VFB",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/134.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Red Bull Arena"
+      },
+      {
+        "id": "401884679",
+        "leagueSlug": "ger.1",
+        "name": "Borussia Mönchengladbach at FC Augsburg",
+        "shortName": "BMG @ FCA",
+        "date": "2027-01-12T19:30:00.000Z",
+        "dateAden": "2027-01-12 22:30",
+        "lockAt": "2027-01-12T19:30:00.000Z",
+        "lockAtMillis": 1799782200000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "3841",
+          "name": "FC Augsburg",
+          "abbreviation": "FCA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3841.png"
+        },
+        "awayTeam": {
+          "id": "268",
+          "name": "Borussia Mönchengladbach",
+          "abbreviation": "BMG",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/268.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "WWK Arena"
+      },
+      {
+        "id": "401884676",
+        "leagueSlug": "ger.1",
+        "name": "Borussia Dortmund at FC Cologne",
+        "shortName": "DOR @ KOE",
+        "date": "2027-01-12T19:30:00.000Z",
+        "dateAden": "2027-01-12 22:30",
+        "lockAt": "2027-01-12T19:30:00.000Z",
+        "lockAtMillis": 1799782200000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "122",
+          "name": "FC Cologne",
+          "abbreviation": "KOE",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/122.png"
+        },
+        "awayTeam": {
+          "id": "124",
+          "name": "Borussia Dortmund",
+          "abbreviation": "DOR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/124.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "RheinEnergieStadion"
+      },
+      {
+        "id": "401884678",
+        "leagueSlug": "ger.1",
+        "name": "TSG Hoffenheim at Mainz",
+        "shortName": "TSG @ M05",
+        "date": "2027-01-12T19:30:00.000Z",
+        "dateAden": "2027-01-12 22:30",
+        "lockAt": "2027-01-12T19:30:00.000Z",
+        "lockAtMillis": 1799782200000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "2950",
+          "name": "Mainz",
+          "abbreviation": "M05",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2950.png"
+        },
+        "awayTeam": {
+          "id": "7911",
+          "name": "TSG Hoffenheim",
+          "abbreviation": "TSG",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/7911.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "MEWA ARENA"
+      },
+      {
+        "id": "401884674",
+        "leagueSlug": "ger.1",
+        "name": "Eintracht Frankfurt at SV Elversberg",
+        "shortName": "SGE @ ELV",
+        "date": "2027-01-13T17:30:00.000Z",
+        "dateAden": "2027-01-13 20:30",
+        "lockAt": "2027-01-13T17:30:00.000Z",
+        "lockAtMillis": 1799861400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "10388",
+          "name": "SV Elversberg",
+          "abbreviation": "ELV",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/10388.png"
+        },
+        "awayTeam": {
+          "id": "125",
+          "name": "Eintracht Frankfurt",
+          "abbreviation": "SGE",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/125.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "URSAPHARM-Arena an der Kaiserlinde"
+      },
+      {
+        "id": "401884677",
+        "leagueSlug": "ger.1",
+        "name": "SC Paderborn 07 at 1. FC Union Berlin",
+        "shortName": "SCP @ FCU",
+        "date": "2027-01-13T19:30:00.000Z",
+        "dateAden": "2027-01-13 22:30",
+        "lockAt": "2027-01-13T19:30:00.000Z",
+        "lockAtMillis": 1799868600000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "598",
+          "name": "1. FC Union Berlin",
+          "abbreviation": "FCU",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/598.png"
+        },
+        "awayTeam": {
+          "id": "3307",
+          "name": "SC Paderborn 07",
+          "abbreviation": "SCP",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3307.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Stadion An der Alten Försterei"
+      },
+      {
+        "id": "401884682",
+        "leagueSlug": "ger.1",
+        "name": "Bayer Leverkusen at Bayern Munich",
+        "shortName": "B04 @ MUN",
+        "date": "2027-01-13T19:30:00.000Z",
+        "dateAden": "2027-01-13 22:30",
+        "lockAt": "2027-01-13T19:30:00.000Z",
+        "lockAtMillis": 1799868600000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "132",
+          "name": "Bayern Munich",
+          "abbreviation": "MUN",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/132.png"
+        },
+        "awayTeam": {
+          "id": "131",
+          "name": "Bayer Leverkusen",
+          "abbreviation": "B04",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/131.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Allianz Arena"
+      },
+      {
+        "id": "401884680",
+        "leagueSlug": "ger.1",
+        "name": "Hamburg SV at SC Freiburg",
+        "shortName": "HSV @ SCF",
+        "date": "2027-01-13T19:30:00.000Z",
+        "dateAden": "2027-01-13 22:30",
+        "lockAt": "2027-01-13T19:30:00.000Z",
+        "lockAtMillis": 1799868600000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "126",
+          "name": "SC Freiburg",
+          "abbreviation": "SCF",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/126.png"
+        },
+        "awayTeam": {
+          "id": "127",
+          "name": "Hamburg SV",
+          "abbreviation": "HSV",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/127.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Europa-Park Stadion"
       }
     ],
     "uefa.europa": [
@@ -3230,1025 +4075,93 @@
         "homeScore": null,
         "awayScore": null,
         "venueName": "Aramco Stadium"
-      }
-    ],
-    "ger.1": [
-      {
-        "id": "401884691",
-        "leagueSlug": "ger.1",
-        "name": "Mainz at Borussia Dortmund",
-        "shortName": "M05 @ DOR",
-        "date": "2027-01-08T19:30:00.000Z",
-        "dateAden": "2027-01-08 22:30",
-        "lockAt": "2027-01-08T19:30:00.000Z",
-        "lockAtMillis": 1799436600000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "124",
-          "name": "Borussia Dortmund",
-          "abbreviation": "DOR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/124.png"
-        },
-        "awayTeam": {
-          "id": "2950",
-          "name": "Mainz",
-          "abbreviation": "M05",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2950.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Signal Iduna Park"
       },
       {
-        "id": "401884688",
-        "leagueSlug": "ger.1",
-        "name": "Schalke 04 at Eintracht Frankfurt",
-        "shortName": "S04 @ SGE",
-        "date": "2027-01-09T14:30:00.000Z",
-        "dateAden": "2027-01-09 17:30",
-        "lockAt": "2027-01-09T14:30:00.000Z",
-        "lockAtMillis": 1799505000000,
+        "id": "401900436",
+        "leagueSlug": "ksa.1",
+        "name": "Al Ahli at Abha",
+        "shortName": "AHL @ ABH",
+        "date": "2027-01-14T13:00:00.000Z",
+        "dateAden": "2027-01-14 16:00",
+        "lockAt": "2027-01-14T13:00:00.000Z",
+        "lockAtMillis": 1799931600000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "125",
-          "name": "Eintracht Frankfurt",
-          "abbreviation": "SGE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/125.png"
+          "id": "21833",
+          "name": "Abha",
+          "abbreviation": "ABH",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21833.png"
         },
         "awayTeam": {
-          "id": "133",
-          "name": "Schalke 04",
-          "abbreviation": "S04",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/133.png"
+          "id": "8346",
+          "name": "Al Ahli",
+          "abbreviation": "AHL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/8346.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Deutsche Bank Park"
+        "venueName": "Prince Sultan bin Abdulaziz Sports City Stadium"
       },
       {
-        "id": "401884685",
-        "leagueSlug": "ger.1",
-        "name": "SC Freiburg at FC Cologne",
-        "shortName": "SCF @ KOE",
-        "date": "2027-01-09T14:30:00.000Z",
-        "dateAden": "2027-01-09 17:30",
-        "lockAt": "2027-01-09T14:30:00.000Z",
-        "lockAtMillis": 1799505000000,
+        "id": "401900435",
+        "leagueSlug": "ksa.1",
+        "name": "Al Khaleej at Al Shabab",
+        "shortName": "KHA @ SHA",
+        "date": "2027-01-14T15:05:00.000Z",
+        "dateAden": "2027-01-14 18:05",
+        "lockAt": "2027-01-14T15:05:00.000Z",
+        "lockAtMillis": 1799939100000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "122",
-          "name": "FC Cologne",
-          "abbreviation": "KOE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/122.png"
+          "id": "793",
+          "name": "Al Shabab",
+          "abbreviation": "SHA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/793.png"
         },
         "awayTeam": {
-          "id": "126",
-          "name": "SC Freiburg",
-          "abbreviation": "SCF",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/126.png"
+          "id": "21829",
+          "name": "Al Khaleej",
+          "abbreviation": "KHA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21829.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "RheinEnergieStadion"
+        "venueName": "Al-Shabab Club Stadium"
       },
       {
-        "id": "401884683",
-        "leagueSlug": "ger.1",
-        "name": "RB Leipzig at SC Paderborn 07",
-        "shortName": "RBL @ SCP",
-        "date": "2027-01-09T14:30:00.000Z",
-        "dateAden": "2027-01-09 17:30",
-        "lockAt": "2027-01-09T14:30:00.000Z",
-        "lockAtMillis": 1799505000000,
+        "id": "401900829",
+        "leagueSlug": "ksa.1",
+        "name": "Al Fateh at Al Ettifaq",
+        "shortName": "FAT @ ETT",
+        "date": "2027-01-14T16:30:00.000Z",
+        "dateAden": "2027-01-14 19:30",
+        "lockAt": "2027-01-14T16:30:00.000Z",
+        "lockAtMillis": 1799944200000,
         "state": "pre",
         "completed": false,
         "statusDetail": "Scheduled",
         "clock": "0'",
         "homeTeam": {
-          "id": "3307",
-          "name": "SC Paderborn 07",
-          "abbreviation": "SCP",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3307.png"
+          "id": "8363",
+          "name": "Al Ettifaq",
+          "abbreviation": "ETT",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/8363.png"
         },
         "awayTeam": {
-          "id": "11420",
-          "name": "RB Leipzig",
-          "abbreviation": "RBL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/11420.png"
+          "id": "13033",
+          "name": "Al Fateh",
+          "abbreviation": "FAT",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/13033.png"
         },
         "homeScore": null,
         "awayScore": null,
-        "venueName": "Home Deluxe Arena"
-      },
-      {
-        "id": "401884689",
-        "leagueSlug": "ger.1",
-        "name": "SV Elversberg at TSG Hoffenheim",
-        "shortName": "ELV @ TSG",
-        "date": "2027-01-09T14:30:00.000Z",
-        "dateAden": "2027-01-09 17:30",
-        "lockAt": "2027-01-09T14:30:00.000Z",
-        "lockAtMillis": 1799505000000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "7911",
-          "name": "TSG Hoffenheim",
-          "abbreviation": "TSG",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/7911.png"
-        },
-        "awayTeam": {
-          "id": "10388",
-          "name": "SV Elversberg",
-          "abbreviation": "ELV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/10388.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "PreZero Arena"
-      },
-      {
-        "id": "401884690",
-        "leagueSlug": "ger.1",
-        "name": "FC Augsburg at VfB Stuttgart",
-        "shortName": "FCA @ VFB",
-        "date": "2027-01-09T14:30:00.000Z",
-        "dateAden": "2027-01-09 17:30",
-        "lockAt": "2027-01-09T14:30:00.000Z",
-        "lockAtMillis": 1799505000000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "134",
-          "name": "VfB Stuttgart",
-          "abbreviation": "VFB",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/134.png"
-        },
-        "awayTeam": {
-          "id": "3841",
-          "name": "FC Augsburg",
-          "abbreviation": "FCA",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3841.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "MHPArena"
-      },
-      {
-        "id": "401884687",
-        "leagueSlug": "ger.1",
-        "name": "Bayern Munich at Borussia Mönchengladbach",
-        "shortName": "MUN @ BMG",
-        "date": "2027-01-09T17:30:00.000Z",
-        "dateAden": "2027-01-09 20:30",
-        "lockAt": "2027-01-09T17:30:00.000Z",
-        "lockAtMillis": 1799515800000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "268",
-          "name": "Borussia Mönchengladbach",
-          "abbreviation": "BMG",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/268.png"
-        },
-        "awayTeam": {
-          "id": "132",
-          "name": "Bayern Munich",
-          "abbreviation": "MUN",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/132.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "BORUSSIA-PARK"
-      },
-      {
-        "id": "401884684",
-        "leagueSlug": "ger.1",
-        "name": "1. FC Union Berlin at Werder Bremen",
-        "shortName": "FCU @ SVW",
-        "date": "2027-01-10T14:30:00.000Z",
-        "dateAden": "2027-01-10 17:30",
-        "lockAt": "2027-01-10T14:30:00.000Z",
-        "lockAtMillis": 1799591400000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "137",
-          "name": "Werder Bremen",
-          "abbreviation": "SVW",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/137.png"
-        },
-        "awayTeam": {
-          "id": "598",
-          "name": "1. FC Union Berlin",
-          "abbreviation": "FCU",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/598.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Weserstadion"
-      },
-      {
-        "id": "401884686",
-        "leagueSlug": "ger.1",
-        "name": "Bayer Leverkusen at Hamburg SV",
-        "shortName": "B04 @ HSV",
-        "date": "2027-01-10T16:30:00.000Z",
-        "dateAden": "2027-01-10 19:30",
-        "lockAt": "2027-01-10T16:30:00.000Z",
-        "lockAtMillis": 1799598600000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "127",
-          "name": "Hamburg SV",
-          "abbreviation": "HSV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/127.png"
-        },
-        "awayTeam": {
-          "id": "131",
-          "name": "Bayer Leverkusen",
-          "abbreviation": "B04",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/131.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Volksparkstadion"
-      },
-      {
-        "id": "401884681",
-        "leagueSlug": "ger.1",
-        "name": "VfB Stuttgart at RB Leipzig",
-        "shortName": "VFB @ RBL",
-        "date": "2027-01-12T17:30:00.000Z",
-        "dateAden": "2027-01-12 20:30",
-        "lockAt": "2027-01-12T17:30:00.000Z",
-        "lockAtMillis": 1799775000000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "11420",
-          "name": "RB Leipzig",
-          "abbreviation": "RBL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/11420.png"
-        },
-        "awayTeam": {
-          "id": "134",
-          "name": "VfB Stuttgart",
-          "abbreviation": "VFB",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/134.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Red Bull Arena"
-      },
-      {
-        "id": "401884679",
-        "leagueSlug": "ger.1",
-        "name": "Borussia Mönchengladbach at FC Augsburg",
-        "shortName": "BMG @ FCA",
-        "date": "2027-01-12T19:30:00.000Z",
-        "dateAden": "2027-01-12 22:30",
-        "lockAt": "2027-01-12T19:30:00.000Z",
-        "lockAtMillis": 1799782200000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "3841",
-          "name": "FC Augsburg",
-          "abbreviation": "FCA",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3841.png"
-        },
-        "awayTeam": {
-          "id": "268",
-          "name": "Borussia Mönchengladbach",
-          "abbreviation": "BMG",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/268.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "WWK Arena"
-      },
-      {
-        "id": "401884676",
-        "leagueSlug": "ger.1",
-        "name": "Borussia Dortmund at FC Cologne",
-        "shortName": "DOR @ KOE",
-        "date": "2027-01-12T19:30:00.000Z",
-        "dateAden": "2027-01-12 22:30",
-        "lockAt": "2027-01-12T19:30:00.000Z",
-        "lockAtMillis": 1799782200000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "122",
-          "name": "FC Cologne",
-          "abbreviation": "KOE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/122.png"
-        },
-        "awayTeam": {
-          "id": "124",
-          "name": "Borussia Dortmund",
-          "abbreviation": "DOR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/124.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "RheinEnergieStadion"
-      },
-      {
-        "id": "401884678",
-        "leagueSlug": "ger.1",
-        "name": "TSG Hoffenheim at Mainz",
-        "shortName": "TSG @ M05",
-        "date": "2027-01-12T19:30:00.000Z",
-        "dateAden": "2027-01-12 22:30",
-        "lockAt": "2027-01-12T19:30:00.000Z",
-        "lockAtMillis": 1799782200000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "2950",
-          "name": "Mainz",
-          "abbreviation": "M05",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2950.png"
-        },
-        "awayTeam": {
-          "id": "7911",
-          "name": "TSG Hoffenheim",
-          "abbreviation": "TSG",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/7911.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "MEWA ARENA"
-      },
-      {
-        "id": "401884674",
-        "leagueSlug": "ger.1",
-        "name": "Eintracht Frankfurt at SV Elversberg",
-        "shortName": "SGE @ ELV",
-        "date": "2027-01-13T17:30:00.000Z",
-        "dateAden": "2027-01-13 20:30",
-        "lockAt": "2027-01-13T17:30:00.000Z",
-        "lockAtMillis": 1799861400000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "10388",
-          "name": "SV Elversberg",
-          "abbreviation": "ELV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/10388.png"
-        },
-        "awayTeam": {
-          "id": "125",
-          "name": "Eintracht Frankfurt",
-          "abbreviation": "SGE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/125.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "URSAPHARM-Arena an der Kaiserlinde"
-      },
-      {
-        "id": "401884677",
-        "leagueSlug": "ger.1",
-        "name": "SC Paderborn 07 at 1. FC Union Berlin",
-        "shortName": "SCP @ FCU",
-        "date": "2027-01-13T19:30:00.000Z",
-        "dateAden": "2027-01-13 22:30",
-        "lockAt": "2027-01-13T19:30:00.000Z",
-        "lockAtMillis": 1799868600000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "598",
-          "name": "1. FC Union Berlin",
-          "abbreviation": "FCU",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/598.png"
-        },
-        "awayTeam": {
-          "id": "3307",
-          "name": "SC Paderborn 07",
-          "abbreviation": "SCP",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3307.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stadion An der Alten Försterei"
-      },
-      {
-        "id": "401884682",
-        "leagueSlug": "ger.1",
-        "name": "Bayer Leverkusen at Bayern Munich",
-        "shortName": "B04 @ MUN",
-        "date": "2027-01-13T19:30:00.000Z",
-        "dateAden": "2027-01-13 22:30",
-        "lockAt": "2027-01-13T19:30:00.000Z",
-        "lockAtMillis": 1799868600000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "132",
-          "name": "Bayern Munich",
-          "abbreviation": "MUN",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/132.png"
-        },
-        "awayTeam": {
-          "id": "131",
-          "name": "Bayer Leverkusen",
-          "abbreviation": "B04",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/131.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Allianz Arena"
-      },
-      {
-        "id": "401884680",
-        "leagueSlug": "ger.1",
-        "name": "Hamburg SV at SC Freiburg",
-        "shortName": "HSV @ SCF",
-        "date": "2027-01-13T19:30:00.000Z",
-        "dateAden": "2027-01-13 22:30",
-        "lockAt": "2027-01-13T19:30:00.000Z",
-        "lockAtMillis": 1799868600000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "126",
-          "name": "SC Freiburg",
-          "abbreviation": "SCF",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/126.png"
-        },
-        "awayTeam": {
-          "id": "127",
-          "name": "Hamburg SV",
-          "abbreviation": "HSV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/127.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Europa-Park Stadion"
-      }
-    ],
-    "fra.1": [
-      {
-        "id": "401876367",
-        "leagueSlug": "fra.1",
-        "name": "Marseille at Brest",
-        "shortName": "OLM @ BRE",
-        "date": "2027-01-02T16:00:00.000Z",
-        "dateAden": "2027-01-02 19:00",
-        "lockAt": "2027-01-02T16:00:00.000Z",
-        "lockAtMillis": 1798905600000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "6997",
-          "name": "Brest",
-          "abbreviation": "BRE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/6997.png"
-        },
-        "awayTeam": {
-          "id": "176",
-          "name": "Marseille",
-          "abbreviation": "OLM",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/176.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Francis-Le Blé"
-      },
-      {
-        "id": "401876363",
-        "leagueSlug": "fra.1",
-        "name": "Nice at AS Monaco",
-        "shortName": "NICE @ MON",
-        "date": "2027-01-02T20:00:00.000Z",
-        "dateAden": "2027-01-02 23:00",
-        "lockAt": "2027-01-02T20:00:00.000Z",
-        "lockAtMillis": 1798920000000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "174",
-          "name": "AS Monaco",
-          "abbreviation": "MON",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/174.png"
-        },
-        "awayTeam": {
-          "id": "2502",
-          "name": "Nice",
-          "abbreviation": "NICE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2502.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Louis II"
-      },
-      {
-        "id": "401876364",
-        "leagueSlug": "fra.1",
-        "name": "AJ Auxerre at Lorient",
-        "shortName": "AUX @ LOR",
-        "date": "2027-01-02T20:00:00.000Z",
-        "dateAden": "2027-01-02 23:00",
-        "lockAt": "2027-01-02T20:00:00.000Z",
-        "lockAtMillis": 1798920000000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "273",
-          "name": "Lorient",
-          "abbreviation": "LOR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/273.png"
-        },
-        "awayTeam": {
-          "id": "172",
-          "name": "AJ Auxerre",
-          "abbreviation": "AUX",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/172.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade du Moustoir - Yves Allainmat"
-      },
-      {
-        "id": "401876361",
-        "leagueSlug": "fra.1",
-        "name": "Angers at Toulouse",
-        "shortName": "ANG @ TOU",
-        "date": "2027-01-02T20:00:00.000Z",
-        "dateAden": "2027-01-02 23:00",
-        "lockAt": "2027-01-02T20:00:00.000Z",
-        "lockAtMillis": 1798920000000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "179",
-          "name": "Toulouse",
-          "abbreviation": "TOU",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/179.png"
-        },
-        "awayTeam": {
-          "id": "7868",
-          "name": "Angers",
-          "abbreviation": "ANG",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/7868.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stadium Municipal de Toulouse"
-      },
-      {
-        "id": "401876360",
-        "leagueSlug": "fra.1",
-        "name": "Stade Rennais at Troyes",
-        "shortName": "REN @ TRY",
-        "date": "2027-01-02T20:00:00.000Z",
-        "dateAden": "2027-01-02 23:00",
-        "lockAt": "2027-01-02T20:00:00.000Z",
-        "lockAtMillis": 1798920000000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "170",
-          "name": "Troyes",
-          "abbreviation": "TRY",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/170.png"
-        },
-        "awayTeam": {
-          "id": "169",
-          "name": "Stade Rennais",
-          "abbreviation": "REN",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/169.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade de l'Aube"
-      },
-      {
-        "id": "401876366",
-        "leagueSlug": "fra.1",
-        "name": "Lyon at Le Mans",
-        "shortName": "LYON @ MNS",
-        "date": "2027-01-03T14:00:00.000Z",
-        "dateAden": "2027-01-03 17:00",
-        "lockAt": "2027-01-03T14:00:00.000Z",
-        "lockAtMillis": 1798984800000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "2697",
-          "name": "Le Mans",
-          "abbreviation": "MNS",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2697.png"
-        },
-        "awayTeam": {
-          "id": "167",
-          "name": "Lyon",
-          "abbreviation": "LYON",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/167.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Marie-Marvingt"
-      },
-      {
-        "id": "401876365",
-        "leagueSlug": "fra.1",
-        "name": "Strasbourg at Lille",
-        "shortName": "STR @ LILL",
-        "date": "2027-01-03T16:15:00.000Z",
-        "dateAden": "2027-01-03 19:15",
-        "lockAt": "2027-01-03T16:15:00.000Z",
-        "lockAtMillis": 1798992900000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "166",
-          "name": "Lille",
-          "abbreviation": "LILL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/166.png"
-        },
-        "awayTeam": {
-          "id": "180",
-          "name": "Strasbourg",
-          "abbreviation": "STR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/180.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Decathlon Arena - Stade Pierre-Mauroy"
-      },
-      {
-        "id": "401876362",
-        "leagueSlug": "fra.1",
-        "name": "Le Havre AC at Paris FC",
-        "shortName": "HAC @ PAR",
-        "date": "2027-01-03T16:15:00.000Z",
-        "dateAden": "2027-01-03 19:15",
-        "lockAt": "2027-01-03T16:15:00.000Z",
-        "lockAtMillis": 1798992900000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "6851",
-          "name": "Paris FC",
-          "abbreviation": "PAR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/6851.png"
-        },
-        "awayTeam": {
-          "id": "3236",
-          "name": "Le Havre AC",
-          "abbreviation": "HAC",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3236.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Jean Bouin"
-      },
-      {
-        "id": "401876359",
-        "leagueSlug": "fra.1",
-        "name": "Paris Saint-Germain at Lens",
-        "shortName": "PSG @ RCL",
-        "date": "2027-01-03T19:45:00.000Z",
-        "dateAden": "2027-01-03 22:45",
-        "lockAt": "2027-01-03T19:45:00.000Z",
-        "lockAtMillis": 1799005500000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "175",
-          "name": "Lens",
-          "abbreviation": "RCL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/175.png"
-        },
-        "awayTeam": {
-          "id": "160",
-          "name": "Paris Saint-Germain",
-          "abbreviation": "PSG",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/160.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Bollaert-Delelis"
-      },
-      {
-        "id": "401876355",
-        "leagueSlug": "fra.1",
-        "name": "Lille at Marseille",
-        "shortName": "LILL @ OLM",
-        "date": "2027-01-15T19:45:00.000Z",
-        "dateAden": "2027-01-15 22:45",
-        "lockAt": "2027-01-15T19:45:00.000Z",
-        "lockAtMillis": 1800042300000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "176",
-          "name": "Marseille",
-          "abbreviation": "OLM",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/176.png"
-        },
-        "awayTeam": {
-          "id": "166",
-          "name": "Lille",
-          "abbreviation": "LILL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/166.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Vélodrome"
-      },
-      {
-        "id": "401876358",
-        "leagueSlug": "fra.1",
-        "name": "Paris Saint-Germain at Angers",
-        "shortName": "PSG @ ANG",
-        "date": "2027-01-16T16:15:00.000Z",
-        "dateAden": "2027-01-16 19:15",
-        "lockAt": "2027-01-16T16:15:00.000Z",
-        "lockAtMillis": 1800116100000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "7868",
-          "name": "Angers",
-          "abbreviation": "ANG",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/7868.png"
-        },
-        "awayTeam": {
-          "id": "160",
-          "name": "Paris Saint-Germain",
-          "abbreviation": "PSG",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/160.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Raymond Kopa"
-      },
-      {
-        "id": "401876357",
-        "leagueSlug": "fra.1",
-        "name": "Troyes at AJ Auxerre",
-        "shortName": "TRY @ AUX",
-        "date": "2027-01-16T19:45:00.000Z",
-        "dateAden": "2027-01-16 22:45",
-        "lockAt": "2027-01-16T19:45:00.000Z",
-        "lockAtMillis": 1800128700000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "172",
-          "name": "AJ Auxerre",
-          "abbreviation": "AUX",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/172.png"
-        },
-        "awayTeam": {
-          "id": "170",
-          "name": "Troyes",
-          "abbreviation": "TRY",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/170.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade de l'Abbé-Deschamps"
-      },
-      {
-        "id": "401876353",
-        "leagueSlug": "fra.1",
-        "name": "Le Havre AC at Nice",
-        "shortName": "HAC @ NICE",
-        "date": "2027-01-16T19:45:00.000Z",
-        "dateAden": "2027-01-16 22:45",
-        "lockAt": "2027-01-16T19:45:00.000Z",
-        "lockAtMillis": 1800128700000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "2502",
-          "name": "Nice",
-          "abbreviation": "NICE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2502.png"
-        },
-        "awayTeam": {
-          "id": "3236",
-          "name": "Le Havre AC",
-          "abbreviation": "HAC",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3236.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Allianz Riviera"
-      },
-      {
-        "id": "401876351",
-        "leagueSlug": "fra.1",
-        "name": "Lens at Stade Rennais",
-        "shortName": "RCL @ REN",
-        "date": "2027-01-16T19:45:00.000Z",
-        "dateAden": "2027-01-16 22:45",
-        "lockAt": "2027-01-16T19:45:00.000Z",
-        "lockAtMillis": 1800128700000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "169",
-          "name": "Stade Rennais",
-          "abbreviation": "REN",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/169.png"
-        },
-        "awayTeam": {
-          "id": "175",
-          "name": "Lens",
-          "abbreviation": "RCL",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/175.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Roazhon Park"
-      },
-      {
-        "id": "401876350",
-        "leagueSlug": "fra.1",
-        "name": "Le Mans at Strasbourg",
-        "shortName": "MNS @ STR",
-        "date": "2027-01-16T19:45:00.000Z",
-        "dateAden": "2027-01-16 22:45",
-        "lockAt": "2027-01-16T19:45:00.000Z",
-        "lockAtMillis": 1800128700000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "180",
-          "name": "Strasbourg",
-          "abbreviation": "STR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/180.png"
-        },
-        "awayTeam": {
-          "id": "2697",
-          "name": "Le Mans",
-          "abbreviation": "MNS",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2697.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade de la Meinau"
-      },
-      {
-        "id": "401876352",
-        "leagueSlug": "fra.1",
-        "name": "Toulouse at Paris FC",
-        "shortName": "TOU @ PAR",
-        "date": "2027-01-17T14:00:00.000Z",
-        "dateAden": "2027-01-17 17:00",
-        "lockAt": "2027-01-17T14:00:00.000Z",
-        "lockAtMillis": 1800194400000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "6851",
-          "name": "Paris FC",
-          "abbreviation": "PAR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/6851.png"
-        },
-        "awayTeam": {
-          "id": "179",
-          "name": "Toulouse",
-          "abbreviation": "TOU",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/179.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Jean Bouin"
-      },
-      {
-        "id": "401876354",
-        "leagueSlug": "fra.1",
-        "name": "Brest at AS Monaco",
-        "shortName": "BRE @ MON",
-        "date": "2027-01-17T16:15:00.000Z",
-        "dateAden": "2027-01-17 19:15",
-        "lockAt": "2027-01-17T16:15:00.000Z",
-        "lockAtMillis": 1800202500000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "174",
-          "name": "AS Monaco",
-          "abbreviation": "MON",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/174.png"
-        },
-        "awayTeam": {
-          "id": "6997",
-          "name": "Brest",
-          "abbreviation": "BRE",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/6997.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Stade Louis II"
-      },
-      {
-        "id": "401876356",
-        "leagueSlug": "fra.1",
-        "name": "Lorient at Lyon",
-        "shortName": "LOR @ LYON",
-        "date": "2027-01-17T19:45:00.000Z",
-        "dateAden": "2027-01-17 22:45",
-        "lockAt": "2027-01-17T19:45:00.000Z",
-        "lockAtMillis": 1800215100000,
-        "state": "pre",
-        "completed": false,
-        "statusDetail": "Scheduled",
-        "clock": "0'",
-        "homeTeam": {
-          "id": "167",
-          "name": "Lyon",
-          "abbreviation": "LYON",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/167.png"
-        },
-        "awayTeam": {
-          "id": "273",
-          "name": "Lorient",
-          "abbreviation": "LOR",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/273.png"
-        },
-        "homeScore": null,
-        "awayScore": null,
-        "venueName": "Groupama Stadium"
+        "venueName": "Al Ettifaq Club Stadium"
       }
     ],
     "uefa.europa.conf": [
@@ -4776,35 +4689,6 @@
       }
     ],
     "por.1": [
-      {
-        "id": "401885356",
-        "leagueSlug": "por.1",
-        "name": "Alverca at Estoril",
-        "shortName": "ALV @ EPF",
-        "date": "2026-12-30T20:15:00.000Z",
-        "dateAden": "2026-12-30 23:15",
-        "lockAt": "2026-12-30T20:15:00.000Z",
-        "lockAtMillis": 1798661700000,
-        "state": "post",
-        "completed": true,
-        "statusDetail": "FT",
-        "clock": "90'+5'",
-        "homeTeam": {
-          "id": "12216",
-          "name": "Estoril",
-          "abbreviation": "EPF",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/12216.png"
-        },
-        "awayTeam": {
-          "id": "21613",
-          "name": "Alverca",
-          "abbreviation": "ALV",
-          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21613.png"
-        },
-        "homeScore": 1,
-        "awayScore": 1,
-        "venueName": "Estádio António Coimbra da Mota"
-      },
       {
         "id": "401885340",
         "leagueSlug": "por.1",
@@ -7368,6 +7252,296 @@
         "homeScore": null,
         "awayScore": null,
         "venueName": "Deepdale"
+      },
+      {
+        "id": "401880577",
+        "leagueSlug": "eng.2",
+        "name": "Lincoln City at Birmingham City",
+        "shortName": "LCN @ BIR",
+        "date": "2027-01-23T12:30:00.000Z",
+        "dateAden": "2027-01-23 15:30",
+        "lockAt": "2027-01-23T12:30:00.000Z",
+        "lockAtMillis": 1800707400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "392",
+          "name": "Birmingham City",
+          "abbreviation": "BIR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/392.png"
+        },
+        "awayTeam": {
+          "id": "314",
+          "name": "Lincoln City",
+          "abbreviation": "LCN",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/314.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "St. Andrew's Stadium"
+      },
+      {
+        "id": "401880585",
+        "leagueSlug": "eng.2",
+        "name": "Southampton at Queens Park Rangers",
+        "shortName": "SOU @ QPR",
+        "date": "2027-01-23T12:30:00.000Z",
+        "dateAden": "2027-01-23 15:30",
+        "lockAt": "2027-01-23T12:30:00.000Z",
+        "lockAtMillis": 1800707400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "334",
+          "name": "Queens Park Rangers",
+          "abbreviation": "QPR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/334.png"
+        },
+        "awayTeam": {
+          "id": "376",
+          "name": "Southampton",
+          "abbreviation": "SOU",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/376.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "MATRADE Loftus Road"
+      },
+      {
+        "id": "401880587",
+        "leagueSlug": "eng.2",
+        "name": "West Ham United at West Bromwich Albion",
+        "shortName": "WHU @ WBA",
+        "date": "2027-01-23T12:30:00.000Z",
+        "dateAden": "2027-01-23 15:30",
+        "lockAt": "2027-01-23T12:30:00.000Z",
+        "lockAtMillis": 1800707400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "383",
+          "name": "West Bromwich Albion",
+          "abbreviation": "WBA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/383.png"
+        },
+        "awayTeam": {
+          "id": "371",
+          "name": "West Ham United",
+          "abbreviation": "WHU",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/371.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "The Hawthorns"
+      },
+      {
+        "id": "401880578",
+        "leagueSlug": "eng.2",
+        "name": "Swansea City at Blackburn Rovers",
+        "shortName": "SWA @ BLK",
+        "date": "2027-01-23T15:00:00.000Z",
+        "dateAden": "2027-01-23 18:00",
+        "lockAt": "2027-01-23T15:00:00.000Z",
+        "lockAtMillis": 1800716400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "365",
+          "name": "Blackburn Rovers",
+          "abbreviation": "BLK",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/365.png"
+        },
+        "awayTeam": {
+          "id": "318",
+          "name": "Swansea City",
+          "abbreviation": "SWA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/318.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Ewood Park"
+      },
+      {
+        "id": "401880579",
+        "leagueSlug": "eng.2",
+        "name": "Bolton Wanderers at Bristol City",
+        "shortName": "BOL @ BRC",
+        "date": "2027-01-23T15:00:00.000Z",
+        "dateAden": "2027-01-23 18:00",
+        "lockAt": "2027-01-23T15:00:00.000Z",
+        "lockAtMillis": 1800716400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "333",
+          "name": "Bristol City",
+          "abbreviation": "BRC",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/333.png"
+        },
+        "awayTeam": {
+          "id": "358",
+          "name": "Bolton Wanderers",
+          "abbreviation": "BOL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/358.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Ashton Gate"
+      },
+      {
+        "id": "401880581",
+        "leagueSlug": "eng.2",
+        "name": "Middlesbrough at Charlton Athletic",
+        "shortName": "MID @ CHA",
+        "date": "2027-01-23T15:00:00.000Z",
+        "dateAden": "2027-01-23 18:00",
+        "lockAt": "2027-01-23T15:00:00.000Z",
+        "lockAtMillis": 1800716400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "372",
+          "name": "Charlton Athletic",
+          "abbreviation": "CHA",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/372.png"
+        },
+        "awayTeam": {
+          "id": "369",
+          "name": "Middlesbrough",
+          "abbreviation": "MID",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/369.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "The Valley"
+      },
+      {
+        "id": "401880582",
+        "leagueSlug": "eng.2",
+        "name": "Millwall at Derby County",
+        "shortName": "MIL @ DER",
+        "date": "2027-01-23T15:00:00.000Z",
+        "dateAden": "2027-01-23 18:00",
+        "lockAt": "2027-01-23T15:00:00.000Z",
+        "lockAtMillis": 1800716400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "374",
+          "name": "Derby County",
+          "abbreviation": "DER",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/374.png"
+        },
+        "awayTeam": {
+          "id": "391",
+          "name": "Millwall",
+          "abbreviation": "MIL",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/391.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Pride Park"
+      },
+      {
+        "id": "401880583",
+        "leagueSlug": "eng.2",
+        "name": "Burnley at Portsmouth",
+        "shortName": "BUR @ POR",
+        "date": "2027-01-23T15:00:00.000Z",
+        "dateAden": "2027-01-23 18:00",
+        "lockAt": "2027-01-23T15:00:00.000Z",
+        "lockAtMillis": 1800716400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "385",
+          "name": "Portsmouth",
+          "abbreviation": "POR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/385.png"
+        },
+        "awayTeam": {
+          "id": "379",
+          "name": "Burnley",
+          "abbreviation": "BUR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/379.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Fratton Park"
+      },
+      {
+        "id": "401880586",
+        "leagueSlug": "eng.2",
+        "name": "Norwich City at Watford",
+        "shortName": "NOR @ WAT",
+        "date": "2027-01-23T15:00:00.000Z",
+        "dateAden": "2027-01-23 18:00",
+        "lockAt": "2027-01-23T15:00:00.000Z",
+        "lockAtMillis": 1800716400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "395",
+          "name": "Watford",
+          "abbreviation": "WAT",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/395.png"
+        },
+        "awayTeam": {
+          "id": "381",
+          "name": "Norwich City",
+          "abbreviation": "NOR",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/381.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "Vicarage Road"
+      },
+      {
+        "id": "401880588",
+        "leagueSlug": "eng.2",
+        "name": "Sheffield United at Wrexham",
+        "shortName": "SHU @ WXM",
+        "date": "2027-01-23T15:00:00.000Z",
+        "dateAden": "2027-01-23 18:00",
+        "lockAt": "2027-01-23T15:00:00.000Z",
+        "lockAtMillis": 1800716400000,
+        "state": "pre",
+        "completed": false,
+        "statusDetail": "Scheduled",
+        "clock": "0'",
+        "homeTeam": {
+          "id": "352",
+          "name": "Wrexham",
+          "abbreviation": "WXM",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/352.png"
+        },
+        "awayTeam": {
+          "id": "398",
+          "name": "Sheffield United",
+          "abbreviation": "SHU",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/398.png"
+        },
+        "homeScore": null,
+        "awayScore": null,
+        "venueName": "STōK Cae Ras"
       }
     ],
     "usa.1": [
@@ -7403,6 +7577,402 @@
     ]
   },
   "standingsByLeague": {
+    "esp.1": {
+      "leagueSlug": "esp.1",
+      "name": "Spanish LALIGA",
+      "abbreviation": "LALIGA",
+      "season": 2026,
+      "groups": [
+        {
+          "id": "1",
+          "name": "2026-27 LALIGA",
+          "abbreviation": "2026-2027",
+          "season": 2026,
+          "entries": [
+            {
+              "rank": 1,
+              "team": {
+                "id": "83",
+                "name": "Barcelona",
+                "displayName": "Barcelona",
+                "abbreviation": "BAR",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/83.png"
+              },
+              "played": "18",
+              "wins": "17",
+              "draws": "0",
+              "losses": "1",
+              "goalsFor": "71",
+              "goalsAgainst": "18",
+              "goalDiff": "+53",
+              "points": "51",
+              "note": "Champions League"
+            },
+            {
+              "rank": 2,
+              "team": {
+                "id": "86",
+                "name": "Real Madrid",
+                "displayName": "Real Madrid",
+                "abbreviation": "RMA",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/86.png"
+              },
+              "played": "18",
+              "wins": "14",
+              "draws": "1",
+              "losses": "3",
+              "goalsFor": "47",
+              "goalsAgainst": "14",
+              "goalDiff": "+33",
+              "points": "43",
+              "note": "Champions League"
+            },
+            {
+              "rank": 3,
+              "team": {
+                "id": "1068",
+                "name": "Atlético Madrid",
+                "displayName": "Atlético Madrid",
+                "abbreviation": "ATM",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1068.png"
+              },
+              "played": "18",
+              "wins": "12",
+              "draws": "2",
+              "losses": "4",
+              "goalsFor": "39",
+              "goalsAgainst": "22",
+              "goalDiff": "+17",
+              "points": "38",
+              "note": "Champions League"
+            },
+            {
+              "rank": 4,
+              "team": {
+                "id": "244",
+                "name": "Real Betis",
+                "displayName": "Real Betis",
+                "abbreviation": "BET",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/244.png"
+              },
+              "played": "17",
+              "wins": "9",
+              "draws": "4",
+              "losses": "4",
+              "goalsFor": "29",
+              "goalsAgainst": "25",
+              "goalDiff": "+4",
+              "points": "31",
+              "note": "Champions League"
+            },
+            {
+              "rank": 5,
+              "team": {
+                "id": "243",
+                "name": "Sevilla",
+                "displayName": "Sevilla",
+                "abbreviation": "SEV",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/243.png"
+              },
+              "played": "17",
+              "wins": "8",
+              "draws": "5",
+              "losses": "4",
+              "goalsFor": "32",
+              "goalsAgainst": "23",
+              "goalDiff": "+9",
+              "points": "29",
+              "note": "Champions League"
+            },
+            {
+              "rank": 6,
+              "team": {
+                "id": "93",
+                "name": "Athletic Club",
+                "displayName": "Athletic Club",
+                "abbreviation": "ATH",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/93.png"
+              },
+              "played": "17",
+              "wins": "7",
+              "draws": "6",
+              "losses": "4",
+              "goalsFor": "28",
+              "goalsAgainst": "18",
+              "goalDiff": "+10",
+              "points": "27",
+              "note": "Europa League"
+            },
+            {
+              "rank": 7,
+              "team": {
+                "id": "102",
+                "name": "Villarreal",
+                "displayName": "Villarreal",
+                "abbreviation": "VIL",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/102.png"
+              },
+              "played": "17",
+              "wins": "8",
+              "draws": "3",
+              "losses": "6",
+              "goalsFor": "29",
+              "goalsAgainst": "21",
+              "goalDiff": "+8",
+              "points": "27",
+              "note": "Conference League qualifying"
+            },
+            {
+              "rank": 8,
+              "team": {
+                "id": "89",
+                "name": "Real Sociedad",
+                "displayName": "Real Sociedad",
+                "abbreviation": "RSO",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/89.png"
+              },
+              "played": "18",
+              "wins": "8",
+              "draws": "1",
+              "losses": "9",
+              "goalsFor": "28",
+              "goalsAgainst": "37",
+              "goalDiff": "-9",
+              "points": "25",
+              "note": null
+            },
+            {
+              "rank": 9,
+              "team": {
+                "id": "96",
+                "name": "Alavés",
+                "displayName": "Alavés",
+                "abbreviation": "ALA",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/96.png"
+              },
+              "played": "17",
+              "wins": "6",
+              "draws": "6",
+              "losses": "5",
+              "goalsFor": "27",
+              "goalsAgainst": "24",
+              "goalDiff": "+3",
+              "points": "24",
+              "note": null
+            },
+            {
+              "rank": 10,
+              "team": {
+                "id": "88",
+                "name": "Espanyol",
+                "displayName": "Espanyol",
+                "abbreviation": "ESP",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/88.png"
+              },
+              "played": "17",
+              "wins": "5",
+              "draws": "6",
+              "losses": "6",
+              "goalsFor": "19",
+              "goalsAgainst": "17",
+              "goalDiff": "+2",
+              "points": "21",
+              "note": "Europa League"
+            },
+            {
+              "rank": 11,
+              "team": {
+                "id": "101",
+                "name": "Rayo Vallecano",
+                "displayName": "Rayo Vallecano",
+                "abbreviation": "RAY",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/101.png"
+              },
+              "played": "17",
+              "wins": "6",
+              "draws": "3",
+              "losses": "8",
+              "goalsFor": "21",
+              "goalsAgainst": "32",
+              "goalDiff": "-11",
+              "points": "21",
+              "note": null
+            },
+            {
+              "rank": 12,
+              "team": {
+                "id": "87",
+                "name": "Racing Santander",
+                "displayName": "Racing Santander",
+                "abbreviation": "RAC",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/87.png"
+              },
+              "played": "17",
+              "wins": "6",
+              "draws": "3",
+              "losses": "8",
+              "goalsFor": "25",
+              "goalsAgainst": "40",
+              "goalDiff": "-15",
+              "points": "21",
+              "note": null
+            },
+            {
+              "rank": 13,
+              "team": {
+                "id": "90",
+                "name": "Deportivo",
+                "displayName": "Deportivo",
+                "abbreviation": "DEP",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/90.png"
+              },
+              "played": "17",
+              "wins": "4",
+              "draws": "7",
+              "losses": "6",
+              "goalsFor": "20",
+              "goalsAgainst": "27",
+              "goalDiff": "-7",
+              "points": "19",
+              "note": null
+            },
+            {
+              "rank": 14,
+              "team": {
+                "id": "97",
+                "name": "Osasuna",
+                "displayName": "Osasuna",
+                "abbreviation": "OSA",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/97.png"
+              },
+              "played": "17",
+              "wins": "5",
+              "draws": "4",
+              "losses": "8",
+              "goalsFor": "17",
+              "goalsAgainst": "32",
+              "goalDiff": "-15",
+              "points": "19",
+              "note": null
+            },
+            {
+              "rank": 15,
+              "team": {
+                "id": "94",
+                "name": "Valencia",
+                "displayName": "Valencia",
+                "abbreviation": "VAL",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/94.png"
+              },
+              "played": "17",
+              "wins": "4",
+              "draws": "5",
+              "losses": "8",
+              "goalsFor": "15",
+              "goalsAgainst": "25",
+              "goalDiff": "-10",
+              "points": "17",
+              "note": null
+            },
+            {
+              "rank": 16,
+              "team": {
+                "id": "2922",
+                "name": "Getafe",
+                "displayName": "Getafe",
+                "abbreviation": "GET",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2922.png"
+              },
+              "played": "17",
+              "wins": "4",
+              "draws": "4",
+              "losses": "9",
+              "goalsFor": "9",
+              "goalsAgainst": "26",
+              "goalDiff": "-17",
+              "points": "16",
+              "note": null
+            },
+            {
+              "rank": 17,
+              "team": {
+                "id": "85",
+                "name": "Celta Vigo",
+                "displayName": "Celta Vigo",
+                "abbreviation": "CEL",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/85.png"
+              },
+              "played": "17",
+              "wins": "2",
+              "draws": "8",
+              "losses": "7",
+              "goalsFor": "14",
+              "goalsAgainst": "21",
+              "goalDiff": "-7",
+              "points": "14",
+              "note": null
+            },
+            {
+              "rank": 18,
+              "team": {
+                "id": "1538",
+                "name": "Levante",
+                "displayName": "Levante",
+                "abbreviation": "LEV",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1538.png"
+              },
+              "played": "17",
+              "wins": "2",
+              "draws": "7",
+              "losses": "8",
+              "goalsFor": "22",
+              "goalsAgainst": "31",
+              "goalDiff": "-9",
+              "points": "13",
+              "note": "Relegation"
+            },
+            {
+              "rank": 19,
+              "team": {
+                "id": "3751",
+                "name": "Elche",
+                "displayName": "Elche",
+                "abbreviation": "ELC",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3751.png"
+              },
+              "played": "17",
+              "wins": "2",
+              "draws": "6",
+              "losses": "9",
+              "goalsFor": "17",
+              "goalsAgainst": "28",
+              "goalDiff": "-11",
+              "points": "12",
+              "note": "Relegation"
+            },
+            {
+              "rank": 20,
+              "team": {
+                "id": "99",
+                "name": "Málaga",
+                "displayName": "Málaga",
+                "abbreviation": "MCF",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/99.png"
+              },
+              "played": "17",
+              "wins": "0",
+              "draws": "5",
+              "losses": "12",
+              "goalsFor": "15",
+              "goalsAgainst": "43",
+              "goalDiff": "-28",
+              "points": "5",
+              "note": "Relegation"
+            }
+          ]
+        }
+      ]
+    },
     "ita.1": {
       "leagueSlug": "ita.1",
       "name": "Italian Serie A",
@@ -8195,760 +8765,6 @@
         }
       ]
     },
-    "esp.1": {
-      "leagueSlug": "esp.1",
-      "name": "Spanish LALIGA",
-      "abbreviation": "LALIGA",
-      "season": 2026,
-      "groups": [
-        {
-          "id": "1",
-          "name": "2026-27 LALIGA",
-          "abbreviation": "2026-2027",
-          "season": 2026,
-          "entries": [
-            {
-              "rank": 1,
-              "team": {
-                "id": "83",
-                "name": "Barcelona",
-                "displayName": "Barcelona",
-                "abbreviation": "BAR",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/83.png"
-              },
-              "played": "18",
-              "wins": "17",
-              "draws": "0",
-              "losses": "1",
-              "goalsFor": "71",
-              "goalsAgainst": "18",
-              "goalDiff": "+53",
-              "points": "51",
-              "note": "Champions League"
-            },
-            {
-              "rank": 2,
-              "team": {
-                "id": "86",
-                "name": "Real Madrid",
-                "displayName": "Real Madrid",
-                "abbreviation": "RMA",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/86.png"
-              },
-              "played": "18",
-              "wins": "14",
-              "draws": "1",
-              "losses": "3",
-              "goalsFor": "47",
-              "goalsAgainst": "14",
-              "goalDiff": "+33",
-              "points": "43",
-              "note": "Champions League"
-            },
-            {
-              "rank": 3,
-              "team": {
-                "id": "1068",
-                "name": "Atlético Madrid",
-                "displayName": "Atlético Madrid",
-                "abbreviation": "ATM",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1068.png"
-              },
-              "played": "18",
-              "wins": "12",
-              "draws": "2",
-              "losses": "4",
-              "goalsFor": "39",
-              "goalsAgainst": "22",
-              "goalDiff": "+17",
-              "points": "38",
-              "note": "Champions League"
-            },
-            {
-              "rank": 4,
-              "team": {
-                "id": "244",
-                "name": "Real Betis",
-                "displayName": "Real Betis",
-                "abbreviation": "BET",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/244.png"
-              },
-              "played": "17",
-              "wins": "9",
-              "draws": "4",
-              "losses": "4",
-              "goalsFor": "29",
-              "goalsAgainst": "25",
-              "goalDiff": "+4",
-              "points": "31",
-              "note": "Champions League"
-            },
-            {
-              "rank": 5,
-              "team": {
-                "id": "243",
-                "name": "Sevilla",
-                "displayName": "Sevilla",
-                "abbreviation": "SEV",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/243.png"
-              },
-              "played": "17",
-              "wins": "8",
-              "draws": "5",
-              "losses": "4",
-              "goalsFor": "32",
-              "goalsAgainst": "23",
-              "goalDiff": "+9",
-              "points": "29",
-              "note": "Champions League"
-            },
-            {
-              "rank": 6,
-              "team": {
-                "id": "93",
-                "name": "Athletic Club",
-                "displayName": "Athletic Club",
-                "abbreviation": "ATH",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/93.png"
-              },
-              "played": "17",
-              "wins": "7",
-              "draws": "6",
-              "losses": "4",
-              "goalsFor": "28",
-              "goalsAgainst": "18",
-              "goalDiff": "+10",
-              "points": "27",
-              "note": "Europa League"
-            },
-            {
-              "rank": 7,
-              "team": {
-                "id": "102",
-                "name": "Villarreal",
-                "displayName": "Villarreal",
-                "abbreviation": "VIL",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/102.png"
-              },
-              "played": "17",
-              "wins": "8",
-              "draws": "3",
-              "losses": "6",
-              "goalsFor": "29",
-              "goalsAgainst": "21",
-              "goalDiff": "+8",
-              "points": "27",
-              "note": "Conference League qualifying"
-            },
-            {
-              "rank": 8,
-              "team": {
-                "id": "89",
-                "name": "Real Sociedad",
-                "displayName": "Real Sociedad",
-                "abbreviation": "RSO",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/89.png"
-              },
-              "played": "18",
-              "wins": "8",
-              "draws": "1",
-              "losses": "9",
-              "goalsFor": "28",
-              "goalsAgainst": "37",
-              "goalDiff": "-9",
-              "points": "25",
-              "note": null
-            },
-            {
-              "rank": 9,
-              "team": {
-                "id": "96",
-                "name": "Alavés",
-                "displayName": "Alavés",
-                "abbreviation": "ALA",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/96.png"
-              },
-              "played": "17",
-              "wins": "6",
-              "draws": "6",
-              "losses": "5",
-              "goalsFor": "27",
-              "goalsAgainst": "24",
-              "goalDiff": "+3",
-              "points": "24",
-              "note": null
-            },
-            {
-              "rank": 10,
-              "team": {
-                "id": "88",
-                "name": "Espanyol",
-                "displayName": "Espanyol",
-                "abbreviation": "ESP",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/88.png"
-              },
-              "played": "17",
-              "wins": "5",
-              "draws": "6",
-              "losses": "6",
-              "goalsFor": "19",
-              "goalsAgainst": "17",
-              "goalDiff": "+2",
-              "points": "21",
-              "note": "Europa League"
-            },
-            {
-              "rank": 11,
-              "team": {
-                "id": "101",
-                "name": "Rayo Vallecano",
-                "displayName": "Rayo Vallecano",
-                "abbreviation": "RAY",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/101.png"
-              },
-              "played": "17",
-              "wins": "6",
-              "draws": "3",
-              "losses": "8",
-              "goalsFor": "21",
-              "goalsAgainst": "32",
-              "goalDiff": "-11",
-              "points": "21",
-              "note": null
-            },
-            {
-              "rank": 12,
-              "team": {
-                "id": "87",
-                "name": "Racing Santander",
-                "displayName": "Racing Santander",
-                "abbreviation": "RAC",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/87.png"
-              },
-              "played": "17",
-              "wins": "6",
-              "draws": "3",
-              "losses": "8",
-              "goalsFor": "25",
-              "goalsAgainst": "40",
-              "goalDiff": "-15",
-              "points": "21",
-              "note": null
-            },
-            {
-              "rank": 13,
-              "team": {
-                "id": "90",
-                "name": "Deportivo",
-                "displayName": "Deportivo",
-                "abbreviation": "DEP",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/90.png"
-              },
-              "played": "17",
-              "wins": "4",
-              "draws": "7",
-              "losses": "6",
-              "goalsFor": "20",
-              "goalsAgainst": "27",
-              "goalDiff": "-7",
-              "points": "19",
-              "note": null
-            },
-            {
-              "rank": 14,
-              "team": {
-                "id": "97",
-                "name": "Osasuna",
-                "displayName": "Osasuna",
-                "abbreviation": "OSA",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/97.png"
-              },
-              "played": "17",
-              "wins": "5",
-              "draws": "4",
-              "losses": "8",
-              "goalsFor": "17",
-              "goalsAgainst": "32",
-              "goalDiff": "-15",
-              "points": "19",
-              "note": null
-            },
-            {
-              "rank": 15,
-              "team": {
-                "id": "94",
-                "name": "Valencia",
-                "displayName": "Valencia",
-                "abbreviation": "VAL",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/94.png"
-              },
-              "played": "17",
-              "wins": "4",
-              "draws": "5",
-              "losses": "8",
-              "goalsFor": "15",
-              "goalsAgainst": "25",
-              "goalDiff": "-10",
-              "points": "17",
-              "note": null
-            },
-            {
-              "rank": 16,
-              "team": {
-                "id": "2922",
-                "name": "Getafe",
-                "displayName": "Getafe",
-                "abbreviation": "GET",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2922.png"
-              },
-              "played": "17",
-              "wins": "4",
-              "draws": "4",
-              "losses": "9",
-              "goalsFor": "9",
-              "goalsAgainst": "26",
-              "goalDiff": "-17",
-              "points": "16",
-              "note": null
-            },
-            {
-              "rank": 17,
-              "team": {
-                "id": "85",
-                "name": "Celta Vigo",
-                "displayName": "Celta Vigo",
-                "abbreviation": "CEL",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/85.png"
-              },
-              "played": "17",
-              "wins": "2",
-              "draws": "8",
-              "losses": "7",
-              "goalsFor": "14",
-              "goalsAgainst": "21",
-              "goalDiff": "-7",
-              "points": "14",
-              "note": null
-            },
-            {
-              "rank": 18,
-              "team": {
-                "id": "1538",
-                "name": "Levante",
-                "displayName": "Levante",
-                "abbreviation": "LEV",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/1538.png"
-              },
-              "played": "17",
-              "wins": "2",
-              "draws": "7",
-              "losses": "8",
-              "goalsFor": "22",
-              "goalsAgainst": "31",
-              "goalDiff": "-9",
-              "points": "13",
-              "note": "Relegation"
-            },
-            {
-              "rank": 19,
-              "team": {
-                "id": "3751",
-                "name": "Elche",
-                "displayName": "Elche",
-                "abbreviation": "ELC",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/3751.png"
-              },
-              "played": "17",
-              "wins": "2",
-              "draws": "6",
-              "losses": "9",
-              "goalsFor": "17",
-              "goalsAgainst": "28",
-              "goalDiff": "-11",
-              "points": "12",
-              "note": "Relegation"
-            },
-            {
-              "rank": 20,
-              "team": {
-                "id": "99",
-                "name": "Málaga",
-                "displayName": "Málaga",
-                "abbreviation": "MCF",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/99.png"
-              },
-              "played": "17",
-              "wins": "0",
-              "draws": "5",
-              "losses": "12",
-              "goalsFor": "15",
-              "goalsAgainst": "43",
-              "goalDiff": "-28",
-              "points": "5",
-              "note": "Relegation"
-            }
-          ]
-        }
-      ]
-    },
-    "ksa.1": {
-      "leagueSlug": "ksa.1",
-      "name": "Saudi Pro League",
-      "abbreviation": "Saudi Pro League",
-      "season": 2026,
-      "groups": [
-        {
-          "id": "1",
-          "name": "Saudi Pro League",
-          "abbreviation": "2026-27",
-          "season": 2026,
-          "entries": [
-            {
-              "rank": 1,
-              "team": {
-                "id": "929",
-                "name": "Al Hilal",
-                "displayName": "Al Hilal",
-                "abbreviation": "HIL",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/929.png"
-              },
-              "played": "17",
-              "wins": "15",
-              "draws": "1",
-              "losses": "1",
-              "goalsFor": "46",
-              "goalsAgainst": "12",
-              "goalDiff": "+34",
-              "points": "46",
-              "note": null
-            },
-            {
-              "rank": 2,
-              "team": {
-                "id": "817",
-                "name": "Al Nassr",
-                "displayName": "Al Nassr",
-                "abbreviation": "NSR",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/817.png"
-              },
-              "played": "17",
-              "wins": "13",
-              "draws": "1",
-              "losses": "3",
-              "goalsFor": "37",
-              "goalsAgainst": "18",
-              "goalDiff": "+19",
-              "points": "40",
-              "note": null
-            },
-            {
-              "rank": 3,
-              "team": {
-                "id": "22022",
-                "name": "Al Qadsiah",
-                "displayName": "Al Qadsiah",
-                "abbreviation": "QAD",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/22022.png"
-              },
-              "played": "16",
-              "wins": "12",
-              "draws": "1",
-              "losses": "3",
-              "goalsFor": "42",
-              "goalsAgainst": "15",
-              "goalDiff": "+27",
-              "points": "37",
-              "note": null
-            },
-            {
-              "rank": 4,
-              "team": {
-                "id": "8346",
-                "name": "Al Ahli",
-                "displayName": "Al Ahli",
-                "abbreviation": "AHL",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/8346.png"
-              },
-              "played": "17",
-              "wins": "11",
-              "draws": "2",
-              "losses": "4",
-              "goalsFor": "42",
-              "goalsAgainst": "26",
-              "goalDiff": "+16",
-              "points": "35",
-              "note": null
-            },
-            {
-              "rank": 5,
-              "team": {
-                "id": "2276",
-                "name": "Al Ittihad",
-                "displayName": "Al Ittihad",
-                "abbreviation": "ITT",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2276.png"
-              },
-              "played": "17",
-              "wins": "9",
-              "draws": "7",
-              "losses": "1",
-              "goalsFor": "33",
-              "goalsAgainst": "20",
-              "goalDiff": "+13",
-              "points": "34",
-              "note": null
-            },
-            {
-              "rank": 6,
-              "team": {
-                "id": "8363",
-                "name": "Al Ettifaq",
-                "displayName": "Al Ettifaq",
-                "abbreviation": "ETT",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/8363.png"
-              },
-              "played": "17",
-              "wins": "7",
-              "draws": "4",
-              "losses": "6",
-              "goalsFor": "24",
-              "goalsAgainst": "26",
-              "goalDiff": "-2",
-              "points": "25",
-              "note": null
-            },
-            {
-              "rank": 7,
-              "team": {
-                "id": "793",
-                "name": "Al Shabab",
-                "displayName": "Al Shabab",
-                "abbreviation": "SHA",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/793.png"
-              },
-              "played": "16",
-              "wins": "6",
-              "draws": "6",
-              "losses": "4",
-              "goalsFor": "31",
-              "goalsAgainst": "23",
-              "goalDiff": "+8",
-              "points": "24",
-              "note": null
-            },
-            {
-              "rank": 8,
-              "team": {
-                "id": "130899",
-                "name": "Neom SC",
-                "displayName": "Neom SC",
-                "abbreviation": "NEOM",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/130899.png"
-              },
-              "played": "17",
-              "wins": "7",
-              "draws": "3",
-              "losses": "7",
-              "goalsFor": "23",
-              "goalsAgainst": "20",
-              "goalDiff": "+3",
-              "points": "24",
-              "note": null
-            },
-            {
-              "rank": 9,
-              "team": {
-                "id": "22028",
-                "name": "Al Kholood",
-                "displayName": "Al Kholood",
-                "abbreviation": "KHO",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/22028.png"
-              },
-              "played": "17",
-              "wins": "6",
-              "draws": "5",
-              "losses": "6",
-              "goalsFor": "28",
-              "goalsAgainst": "35",
-              "goalDiff": "-7",
-              "points": "23",
-              "note": null
-            },
-            {
-              "rank": 10,
-              "team": {
-                "id": "131746",
-                "name": "Al Diriyah",
-                "displayName": "Al Diriyah",
-                "abbreviation": "DIR",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/131746.png"
-              },
-              "played": "16",
-              "wins": "5",
-              "draws": "5",
-              "losses": "6",
-              "goalsFor": "18",
-              "goalsAgainst": "20",
-              "goalDiff": "-2",
-              "points": "20",
-              "note": null
-            },
-            {
-              "rank": 11,
-              "team": {
-                "id": "21964",
-                "name": "Al Hazem",
-                "displayName": "Al Hazem",
-                "abbreviation": "HAZ",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21964.png"
-              },
-              "played": "17",
-              "wins": "4",
-              "draws": "4",
-              "losses": "9",
-              "goalsFor": "25",
-              "goalsAgainst": "32",
-              "goalDiff": "-7",
-              "points": "16",
-              "note": null
-            },
-            {
-              "rank": 12,
-              "team": {
-                "id": "21829",
-                "name": "Al Khaleej",
-                "displayName": "Al Khaleej",
-                "abbreviation": "KHA",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21829.png"
-              },
-              "played": "16",
-              "wins": "3",
-              "draws": "7",
-              "losses": "6",
-              "goalsFor": "19",
-              "goalsAgainst": "31",
-              "goalDiff": "-12",
-              "points": "16",
-              "note": null
-            },
-            {
-              "rank": 13,
-              "team": {
-                "id": "21827",
-                "name": "Al Fayha",
-                "displayName": "Al Fayha",
-                "abbreviation": "FAY",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21827.png"
-              },
-              "played": "17",
-              "wins": "3",
-              "draws": "6",
-              "losses": "8",
-              "goalsFor": "23",
-              "goalsAgainst": "30",
-              "goalDiff": "-7",
-              "points": "15",
-              "note": null
-            },
-            {
-              "rank": 14,
-              "team": {
-                "id": "21446",
-                "name": "Al Faisaly",
-                "displayName": "Al Faisaly",
-                "abbreviation": "ALF",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21446.png"
-              },
-              "played": "16",
-              "wins": "3",
-              "draws": "5",
-              "losses": "8",
-              "goalsFor": "19",
-              "goalsAgainst": "31",
-              "goalDiff": "-12",
-              "points": "14",
-              "note": null
-            },
-            {
-              "rank": 15,
-              "team": {
-                "id": "18459",
-                "name": "Al Taawoun",
-                "displayName": "Al Taawoun",
-                "abbreviation": "TAA",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/18459.png"
-              },
-              "played": "17",
-              "wins": "2",
-              "draws": "7",
-              "losses": "8",
-              "goalsFor": "13",
-              "goalsAgainst": "26",
-              "goalDiff": "-13",
-              "points": "13",
-              "note": null
-            },
-            {
-              "rank": 16,
-              "team": {
-                "id": "21965",
-                "name": "Al Riyadh",
-                "displayName": "Al Riyadh",
-                "abbreviation": "RIY",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21965.png"
-              },
-              "played": "16",
-              "wins": "3",
-              "draws": "4",
-              "losses": "9",
-              "goalsFor": "13",
-              "goalsAgainst": "38",
-              "goalDiff": "-25",
-              "points": "13",
-              "note": null
-            },
-            {
-              "rank": 17,
-              "team": {
-                "id": "13033",
-                "name": "Al Fateh",
-                "displayName": "Al Fateh",
-                "abbreviation": "FAT",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/13033.png"
-              },
-              "played": "17",
-              "wins": "2",
-              "draws": "3",
-              "losses": "12",
-              "goalsFor": "14",
-              "goalsAgainst": "34",
-              "goalDiff": "-20",
-              "points": "9",
-              "note": null
-            },
-            {
-              "rank": 18,
-              "team": {
-                "id": "21833",
-                "name": "Abha",
-                "displayName": "Abha",
-                "abbreviation": "ABH",
-                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21833.png"
-              },
-              "played": "17",
-              "wins": "1",
-              "draws": "5",
-              "losses": "11",
-              "goalsFor": "11",
-              "goalsAgainst": "24",
-              "goalDiff": "-13",
-              "points": "8",
-              "note": null
-            }
-          ]
-        }
-      ]
-    },
     "fra.1": {
       "leagueSlug": "fra.1",
       "name": "French Ligue 1",
@@ -9660,6 +9476,364 @@
               "goalDiff": "-17",
               "points": "6",
               "note": "Relegation"
+            }
+          ]
+        }
+      ]
+    },
+    "ksa.1": {
+      "leagueSlug": "ksa.1",
+      "name": "Saudi Pro League",
+      "abbreviation": "Saudi Pro League",
+      "season": 2026,
+      "groups": [
+        {
+          "id": "1",
+          "name": "Saudi Pro League",
+          "abbreviation": "2026-27",
+          "season": 2026,
+          "entries": [
+            {
+              "rank": 1,
+              "team": {
+                "id": "929",
+                "name": "Al Hilal",
+                "displayName": "Al Hilal",
+                "abbreviation": "HIL",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/929.png"
+              },
+              "played": "17",
+              "wins": "15",
+              "draws": "1",
+              "losses": "1",
+              "goalsFor": "46",
+              "goalsAgainst": "12",
+              "goalDiff": "+34",
+              "points": "46",
+              "note": null
+            },
+            {
+              "rank": 2,
+              "team": {
+                "id": "817",
+                "name": "Al Nassr",
+                "displayName": "Al Nassr",
+                "abbreviation": "NSR",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/817.png"
+              },
+              "played": "17",
+              "wins": "13",
+              "draws": "1",
+              "losses": "3",
+              "goalsFor": "37",
+              "goalsAgainst": "18",
+              "goalDiff": "+19",
+              "points": "40",
+              "note": null
+            },
+            {
+              "rank": 3,
+              "team": {
+                "id": "22022",
+                "name": "Al Qadsiah",
+                "displayName": "Al Qadsiah",
+                "abbreviation": "QAD",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/22022.png"
+              },
+              "played": "16",
+              "wins": "12",
+              "draws": "1",
+              "losses": "3",
+              "goalsFor": "42",
+              "goalsAgainst": "15",
+              "goalDiff": "+27",
+              "points": "37",
+              "note": null
+            },
+            {
+              "rank": 4,
+              "team": {
+                "id": "8346",
+                "name": "Al Ahli",
+                "displayName": "Al Ahli",
+                "abbreviation": "AHL",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/8346.png"
+              },
+              "played": "17",
+              "wins": "11",
+              "draws": "2",
+              "losses": "4",
+              "goalsFor": "42",
+              "goalsAgainst": "26",
+              "goalDiff": "+16",
+              "points": "35",
+              "note": null
+            },
+            {
+              "rank": 5,
+              "team": {
+                "id": "2276",
+                "name": "Al Ittihad",
+                "displayName": "Al Ittihad",
+                "abbreviation": "ITT",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/2276.png"
+              },
+              "played": "17",
+              "wins": "9",
+              "draws": "7",
+              "losses": "1",
+              "goalsFor": "33",
+              "goalsAgainst": "20",
+              "goalDiff": "+13",
+              "points": "34",
+              "note": null
+            },
+            {
+              "rank": 6,
+              "team": {
+                "id": "8363",
+                "name": "Al Ettifaq",
+                "displayName": "Al Ettifaq",
+                "abbreviation": "ETT",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/8363.png"
+              },
+              "played": "17",
+              "wins": "7",
+              "draws": "4",
+              "losses": "6",
+              "goalsFor": "24",
+              "goalsAgainst": "26",
+              "goalDiff": "-2",
+              "points": "25",
+              "note": null
+            },
+            {
+              "rank": 7,
+              "team": {
+                "id": "793",
+                "name": "Al Shabab",
+                "displayName": "Al Shabab",
+                "abbreviation": "SHA",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/793.png"
+              },
+              "played": "16",
+              "wins": "6",
+              "draws": "6",
+              "losses": "4",
+              "goalsFor": "31",
+              "goalsAgainst": "23",
+              "goalDiff": "+8",
+              "points": "24",
+              "note": null
+            },
+            {
+              "rank": 8,
+              "team": {
+                "id": "130899",
+                "name": "Neom SC",
+                "displayName": "Neom SC",
+                "abbreviation": "NEOM",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/130899.png"
+              },
+              "played": "17",
+              "wins": "7",
+              "draws": "3",
+              "losses": "7",
+              "goalsFor": "23",
+              "goalsAgainst": "20",
+              "goalDiff": "+3",
+              "points": "24",
+              "note": null
+            },
+            {
+              "rank": 9,
+              "team": {
+                "id": "22028",
+                "name": "Al Kholood",
+                "displayName": "Al Kholood",
+                "abbreviation": "KHO",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/22028.png"
+              },
+              "played": "17",
+              "wins": "6",
+              "draws": "5",
+              "losses": "6",
+              "goalsFor": "28",
+              "goalsAgainst": "35",
+              "goalDiff": "-7",
+              "points": "23",
+              "note": null
+            },
+            {
+              "rank": 10,
+              "team": {
+                "id": "131746",
+                "name": "Al Diriyah",
+                "displayName": "Al Diriyah",
+                "abbreviation": "DIR",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/131746.png"
+              },
+              "played": "16",
+              "wins": "5",
+              "draws": "5",
+              "losses": "6",
+              "goalsFor": "18",
+              "goalsAgainst": "20",
+              "goalDiff": "-2",
+              "points": "20",
+              "note": null
+            },
+            {
+              "rank": 11,
+              "team": {
+                "id": "21964",
+                "name": "Al Hazem",
+                "displayName": "Al Hazem",
+                "abbreviation": "HAZ",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21964.png"
+              },
+              "played": "17",
+              "wins": "4",
+              "draws": "4",
+              "losses": "9",
+              "goalsFor": "25",
+              "goalsAgainst": "32",
+              "goalDiff": "-7",
+              "points": "16",
+              "note": null
+            },
+            {
+              "rank": 12,
+              "team": {
+                "id": "21829",
+                "name": "Al Khaleej",
+                "displayName": "Al Khaleej",
+                "abbreviation": "KHA",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21829.png"
+              },
+              "played": "16",
+              "wins": "3",
+              "draws": "7",
+              "losses": "6",
+              "goalsFor": "19",
+              "goalsAgainst": "31",
+              "goalDiff": "-12",
+              "points": "16",
+              "note": null
+            },
+            {
+              "rank": 13,
+              "team": {
+                "id": "21827",
+                "name": "Al Fayha",
+                "displayName": "Al Fayha",
+                "abbreviation": "FAY",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21827.png"
+              },
+              "played": "17",
+              "wins": "3",
+              "draws": "6",
+              "losses": "8",
+              "goalsFor": "23",
+              "goalsAgainst": "30",
+              "goalDiff": "-7",
+              "points": "15",
+              "note": null
+            },
+            {
+              "rank": 14,
+              "team": {
+                "id": "21446",
+                "name": "Al Faisaly",
+                "displayName": "Al Faisaly",
+                "abbreviation": "ALF",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21446.png"
+              },
+              "played": "16",
+              "wins": "3",
+              "draws": "5",
+              "losses": "8",
+              "goalsFor": "19",
+              "goalsAgainst": "31",
+              "goalDiff": "-12",
+              "points": "14",
+              "note": null
+            },
+            {
+              "rank": 15,
+              "team": {
+                "id": "18459",
+                "name": "Al Taawoun",
+                "displayName": "Al Taawoun",
+                "abbreviation": "TAA",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/18459.png"
+              },
+              "played": "17",
+              "wins": "2",
+              "draws": "7",
+              "losses": "8",
+              "goalsFor": "13",
+              "goalsAgainst": "26",
+              "goalDiff": "-13",
+              "points": "13",
+              "note": null
+            },
+            {
+              "rank": 16,
+              "team": {
+                "id": "21965",
+                "name": "Al Riyadh",
+                "displayName": "Al Riyadh",
+                "abbreviation": "RIY",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21965.png"
+              },
+              "played": "16",
+              "wins": "3",
+              "draws": "4",
+              "losses": "9",
+              "goalsFor": "13",
+              "goalsAgainst": "38",
+              "goalDiff": "-25",
+              "points": "13",
+              "note": null
+            },
+            {
+              "rank": 17,
+              "team": {
+                "id": "13033",
+                "name": "Al Fateh",
+                "displayName": "Al Fateh",
+                "abbreviation": "FAT",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/13033.png"
+              },
+              "played": "17",
+              "wins": "2",
+              "draws": "3",
+              "losses": "12",
+              "goalsFor": "14",
+              "goalsAgainst": "34",
+              "goalDiff": "-20",
+              "points": "9",
+              "note": null
+            },
+            {
+              "rank": 18,
+              "team": {
+                "id": "21833",
+                "name": "Abha",
+                "displayName": "Abha",
+                "abbreviation": "ABH",
+                "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/21833.png"
+              },
+              "played": "17",
+              "wins": "1",
+              "draws": "5",
+              "losses": "11",
+              "goalsFor": "11",
+              "goalsAgainst": "24",
+              "goalDiff": "-13",
+              "points": "8",
+              "note": null
             }
           ]
         }
